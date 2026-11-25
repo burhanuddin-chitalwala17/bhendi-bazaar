@@ -15,7 +15,7 @@ import { SOCIAL_PLATFORM, type SocialPlatform } from "../../social/types";
 
 /**
  * A stored Meta event into our facts (meta-foundation D4; ADR-0084). Pure. Meta's words are mapped
- * to our closed sets here and nowhere else; anything no tool uses yet (read receipts) yields no fact.
+ * to our closed sets here and nowhere else; anything no tool uses yet yields no fact.
  */
 
 export interface StoredEvent {
@@ -348,7 +348,15 @@ function instagramBody(message: Obj, referral: string | null): Body {
   const story = obj(replyTo?.story);
   const shared = { text: str(message.text), replyTo: str(replyTo?.mid), buttonPayload: str(obj(message.quick_reply)?.payload), referral };
   if (message.is_unsupported === true) return body(MESSAGE_KIND.UNSUPPORTED, { ...shared, unsupportedLabel: UNSHOWABLE_ON_INSTAGRAM });
-  if (story) return body(MESSAGE_KIND.STORY_REPLY, { ...shared, storyRef: str(story.id) ?? str(story.url) });
+  if (story) {
+    // The story's picture travels as its file, so the thread can show what was answered (inbox-instagram D1).
+    const url = str(story.url);
+    return body(MESSAGE_KIND.STORY_REPLY, {
+      ...shared,
+      storyRef: str(story.id) ?? url,
+      attachments: url ? [{ ref: url, mimeType: null, caption: null, fileName: null }] : [],
+    });
+  }
   const attachments = arr(message.attachments).map(obj).filter((a): a is Obj => a !== null);
   if (attachments.length === 0) return body(MESSAGE_KIND.TEXT, shared);
   const kind = INSTAGRAM_ATTACHMENTS[str(attachments[0].type) ?? ""] ?? MESSAGE_KIND.UNSUPPORTED;
@@ -393,6 +401,25 @@ function translateInstagram(event: StoredEvent): SocialFact[] {
       const edit = obj(payload.message_edit);
       if (!edit) return [];
       return [{ kind: FACT_KIND.MESSAGE_EDIT, ...base, ...instagramPerson(sender), messageId: str(edit.mid) ?? "", text: str(edit.text) ?? "" }];
+    }
+    case "messaging.read": {
+      // Only the named message is marked; earlier ones keep their own state (inbox-instagram Q11).
+      const mid = str(obj(payload.read)?.mid);
+      if (!mid) return [];
+      return [
+        {
+          kind: FACT_KIND.MESSAGE_STATUS,
+          ...base,
+          messageId: mid,
+          status: MESSAGE_STATUS.READ,
+          recipientKey: sender === "unknown" ? null : sender,
+          callbackRef: null,
+          errorCode: null,
+          pricingCategory: null,
+          billable: null,
+          windowClosesAt: null,
+        },
+      ];
     }
     case "messaging.postback": {
       const postback = obj(payload.postback);

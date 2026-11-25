@@ -11,6 +11,7 @@ export const NAMED_LINE = {
   CONTACTS: "A contact card",
   SHARE: "A shared post",
   STORY_MENTION: "A mention in their story",
+  STORY_REPLY: "Replied to your story",
   UNKNOWN: "A message that could not be shown here",
 } as const;
 
@@ -62,11 +63,19 @@ export const STRUCTURED_KINDS: ReadonlySet<InboxMessageKind> = new Set([INBOX_ME
 
 type MessageFact = FactOf<"inbound-message"> | FactOf<"outbound-echo">;
 
+/** The story a reply answers or a mention is in: its picture, while Instagram still serves it. */
+const STORY_KINDS: ReadonlySet<MessageKind> = new Set([MESSAGE_KIND.STORY_REPLY, MESSAGE_KIND.STORY_MENTION]);
+
 export function messageRows(fact: MessageFact): MessageRow[] {
   const kind = SHOWN[fact.messageKind];
+  const story = STORY_KINDS.has(fact.messageKind) ? (fact.attachments[0]?.ref ?? null) : null;
   if (!kind) {
     const label = NAMED[fact.messageKind] ?? fact.unsupportedLabel ?? NAMED_LINE.UNKNOWN;
-    return [{ part: "", kind: INBOX_MESSAGE_KIND.UNSUPPORTED, label, text: fact.text, attachmentRef: null }];
+    return [{ part: "", kind: INBOX_MESSAGE_KIND.UNSUPPORTED, label, text: fact.text, attachmentRef: story }];
+  }
+  // The label outlives the story's picture, which Instagram stops serving after a day (hazard: expired story).
+  if (fact.messageKind === MESSAGE_KIND.STORY_REPLY) {
+    return [{ part: "", kind, label: NAMED_LINE.STORY_REPLY, text: fact.text, attachmentRef: story }];
   }
   if (kind === INBOX_MESSAGE_KIND.LOCATION) {
     // Sealed as one body, so the thread can name the place and open its point in Maps (inbox-whatsapp R6, Q12).

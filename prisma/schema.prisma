@@ -2797,7 +2797,7 @@ model Message {
   member            User?        @relation(fields: [memberId], references: [id], onDelete: SetNull)
   /// `INBOX_MESSAGE_KIND`.
   kind              String
-  /// What an UNSUPPORTED message was, in our words (R8): never the person's text.
+  /// What an UNSUPPORTED message was, or what a story reply answers, in our words (R8): never the person's text.
   label             String?
   /// The text, sealed under the shop's key (A-D12); a cart's note and items as sealed JSON.
   bodySealed        String?

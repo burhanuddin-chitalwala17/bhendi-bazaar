@@ -36,6 +36,19 @@ describe("messageRows", () => {
     expect(messageRows(fact({ messageKind: "button", text: "Yes" }))[0]).toMatchObject({ kind: "TEXT", text: "Yes" });
     expect(messageRows(fact({ messageKind: "story-reply", text: "love it" }))[0]).toMatchObject({ kind: "TEXT", text: "love it" });
   });
+
+  it("inbox-instagram A1: a story reply keeps the story it answers and says so, even once the story is gone", () => {
+    expect(messageRows(fact({ messageKind: "story-reply", text: "love it", storyRef: "S1", attachments: [file("https://story")] }))).toEqual([
+      { part: "", kind: "TEXT", label: NAMED_LINE.STORY_REPLY, text: "love it", attachmentRef: "https://story" },
+    ]);
+    expect(messageRows(fact({ messageKind: "story-reply", text: "love it", storyRef: "S1" }))[0]).toMatchObject({ label: NAMED_LINE.STORY_REPLY, attachmentRef: null });
+  });
+
+  it("inbox-instagram A1: a story mention is its named line, keeping the story to show", () => {
+    expect(messageRows(fact({ messageKind: "story-mention", storyRef: "https://m", attachments: [file("https://m")] }))).toEqual([
+      { part: "", kind: "UNSUPPORTED", label: NAMED_LINE.STORY_MENTION, text: null, attachmentRef: "https://m" },
+    ]);
+  });
 });
 
 describe("previewOf", () => {

@@ -116,7 +116,7 @@ describe("Instagram into facts", () => {
     const [dm] = translateEvent(instagram("messaging.message", { sender: { id: "P1" }, recipient: { id: "IG1" }, message: { mid: "m1", text: "price?" } }));
     expect(dm).toMatchObject({ kind: FACT_KIND.INBOUND_MESSAGE, messageKind: MESSAGE_KIND.TEXT, personKey: "P1", messageId: "m1" });
     const [story] = translateEvent(instagram("messaging.message", { sender: { id: "P1" }, recipient: { id: "IG1" }, message: { mid: "m2", text: "this?", reply_to: { story: { id: "S1", url: "https://x" } } } }));
-    expect(story).toMatchObject({ messageKind: MESSAGE_KIND.STORY_REPLY, storyRef: "S1" });
+    expect(story).toMatchObject({ messageKind: MESSAGE_KIND.STORY_REPLY, storyRef: "S1", text: "this?" });
     const [echo] = translateEvent(instagram("messaging.message", { sender: { id: "IG1" }, recipient: { id: "P1" }, message: { mid: "m3", text: "yes", is_echo: true } }));
     expect(echo).toMatchObject({ kind: FACT_KIND.OUTBOUND_ECHO, personKey: "P1" });
   });
@@ -145,8 +145,18 @@ describe("Instagram into facts", () => {
     expect(fact).toMatchObject({ kind: FACT_KIND.INBOUND_MESSAGE, messageKind: MESSAGE_KIND.BUTTON, buttonPayload: "Q_DELIVERY" });
   });
 
-  it("a read receipt yields nothing for now", () => {
-    expect(translateEvent(instagram("messaging.read", { sender: { id: "P1" }, read: { mid: "m1" } }))).toEqual([]);
+  it("a story reply carries the story's picture, so the thread shows what was answered (inbox-instagram A1, D1)", () => {
+    const [story] = translateEvent(instagram("messaging.message", { sender: { id: "P1" }, message: { mid: "m2", text: "this?", reply_to: { story: { id: "S1", url: "https://story" } } } }));
+    expect(story).toMatchObject({ storyRef: "S1", attachments: [{ ref: "https://story" }] });
+    const [bare] = translateEvent(instagram("messaging.message", { sender: { id: "P1" }, message: { mid: "m4", text: "hi", reply_to: { story: { id: "S2" } } } }));
+    expect(bare).toMatchObject({ storyRef: "S2", attachments: [] });
+  });
+
+  it("a seen event reads the message it names (inbox-instagram A1)", () => {
+    const [seen] = translateEvent(instagram("messaging.read", { sender: { id: "P1" }, recipient: { id: "IG1" }, read: { mid: "m1" } }));
+    expect(seen).toMatchObject({ kind: FACT_KIND.MESSAGE_STATUS, messageId: "m1", status: "read", recipientKey: "P1", callbackRef: null });
+    expect(socialFact.safeParse(seen).success).toBe(true);
+    expect(translateEvent(instagram("messaging.read", { sender: { id: "P1" }, read: {} }))).toEqual([]);
   });
 
   it("every fact from every case parses as a social fact", () => {
