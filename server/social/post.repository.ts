@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import { POST_STATE } from "./post.types";
+import { POST_DESTINATION_STATE, POST_STATE, POST_TAB, type PostState, type PostTab } from "./post.types";
 
 /** The one way to reach `Post` (ADR-0003). Every read and write is scoped by the shop. */
 
@@ -26,6 +26,60 @@ const ROW = {
 
 export type PostRow = Prisma.PostGetPayload<{ select: typeof ROW }>;
 
+/** A post may be scheduled again (edited) or cancelled only before its publish starts (D3, R10). */
+const OPEN_STATES = [POST_STATE.DRAFT, POST_STATE.SCHEDULED, POST_STATE.SAVED];
+const CANCELLABLE_STATES = [POST_STATE.SCHEDULED, POST_STATE.SAVED];
+
+const PUBLISH_ROW = {
+  id: true,
+  orgId: true,
+  version: true,
+  caption: true,
+  mediaIds: true,
+  productIds: true,
+  destinations: { select: { id: true, kind: true, state: true, fields: true, attempts: true }, orderBy: { createdAt: "asc" } },
+} as const satisfies Prisma.PostSelect;
+export type PostPublishRow = Prisma.PostGetPayload<{ select: typeof PUBLISH_ROW }>;
+
+const LIST_ROW = {
+  id: true,
+  state: true,
+  caption: true,
+  mediaIds: true,
+  scheduledAt: true,
+  updatedAt: true,
+  destinations: {
+    select: { id: true, kind: true, state: true, permalink: true, errorCode: true, errorText: true, attempts: true, publishedAt: true },
+    orderBy: { createdAt: "asc" },
+  },
+} as const satisfies Prisma.PostSelect;
+export type PostListRow = Prisma.PostGetPayload<{ select: typeof LIST_ROW }>;
+
+/** Which posts each tab holds, what it sorts by and which way (D9; ux.md Posts page). */
+const failedDestination = { state: POST_DESTINATION_STATE.FAILED };
+const TABS: Record<PostTab, { where: Prisma.PostWhereInput; by: "scheduledAt" | "updatedAt"; dir: "asc" | "desc" }> = {
+  // A post with a failure is under Failed only, so no post counts in two tabs.
+  [POST_TAB.SAVED]: { where: { state: POST_STATE.SAVED, destinations: { none: failedDestination } }, by: "updatedAt", dir: "desc" },
+  [POST_TAB.SCHEDULED]: { where: { state: POST_STATE.SCHEDULED }, by: "scheduledAt", dir: "asc" },
+  [POST_TAB.PUBLISHED]: {
+    where: { state: { in: [POST_STATE.PUBLISHING, POST_STATE.DONE] }, destinations: { none: failedDestination } },
+    by: "scheduledAt",
+    dir: "desc",
+  },
+  [POST_TAB.FAILED]: {
+    where: { state: { notIn: [POST_STATE.DRAFT, POST_STATE.CANCELLED] }, destinations: { some: failedDestination } },
+    by: "scheduledAt",
+    dir: "desc",
+  },
+  [POST_TAB.DRAFTS]: { where: { state: POST_STATE.DRAFT }, by: "updatedAt", dir: "desc" },
+  [POST_TAB.CANCELLED]: { where: { state: POST_STATE.CANCELLED }, by: "updatedAt", dir: "desc" },
+};
+
+export interface PostListCursor {
+  at: Date;
+  id: string;
+}
+
 export const postRepository = {
   async find(orgId: string, id: string, db: PostDb = prisma): Promise<PostRow | null> {
     return await db.post.findFirst({ where: { id, orgId }, select: ROW });
@@ -48,5 +102,76 @@ export const postRepository = {
       data: { ...content, version: { increment: 1 } },
     });
     return count === 1;
+  },
+
+  /**
+   * Schedule, or schedule again after an edit (D3, Q16): the content, state and time land only at the
+   * version the composer saw and only before publishing starts; the version moves, so an older due job ends.
+   */
+  async scheduleIfVersion(
+    orgId: string,
+    id: string,
+    version: number,
+    content: PostContent,
+    plan: { state: PostState; scheduledAt: Date },
+    db: PostDb = prisma,
+  ): Promise<boolean> {
+    const { count } = await db.post.updateMany({
+      where: { id, orgId, version, state: { in: OPEN_STATES } },
+      data: { ...content, state: plan.state, scheduledAt: plan.scheduledAt, version: { increment: 1 } },
+    });
+    return count === 1;
+  },
+
+  /** Cancel (R10): kept as cancelled, never deleted (ADR-0032); the version moves so its due job ends. */
+  async cancelIfOpen(orgId: string, id: string, userId: string, db: PostDb = prisma): Promise<boolean> {
+    const { count } = await db.post.updateMany({
+      where: { id, orgId, state: { in: CANCELLABLE_STATES } },
+      data: { state: POST_STATE.CANCELLED, cancelledById: userId, version: { increment: 1 } },
+    });
+    return count === 1;
+  },
+
+  /**
+   * The due job's claim on the post (D4, A-D10): only at the version it was enqueued with. From here
+   * the post is locked against edits; a retry of the same job finds it PUBLISHING and carries on.
+   */
+  async startPublishing(id: string, version: number, db: PostDb = prisma): Promise<boolean> {
+    const { count } = await db.post.updateMany({
+      where: { id, version, state: { in: [POST_STATE.SCHEDULED, POST_STATE.PUBLISHING] } },
+      data: { state: POST_STATE.PUBLISHING },
+    });
+    return count === 1;
+  },
+
+  async settlePublishing(id: string, version: number, state: PostState, db: PostDb = prisma): Promise<void> {
+    await db.post.updateMany({ where: { id, version, state: POST_STATE.PUBLISHING }, data: { state } });
+  },
+
+  async findForPublishing(id: string, db: PostDb = prisma): Promise<PostPublishRow | null> {
+    return await db.post.findUnique({ where: { id }, select: PUBLISH_ROW });
+  },
+
+  /** One page of a tab by keyset on (sort time, id) (D9). */
+  async listTab(orgId: string, tab: PostTab, cursor: PostListCursor | null, take: number, db: PostDb = prisma): Promise<PostListRow[]> {
+    const { where, by, dir } = TABS[tab];
+    const beyond = dir === "asc" ? "gt" : "lt";
+    const after: Prisma.PostWhereInput | undefined = cursor
+      ? { OR: [{ [by]: { [beyond]: cursor.at } }, { [by]: cursor.at, id: { [beyond]: cursor.id } }] }
+      : undefined;
+    return await db.post.findMany({
+      where: { orgId, ...where, ...(after ? { AND: [after] } : {}) },
+      orderBy: [{ [by]: dir }, { id: dir }],
+      take,
+      select: LIST_ROW,
+    });
+  },
+
+  async countTab(orgId: string, tab: PostTab, db: PostDb = prisma): Promise<number> {
+    return await db.post.count({ where: { orgId, ...TABS[tab].where } });
+  },
+
+  sortTimeOf(tab: PostTab, row: Pick<PostListRow, "scheduledAt" | "updatedAt">): Date {
+    return (TABS[tab].by === "scheduledAt" ? row.scheduledAt : row.updatedAt) ?? row.updatedAt;
   },
 };

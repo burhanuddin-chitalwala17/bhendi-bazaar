@@ -145,6 +145,10 @@ folded "2 drafts" line atop Scheduled; cancelled posts as a folded "Cancelled" l
 - Toasts "Scheduled for <when>." "Saved. It's waiting for Instagram." "Posted." "Changes saved." "Post cancelled." "Draft deleted."
 - Draft errors (added in build, unit 1; decisions Q15): "This draft was changed on another screen. Showing the latest."
   (a save from an older version: the composer shows the newer draft), "A product isn't in your shop. Pick another."
+- Schedule errors (added in build, unit 2): "Posting here isn't available yet. Pick another place." (a destination whose
+  platform half is not built), "This can't be posted here. Pick an uploaded picture or video." (a linked video, or a
+  shape the place refuses), "This post isn't scheduled, so there's nothing to cancel.", and on a crash mid-publish
+  "Something went wrong while posting. Trying again."
 - Cancel sheet "Cancel this post?" · "It won't be published. You can duplicate it later." · "Cancel post" · "Keep it".
 
 ## Sign-off

@@ -249,8 +249,8 @@ export class MediaAssetRepository {
   }
 
   /** How many of these ids are ready assets in this org's library (post-composer D7). */
-  async countReady(orgId: string, ids: string[], db: MediaDb = prisma) {
-    return await db.mediaAsset.count({ where: { id: { in: ids }, orgId, state: MediaAssetState.READY } });
+  async readyKinds(orgId: string, ids: string[], db: MediaDb = prisma) {
+    return await db.mediaAsset.findMany({ where: { id: { in: ids }, orgId, state: MediaAssetState.READY }, select: { id: true, kind: true } });
   }
 
   /** Confirm only moves a PENDING row; a second confirm is a no-op reported as `false`. */

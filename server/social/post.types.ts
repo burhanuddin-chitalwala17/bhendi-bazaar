@@ -18,10 +18,52 @@ export const POST_DESTINATION_KIND = {
 export type PostDestinationKind = (typeof POST_DESTINATION_KIND)[keyof typeof POST_DESTINATION_KIND];
 export const POST_DESTINATION_KINDS = Object.values(POST_DESTINATION_KIND) as [PostDestinationKind, ...PostDestinationKind[]];
 
-/** Scheduling (U2) adds the rest of the A-D8 machine; a draft's destinations are only picked. */
+/**
+ * A destination's own state, the claimed row of A-D8: DRAFT until scheduled, then WAITING (its platform
+ * is not connected, Q13) or QUEUED; the due job claims it (CLAIMED) and the plug's answer settles it.
+ */
 export const POST_DESTINATION_STATE = {
   DRAFT: "DRAFT",
+  WAITING: "WAITING",
+  QUEUED: "QUEUED",
+  CLAIMED: "CLAIMED",
+  PUBLISHED: "PUBLISHED",
+  /** A Status handed to the shop to post by hand (whatsapp-status-kit D1). */
+  READY: "READY",
+  FAILED: "FAILED",
+  CANCELLED: "CANCELLED",
 } as const;
+export type PostDestinationState = (typeof POST_DESTINATION_STATE)[keyof typeof POST_DESTINATION_STATE];
+
+/** What a post is, derived from its media and never stored (D1, spec R2): a mix is no shape at all. */
+export const POST_SHAPE = {
+  IMAGE: "IMAGE",
+  CAROUSEL: "CAROUSEL",
+  REEL: "REEL",
+  MIXED: "MIXED",
+} as const;
+export type PostShape = (typeof POST_SHAPE)[keyof typeof POST_SHAPE];
+
+/** Instagram's caption limits, counted as typed (Q4); a story carries no caption. */
+export const POST_CAPTION_MAX = 2_200;
+export const POST_HASHTAGS_MAX = 30;
+/** Now, or any minute up to 60 days ahead (Q5). */
+export const POST_SCHEDULE_DAYS_MAX = 60;
+/** One try and three retries for a temporary failure, over about 30 minutes (R8, A-D8). */
+export const POST_PUBLISH_ATTEMPTS_MAX = 4;
+/**
+ * A claim older than this belongs to a run that died between claim and answer, and is taken again: past
+ * the longest a plug works on one destination (Instagram polls its container up to 5 minutes).
+ */
+export const POST_CLAIM_LEASE_MS = 15 * 60_000;
+
+/** What each picked library item is, for the shape (R2): a linked video or anything else is OTHER. */
+export const POST_MEDIA_KIND = {
+  IMAGE: "IMAGE",
+  VIDEO: "VIDEO",
+  OTHER: "OTHER",
+} as const;
+export type PostMediaKind = (typeof POST_MEDIA_KIND)[keyof typeof POST_MEDIA_KIND];
 
 /** Pictures in a carousel, and products a post is about (spec R2, R6). */
 export const POST_MEDIA_MAX = 10;
@@ -46,10 +88,69 @@ export interface PostDraftDTO {
   updatedAt: string;
 }
 
+/** One destination as the Posts page and the post detail show it (R8). */
+export interface PostDestinationDTO {
+  id: string;
+  kind: PostDestinationKind;
+  state: PostDestinationState;
+  permalink: string | null;
+  errorCode: string | null;
+  errorText: string | null;
+  /** Tries so far: a QUEUED destination with tries is Retrying (ux.md). */
+  attempts: number;
+  publishedAt: string | null;
+}
+
+export const POST_TAB = {
+  SAVED: "saved",
+  SCHEDULED: "scheduled",
+  PUBLISHED: "published",
+  FAILED: "failed",
+  DRAFTS: "drafts",
+  CANCELLED: "cancelled",
+} as const;
+export type PostTab = (typeof POST_TAB)[keyof typeof POST_TAB];
+export const POST_TABS = Object.values(POST_TAB) as [PostTab, ...PostTab[]];
+export const POST_LIST_PAGE_SIZE = 20;
+
+/** A row of the Posts page (D9): the worst destination is the line, "1 of 2 failed" (R8). */
+export interface PostListRowDTO {
+  id: string;
+  state: PostState;
+  captionLine: string;
+  firstMediaId: string | null;
+  mediaCount: number;
+  /** When it goes or went (UTC ISO); null for a draft or a Saved post with no time. */
+  scheduledAt: string | null;
+  /** Published only: the IST Monday ("2026-11-23") of its week, for "This week", "Last week" (ux.md). */
+  week: string | null;
+  destinations: PostDestinationDTO[];
+  worst: PostDestinationState | null;
+  failed: number;
+}
+
+export interface PostListPageDTO {
+  rows: PostListRowDTO[];
+  nextCursor: string | null;
+}
+
+export type PostTabCounts = Record<PostTab, number>;
+
 export const POST_COPY = {
   notFound: "Post not found",
   stale: "This draft was changed on another screen. Showing the latest.",
   notEditable: "This post has started publishing and can't be changed now.",
   mediaNotInLibrary: "This picture was deleted from your library. Pick another.",
   productNotYours: "A product isn't in your shop. Pick another.",
+  notCancellable: "This post isn't scheduled, so there's nothing to cancel.",
+  noPicture: "Pick at least one picture.",
+  noDestination: "Pick where to post.",
+  captionTooLong: "Captions can be up to 2,200 characters.",
+  tooManyHashtags: "Up to 30 hashtags.",
+  timeInPast: "Pick a time in the future.",
+  timeTooFar: "You can schedule up to 60 days ahead.",
+  mixedMedia: "A carousel takes pictures only. Remove the video or pick it alone for a reel.",
+  notPostable: "This can't be posted here. Pick an uploaded picture or video.",
+  placeUnavailable: "Posting here isn't available yet. Pick another place.",
+  publishCrashed: "Something went wrong while posting. Trying again.",
 } as const;

@@ -1,11 +1,29 @@
+import { MediaAssetKind } from "@prisma/client";
 import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { productService } from "@server/catalog/product.service";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
+import { fromIndiaMinute } from "@server/shared/india-time";
+import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { prisma } from "@server/shared/prisma";
-import type { PostDraftInput, PostDraftSaveInput } from "@/lib/validation/schemas/post.schema";
+import type { PostDraftInput, PostDraftSaveInput, PostScheduleInput } from "@/lib/validation/schemas/post.schema";
+import { destinationPlug } from "./destinations";
+import { publishDueSpec } from "./post-publish.job";
+import { captionProblem, postShape, scheduleTimeProblem } from "./post-rules";
 import { postDestinationRepository } from "./post-destination.repository";
 import { postRepository, type PostContent, type PostRow } from "./post.repository";
-import { POST_COPY, POST_STATE, type PostDestinationKind, type PostDraftDTO, type PostState } from "./post.types";
+import {
+  POST_COPY,
+  POST_DESTINATION_KIND,
+  POST_DESTINATION_STATE,
+  POST_MEDIA_KIND,
+  POST_SHAPE,
+  POST_STATE,
+  type PostDestinationKind,
+  type PostDestinationState,
+  type PostDraftDTO,
+  type PostMediaKind,
+  type PostState,
+} from "./post.types";
 
 /** Drafts and autosave (social-selling/post-composer D1, D3; spec R1, R6, R10). */
 
@@ -25,7 +43,8 @@ function toDto(row: PostRow): PostDraftDTO {
 
 /** A post names only its own shop's library and products, never another's (R1, R6). */
 async function assertOwned(orgId: string, content: PostContent): Promise<void> {
-  if (!(await mediaAssetService.allReadyInLibrary(orgId, content.mediaIds))) {
+  const ready = await mediaAssetService.readyKindsInLibrary(orgId, content.mediaIds);
+  if (ready.size !== new Set(content.mediaIds).size) {
     throw new DomainError(POST_COPY.mediaNotInLibrary, { field: "mediaIds" });
   }
   if (content.productIds.length === 0) return;
@@ -43,6 +62,65 @@ const contentOf = (input: PostDraftInput): PostContent => ({
   mediaIds: input.mediaIds,
   productIds: input.productIds,
 });
+
+/** A destination nothing has been tried on yet: schedule and cancel may move it (D3). */
+const OPEN_DESTINATION: readonly PostDestinationState[] = [
+  POST_DESTINATION_STATE.DRAFT,
+  POST_DESTINATION_STATE.QUEUED,
+  POST_DESTINATION_STATE.WAITING,
+];
+
+async function assertNothingTried(postId: string, tx: Parameters<typeof postDestinationRepository.statesOf>[1]): Promise<void> {
+  const states = await postDestinationRepository.statesOf(postId, tx);
+  if (states.some((s) => !OPEN_DESTINATION.includes(s))) throw new ConflictError(POST_COPY.notEditable);
+}
+
+const mediaKind = (kind: MediaAssetKind | undefined): PostMediaKind =>
+  kind === MediaAssetKind.IMAGE ? POST_MEDIA_KIND.IMAGE : kind === MediaAssetKind.VIDEO ? POST_MEDIA_KIND.VIDEO : POST_MEDIA_KIND.OTHER;
+
+type DestinationPlan = { kind: PostDestinationKind; state: PostDestinationState };
+
+/**
+ * Everything schedule checks before it writes (D3; R2, R4, R7, Q4, Q5, Q13): a picture and a place, the
+ * caption's limits where a caption shows, the time, each destination's plug taking the shape and its own
+ * fields, and whether its platform is connected. A refusal names the field to fix.
+ */
+async function planSchedule(orgId: string, stored: PostRow, input: PostScheduleInput, now: Date): Promise<{ at: Date; plan: DestinationPlan[] }> {
+  const content = contentOf(input);
+  if (content.mediaIds.length === 0) throw new DomainError(POST_COPY.noPicture, { field: "mediaIds" });
+  if (input.destinations.length === 0) throw new DomainError(POST_COPY.noDestination, { field: "destinations" });
+  await assertOwned(orgId, content);
+  // A story shows no caption (ux.md), so only a place that shows one holds it to Instagram's limits.
+  if (input.destinations.some((k) => k !== POST_DESTINATION_KIND.IG_STORY)) {
+    const problem = captionProblem(content.caption);
+    if (problem) throw new DomainError(problem, { field: "caption" });
+  }
+  let at = now;
+  if (input.at) {
+    const picked = fromIndiaMinute(input.at);
+    const problem = scheduleTimeProblem(picked, now);
+    if (problem) throw new DomainError(problem, { field: "at" });
+    if (picked > now) at = picked;
+  }
+  const kinds = await mediaAssetService.readyKindsInLibrary(orgId, content.mediaIds);
+  const mediaKinds = content.mediaIds.map((m) => mediaKind(kinds.get(m)));
+  const shape = postShape(mediaKinds);
+  const storedFields = new Map(stored.destinations.map((d) => [d.kind, d.fields]));
+  const plan: DestinationPlan[] = [];
+  for (const kind of input.destinations) {
+    const plug = destinationPlug(kind);
+    if (!plug) throw new DomainError(POST_COPY.placeUnavailable, { field: "destinations" });
+    if (!plug.accepts(shape)) {
+      const mixed = shape === POST_SHAPE.MIXED && !mediaKinds.includes(POST_MEDIA_KIND.OTHER);
+      throw new DomainError(mixed ? POST_COPY.mixedMedia : POST_COPY.notPostable, { field: "mediaIds" });
+    }
+    const fields = plug.fieldsSchema.safeParse(storedFields.get(kind) ?? {});
+    if (!fields.success) throw new DomainError(fields.error.issues[0]?.message ?? POST_COPY.placeUnavailable, { field: "destinations" });
+    const waiting = await plug.connectionNeeded(orgId);
+    plan.push({ kind, state: waiting ? POST_DESTINATION_STATE.WAITING : POST_DESTINATION_STATE.QUEUED });
+  }
+  return { at, plan };
+}
 
 async function read(orgId: string, id: string): Promise<PostDraftDTO> {
   const row = await postRepository.find(orgId, id);
@@ -96,5 +174,45 @@ export const postService = {
       return created;
     });
     return await read(orgId, newId);
+  },
+
+  /**
+   * Schedule, now or at a minute in IST (D3, Q13, Q16). Editing a scheduled post is scheduling it again
+   * from the version the composer saw. In one transaction: the post's content, state and time, each
+   * destination QUEUED (connected) or WAITING (not), and the due job carrying the new version.
+   */
+  async schedule(orgId: string, id: string, input: PostScheduleInput, now: Date = new Date()): Promise<PostDraftDTO> {
+    const stored = await postRepository.find(orgId, id);
+    if (!stored) throw new NotFoundError(POST_COPY.notFound);
+    // Stale first, so the composer re-reads rather than fixing a field on an old copy; the update re-checks.
+    if (stored.version !== input.version) throw new ConflictError(POST_COPY.stale);
+    const { at, plan } = await planSchedule(orgId, stored, input, now);
+    const queued = plan.some((p) => p.state === POST_DESTINATION_STATE.QUEUED);
+    // Nothing connected: kept under Saved with its time, published only when the shop releases it (Q13).
+    const state = queued ? POST_STATE.SCHEDULED : POST_STATE.SAVED;
+    const scheduled = await prisma.$transaction(async (tx) => {
+      if (!(await postRepository.scheduleIfVersion(orgId, id, input.version, contentOf(input), { state, scheduledAt: at }, tx))) return false;
+      await assertNothingTried(id, tx);
+      await postDestinationRepository.plan(id, plan, tx);
+      if (queued) await enqueue(tx, publishDueSpec, { postId: id, orgId, version: input.version + 1 }, { startAfter: at });
+      return true;
+    });
+    if (scheduled) return await read(orgId, id);
+    const current = await read(orgId, id);
+    const open = current.state === POST_STATE.DRAFT || current.state === POST_STATE.SCHEDULED || current.state === POST_STATE.SAVED;
+    throw new ConflictError(open ? POST_COPY.stale : POST_COPY.notEditable);
+  },
+
+  /** Cancel (R10, A4): kept as cancelled with who did it; refused once publishing has started. */
+  async cancel(orgId: string, userId: string, id: string): Promise<PostDraftDTO> {
+    const cancelled = await prisma.$transaction(async (tx) => {
+      if (!(await postRepository.cancelIfOpen(orgId, id, userId, tx))) return false;
+      await assertNothingTried(id, tx);
+      await postDestinationRepository.cancelOpen(id, tx);
+      return true;
+    });
+    const current = await read(orgId, id);
+    if (cancelled || current.state === POST_STATE.CANCELLED) return current;
+    throw new ConflictError(current.state === POST_STATE.DRAFT ? POST_COPY.notCancellable : POST_COPY.notEditable);
   },
 };

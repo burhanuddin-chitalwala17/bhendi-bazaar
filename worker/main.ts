@@ -36,6 +36,7 @@ import "@server/requests/requests.jobs";
 import "@server/notifications/notifications.jobs";
 import "@server/checkout/fulfilment.jobs";
 import "@server/audience/audience.jobs";
+import "@server/social/social.jobs";
 
 const VERSION = process.env.WORKER_VERSION ?? "dev";
 

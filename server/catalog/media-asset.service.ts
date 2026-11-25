@@ -429,9 +429,10 @@ export const mediaAssetService = {
     return await mediaAssetRepository.findReadyImage(orgId, source);
   },
 
-  /** Whether every id is a ready asset in this org's library: a post names only its own (post-composer D7). */
-  async allReadyInLibrary(orgId: string, ids: string[]): Promise<boolean> {
-    return ids.length === 0 || (await mediaAssetRepository.countReady(orgId, [...new Set(ids)])) === new Set(ids).size;
+  /** Ready library assets by id, with kind (post-composer D7). */
+  async readyKindsInLibrary(orgId: string, ids: string[]): Promise<Map<string, MediaAssetKind>> {
+    const rows = ids.length ? await mediaAssetRepository.readyKinds(orgId, [...new Set(ids)]) : [];
+    return new Map(rows.map((a) => [a.id, a.kind]));
   },
 
   /**

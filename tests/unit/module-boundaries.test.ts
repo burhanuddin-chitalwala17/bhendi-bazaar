@@ -109,7 +109,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   // consent-core D2: `may` and the consent commands, through the service and types only.
   audience: [],
   // social-selling A-Q7: a platform-free tool; its services and types only.
-  social: [],
+  // The plug contract a destination's platform half implements (post-composer D2).
+  social: ["destinations"],
   // social-selling inbox-core: services and types only; its repositories and sinks stay inside.
   inbox: [],
   // whatsapp-sending D1: the send port and messaging settings, through the services and types only.

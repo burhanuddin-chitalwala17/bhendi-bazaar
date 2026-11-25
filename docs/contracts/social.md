@@ -17,3 +17,18 @@ answers `{ post }`, or 409 when the version is stale or the post is no longer a 
 `GET …/posts/{id}` answers the stored `{ post }`. `POST …/posts/{id}/duplicate` answers 201 `{ post }`, a new draft.
 A picture not ready in the shop's library is 400 on `mediaIds`, another shop's product 400 on `productIds`.
 Every route needs Social selling.
+
+`POST …/posts/{id}/schedule` takes `postScheduleSchema` (the draft's fields, `version`, and `at`: an IST minute
+`"2026-11-28T18:00"` or null for now) and answers `{ post }` with `state` `SCHEDULED`, or `SAVED` when no picked
+destination's platform is connected (Q13). It is also how a scheduled post is edited (Q16); 409 when the version is
+stale or publishing has started; 400 naming `mediaIds`, `destinations`, `caption` or `at` for what cannot publish.
+`POST …/posts/{id}/cancel` answers `{ post }` with `state` `CANCELLED` (again on a repeat), 409 once publishing started.
+
+**`PostDestinationPlug`** (`server/social/destinations.ts`, D2) is what a destination's platform half implements:
+`kind`, `accepts(shape)`, `fieldsSchema`, `connectionNeeded(orgId)`, and `publish(DestinationToPublish)` answering a
+`PublishOutcome`: `published` (platform id, permalink), `ready` (a Status handed to the shop), `waiting` (not connected
+at its time; not retried) or `failed` (our code and words, `temporary` retried three times).
+
+The Posts page reads **`PostListPageDTO`** (`rows` of `PostListRowDTO`: caption's first line, first picture, its
+`PostDestinationDTO`s, `worst`, `failed`, and `week` on Published; `nextCursor`) and **`PostTabCounts`** from
+`server/social/posts.read.ts` (D9).

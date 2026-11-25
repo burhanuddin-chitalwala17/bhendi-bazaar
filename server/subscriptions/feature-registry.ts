@@ -41,6 +41,8 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/inbox/conversations/[id]/messages": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/inbox/messages/[id]/undo": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/inbox/messages/[id]/retry": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/posts/[id]/schedule": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/posts/[id]/cancel": { feature: FEATURE.SOCIAL_SELLING },
 
   "GET /api/org/[orgId]/channels/[channel]/connect": CH,
   "GET /api/org/[orgId]/channels/instagram/connect": { feature: FEATURE.SOCIAL_SELLING },
@@ -182,6 +184,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   },
   "channels.meta-retention": { core: "Deletes raw events past 30 days for every account: a promise to the people in them, whatever the plan." },
   "channels.meta-sweep": { core: "Re-asks drains and deletion requests a lost job left behind; each does only what was already owed." },
+  "social.publish-due": { core: "Publishes only what the shop scheduled while it held Social selling; schedule is refused without it (the route's lock)." },
   "channels.delete-person": { core: "A person's deletion request is the law's and Meta's, whatever any shop's plan." },
   "image.enhance": { core: "Work already queued finishes after a lock (Q12); new work is refused at request." },
   "requests.listing-complaints": { core: "Raised only for holders: channels refuses the listing work that would complain (D5)." },

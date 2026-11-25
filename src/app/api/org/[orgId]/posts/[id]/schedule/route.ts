@@ -1,0 +1,15 @@
+/** POST /api/org/[orgId]/posts/[id]/schedule - the whole post, now or at an IST minute; also how a scheduled post is edited (D3, Q16). */
+
+import { NextResponse } from "next/server";
+import { withOrg } from "@/lib/org-auth";
+import { postService } from "@server/social/post.service";
+import { FEATURE } from "@server/subscriptions/feature-access.types";
+import { postScheduleSchema } from "@/lib/validation/schemas/post.schema";
+
+export const POST = withOrg<{ orgId: string; id: string }>(
+  async (request, scope, params) => {
+    const body = postScheduleSchema.parse(await request.json());
+    return NextResponse.json({ post: await postService.schedule(scope.orgId, params.id, body) });
+  },
+  { feature: FEATURE.SOCIAL_SELLING },
+);

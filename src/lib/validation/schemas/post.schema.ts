@@ -26,3 +26,12 @@ export const postDraftSaveSchema = postDraftSchema.extend({
   version: z.number().int().min(0),
 });
 export type PostDraftSaveInput = z.infer<typeof postDraftSaveSchema>;
+
+/**
+ * Schedule (D3, decisions Q16): the whole post as the composer holds it, its version, and when — a
+ * minute in IST ("2026-11-28T18:00"), or null for now. Editing a scheduled post is scheduling it again.
+ */
+export const postScheduleSchema = postDraftSaveSchema.extend({
+  at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Pick a time.").nullable(),
+});
+export type PostScheduleInput = z.infer<typeof postScheduleSchema>;

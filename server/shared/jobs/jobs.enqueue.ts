@@ -31,6 +31,8 @@ export async function enqueue<T>(
     ...(priority !== undefined ? { priority } : {}),
     ...(options.startAfter ? { startAfter: options.startAfter } : {}),
     ...(definition.retry ? { retryLimit: definition.retry.limit, retryDelay: definition.retry.delaySeconds, retryBackoff: true } : {}),
+    // A thing that happens at a time (social-selling A-D10): the row carries its version, so a stale one ends.
+    ...(options.startAfter ? { startAfter: options.startAfter } : {}),
   });
   if (!id) throw new Error(`Job "${definition.type}" was not accepted by the queue`);
   return id;

@@ -789,6 +789,7 @@ model User {
   featuresChanged      OrgFeature[]
   productsLastEdited   Product[]           @relation("ProductLastEditedBy")
   postsCreated         Post[]              @relation("PostCreatedBy")
+  postsCancelled       Post[]              @relation("PostCancelledBy")
 
   @@index([platformRole])
   @@index([isBlocked])
@@ -3652,6 +3653,9 @@ model Post {
   scheduledAt DateTime?
   createdById String
   createdBy   User      @relation("PostCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  /// Who cancelled it: "Cancelled by Farida · 27 Nov" (ux.md, decisions Q18).
+  cancelledById String?
+  cancelledBy User?     @relation("PostCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -3668,7 +3672,7 @@ model PostDestination {
   post        Post      @relation(fields: [postId], references: [id], onDelete: Restrict)
   /// `POST_DESTINATION_KIND`: IG_FEED, IG_STORY, WA_STATUS.
   kind        String
-  /// `POST_DESTINATION_STATE`, DRAFT until the post is scheduled.
+  /// `POST_DESTINATION_STATE`: DRAFT until the post is scheduled, then the A-D8 machine (D3, D4).
   state       String    @default("DRAFT")
   /// The destination plug's own fields, checked by that plug's schema (D2).
   fields      Json      @default("{}")
@@ -3677,6 +3681,8 @@ model PostDestination {
   errorCode   String?
   errorText   String?
   attempts    Int       @default(0)
+  /// When the due job claimed it; a claim older than the lease is a crashed run's and is taken again (A-D8).
+  claimedAt   DateTime?
   publishedAt DateTime?
   /// Who marked a Status as posted by hand (whatsapp-status-kit).
   markedById  String?
