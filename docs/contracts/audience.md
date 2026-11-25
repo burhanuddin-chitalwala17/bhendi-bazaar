@@ -18,3 +18,14 @@ order, message, file or attestation as a JSON object) and an optional `tx`, and 
 **`ConsentChangeResult`** (`changed`, `state`); `changed: false` when the state already held or an upload met a
 STOP. A shop's id on another shop's contact is 404. **`history(orgId, contactId, limit?)`** answers
 **`ConsentHistoryEntryDTO[]`** (`channel`, `change`, `source`, `evidence`, `at`), newest first. **`isShopContact(orgId, contactId, tx?)`** answers whether the contact is that shop's own.
+**`ConsentHistoryEntryDTO[]`** (`channel`, `change`, `source`, `evidence`, `at`), newest first.
+
+**`claimFirstOffer(orgId, contactId, tx?)`** answers `true` once ever per contact, to the one caller that set its
+`firstOfferAt` (D5, Q11): only the shop's own contact with no WhatsApp answer for that shop. The first offer's buttons
+carry **`firstOfferPayload(answer, contactId)`** (`FO_YES:<id>`, `FO_STOP:<id>`, `FIRST_OFFER_ANSWER`), read back by
+**`parseFirstOfferPayload`**, which answers `null` for anything else (`server/audience/first-offer.ts`).
+**`forgetPerson(PersonRef)`** (`phoneE164` and/or `bsuid`) deletes the person's contact at every shop with its
+consents and history, leaves a stop marker per sender that held them on each channel, and answers **`ForgetResult`**
+(`contacts`, `markers`); idempotent. **`forgottenAmong(sender, phonesE164)`** answers the subset a deletion request
+removed from that sender, skipping numbers not in E.164, and **`isForgottenBsuid(sender, bsuid)`** the same for a
+business-scoped id: an upload and the phone-contact sync both check them before creating a contact (D6, Q10, Q13).

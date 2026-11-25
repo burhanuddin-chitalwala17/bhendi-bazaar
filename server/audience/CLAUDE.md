@@ -11,8 +11,8 @@ A shop's contacts and their marketing consent: who said yes to whom, on which ch
 It answers one question for the platform, *may this sender message this person on this channel?*
 
 ## Boundaries
-**Owns:** `Contact` (one person known to one shop), `ConsentEvent` (the append-only log) and `Consent` (its
-current-state projection). **Does not own:** sending, counting sends or caps (campaigns), the chat (inbox).
+**Owns:** `Contact` (one person known to one shop), `ConsentEvent` (the append-only log), `Consent` (its
+current-state projection) and `StopMarker` (what a deletion request leaves). **Does not own:** sending, counting sends or caps (campaigns), the chat (inbox).
 
 ## Rules
 - **A contact belongs to one shop** (R1). A shop is answered, and may record, only about its own contacts;
@@ -23,12 +23,21 @@ current-state projection). **Does not own:** sending, counting sends or caps (ca
 - **An upload never revives a STOP** (R5); every other opt-in source may (`consent-rules.ts`).
 - **Every marketing sender calls `audienceService.may` inside its own transaction** (D2), so a STOP
   committed first wins.
+- **A first offer is claimed before it is sent, once ever** (D5): `claimFirstOffer` is a conditional update.
+- **A deletion request leaves only stop markers** (D6, Q10): the phone as an HMAC under `CONTACT_HASH_KEY`, which is
+  never rotated. **Anything that creates a contact from an upload or a phone sync checks `forgottenAmong` or
+  `isForgottenBsuid` first.** Consent history past three years after its contact's last change is deleted by the
+  daily retention pass, except the event a STOP stands on (Q16).
 
 ## Structure
 | Path | Holds |
 |---|---|
 | `consent.types.ts` | The closed sets, `MayAnswer`, the DTOs |
 | `consent-rules.ts` | `answerMay`, `nextConsent`: the pure rules |
-| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact` |
+| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `claimFirstOffer`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
+| `first-offer.ts` | The first offer's button payloads |
+| `phone-hash.ts` | The stop marker's keyed phone hash |
+| `audience.jobs.ts` | Registers the retention pass (imported by the worker) |
 | `contact.repository.ts` | The one repository of `Contact` |
 | `consent.repository.ts` | The one writer of `ConsentEvent` and `Consent` |
+| `stop-marker.repository.ts` | The one repository of `StopMarker` |

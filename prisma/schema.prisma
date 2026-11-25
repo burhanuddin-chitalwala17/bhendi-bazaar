@@ -2923,6 +2923,8 @@ model ConsentEvent {
   projections Consent[]
 
   @@index([contactId, at])
+  /// Retention reads events past three years by time (consent-core D6).
+  @@index([at])
 }
 
 /// The current state per (contact, sender, channel), written only in the transaction that appends its
@@ -2941,6 +2943,21 @@ model Consent {
 
   @@id([contactId, sender, channel])
   @@index([sender, channel, state])
+}
+
+/// What a deletion request leaves (consent-core D6, Q10): that this phone stopped this sender on this
+/// channel, so an upload cannot re-add them. The phone is kept only as an HMAC; nothing else of them.
+model StopMarker {
+  /// A shop's org id, or `PLATFORM` for Bhendi Bazaar.
+  sender    String
+  /// `CONSENT_CHANNEL`: WHATSAPP, EMAIL.
+  channel   String
+  /// HMAC-SHA256 under `CONTACT_HASH_KEY`, hex, of the E.164 number, or of `bsuid:<id>` for a person
+  /// known only by WhatsApp's business-scoped id (Q13).
+  phoneHash String
+  at        DateTime @default(now())
+
+  @@id([sender, phoneHash, channel])
 }
 
 /// One listing a shop has on a marketplace, as the marketplace reported it (channel-import D1).

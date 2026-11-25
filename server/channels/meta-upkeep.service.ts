@@ -1,5 +1,6 @@
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { prisma } from "@server/shared/prisma";
+import { allRetainers } from "@server/shared/social-events/retention";
 import { dataDeletionRepository } from "./data-deletion.repository";
 import { deletePersonSpec } from "./data-deletion.job";
 import { metaDrainService } from "./meta-drain.service";
@@ -43,6 +44,25 @@ export const metaUpkeepService = {
     const counts = await metaUnroutedRepository.deleteBefore(new Date(now.getTime() - COUNT_DAYS * DAY_MS).toISOString().slice(0, 10));
     if (unhanded > 0) console.error(JSON.stringify({ scope: "meta.retention", unhanded }));
     return { events, unhanded, counts };
+  },
+
+  /**
+   * Every other domain's social retention (social-selling D15). One failing never stops the rest;
+   * the job then throws, so the queue retries, and each retainer is idempotent.
+   */
+  async retainers(now = new Date()): Promise<Record<string, number>> {
+    const deleted: Record<string, number> = {};
+    let failed = 0;
+    for (const retainer of allRetainers()) {
+      try {
+        deleted[retainer.name] = await retainer.run(now);
+      } catch (error) {
+        failed += 1;
+        console.error(JSON.stringify({ scope: "social.retention", retainer: retainer.name, error: error instanceof Error ? error.name : "error" }));
+      }
+    }
+    if (failed > 0) throw new Error(`${failed} retention pass(es) failed`);
+    return deleted;
   },
 
   async sweep(now = new Date()): Promise<{ drains: number; deletions: number }> {

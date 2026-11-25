@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@server/shared/prisma";
 import {
+  CONSENT_STATE,
   isConsentState,
   PLATFORM_SENDER,
   type ConsentChange,
@@ -74,5 +75,26 @@ export const consentRepository = {
     });
     // The migration's CHECK constraints hold `channel` and `change` to their closed sets.
     return rows as ConsentHistoryEntryDTO[];
+  },
+
+  /** Every sender holding a consent on these contacts, platform included. */
+  async sendersFor(tx: Prisma.TransactionClient, contactIds: string[]): Promise<Sender[]> {
+    const rows = await tx.consent.findMany({ where: { contactId: { in: contactIds } }, select: { sender: true }, distinct: ["sender"] });
+    return rows.map((r) => r.sender);
+  },
+
+  /**
+   * One batch of retention (D6, Q10): events of contacts whose last change is before `cutoff`, except
+   * the event a STOP stands on, so a stop outlives its history and no upload revives it (R5, Q16).
+   */
+  async deleteExpired(cutoff: Date, batch: number): Promise<number> {
+    return prisma.$executeRaw`
+      DELETE FROM "ConsentEvent" WHERE "id" IN (
+        SELECT e."id" FROM "ConsentEvent" e
+        WHERE e."at" < ${cutoff}
+          AND NOT EXISTS (SELECT 1 FROM "ConsentEvent" n WHERE n."contactId" = e."contactId" AND n."at" >= ${cutoff})
+          AND NOT EXISTS (SELECT 1 FROM "Consent" c WHERE c."sourceEventId" = e."id" AND c."state" = ${CONSENT_STATE.STOPPED})
+        LIMIT ${batch}
+      )`;
   },
 };

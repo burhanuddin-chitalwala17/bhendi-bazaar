@@ -1,23 +1,32 @@
 import type { Prisma } from "@prisma/client";
 
-import { NotFoundError } from "@server/shared/domain-error";
+import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { answerMay, nextConsent } from "./consent-rules";
 import { consentRepository } from "./consent.repository";
 import { contactRepository } from "./contact.repository";
+import { bsuidHash, isE164, phoneHash } from "./phone-hash";
+import { stopMarkerRepository } from "./stop-marker.repository";
 import {
   CONSENT_CHANGE,
+  CONSENT_CHANNEL,
   PLATFORM_SENDER,
   type ConsentChange,
   type ConsentChangeInput,
   type ConsentChangeResult,
   type ConsentChannel,
   type ConsentHistoryEntryDTO,
+  type ForgetResult,
   type MayAnswer,
+  type PersonRef,
   type Sender,
 } from "./consent.types";
 
 const CONTACT_NOT_FOUND = "Contact not found";
+/** Q10: consent history is kept three years after its last change. */
+export const RETENTION_YEARS = 3;
+const RETENTION_BATCH = 1_000;
+const RETENTION_PAUSE_MS = 200;
 
 async function change(input: ConsentChangeInput, kind: ConsentChange, tx: Prisma.TransactionClient): Promise<ConsentChangeResult> {
   const orgId = await contactRepository.orgOf(input.contactId, tx);
@@ -32,6 +41,8 @@ async function change(input: ConsentChangeInput, kind: ConsentChange, tx: Prisma
   await consentRepository.append(tx, { ...input, change: kind, state: next, at: new Date() });
   return { changed: true, state: next };
 }
+
+const present = (...values: (string | null | undefined)[]): string[] => [...new Set(values.filter((v): v is string => !!v))];
 
 const inTransaction = <T>(tx: Prisma.TransactionClient | undefined, run: (tx: Prisma.TransactionClient) => Promise<T>) =>
   tx ? run(tx) : prisma.$transaction(run);
@@ -66,5 +77,66 @@ export const audienceService = {
   /** Whether the contact is this shop's own (R1): a sender writes nothing about another shop's. */
   async isShopContact(orgId: string, contactId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
     return (await contactRepository.orgOf(contactId, tx)) === orgId;
+  },
+
+  /**
+   * The first offer's once-ever claim (D5, Q11), taken before the send: true only for the one caller
+   * that set it, on the shop's own contact with no WhatsApp answer yet.
+   */
+  async claimFirstOffer(orgId: string, contactId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
+    return contactRepository.claimFirstOffer(orgId, contactId, new Date(), tx);
+  },
+
+  /**
+   * A person's deletion request (D6, Q10): their contact at every shop goes, with its consents and
+   * history, and a stop marker per sender that held them is left, so no upload re-adds them. Idempotent.
+   */
+  async forgetPerson(person: PersonRef): Promise<ForgetResult> {
+    if (!person.phoneE164 && !person.bsuid) throw new DomainError("A deletion request names a phone or a WhatsApp id");
+    return prisma.$transaction(async (tx) => {
+      // A business-scoped id is one shop's; the phones it leads to find the person at every other shop.
+      const first = await contactRepository.findPerson({ phoneE164s: present(person.phoneE164), bsuids: present(person.bsuid) }, tx);
+      const contacts = await contactRepository.findPerson({ phoneE164s: present(person.phoneE164, ...first.map((c) => c.phoneE164)), bsuids: present(person.bsuid, ...first.map((c) => c.bsuid)) }, tx);
+      if (contacts.length === 0) return { contacts: 0, markers: 0 };
+      const ids = contacts.map((c) => c.id);
+      const senders = new Set<Sender>([...contacts.map((c) => c.orgId), ...(await consentRepository.sendersFor(tx, ids))]);
+      const hashes = [
+        ...present(person.phoneE164, ...contacts.map((c) => c.phoneE164)).map(phoneHash),
+        ...present(person.bsuid, ...contacts.map((c) => c.bsuid)).map(bsuidHash),
+      ];
+      const markers = hashes.flatMap((hash) =>
+        [...senders].flatMap((sender) => Object.values(CONSENT_CHANNEL).map((channel) => ({ sender, channel, phoneHash: hash }))),
+      );
+      const left = await stopMarkerRepository.leave(tx, markers, new Date());
+      return { contacts: await contactRepository.deleteMany(ids, tx), markers: left };
+    });
+  },
+
+  /**
+   * The phones among these a deletion request removed from this sender: an upload or a phone sync
+   * skips them (R8). A number not in E.164 is never marked, so it is not answered.
+   */
+  async forgottenAmong(sender: Sender, phonesE164: string[]): Promise<Set<string>> {
+    const byHash = new Map(phonesE164.filter(isE164).map((phone) => [phoneHash(phone), phone]));
+    const marked = await stopMarkerRepository.markedAmong(sender, [...byHash.keys()]);
+    return new Set([...marked].map((hash) => byHash.get(hash)!));
+  },
+
+  /** Whether a deletion request removed this business-scoped id from this sender: a phone sync skips it. */
+  async isForgottenBsuid(sender: Sender, bsuid: string): Promise<boolean> {
+    return (await stopMarkerRepository.markedAmong(sender, [bsuidHash(bsuid)])).size > 0;
+  },
+
+  /** Consent history past three years after its contact's last change, deleted in batches (D6, R8). */
+  async retention(now = new Date(), pauseMs = RETENTION_PAUSE_MS): Promise<number> {
+    const cutoff = new Date(now);
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() - RETENTION_YEARS);
+    let deleted = 0;
+    for (;;) {
+      const batch = await consentRepository.deleteExpired(cutoff, RETENTION_BATCH);
+      deleted += batch;
+      if (batch < RETENTION_BATCH) return deleted;
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    }
   },
 };

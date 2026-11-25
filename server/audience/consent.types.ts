@@ -102,3 +102,15 @@ export interface ConsentHistoryEntryDTO {
   evidence: Prisma.JsonValue;
   at: Date;
 }
+
+/** Whom a deletion request names: their phone, their WhatsApp business-scoped id, or both (D6). */
+export interface PersonRef {
+  phoneE164?: string;
+  bsuid?: string;
+}
+
+/** What a deletion request removed and left (Q10). */
+export interface ForgetResult {
+  contacts: number;
+  markers: number;
+}

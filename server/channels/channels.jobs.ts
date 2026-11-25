@@ -256,11 +256,13 @@ export const deletePersonJob = registerJob({
   },
 });
 
-/** Raw Meta events past 30 days deleted in batches (meta-foundation R11, Q2). */
+/** Raw Meta events past 30 days deleted in batches (meta-foundation R11, Q2), then every registered retainer. */
 export const metaRetentionJob = registerJob({
   ...metaRetentionSpec,
   handler: async ({ jobId }) => {
     console.log(`[jobs] channels.meta-retention ${jobId}: ${JSON.stringify(await metaUpkeepService.retention())}`);
+    // Consent history and the rest each domain registered (social-selling D15).
+    console.log(`[jobs] channels.meta-retention ${jobId}: ${JSON.stringify(await metaUpkeepService.retainers())}`);
   },
 });
 
