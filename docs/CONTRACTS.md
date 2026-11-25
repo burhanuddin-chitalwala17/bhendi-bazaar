@@ -81,6 +81,7 @@ Each domain's shapes are in its own file, so a change reads only the one it touc
 | subscriptions | [contracts/subscriptions.md](contracts/subscriptions.md) | Feature access |
 | audience | [contracts/audience.md](contracts/audience.md) | Contacts and marketing consent |
 | campaigns | [contracts/campaigns.md](contracts/campaigns.md) | The WhatsApp send port and messaging settings |
+| inbox | [contracts/inbox.md](contracts/inbox.md) | Conversations, threads, counts and the change feed |
 | social | [contracts/social.md](contracts/social.md) | Posts and their drafts |
 | notifications | [contracts/notifications.md](contracts/notifications.md) | The hub's event: what a module emits |
 | inbox | [contracts/inbox.md](contracts/inbox.md) | Needs you, the waiting event, support shares and the open log; replies and the `ConversationSource` port |

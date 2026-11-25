@@ -1,7 +1,8 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
 import type { ConversationKind, InboxMessageKind } from "./inbox.types";
 import { CONVERSATION_KIND, SORT_RANK } from "./inbox.types";
+import { INBOX_FILTER, type InboxFilter } from "./inbox-view.types";
 
 /**
  * The one writer of `Conversation` (Invariant 5). Every write takes a fresh `changeSeq`, the change
@@ -33,6 +34,61 @@ export interface Arrival {
   /** Sealed for this conversation's row, or null when the list names the row by its kind. */
   previewSealed: string | null;
 }
+
+/** What every read of a conversation selects: the list row, a thread's header and the feed share it. */
+const ROW = {
+  id: true,
+  platform: true,
+  kind: true,
+  personName: true,
+  personHandle: true,
+  personPhone: true,
+  postRef: true,
+  lastMessageAt: true,
+  lastInboundAt: true,
+  lastMessageKind: true,
+  lastPreviewSealed: true,
+  unread: true,
+  needsYou: true,
+  needsYouReason: true,
+  autoAnswered: true,
+  sortRank: true,
+  window: true,
+  changeSeq: true,
+} as const satisfies Prisma.ConversationSelect;
+export type ConversationRow = Prisma.ConversationGetPayload<{ select: typeof ROW }>;
+
+const FILTER_WHERE: Record<InboxFilter, Prisma.ConversationWhereInput> = {
+  [INBOX_FILTER.NEEDS_YOU]: { needsYou: true },
+  [INBOX_FILTER.UNREAD]: { unread: true },
+  [INBOX_FILTER.AUTO]: { autoAnswered: true },
+};
+
+/** Where a list page resumes: the last row's rank, time and id. */
+export interface ListCursor {
+  rank: number;
+  at: Date;
+  id: string;
+}
+
+/** `sortRank` 0 is Needs you, read oldest first; 1 is the rest, newest first (ux). Each matches the one index's scan. */
+function segment(where: Prisma.ConversationWhereInput, rank: number, after: ListCursor | null, take: number) {
+  const oldestFirst = rank === 0;
+  const keyset: Prisma.ConversationWhereInput = !after
+    ? {}
+    : oldestFirst
+      ? { OR: [{ lastMessageAt: { gt: after.at } }, { lastMessageAt: after.at, id: { lt: after.id } }] }
+      : { OR: [{ lastMessageAt: { lt: after.at } }, { lastMessageAt: after.at, id: { gt: after.id } }] };
+  return prisma.conversation.findMany({
+    where: { AND: [where, { sortRank: rank }, keyset] },
+    orderBy: oldestFirst ? [{ lastMessageAt: "asc" }, { id: "desc" }] : [{ lastMessageAt: "desc" }, { id: "asc" }],
+    take,
+    select: ROW,
+  });
+}
+
+/** A typed prefix, its LIKE wildcards made literal. */
+const prefixOf = (q: string) => `${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 const bump = (tx: Tx, id: string) =>
   tx.$executeRaw`UPDATE "Conversation" SET "changeSeq" = nextval('"Conversation_changeSeq_seq"'), "updatedAt" = timezone('UTC', now()) WHERE "id" = ${id}`;
@@ -112,6 +168,71 @@ export const conversationRepository = {
           SELECT 1 FROM "Conversation" c
           WHERE c."orgId" = ${change.orgId} AND c."platform" = ${change.platform} AND c."threadKey" = ${change.to}
         )`;
+  },
+
+  /** One page of a tab: Needs you rows first, then the rest, resuming after `after` (D1's one index). */
+  async page(orgId: string, platform: string, filter: InboxFilter | null, after: ListCursor | null, take: number): Promise<ConversationRow[]> {
+    const where: Prisma.ConversationWhereInput = { orgId, platform, ...(filter ? FILTER_WHERE[filter] : {}) };
+    const rows = !after || after.rank === 0 ? await segment(where, 0, after, take) : [];
+    if (rows.length < take) rows.push(...(await segment(where, 1, after?.rank === 1 ? after : null, take - rows.length)));
+    return rows;
+  },
+
+  /** A name or handle by lowered prefix (a typed `@` dropped), or a phone's last four digits, on D8's indexes; the list's order. */
+  async search(orgId: string, platform: string, q: string, take: number): Promise<ConversationRow[]> {
+    const like = prefixOf(q.replace(/^@/, ""));
+    const lastFour = /^\d{4}$/.test(q) ? Prisma.sql`OR right("personPhone", 4) = ${q}` : Prisma.empty;
+    const hits = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Conversation"
+      WHERE "orgId" = ${orgId} AND "platform" = ${platform}
+        AND (lower("personName") LIKE ${like} OR lower("personHandle") LIKE ${like} ${lastFour})
+      ORDER BY "sortRank", CASE WHEN "sortRank" = 0 THEN "lastMessageAt" END, "lastMessageAt" DESC, "id"
+      LIMIT ${take}`;
+    const rows = await prisma.conversation.findMany({ where: { id: { in: hits.map((hit) => hit.id) } }, select: ROW });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return hits.flatMap((hit) => byId.get(hit.id) ?? []);
+  },
+
+  async inShop(orgId: string, id: string): Promise<ConversationRow | null> {
+    return prisma.conversation.findFirst({ where: { id, orgId }, select: ROW });
+  },
+
+  /** Read for the whole shop (Q3), only if nothing newer than what the member saw has arrived. Answers whether it moved. */
+  async markRead(tx: Tx, orgId: string, id: string, seenThrough: Date): Promise<boolean> {
+    const { count } = await tx.conversation.updateMany({ where: { id, orgId, unread: true, lastMessageAt: { lte: seenThrough } }, data: { unread: false } });
+    return count > 0;
+  },
+
+  /**
+   * The shop's feed lock, the first statement of every inbox write transaction (decisions Q23). The
+   * trigger takes it too, but only after the row it fires on is locked; taking it first keeps one
+   * lock order, so a write and a status on the same thread queue instead of deadlocking.
+   */
+  async lockFeed(tx: Tx, orgId: string): Promise<void> {
+    await tx.$executeRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${`inbox-feed:${orgId}`}, 0))) AS locked`;
+  },
+
+  /** Each tab's counts off the partial indexes, and how many need the shop either way (D4, decisions Q24). */
+  async counts(orgId: string): Promise<Array<{ platform: string; needsYou: number; unread: number; either: number }>> {
+    return prisma.$queryRaw`
+      SELECT "platform",
+             (count(*) FILTER (WHERE "needsYou"))::int AS "needsYou",
+             (count(*) FILTER (WHERE "unread"))::int AS "unread",
+             count(*)::int AS "either"
+      FROM "Conversation"
+      WHERE "orgId" = ${orgId} AND ("needsYou" OR "unread")
+      GROUP BY "platform"
+      ORDER BY "platform"`;
+  },
+
+  async latestSeq(orgId: string): Promise<bigint> {
+    const { _max } = await prisma.conversation.aggregate({ where: { orgId }, _max: { changeSeq: true } });
+    return _max.changeSeq ?? BigInt(0);
+  },
+
+  /** The feed (D11): numbers commit in order per shop (Q17, the migration's trigger), so reading past one skips nothing. */
+  async changedSince(orgId: string, after: bigint, take: number): Promise<ConversationRow[]> {
+    return prisma.conversation.findMany({ where: { orgId, changeSeq: { gt: after } }, orderBy: { changeSeq: "asc" }, take, select: ROW });
   },
 
   /** Something in the thread changed without a new message (a status, a reaction, an edit). */

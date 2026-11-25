@@ -6,6 +6,27 @@
 The inbox's shapes that cross a domain or the browser/server boundary (social-selling/inbox-core). Rules, the
 error envelope and pagination are in [CONTRACTS.md](../CONTRACTS.md); read those first.
 
+## social-selling/inbox-core — reads (unit 2)
+
+Shapes in `server/inbox/inbox-view.types.ts`, queries in `src/lib/validation/schemas/inbox-read.schema.ts`. A
+sealed column never leaves: bodies and previews arrive opened, or null when there is none or it will not open.
+
+- `GET /api/org/{orgId}/inbox/conversations?platform=&filter=&q=&cursor=` answers **`ConversationPageDTO`**
+  (`rows` of **`ConversationRowDTO`**, `next` cursor or null; 30 a page) plus `after`, the change cursor to poll
+  from. `filter` is `needs-you`, `unread` or `auto`; Needs you rows come first, oldest first, then the rest newest
+  first. `q` searches the tab by name or handle prefix, or a phone's last four digits (one page, no message text).
+- `GET …/inbox/conversations/{id}?before=` answers **`ThreadDTO`** (the conversation with `window` and
+  `lastInboundAt`, `messages` oldest first as **`MessageDTO`**, `older` cursor) plus `after` and `messagesAfter`.
+  A LOCATION message carries `location` (`place`, `latitude`, `longitude`) and a null `body`. Reading never
+  marks it read.
+- `POST …/inbox/conversations/{id}/read` takes `{ seenThrough }` (the `lastMessageAt` the member saw) and answers
+  `{ unread }`: a message newer than that keeps it unread.
+- `GET …/inbox/counts` answers **`InboxCountsDTO`**: `menu` (conversations Needs you or Unread) and per platform
+  `needsYou` and `unread`.
+- `GET …/inbox/changes?after=&conversationId=&messagesAfter=` answers **`InboxChangesDTO`** (changed rows in
+  change order, the named thread's changed messages, and the cursors to send next), or **304** when nothing
+  changed. Change numbers are decimal strings (bigint).
+
 ## Needs you and waiting (unit 4)
 
 **`inboxWaiting.markNeedsYou(conversationId, reason)`** — an automation hands a thread to the shop; `reason` is one

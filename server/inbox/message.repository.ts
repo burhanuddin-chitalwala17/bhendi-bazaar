@@ -35,7 +35,49 @@ export interface StatusChange {
   errorCode: string | null;
 }
 
+const ROW = {
+  id: true,
+  direction: true,
+  author: true,
+  memberId: true,
+  kind: true,
+  label: true,
+  bodySealed: true,
+  attachmentRef: true,
+  refersTo: true,
+  state: true,
+  errorCode: true,
+  sentAt: true,
+  createdAt: true,
+  changeSeq: true,
+} as const satisfies Prisma.MessageSelect;
+export type MessageRow = Prisma.MessageGetPayload<{ select: typeof ROW }>;
+
 export const messageRepository = {
+  /** A thread newest first, from before `before` when paging up; on `(conversationId, sentAt, id)`. */
+  async thread(orgId: string, conversationId: string, before: { at: Date; id: string } | null, take: number): Promise<MessageRow[]> {
+    return prisma.message.findMany({
+      where: {
+        orgId,
+        conversationId,
+        ...(before ? { OR: [{ sentAt: { lt: before.at } }, { sentAt: before.at, id: { lt: before.id } }] } : {}),
+      },
+      orderBy: [{ sentAt: "desc" }, { id: "desc" }],
+      take,
+      select: ROW,
+    });
+  },
+
+  async latestSeq(orgId: string, conversationId: string): Promise<bigint> {
+    const { _max } = await prisma.message.aggregate({ where: { orgId, conversationId }, _max: { changeSeq: true } });
+    return _max.changeSeq ?? BigInt(0);
+  },
+
+  /** An open thread's new or changed messages, in commit order per shop (Q17). */
+  async changedSince(orgId: string, conversationId: string, after: bigint, take: number): Promise<MessageRow[]> {
+    return prisma.message.findMany({ where: { orgId, conversationId, changeSeq: { gt: after } }, orderBy: { changeSeq: "asc" }, take, select: ROW });
+  },
+
   /** Answers the ids actually written: a row whose dedupe key is already stored is skipped, not repeated. */
   async insert(tx: Tx, rows: readonly NewMessage[]): Promise<Set<string>> {
     if (rows.length === 0) return new Set();

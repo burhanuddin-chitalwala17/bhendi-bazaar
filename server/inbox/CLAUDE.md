@@ -23,6 +23,8 @@ A shop's conversations on its social platforms, and every message in them: what 
 - **Support opens a chat only through a live share, and every open is logged first** (D9, Q21): `inboxPrivacy.openForSupport`. Nothing outside this domain calls `seal.open`: `tests/unit/sealed-columns.test.ts`.
 - **Retention pulls, it is not told** (D10, Q20): a thread's `accountRef` against channels' `socialOwners.settledBefore`.
 - **A send is a row before it is a call** (D6, ADR-0086): a member's reply is written `HELD` with its `inbox.send` job in one transaction, so a closed tab still sends. The job is due at once and waits out `sendAfter` (the hold, a busy lane, the retry's pause) itself, because the queue wakes a worker only for a job due now; a wait over 30 s goes back to the queue. Undo and the job's release are both conditional on `HELD`, so exactly one wins. The job claims `QUEUED → CLAIMED` and only a count of one calls the platform through channels' `conversationSources`. Only a platform's "not sent" (`rate_limited`, `unavailable`) is retried, once (Q9); a row found `CLAIMED` on a later run, or a call that may have gone, is `UNCERTAIN`, never sent again. A reply clears Needs you and pauses automatic replies (`botPausedUntil`).
+- **The database assigns `changeSeq`, after a per-shop lock held to commit** (trigger `inbox_take_change_seq`, decisions Q23), so a shop's numbers commit in order and the feed reads past none in flight; an update that changes nothing keeps its number. **Every write transaction calls `conversationRepository.lockFeed(tx, orgId)` first**: the trigger takes the lock only after its row's lock, so without it two writers deadlock.
+- **Reads open sealed text only for the shop's own member routes** (`inbox-read.service.ts`); a body that will not open reads as none.
 
 ## Structure
 | Path | Holds |
@@ -31,6 +33,7 @@ A shop's conversations on its social platforms, and every message in them: what 
 | `message-rows.ts` | What a message fact becomes in a thread, named lines included; pure |
 | `inbox-intake.service.ts` | Facts into conversations and messages, one transaction per fact |
 | `inbox.sinks.ts`, `inbox.jobs.ts` | The sinks, the jobs and the forgetter, registered when the worker imports `inbox.jobs.ts` |
+| `inbox-read.service.ts`, `inbox-view.types.ts` | What members read: list, search, thread, read state, counts, the change feed (unit 2) |
 | `conversation.repository.ts` | The one writer of `Conversation` (`conversationCare`: Needs you, waiting, retention) |
 | `inbox-waiting.service.ts` | Needs you, the waiting sweep and its still-open check |
 | `inbox-privacy.service.ts`, `inbox-privacy.types.ts` | Support shares, support's one open, the shop's open log |

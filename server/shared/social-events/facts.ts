@@ -81,7 +81,11 @@ export const MESSAGE_STATUS = {
   FAILED: "failed",
 } as const;
 
-const platform = z.enum(["instagram", "whatsapp"]);
+/** The platforms a social fact can come from; the inbox's tabs are these. */
+export const FACT_PLATFORMS = ["instagram", "whatsapp"] as const;
+export type FactPlatform = (typeof FACT_PLATFORMS)[number];
+
+const platform = z.enum(FACT_PLATFORMS);
 
 /** Every fact names the event it came from (its idempotency key), the connection and when. */
 const base = {

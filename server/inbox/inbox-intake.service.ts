@@ -87,6 +87,8 @@ async function land(owner: SocialOwner, landing: Landing): Promise<void> {
   );
   await prisma.$transaction(async (tx) => {
     const conversationId = await conversationRepository.ensure(tx, { ...landing.key, orgId, accountRef: accountId });
+    await conversationRepository.lockFeed(tx, orgId);
+    const conversationId = await conversationRepository.ensure(tx, { ...landing.key, orgId });
     const rows: NewMessage[] = sealed.map(({ id, draft, bodySealed }) => ({
       id,
       conversationId,
@@ -150,6 +152,7 @@ export const inboxIntake = {
     for (const fact of facts) {
       const { orgId } = owner(fact.connectionId);
       await prisma.$transaction(async (tx) => {
+        await conversationRepository.lockFeed(tx, orgId);
         const moved = await messageRepository.applyStatus(tx, {
           orgId,
           platformMessageId: fact.messageId,
