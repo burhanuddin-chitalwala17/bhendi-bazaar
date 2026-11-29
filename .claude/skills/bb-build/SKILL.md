@@ -9,6 +9,8 @@ The owner writes specifications; this skill is what makes the code that follows 
 
 ## 0. Refuse what cannot be built yet
 
+**Read the handoffs first.** `handoff/<feature>.md` and the previous unit's `handoff/<feature>-u<n>.md` name the files this unit touches and what the last unit learned; open those files, and search only for what they don't cover. The environment's setup script has already installed dependencies and prepared `bhendi_bazaar_ci` (`pg_isready` says so); set up by hand only if it hasn't ([ADR-0085](../../../docs/adr/0085-nobody-coordinates-a-build-each-unit-hands-off-to-the-next.md)).
+
 **First, the session.** If this conversation wrote or discussed the feature's spec, ux or TRD, do not build here: print the handoff (`/bb-build <feature> unit <n>` per unit, `after U<k>` or `independent`, from the TRD's Delivery list) and stop. Planning context is carried by every build step and pays for nothing the TRD does not already hold ([ADR-0080](../../../docs/adr/0080-planning-and-building-never-share-a-session.md)). A build session builds one unit, or one run of `after` units, then ends.
 
 Read `docs/specs/<feature>/spec.md`, `decisions.md`, `ux.md` and `trd.md`. Stop and say why if:
@@ -34,7 +36,9 @@ Emit the unit list as the TRD's Delivery section states it — one commit each �
 5. **Mark the decisions it shipped.** Every Q the unit implements moves from `decided` to `implemented (unit n)` in its `decisions.md`. From then on it is superseded, never edited ([ADR-0062](../../../docs/adr/0062-a-decision-is-replaced-until-it-is-implemented-and-superseded-after.md)).
 6. **Write the commit message** ([ADR-0078](../../../docs/adr/0078-the-changelog-is-retired-and-the-commit-subject-is-the-record.md)) — subject `<area>: <what changed>`, `[CONTRACT]` when a DTO or schema in `server/*/*.types.ts`, `src/lib/validation/schemas/` changed (and the domain's `docs/contracts/<domain>.md` moved in the same unit), `[MIGRATION]` when `prisma/migrations/` gained a folder (and its header says whose data a `DROP` discards). The body names the suites that ran.
 7. **Review in a fresh context.** Spawn a subagent that has not seen the implementation, hand it `.claude/skills/bb-review/SKILL.md` and the unit's range, and fix every finding before committing. The author's own review is step 2's hook, not this.
-8. **Commit** the unit on the working branch, then push that branch (`git push origin <branch>`). Never push to `main`, never force-push; a PR stays the owner's ([CLAUDE.md](../../../CLAUDE.md) SDLC).
+8. **Commit** the unit on the working branch, then push that branch (`git push origin <branch>`). Never push to `main`, never force-push; a PR stays the owner's ([CLAUDE.md](../../../CLAUDE.md) SDLC). One commit at the end, not WIP commits along the way — each commit-and-push is a full-context request; commit early only if the session must stop before the unit is done, and say where in the handoff.
+9. **Write the unit's handoff once** — `handoff/<feature>-u<n>.md`, about 40 lines: files changed, the seams the next unit builds on, surprises, how to verify. Commit and push it with the unit.
+10. **Start the next unit, then stop** ([ADR-0085](../../../docs/adr/0085-nobody-coordinates-a-build-each-unit-hands-off-to-the-next.md)). The next `after U<n>` unit in `handoff/<feature>.md` gets a new session, with its prompt, its file list and this unit's handoff path; do not watch it. The last unit of a chain instead merges the chain's branch into the feature branch at its own commit, runs `npm run gate`, pushes, and tells the owner the feature branch is ready.
 
 ## 3. Close the feature
 
