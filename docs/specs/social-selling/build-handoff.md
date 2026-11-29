@@ -1,59 +1,125 @@
 # Social selling — build handoff
 
-- **Verified:** 2026-11-25
-- **Branch:** `meta-whatsapp-connector` (rebased on `main` at 1d1bb2a3). Never merge it into `main`; never touch `inappnotification`; never force-push.
-- **Read first:** [trd.md](trd.md) (architecture, A-D1…D21), [decisions.md](decisions.md), ADR-0084…0087, and the subfeature's own spec, decisions, ux and trd.
+- **Verified:** 2026-11-30
+- **Branch:** `meta-whatsapp-connector`. Never merge it into `main`; never touch `inappnotification`; never force-push.
+- **Read first:** [trd.md](trd.md) (architecture), [decisions.md](decisions.md), ADR-0084…0087, then the unit's own
+  subfeature spec, decisions, ux and trd.
 
-> Read this file to continue the build from any account. It is updated and pushed after every unit, so the
-> branch's last commit and this file agree on where the build stands.
+> Read this file to continue the build from any account. It is updated after every unit, so the branch's last
+> commit and this file agree on where the build stands.
 
-## Continue here (second account, master session, 2026-11-25)
+## Start here (new account or session, 2026-11-30)
 
-**Scope (owner, 2026-11-25): build the whole feature in this run** — every social-selling subfeature, all of
-notification-hub, ai-images/social-posts, bulk-publish and checkout-links.
+**State.** 29 of 81 units are built and on this branch. Nothing is running. Every lane worktree and its database
+from the last run is obsolete; delete them (see *Clean up*). **The build is paused**: the owner is changing how it
+runs to cut cost and time before it restarts. Do not start units until the owner says the new approach is in.
 
-**Parallel lanes (owner, 2026-11-25).** Parallelism is bounded only by dependencies: every unit whose `after …`
-units are on the branch starts at once, one unit per session (ADR-0080 still holds). Each lane is its own worktree
-(`bhendi-bazaar-meta-whatsapp-connector/`, `bhendi-bazaar-ss-lane<N>/` on local branch `ss-lane<N>`), its own
-`node_modules`, and its own local Postgres on port 543<N+1> holding a `bhendi_bazaar_ci` database
-(`tests/helpers/test-db.ts` allows only `bhendi_bazaar_dev`/`bhendi_bazaar_ci` and silently skips any other name;
-data dirs in `Bhendi-bazaar-master/.pg-lanes/`). A lane pushes with `git pull --rebase origin
-meta-whatsapp-connector` then `git push origin HEAD:meta-whatsapp-connector`; never force. A migration that sorts
-before one that arrived is renamed later. The master keeps this file in its own docs-only worktree
-(`bhendi-bazaar-ss-master/`). Run vitest on Node 22 (the default Node 20 crashes it): `export PATH=$HOME/.nvm/versions/node/v22.23.3/bin:$PATH`. A unit took ~26 minutes; usage limits stop every lane at once — sessions push at
-green checkpoints and resume after the reset.
+**Before the first unit, check:**
+1. `git log -1` on `origin/meta-whatsapp-connector` is this file's commit or later.
+2. On a fresh `bhendi_bazaar_ci`: `npx prisma migrate deploy`, `npm run gate` (green at the merge), then
+   `npm run test:integration` (at the merge: 973 passed, 11 failed, 21 skipped — see *Known test failures*).
 
-**Paused for optimisation (owner, 2026-11-25):** no new units start; the running ones finish, then the build stops.
-
-**Running now (lane):** consent-core U3 (6), post-composer U2 (4), instagram-publishing U1 (2),
-inbox-core U2 (5), inbox-instagram U1 (12),. A lane whose unit is on origin
-is removed (worktree, local branch, its Postgres); a new unit gets a fresh lane. Lanes export `VITEST_MAX_WORKERS=2` (12 cores) and `GIT_TRACE2_EVENT=0` (git hangs on the git-ai daemon socket). The commit-msg hook caps the area before the colon at 40 characters (use `<subfeature> unit <n>:` without the parent path). Sessions write commit messages with `git commit -F -`, never a shared temp file (one was
-overwritten by another lane). Every TRD's Delivery lines carry `after …` marks — the next ready units are read from them.
-
-## How the build runs
-
-Planning is finished: every subfeature has an Accepted TRD and a signed-off ux.md. Building follows ADR-0080:
-**one unit per fresh session**, never in a session that planned. A *master* session (optional) starts each unit
-as a new session, waits for it to end, reads only its final report, and starts the next. Without a master,
-the owner pastes the next prompt into a new session.
-
-**Prompt for one unit** (replace `<feature>`, `<n>` and the Delivery line, from the subfeature's `trd.md`):
+**Prompt for one unit** (fill in `<feature>`, `<n>` and the Delivery line from the subfeature's `trd.md`):
 
 ```
-Build social-selling/<feature> unit <n> by invoking the bb-build skill (as `/bb-build social-selling/<feature> unit <n>`).
-Work only on branch meta-whatsapp-connector: fetch, check it out and pull --ff-only before starting. Build exactly this
-one unit (Delivery <n>: <description>). Failing test per acceptance id first; mutation-test each new guard; checks with
-`npm run gate` (stop after two identical failures and report); integration tests need Postgres: `service postgresql start`,
-`DATABASE_URL=postgresql://postgres:postgres@localhost:5432/bhendi_bazaar_dev npx prisma migrate deploy`, then
-`npm run test:integration`; /bb-review in a fresh subagent, fix its findings. Commit subjects `<area>: <what changed>`,
-trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; push to origin meta-whatsapp-connector, also at each green
-checkpoint as `<unit> (wip): <what>`, so a usage-limit stop never loses work. Never merge
-into main, never touch inappnotification, never force-push. Then update docs/specs/social-selling/build-handoff.md
-(move the unit to Done with its commit, note any blocker), commit and push it. Finish with a report under 150 words.
-Do not start the next unit.
+Build <feature> unit <n> by invoking the bb-build skill (as `/bb-build <feature> unit <n>`). Work only on branch
+meta-whatsapp-connector in your own worktree: fetch and pull --ff-only first. Build exactly this one unit (Delivery
+<n>: <description>). Environment: Node 22 (`export PATH=$HOME/.nvm/versions/node/v22.23.3/bin:$PATH`),
+`export GIT_TRACE2_EVENT=0` (git hangs on the git-ai daemon otherwise), a disposable local database named exactly
+`bhendi_bazaar_ci` (tests/helpers/test-db.ts silently skips any other name). Failing test per acceptance id first;
+mutation-test each new guard; `npm run gate` (stop after two identical failures and report); run this unit's own
+integration tests, and the full suite once before the final commit. /bb-review in a fresh subagent; fix its findings.
+Commit subject `<subfeature> unit <n>: <what changed>` — the hook caps the part before the colon at 40 characters,
+so drop a parent path (`notifications-core unit 2:`, not `notification-hub/notifications-core unit 2:`); add
+[CONTRACT]/[MIGRATION] where they apply; trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+Write commit messages with `git commit -F -`, never a shared temp file. A new migration must sort after every one on
+the branch. Before pushing: `git pull --rebase origin meta-whatsapp-connector`, re-run the gate if code arrived,
+then push. Never force-push, never push to main, never touch inappnotification. Record any departure from ux.md or
+the TRD as a Q row in the subfeature's decisions.md, numbered after the highest Q already there. Then update
+docs/specs/social-selling/build-handoff.md (move the unit to Done with its commit), commit and push it. Finish with a
+report under 150 words. Do not start the next unit.
 ```
 
-## Done
+**Lessons from the last run (apply them):**
+- **Cost.** A unit costs ~150–340k tokens. The long-running master session cost the most, because every unit
+  report landed in its context. Keep any master small: start it per batch, have it read only this file and unit
+  reports, or replace it with a script that reads the `after …` marks.
+- **Parallel lanes.** 13 lanes on a 12-core Mac made each unit take 1–2.5 h instead of ~26 min, and caused false
+  test failures. Use about 6. Each lane needs its own worktree, `node_modules`, and Postgres instance holding a
+  `bhendi_bazaar_ci`, and should cap vitest with `VITEST_MAX_WORKERS=2`.
+- **Collisions between lanes.** Parallel units collided on migration timestamps, `decisions.md` Q numbers,
+  `ARCHITECTURE.md` counts (regenerate with `node scripts/docs-counts.mjs`) and shared registries
+  (`feature-registry.ts`, `worker/main.ts`, `module-boundaries.test.ts`). Assign timestamps and Q numbers up front,
+  or rebase one lane at a time.
+- **Cross-unit invariants.** A unit that adds a rule every writer must follow (inbox-core U2's `lockFeed`) must
+  also fix the writers already on the branch. Units built in parallel will not have it.
+- **Spend limit.** When the account's limit hits, every lane stops at once. Work is kept if sessions commit at
+  green checkpoints. Resume a stopped session with a message rather than starting a new one.
+
+## Ready to start now (dependencies met)
+
+connect-whatsapp U2 · consent-core U2 · inbox-core U5 · inbox-instagram U2 · instagram-publishing U2 ·
+ai-images/social-posts U2 · whatsapp-status-kit U1 · order-updates U1. Each unit's `after …` mark in its TRD's
+Delivery list is the source of truth; recompute after every unit lands.
+
+## Pending (52 units)
+
+| Unit | Delivery | After |
+|---|---|---|
+| social-posts U2 | Lettering and its check | after U1 and U3 |
+| social-posts U4 | Make a picture from the composer with presets and Add words, Write a c | after U1, U2, U3 and post-composer U4 |
+| bulk-publish U1 | Read model and fix groups | after whatsapp-catalogue U2 |
+| bulk-publish U2 | Suggestions, review, run (behaviour) | after U1 |
+| bulk-publish U3 | UI | after U2 |
+| demand-alerts U1 | Triggers and audience rules (behaviour) | after notifications-core U1 and product-answers U2 |
+| demand-alerts U2 | Re-check, guards, hours; switches and activity UI | after U1, hub-marketing U1, whatsapp-sending U1 and notifications-core U3 |
+| hub-marketing U1 | WhatsApp plug and fallback order (behaviour) | after notifications-core U1, whatsapp-sending U2 and consent-core U1 |
+| hub-marketing U2 | Unsubscribe headers, page, undo | after U1 and consent-core U1 |
+| order-updates U1 | Events from checkout and fulfilment through the hub (behaviour unchang | after notifications-core U2 |
+| order-updates U2 | WhatsApp plug for utility, fallback, card | after U1, hub-marketing U1, whatsapp-sending U3 and notifications-core U3 |
+| audience U1 | Contacts page, figures, masked numbers (UI over consent-core) | after consent-core U1 and connect-whatsapp U2 |
+| audience U2 | Checkout box and store button (behaviour) | after consent-core U2 |
+| audience U3 | Lists (filter and picked) | after U1 |
+| audience U4 | Files and first offer | after U1, consent-core U3 and whatsapp-sending U3 |
+| comment-automations U1 | Model, matcher, sink, claim and send (behaviour) | after inbox-instagram U2, inbox-core U3, checkout-links U1 and post-composer U1 |
+| comment-automations U2 | Default-on hook, activity, pause | after U1 and post-composer U2 |
+| comment-automations U3 | Composer panel and shop-wide rule UI | after U2, post-composer U4 and enquiry-autoreplies U3 |
+| connect-whatsapp U2 | Setup job and health (behaviour: Connected) | after U1 |
+| connect-whatsapp U3 | Card states, checklist, disconnect (UI) | after U2 and connect-instagram U3 |
+| consent-core U2 | Keyword sink with replies; contact sync sink | after U1 and inbox-core U3 |
+| enquiry-autoreplies U1 | Settings, `decide`, sink (behaviour) | after inbox-core U1 and comment-automations U1 |
+| enquiry-autoreplies U2 | Delayed greeting with typing; answers; handover | after U1, inbox-core U3 and U4 and whatsapp-sending U1 |
+| enquiry-autoreplies U3 | Settings tab and Try it (UI); ice breakers | after U2, inbox-core U5 and inbox-instagram U2 |
+| inbox-core U5 | UI and the tab bar slot | after U2, U3 and U4 |
+| inbox-instagram U2 | Source: DM, replies, hide | after U1 and inbox-core U3 |
+| inbox-instagram U3 | Reconcile, access-off note | after U2 and connect-instagram U2 |
+| inbox-whatsapp U2 | Source sends, templates outside window, statuses | after U1, inbox-core U3 and whatsapp-sending U3 |
+| inbox-whatsapp U3 | Order card and checkout link; media | after U2 and checkout-links U2 |
+| instagram-publishing U2 | Publish with quota, polling, reuse (behaviour) | after U1 and post-composer U2 |
+| instagram-publishing U3 | Fields, place search, AI note | after U2 and post-composer U4 |
+| post-composer U3 | Waiting, release, late hold; adds the `connection ready` event, emitte | after U2, ai-images/social-posts U3, notifications-core U1, connect-instagram U2 and connect-whatsapp U2 |
+| post-composer U4 | Posts page and composer (UI) | after U3 |
+| product-answers U1 | Reference, intent, answer (behaviour) | after enquiry-autoreplies U2, comment-automations U1, post-composer U1 and checkout-links U2 |
+| product-answers U2 | Which-one, back-in-stock request, counts | after U1 and consent-core U1 |
+| product-answers U3 | Strip and switch (UI) | after U2, inbox-core U5 and enquiry-autoreplies U3 |
+| social-home U1 | Figures and card (UI) | after inbox-core U2, post-composer U3, product-answers U2, whatsapp-sending U2, connect-instagram U3 and connect-whatsapp U3 |
+| social-home U2 | Admin overview | after inbox-core U3, whatsapp-sending U2 and connect-whatsapp U2 |
+| whatsapp-campaigns U1 | Model, review, confirm (behaviour) | after audience U3 and whatsapp-sending U3 |
+| whatsapp-campaigns U2 | Run, stop, resume, late | after U1, whatsapp-sending U2 and whatsapp-catalogue U2 |
+| whatsapp-campaigns U3 | Report; UI | after U2 and audience U1 |
+| whatsapp-catalogue-import U1 | Reader and the Listings page with WhatsApp as source (behaviour) | after connect-whatsapp U2 |
+| whatsapp-catalogue-import U2 | Done push through the catalogue item builder | after U1 and whatsapp-catalogue U2 |
+| whatsapp-catalogue-import U3 | Unreadable path and card step | after U2 |
+| whatsapp-catalogue U2 | Create/attach, sync and batches (behaviour) | after U1 and connect-whatsapp U2 |
+| whatsapp-catalogue U3 | Triggers from catalog and promotions; nightly pass | after U2 |
+| whatsapp-catalogue U4 | Card line, details, Sync now (UI) | after U3 |
+| whatsapp-sending U2 | Send job, statuses, settlement | after U1 and connect-whatsapp U2 |
+| whatsapp-sending U3 | Templates and starters | after U1 and connect-whatsapp U2 |
+| whatsapp-sending U4 | Messaging page, limit sheet, templates UI | after U2 and U3 |
+| whatsapp-status-kit U1 | Plug, rendition, events (behaviour) | after post-composer U2 and notifications-core U1 |
+| whatsapp-status-kit U2 | Handoff page and QR (UI) | after U1 |
+
+## Done (29 of 81 units)
 
 | Unit | Commit (subject on the branch) |
 |---|---|
@@ -78,37 +144,40 @@ Do not start the next unit.
 | inbox-core U4 | `inbox-core unit 4: needs you, waiting event, support shares and log, retention [CONTRACT] [MIGRATION]` (b2b357b7). Q19–Q21; support's shared-chat service has no admin screen yet (parent Q34, Later) |
 | inbox-core U3 | `inbox-core unit 3: replies held 7 s with Undo, one retry, uncertain never resent [CONTRACT] [MIGRATION]` (55400612). Q22 |
 | notifications-core U2 | `notifications-core unit 2: parcel notices moved onto the hub, words unchanged [CONTRACT] [MIGRATION]` (faa74340). **Q15 for the owner: the 13-month cleanup now also deletes existing parcel-notice history** |
+| consent-core U3 | `consent-core unit 3: first-offer claim, forgetPerson and stop markers, retention [CONTRACT] [MIGRATION]` (4f08e533). Q13–Q16; new secret `CONTACT_HASH_KEY`; nothing calls `forgetPerson` yet |
+| inbox-instagram U1 | `inbox-instagram unit 1: Instagram DMs, story replies, mentions, comments and seen events land` (69e1904e). Q11 |
+| post-composer U2 | `post-composer unit 2: plug registry, schedule, publish-due and Posts read model [CONTRACT] [MIGRATION]` (f3d71a33). Q16, Q18; **Q17: the post sweep moves to U3** |
+| inbox-core U2 | `inbox-core unit 2: list, thread, read state, counts, search, changes feed [CONTRACT] [MIGRATION]` (ab8cd3cc). Its decisions are Q23–Q25 (renumbered at the merge from Q19–Q21, which U3/U4 had taken) |
+| Merge | The four units above were built in parallel lanes and committed locally while GitHub was unreachable; merged onto the branch 2026-11-30, migrations renamed to sort last, and every inbox writer made to take `lockFeed` first (ae9fcb14) |
 | Planning | notification-hub and publishing units marked (7017d471); all remaining units marked, social-posts U4 added, connection-ready event in post-composer U3 (34f25c60) |
 | Process | ADRs renumbered 0084–0087; rebased on main; next units' dependencies marked in their TRDs |
 
-## Queue (in order; one at a time)
 
-**Owner's scope for this run (2026-11-25):** connect, catalogue, notifications (all of notification-hub) and
-publishing, then stop and report. Before notification-hub and publishing are queued, one planning session marks
-their TRDs' Delivery units `after U<k>` / `independent` and settles their order (known: whatsapp-status-kit needs
-notifications-core; post-composer U3 needs ai-images/social-posts U3's `captionStillTrue`).
+## Known test failures on the branch (not caused by the merge)
 
-| # | Unit | Depends on | State |
-|---|---|---|---|
-| 3 | connect-whatsapp U1 — CSP, SDK leaf, state, signup route | — | queued |
-| 4 | connect-whatsapp U2 — setup job and health | U1 | queued |
-| 5 | connect-whatsapp U3 — card states, checklist, disconnect | U2, connect-instagram U3 | queued |
-| 6 | whatsapp-catalogue U1 — item builder and hash (pure) | — | queued |
-| 7 | whatsapp-catalogue U2 — create/attach, sync, batches | U1, connect-whatsapp U2 | queued |
-| 8 | whatsapp-catalogue U3 — triggers from catalog and promotions; nightly pass | U2 | queued |
-| 9 | whatsapp-catalogue U4 — card line, details, Sync now | U3 | queued |
-| 10 | whatsapp-catalogue-import U1 — reader, Listings page with WhatsApp as source | connect-whatsapp U2 | queued |
-| 11 | whatsapp-catalogue-import U2 — done push through the item builder | U1, whatsapp-catalogue U2 | queued |
-| 12 | whatsapp-catalogue-import U3 — unreadable path and card step | U2 | queued |
+- `meta-drain` fails 2 of 9 **on its own**, on the branch before the merge too ("a sink that is down…", "one drain
+  per account…" / "a poison event…"). Investigate before relying on it.
+- In a full run, `bulk-sheet-marker`, `channel-connections`, `instagram-upkeep`, `marketplace-publish` and
+  `org-channels` fail, but each passes alone: they depend on test order or share rows. Fix them, because every full
+  run pays to explain them.
 
-**After the queue:** notifications-core; post-composer, instagram-publishing, whatsapp-status-kit,
-ai-images/social-posts; inbox-core, inbox-instagram, inbox-whatsapp, comment-automations, enquiry-autoreplies,
-product-answers; consent-core, whatsapp-sending, audience, whatsapp-campaigns; social-home; notification-hub's
-hub-marketing, order-updates, demand-alerts; bulk-publish; checkout-links. Before queueing these, a planning
-session marks each TRD's Delivery units `after U<k>` or `independent` (ADR-0080 decision 4) — done so far for
-the four subfeatures above only.
+## Clean up from the last run (owner's Mac)
+
+Worktrees `bhendi-bazaar-ss-lane4`, `-lane5`, `-lane6`, `-lane12` and `bhendi-bazaar-ss-master`, with their local
+branches, are superseded by this branch. Their Postgres instances are in `Bhendi-bazaar-master/.pg-lanes/` (ports
+5435–5437, 5443). Stop each with `pg_ctl -D <dir> stop`, then remove the worktrees and branches.
 
 ## Owner's open items (none blocks the build)
+
+- **Before go-live:** new secret `CONTACT_HASH_KEY` (64 hex, never rotate) on site and worker (`WORKER_ENV_`,
+  `WORKER_STAGING_ENV_`), from consent-core U3. Notifications-core Q15: the 13-month cleanup also deletes existing
+  parcel-notice history. Whatsapp-sending's per-message rates (87 and 12 paise) unverified against Meta's price list.
+- **Gaps with no unit:** connect-whatsapp TRD D4 (Meta's weekly limit; needs the sandbox's error code); a caller for
+  consent-core's `forgetPerson` (Meta's deletion id matches no contact); an admin screen for support's shared-chat
+  open (inbox-core, parent Q34, Later).
+- **Defaults the master chose, owner may revisit:** comment-automations U2–U3 build the composer's `afterSchedule`
+  hook and panel slot; connect cards show steps whose feature is unbuilt but open nothing (as connect-instagram Q19);
+  bulk-publish waits for whatsapp-catalogue U2.
 
 - Meta app: Business Verification; register `<domain>/api/channels/instagram/callback` (Instagram Login redirect),
   `/api/channels/instagram/deauthorize` (deauthorize) and `/api/channels/meta/data-deletion` (data deletion).
@@ -119,8 +188,6 @@ the four subfeatures above only.
 - A stray `/migration.sql` at the container root (outside the repo) can be deleted.
 
 ## Blockers raised by build sessions
-
-- 2026-11-25: full integration runs under parallel load fail in meta-drain, marketplace-*, stock-sync, product-bulk-actions; each passes alone on origin (meta-drain 9/9 checked by the master). Suspected order dependence on shared rows — one clean full run is due after the pause.
 
 - 2026-11-25 owner decisions: post-composer U3 adds the "connection ready" event (emitted from the connect
   flows); ai-images/social-posts gets a UI unit 4; social-posts U3 builds before U2 (U2's check reads text back).
