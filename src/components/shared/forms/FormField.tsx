@@ -10,6 +10,7 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import {
   FieldValues,
   Path,
+  PathValue,
   Control,
   Controller,
   RegisterOptions,
@@ -169,6 +170,8 @@ interface FormControllerProps<T extends FieldValues> {
   hint?: React.ReactNode;
   className?: string;
   rules?: RegisterOptions<T>;
+  /** Used only when the form holds no value for `name`, so a control never starts as `undefined`. */
+  defaultValue?: PathValue<T, Path<T>>;
   /** `id` is what the label points at; the rendered control should carry it. */
   render: (props: {
     field: ControllerRenderProps<T, Path<T>>;
@@ -188,6 +191,7 @@ export function FormController<T extends FieldValues>({
   hint,
   className,
   rules,
+  defaultValue,
   render,
   disabled = false,
 }: FormControllerProps<T>) {
@@ -206,6 +210,7 @@ export function FormController<T extends FieldValues>({
         name={name}
         control={control}
         rules={rules}
+        defaultValue={defaultValue}
         render={(props) => render({ ...props, id })}
       />
     </FormField>

@@ -61,15 +61,25 @@ const productMediaListSchema = z
 /** An untouched price box is 0 or NaN; both mean the same thing to the shop. */
 const PRICE_MISSING = "Add the price buyers pay";
 
+export const ANSWER_UNREADABLE = "This answer could not be read — choose it again, or leave it blank";
+export const MEASURE_NOT_A_NUMBER = "Enter a number, or leave it blank";
+
+/** An untouched answer (e.g. a never-ticked checkbox) is held as `undefined`: unanswered, not invalid. */
+const untouchedIsNull = <T extends z.ZodType>(inner: T) =>
+  z.preprocess((value) => (value === undefined ? null : value), inner);
+
 /** The listing answers a product carries, shared by the save and the readiness preview. */
 const listingAnswerFields = {
   kind: unselectedIsNull(z.string().trim().max(40)),
   familyId: unselectedIsNull(z.string().trim().min(1)),
   brandId: unselectedIsNull(z.string().trim().min(1)),
+  // Named messages, not zod's "Invalid input", which told the shop nothing about what to fix.
   facts: z
-    .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+    .record(z.string(), untouchedIsNull(z.union([z.string(), z.number(), z.boolean(), z.null()], { error: ANSWER_UNREADABLE })))
     .optional(),
-  measurements: z.record(z.string(), z.union([z.number(), z.null()])).optional(),
+  measurements: z
+    .record(z.string(), untouchedIsNull(z.union([z.number(), z.null()], { error: MEASURE_NOT_A_NUMBER })))
+    .optional(),
 };
 
 /**
