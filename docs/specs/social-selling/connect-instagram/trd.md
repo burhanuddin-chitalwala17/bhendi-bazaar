@@ -4,7 +4,7 @@
 - **Domain:** channels
 - **Phase:** 11 — Listing: one entry, every channel
 - **Verified:** 2026-11-24
-- **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md), [meta-foundation TRD](../meta-foundation/trd.md), the marketplace connect flow (`server/channels/connect-state.ts`, `server/channels/channel-connection.service.ts`)
+- **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md), meta-foundation TRD (`5dd7a24c:docs/specs/social-selling/meta-foundation/trd.md`), the marketplace connect flow (`server/channels/connect-state.ts`, `server/channels/channel-connection.service.ts`)
 
 > Technical approach and decisions. No code — references to existing code only, to justify a decision.
 

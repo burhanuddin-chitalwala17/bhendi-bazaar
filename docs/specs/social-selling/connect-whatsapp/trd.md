@@ -4,7 +4,7 @@
 - **Domain:** channels
 - **Phase:** 11 — Listing: one entry, every channel
 - **Verified:** 2026-11-24
-- **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md), [meta-foundation TRD](../meta-foundation/trd.md), [whatsapp-sending TRD](../whatsapp-sending/trd.md) (the spending limit), [consent-core TRD](../consent-core/trd.md) (contacts), [ADR-0035](../../../adr/0035-every-response-carries-a-nonce-based-csp.md)
+- **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md), meta-foundation TRD (`5dd7a24c:docs/specs/social-selling/meta-foundation/trd.md`), [whatsapp-sending TRD](../whatsapp-sending/trd.md) (the spending limit), [consent-core TRD](../consent-core/trd.md) (contacts), [ADR-0035](../../../adr/0035-every-response-carries-a-nonce-based-csp.md)
 
 > Technical approach and decisions. No code — references to existing code only, to justify a decision.
 
