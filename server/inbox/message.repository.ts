@@ -201,8 +201,8 @@ export const outboxRepository = {
     move(tx, orgId, id, [MESSAGE_STATE.HELD], Prisma.sql`"state" = ${MESSAGE_STATE.QUEUED}`, Prisma.sql`AND "sendAfter" <= timezone('UTC', now())`),
 
   /** Only a count of one calls the platform (ADR-0086); each claim is one try. */
-  claim: (orgId: string, id: string) =>
-    move(prisma, orgId, id, [MESSAGE_STATE.QUEUED], Prisma.sql`"state" = ${MESSAGE_STATE.CLAIMED}, "sendAttempts" = "sendAttempts" + 1`),
+  claim: (tx: Tx, orgId: string, id: string) =>
+    move(tx, orgId, id, [MESSAGE_STATE.QUEUED], Prisma.sql`"state" = ${MESSAGE_STATE.CLAIMED}, "sendAttempts" = "sendAttempts" + 1`),
 
   /** Back in the queue without a call made (the lane was busy): the try is not counted. */
   unclaimUntried: (tx: Tx, orgId: string, id: string, notBefore: Date) =>

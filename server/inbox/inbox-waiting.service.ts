@@ -2,7 +2,7 @@ import { notificationsService } from "@server/notifications/notifications.servic
 import { NOTIFICATION_AUDIENCE, NOTIFICATION_KIND, type EventFacts } from "@server/notifications/notification.types";
 import { NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
-import { conversationCare } from "./conversation.repository";
+import { conversationCare, conversationRepository } from "./conversation.repository";
 import { WAITING_MS, retentionDaily, waitingAfterArrival, waitingBacklog } from "./inbox-care.job";
 import type { NeedsYouReason } from "./inbox.types";
 
@@ -22,7 +22,10 @@ export const inboxWaiting = {
    * automations; a member's send clears it (D6).
    */
   async markNeedsYou(conversationId: string, reason: NeedsYouReason, now = new Date()): Promise<void> {
+    const orgId = await conversationCare.orgOf(conversationId);
+    if (!orgId) throw new NotFoundError("Conversation");
     await prisma.$transaction(async (tx) => {
+      await conversationRepository.lockFeed(tx, orgId);
       const marked = await conversationCare.markNeedsYou(tx, conversationId, reason);
       if (!marked) throw new NotFoundError("Conversation");
       if (marked.lastInboundAt) await waitingAfterArrival(tx, marked.lastInboundAt, now);

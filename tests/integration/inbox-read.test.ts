@@ -80,6 +80,7 @@ describe.skipIf(!isDisposableDb)("inbox reads (local db)", () => {
       productRetailerId: null,
       referral: null,
       unsupportedLabel: null,
+      coordinates: null,
       ...over,
     };
     await sink.handle([fact] as never);

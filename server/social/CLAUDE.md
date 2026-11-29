@@ -1,6 +1,6 @@
 # CLAUDE.md — social domain
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-11-30
 - **Covers:** `server/social/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/social-selling/post-composer/](../../docs/specs/social-selling/post-composer/); every decision is in its `decisions.md`, and the architecture in [social-selling's trd.md](../../docs/specs/social-selling/trd.md).

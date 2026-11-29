@@ -292,6 +292,11 @@ export const conversationCare = {
     return await prisma.conversation.findMany({ where: { id: { in: [...ids] } }, select: { id: true, needsYou: true, unread: true } });
   },
 
+  /** The shop a thread belongs to, so a writer can take that shop's feed lock first (decisions Q23). */
+  async orgOf(id: string): Promise<string | null> {
+    return (await prisma.conversation.findUnique({ where: { id }, select: { orgId: true } }))?.orgId ?? null;
+  },
+
   async ofShop(orgId: string, id: string): Promise<{ id: string; orgId: string } | null> {
     return await prisma.conversation.findFirst({ where: { id, orgId }, select: { id: true, orgId: true } });
   },

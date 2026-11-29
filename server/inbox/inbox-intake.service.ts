@@ -86,9 +86,8 @@ async function land(owner: SocialOwner, landing: Landing): Promise<void> {
     }),
   );
   await prisma.$transaction(async (tx) => {
-    const conversationId = await conversationRepository.ensure(tx, { ...landing.key, orgId, accountRef: accountId });
     await conversationRepository.lockFeed(tx, orgId);
-    const conversationId = await conversationRepository.ensure(tx, { ...landing.key, orgId });
+    const conversationId = await conversationRepository.ensure(tx, { ...landing.key, orgId, accountRef: accountId });
     const rows: NewMessage[] = sealed.map(({ id, draft, bodySealed }) => ({
       id,
       conversationId,
@@ -248,9 +247,10 @@ export const inboxIntake = {
     const owner = await ownersOf(facts);
     for (const fact of facts) {
       const { orgId } = owner(fact.connectionId);
-      await prisma.$transaction((tx) =>
-        conversationRepository.rekey(tx, { orgId, platform: fact.platform, from: `dm:${fact.previousKey}`, to: `dm:${fact.personKey}`, personKey: fact.personKey }),
-      );
+      await prisma.$transaction(async (tx) => {
+        await conversationRepository.lockFeed(tx, orgId);
+        await conversationRepository.rekey(tx, { orgId, platform: fact.platform, from: `dm:${fact.previousKey}`, to: `dm:${fact.personKey}`, personKey: fact.personKey });
+      });
     }
   },
 

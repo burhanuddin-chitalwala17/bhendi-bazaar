@@ -104,6 +104,7 @@ async function queueRow(input: {
   const sendAfter = input.hold ? later(HOLD_SECONDS) : null;
   const state = input.hold ? MESSAGE_STATE.HELD : MESSAGE_STATE.QUEUED;
   const written = await prisma.$transaction(async (tx) => {
+    await conversationRepository.lockFeed(tx, orgId);
     const ids = await messageRepository.insert(tx, [
       {
         id,
@@ -150,6 +151,7 @@ async function step(
   next = false,
 ): Promise<boolean> {
   return await prisma.$transaction(async (tx) => {
+    await conversationRepository.lockFeed(tx, orgId);
     const moved = await write(tx);
     if (!moved) return false;
     await conversationRepository.touched(tx, [moved.conversationId]);
@@ -271,7 +273,10 @@ export const inboxSendService = {
 
     // Opened before the claim: a body that will not open must not leave a claimed row that looks half-sent.
     const text = row.bodySealed ? await seal.open({ orgId, table: "Message", rowId: row.id }, row.bodySealed) : null;
-    const claimed = await outboxRepository.claim(orgId, messageId);
+    const claimed = await prisma.$transaction(async (tx) => {
+      await conversationRepository.lockFeed(tx, orgId);
+      return outboxRepository.claim(tx, orgId, messageId);
+    });
     if (!claimed) return;
     const result = await conversationSources.send(orgId, row.conversation.platform, {
       messageId,
@@ -287,6 +292,7 @@ export const inboxSendService = {
         const preview = previewOf(text, PREVIEW_CHARS);
         const previewSealed = preview ? await seal.seal({ orgId, table: "Conversation", rowId: row.conversationId }, preview) : null;
         await prisma.$transaction(async (tx) => {
+          await conversationRepository.lockFeed(tx, orgId);
           await outboxRepository.markSent(tx, orgId, messageId, result.platformMessageId, at);
           await conversationRepository.arrived(tx, row.conversationId, { at, inbound: false, kind: row.kind as InboxMessageKind, previewSealed });
         });

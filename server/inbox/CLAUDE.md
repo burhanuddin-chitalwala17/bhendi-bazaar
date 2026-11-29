@@ -1,6 +1,6 @@
 # CLAUDE.md — inbox domain
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-11-30
 - **Covers:** `server/inbox/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/social-selling/inbox-core/](../../docs/specs/social-selling/inbox-core/); every decision is in its `decisions.md`.
@@ -18,7 +18,7 @@ A shop's conversations on its social platforms, and every message in them: what 
 - **Bodies and previews are sealed before they are written** (A-D12), bound to their own row (`Message` / `Conversation`). No file outside this domain names a sealed column, and no log or `admin.*` file here does: `tests/unit/sealed-columns.test.ts`.
 - **A cart's and a location's body is sealed JSON, not words** (`STRUCTURED_KINDS`, `LocationBody` in `message-rows.ts`; inbox-whatsapp Q12): the list names them by kind, never by a preview.
 - **A person's new id moves their DM thread in place** (`person-rekeyed`, inbox-whatsapp D1), unless a thread already holds the new id.
-- **Every write takes a fresh `changeSeq`** (except `waitingEmittedAt`, which no screen shows) from its table's sequence (A-D14, decisions Q17); a message's change also bumps its conversation, so the list's cursor sees every change.
+- **Every write takes a fresh `changeSeq`** (except `waitingEmittedAt`, which no screen shows and the trigger ignores, so the cross-shop sweep takes no shop lock) from its table's sequence (A-D14, decisions Q17); a message's change also bumps its conversation, so the list's cursor sees every change.
 - **Waiting is told once a spell** (D5, decisions Q19): `waitingEmittedAt` is claimed by the sweep and cleared where a thread starts waiting again. The sweep and retention are woken by `enqueueLater`, never a schedule slot.
 - **Support opens a chat only through a live share, and every open is logged first** (D9, Q21): `inboxPrivacy.openForSupport`. Nothing outside this domain calls `seal.open`: `tests/unit/sealed-columns.test.ts`.
 - **Retention pulls, it is not told** (D10, Q20): a thread's `accountRef` against channels' `socialOwners.settledBefore`.
