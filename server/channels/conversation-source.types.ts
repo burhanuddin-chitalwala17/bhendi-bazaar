@@ -52,7 +52,7 @@ export interface ConversationRef {
 }
 
 export interface OutgoingMessage {
-  /** Our row id: WhatsApp carries it back on the status (ADR-0086), which settles an uncertain send. */
+  /** Our row id: WhatsApp carries it back on the status (ADR-0090), which settles an uncertain send. */
   messageId: string;
   conversation: ConversationRef;
   text: string | null;
@@ -70,7 +70,7 @@ export interface WindowInput {
 
 /**
  * One platform's conversations. A failed call throws `MetaError` (its `SOCIAL_ERROR` code) and a
- * call that may have taken effect throws it as `UNCERTAIN` (ADR-0086); the service turns either into
+ * call that may have taken effect throws it as `UNCERTAIN` (ADR-0090); the service turns either into
  * a `SendOutcome`, so the inbox never sees a platform's error.
  */
 export interface ConversationSource {
@@ -90,5 +90,5 @@ export type SendOutcome =
   | { outcome: "busy" }
   /** The platform said it did not send. `retryAfterSeconds` when it named a reset. */
   | { outcome: "not-sent"; error: SocialError; retryAfterSeconds: number | null }
-  /** It may have gone: never retried blind (ADR-0086). */
+  /** It may have gone: never retried blind (ADR-0090). */
   | { outcome: "uncertain" };

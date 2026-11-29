@@ -29,7 +29,7 @@ export interface NewMessage {
 export interface StatusChange {
   orgId: string;
   platformMessageId: string;
-  /** Our row id, as WhatsApp echoes it back (ADR-0086): settles a send whose answer we never read. */
+  /** Our row id, as WhatsApp echoes it back (ADR-0090): settles a send whose answer we never read. */
   callbackRef: string | null;
   state: MessageState;
   errorCode: string | null;
@@ -200,7 +200,7 @@ export const outboxRepository = {
   releaseHeld: (tx: Tx, orgId: string, id: string) =>
     move(tx, orgId, id, [MESSAGE_STATE.HELD], Prisma.sql`"state" = ${MESSAGE_STATE.QUEUED}`, Prisma.sql`AND "sendAfter" <= timezone('UTC', now())`),
 
-  /** Only a count of one calls the platform (ADR-0086); each claim is one try. */
+  /** Only a count of one calls the platform (ADR-0090); each claim is one try. */
   claim: (tx: Tx, orgId: string, id: string) =>
     move(tx, orgId, id, [MESSAGE_STATE.QUEUED], Prisma.sql`"state" = ${MESSAGE_STATE.CLAIMED}, "sendAttempts" = "sendAttempts" + 1`),
 

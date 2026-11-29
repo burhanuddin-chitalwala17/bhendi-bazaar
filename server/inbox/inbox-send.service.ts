@@ -37,7 +37,7 @@ import { previewOf } from "./message-rows";
  * Sending from the inbox (social-selling inbox-core D6; R5, R9; Q9, Q16): a member's reply is a held
  * row and its job, written together; the job releases it at the hold's end, claims it, and calls the
  * platform through the `ConversationSource` port. A duplicate message is worse than a missing one
- * (ADR-0086): only a platform's "not sent" is retried, once.
+ * (ADR-0090): only a platform's "not sent" is retried, once.
  */
 
 /** The platform said nothing went: the one automatic retry may follow (Q9). */
@@ -252,7 +252,7 @@ export const inboxSendService = {
     if (row.state === MESSAGE_STATE.HELD) {
       if (!(await release(orgId, messageId))) return;
     } else if (row.state === MESSAGE_STATE.CLAIMED) {
-      // A try that died between the claim and the answer may have reached the buyer (ADR-0086).
+      // A try that died between the claim and the answer may have reached the buyer (ADR-0090).
       await step(orgId, messageId, (tx) => outboxRepository.markUncertain(tx, orgId, messageId));
       return;
     } else if (row.state !== MESSAGE_STATE.QUEUED) {

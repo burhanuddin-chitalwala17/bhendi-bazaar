@@ -1,5 +1,5 @@
 /**
- * The text half of the adapter contract (ADR-0087): each provider's own reply — text with usage, a
+ * The text half of the adapter contract (ADR-0091): each provider's own reply — text with usage, a
  * refusal, an empty answer, a 5xx, an empty account — becomes the same classified outcome. `fetch` is
  * stubbed; nothing goes near a network. A new text adapter joins `CASES`.
  */

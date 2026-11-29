@@ -276,7 +276,7 @@ describe.skipIf(!isDisposableDb)("inbox send (local db)", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("ADR-0086: a send that may have gone is UNCERTAIN, never retried, and WhatsApp's status settles it", async () => {
+  it("ADR-0090: a send that may have gone is UNCERTAIN, never retried, and WhatsApp's status settles it", async () => {
     const conversationId = await thread();
     const held = await send.send(orgId, memberId, conversationId, reply("Did this go?"));
     await holdOver(held.id);
@@ -307,7 +307,7 @@ describe.skipIf(!isDisposableDb)("inbox send (local db)", () => {
     expect(await row(held.id)).toMatchObject({ state: "SENT", platformMessageId: "wamid.settled" });
   });
 
-  it("ADR-0086: a try that died after its claim is UNCERTAIN on the next run, not sent again", async () => {
+  it("ADR-0090: a try that died after its claim is UNCERTAIN on the next run, not sent again", async () => {
     const conversationId = await thread();
     const held = await send.send(orgId, memberId, conversationId, reply("crash"));
     await prisma.message.update({ where: { id: held.id }, data: { state: "CLAIMED" } });

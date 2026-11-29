@@ -1,6 +1,6 @@
 # DEPENDENCIES.md — dependency registry
 
-- **Verified:** 2026-11-20
+- **Verified:** 2026-11-25
 - **Covers:** `package.json`
 
 `package.json` says *what*. This file says *why*, *who uses it*, and *when it was last checked*.
@@ -19,7 +19,7 @@
 |---|---|---|---|---|
 | `pg-boss` | `^12.34.0` | The job queue, as tables in our own Postgres ([ADR-0038](adr/0038-background-work-runs-on-an-owned-worker-against-a-postgres-job-queue.md)). Reached only through `server/shared/jobs/`; its schema is applied by our migrations, never by the library. One-person project, which is one reason it sits behind a seam | `server/shared/jobs/`, `worker/` | 2026-09-26 |
 | `next` | `16.4.3` | Framework: App Router, RSC, route handlers. Pinned exactly, not caretted — a framework minor arriving on a lockfile refresh is not something to leave to chance. **≥16.4.1 is required**: earlier 16.x is open to GHSA-2464-fhr4-w9xw (unauthenticated RCE through Image Optimization); `tests/unit/deploy-safety.test.ts` holds the floor | Everything | 2026-10-31 |
-| `ajv` | `8.17.1` | JSON Schema validation: an Amazon listing is checked against the type's own stored schema before any call, so a refusal is named to the shop without a round trip ([listing-model/field-maps](specs/listing-model/field-maps/trd.md) D6). Draft 2019-09 build (`ajv/dist/2019`), `strict: false` so Amazon's own keywords are ignored as its documentation allows. Pinned exactly | `server/channels/providers/amazon/amazon.shape.ts` | 2026-11-08 |
+| `ajv` | `8.17.1` | JSON Schema validation: an Amazon listing is checked against the type's own stored schema before any call, so a refusal is named to the shop without a round trip (listing-model/field-maps (`planning-archive-2026-11-25:docs/specs/listing-model/field-maps/trd.md`) D6). Draft 2019-09 build (`ajv/dist/2019`), `strict: false` so Amazon's own keywords are ignored as its documentation allows. Pinned exactly | `server/channels/providers/amazon/amazon.shape.ts` | 2026-11-08 |
 | `react` / `react-dom` | `19.2.1` | UI runtime | Everything | 2026-08-03 |
 | `@prisma/client` / `prisma` | `^7.10.1` | Type-safe DB access; migrations. **The two must be bumped together** — `npm audit fix` once moved the CLI alone and every query died with `Cannot find module './query_compiler_fast_bg.js'` | `server/<domain>/*.repository.ts` | 2026-09-21 |
 | `@prisma/adapter-pg` + `pg` | `^7.10.1` / `^8.16.3` | Driver adapter — Prisma 7 reaches Postgres through `pg`. **Version-locked to `prisma`.** It also decides the *shape* of a constraint error: 7.10 reports a P2002's constraint by name where 7.1 reported its columns, which is why `server/shared/constraint.ts` reads both and `tests/unit/constraint-shapes.test.ts` pins them | `server/shared/prisma.ts` | 2026-10-31 |
@@ -40,6 +40,7 @@
 | `react-day-picker` | `^10.0.1` | The calendar behind the one date-range field (media-library (`431ed6e7:docs/specs/media-library/trd.md`) UI approach): range selection, keyboard and screen-reader behaviour, month navigation — the parts of a calendar that go wrong when hand-rolled. Styled through our tokens via `classNames`, its own stylesheet unused. Brings `date-fns`, used nowhere else | `src/components/ui/calendar.tsx` | 2026-09-27 |
 | `react-easy-crop` | `^6.2.3` | The crop widget behind the upload-time rotate-and-crop dialog (media-library (`431ed6e7:docs/specs/media-library/trd.md`) D6a): pinch-zoom, drag, wheel zoom and quarter-turn rotation on a touch screen are the interaction a hand-rolled crop gets wrong on a phone. It renders our picture and reports a rectangle; it stores nothing and touches no colour. Ships a stylesheet the component imports — without it the frame has no bounds and the picture does not show, which is how it first shipped | `src/components/product/crop-dialog.tsx` | 2026-09-27 |
 | `@vercel/analytics` + `@vercel/speed-insights` | `^2.0.1` / `^2.0.0` | Page analytics and Core Web Vitals, mounted in `src/app/layout.tsx`. Both serve their script from our own origin, so the CSP needs no third-party `script-src` for them | `src/app/layout.tsx` | 2026-09-21 |
+| `fflate` | `0.8.3` | Builds a Library selection's zip in the browser: streaming `Zip` with stored `ZipPassThrough` entries, one file at a time, so a phone holds the zip plus one file ([media-library/bulk-actions](specs/media-library/bulk-actions/spec.md) D6, Q15). Chosen over `jszip` (larger, and builds the whole archive at once rather than entry by entry) and `client-zip` (answers a `Response` we would buffer anyway, no per-file progress). No dependencies, MIT. Pinned exactly | `src/lib/zip/build-zip.ts` only | 2026-11-25 |
 | `sonner` | `^2.0.7` | Toast notifications | `src/app/providers.tsx` | 2026-08-03 |
 | `clsx` + `tailwind-merge` + `class-variance-authority` | — | The shadcn/ui `cn()` helper and variant definitions | `src/lib/utils.ts` | 2026-08-03 |
 

@@ -61,7 +61,7 @@ export function microUsdToPaise(microUsd: number, paisePerUsd: number): number {
 /** The size every caller uses unless it asks otherwise. */
 export const DEFAULT_SIZE: GenerationSize = GENERATION_SIZE.S1K;
 
-/** A text model's price per million tokens in and out, in micro-dollars (ADR-0087 D2). */
+/** A text model's price per million tokens in and out, in micro-dollars (ADR-0091 D2). */
 export interface TokenPrice {
   inputPerMillion: number;
   outputPerMillion: number;

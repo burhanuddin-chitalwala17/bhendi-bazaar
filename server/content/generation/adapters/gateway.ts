@@ -86,7 +86,7 @@ async function hosted(base: string, token: string, model: ModelEntry, input: Ada
   throw new GenerationFailure(looksRefused(said) ? GENERATION_FAILURE.REFUSED : GENERATION_FAILURE.BAD_OUTPUT, said.slice(0, 200));
 }
 
-/** A hosted text model: chat messages in, `{ result: { response, usage } }` back (ADR-0087). */
+/** A hosted text model: chat messages in, `{ result: { response, usage } }` back (ADR-0091). */
 async function hostedText(base: string, token: string, model: TextModelEntry, input: TextCall): Promise<TextAnswer> {
   const answer = await okOrFail(
     await boundedFetch(`${base}/ai/run/${model.path}`, {

@@ -17,7 +17,7 @@ import {
  */
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
 
-/** Text goes to the model's own generateContent method (ADR-0087), with the same key (ai-images Q8). */
+/** Text goes to the model's own generateContent method (ADR-0091), with the same key (ai-images Q8). */
 const textEndpoint = (path: string) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(path)}:generateContent`;
 const REFUSED_FINISH = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"]);
 

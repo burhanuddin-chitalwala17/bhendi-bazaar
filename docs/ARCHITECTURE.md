@@ -3,7 +3,7 @@
 - **Verified:** 2026-11-25
 - **Covers:** `src/app/*/`, `server/*/`, `prisma/schema.prisma`, `src/lib/rate-limit/**`
 
-Describes what **exists now**, at HLD level. Not a plan — planned work is in [BACKLOG.md](BACKLOG.md) and [specs/](specs/). Update *after* a structural change, never before ([../CLAUDE.md](../CLAUDE.md) Golden Rules). Domain-internal detail belongs in `<domain>/CLAUDE.md`, co-located with the code.
+Describes what **exists now**, at HLD level. Not a plan — planned work is in [BACKLOG.md](BACKLOG.md), and each plan on its feature branch ([ADR-0084](adr/0084-main-holds-only-finished-work-planning-lives-on-its-feature-branch.md)). Update *after* a structural change, never before ([../CLAUDE.md](../CLAUDE.md) Golden Rules). Domain-internal detail belongs in `<domain>/CLAUDE.md`, co-located with the code.
 
 ## Shape
 
@@ -15,7 +15,7 @@ Browser ──▶ Next.js 16 (App Router, React 19)      ──▶ PostgreSQL (P
             ├── (admin) console       43 pages     ──▶ Razorpay         (payments)
             ├── (org)   seller portal 34 pages     ──▶ Shiprocket       (shipping rates)
             ├── (auth)  sign-in flow   4 pages     ──▶ Resend           (email)
-            └── api/                 213 handlers  ──▶ YouTube          (embedded video; hosted video plays natively from R2)
+            └── api/                 217 handlers  ──▶ YouTube          (embedded video; hosted video plays natively from R2)
 ```
 
 Deployed on Vercel; every route is server-rendered on demand. There is no static generation and no ISR.
@@ -53,7 +53,7 @@ No route handler reaches Prisma, and no service writes through a transaction cli
 - **Cart state** — Zustand store (`src/store/cartStore.ts`) with localStorage persistence, synced to the `Cart` table for signed-in users via `src/hooks/cart/useCartSync.ts`, which must be mounted exactly once above the router. On sign-in the local cart wins on quantity conflicts, items whose product no longer exists are dropped, and price and thumbnail are refreshed from the database.
 - **Rate limiting** — one seam, `src/lib/rate-limit/`. Every public route method is classified in `registry.ts` under a policy from `policies.ts` (or exempt with a reason), and a handler calls `limitRequest` with its route's key ([ADR-0063](adr/0063-every-public-route-is-classified-for-rate-limiting-in-one-registry.md)); `tests/unit/rate-limit-registry.test.ts` fails a route nobody classified. `APP_ENV` picks the backend: in-process locally, the shared Upstash store in preview and production, where `next.config.ts` and `src/instrumentation.ts` refuse to start without its configuration. A store fault fails open and is logged. The caller is the account, or the address from the header named in `RATE_LIMIT_CLIENT_IP_HEADER` ([rate-limiting](specs/rate-limiting/)).
 - **Response security headers** — `src/lib/security-headers.ts` holds both halves: a per-request Content-Security-Policy built in `src/middleware.ts` around a fresh nonce, and the invariant set (HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) applied in `next.config.ts` so it reaches static assets too. `script-src` carries no `'unsafe-inline'` — Next stamps the nonce onto its own inline scripts — and the gateway is admitted by name on `script-src`, `frame-src`, `form-action` and `connect-src`. `CSP_REPORT_ONLY=1` downgrades enforcement to reporting without a code change. `tests/unit/security-headers.test.ts` asserts the properties rather than the string.
-- **Encryption** — AES-256-GCM, per-message random IV, under a versioned key from `CREDENTIAL_KEYS` (`server/shared/crypto.ts`); values written before versioning still decrypt from `ENCRYPTION_KEY`. Used for stored shipping-provider credentials and, with channel-connectors, marketplace tokens. Chat text is sealed one level down (`server/shared/seal/`, ADR-0085): each shop has its own data key, wrapped by that ring, with the shop, table and row as additional data, so one ciphertext opens nowhere else and a ring rotation re-wraps keys without touching rows.
+- **Encryption** — AES-256-GCM, per-message random IV, under a versioned key from `CREDENTIAL_KEYS` (`server/shared/crypto.ts`); values written before versioning still decrypt from `ENCRYPTION_KEY`. Used for stored shipping-provider credentials and, with channel-connectors, marketplace tokens. Chat text is sealed one level down (`server/shared/seal/`, ADR-0089): each shop has its own data key, wrapped by that ring, with the shop, table and row as additional data, so one ciphertext opens nowhere else and a ring rotation re-wraps keys without touching rows.
 - **Email** — Resend, templates under `server/notifications/templates/`. One of them goes to the store rather than a buyer: Contact us emails a subject and message to the support inbox with the sender as Reply-To, and stores nothing ([contact-us](specs/contact-us/)). The other Contact us option, WhatsApp, is a `wa.me` link with no server side.
 
 ## Data
@@ -70,11 +70,11 @@ One table is written by a trigger rather than a repository: `ProductPriceHistory
 
 The one pluggable subsystem. `server/shipping/domain/provider.interface.ts` defines the provider contract, `server/shipping/providers/shiprocket/` implements it, and `server/shipping/services/orchestrator.service.ts` coordinates rate quoting. Provider credentials are stored encrypted and connected through the admin console.
 
-**Quotes are live; booking is by hand.** Quotes come from the Shiprocket provider; an admin books the courier on Shiprocket and records it (own-store Q18). A parcel moves only through checkout's `fulfilment.service.ts`, which locks the order, moves the parcel through shipping's single writer and derives the order's status from its parcels ([order-fulfilment](specs/own-store/order-fulfilment/) D2, D4). Automatic booking is [shipping-fulfilment](specs/shipping-fulfilment/).
+**Quotes are live; booking is by hand.** Quotes come from the Shiprocket provider; an admin books the courier on Shiprocket and records it (own-store Q18). A parcel moves only through checkout's `fulfilment.service.ts`, which locks the order, moves the parcel through shipping's single writer and derives the order's status from its parcels ([order-fulfilment](specs/own-store/order-fulfilment/) D2, D4). Automatic booking is shipping-fulfilment (`planning-archive-2026-11-25:docs/specs/shipping-fulfilment/`).
 
 ## Testing
 
-474 Vitest files (348 of them under `tests/unit/`), run with `npm run test:run`. The file count is asserted by `tests/unit/docs-integrity.test.ts`; a test count is not, because nothing can check it without running the suite — which is why the number this paragraph used to carry drifted 518 → 983 unnoticed. Strategy and per-layer targets are in [TESTING.md](TESTING.md). In CI (`.github/workflows/ci.yml`) `tsc --noEmit` and the test run are blocking gates; **lint is not** — it carries `continue-on-error: true` and reports 37 errors, 35 of them `no-explicit-any`. None of those is in a route handler any more: `src/app/api/**` is at zero, so the rule holds where CLAUDE.md calls it a defect. What remains is in admin pages, hooks and the shipping provider layer ([BACKLOG.md](BACKLOG.md)).
+492 Vitest files (364 of them under `tests/unit/`), run with `npm run test:run`. The file count is asserted by `tests/unit/docs-integrity.test.ts`; a test count is not, because nothing can check it without running the suite — which is why the number this paragraph used to carry drifted 518 → 983 unnoticed. Strategy and per-layer targets are in [TESTING.md](TESTING.md). In CI (`.github/workflows/ci.yml`) `tsc --noEmit` and the test run are blocking gates; **lint is not** — it carries `continue-on-error: true` and reports 37 errors, 35 of them `no-explicit-any`. None of those is in a route handler any more: `src/app/api/**` is at zero, so the rule holds where CLAUDE.md calls it a defect. What remains is in admin pages, hooks and the shipping provider layer ([BACKLOG.md](BACKLOG.md)).
 
 ## Intentionally absent
 

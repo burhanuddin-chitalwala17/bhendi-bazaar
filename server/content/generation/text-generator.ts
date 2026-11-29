@@ -15,7 +15,7 @@ import { rateFor, storedRateOrFetch } from "@server/content/generation/exchange-
 import { IN_FLIGHT_MS } from "@server/content/generation/generator";
 
 /**
- * The text half of the generation port (ADR-0087): the same ledger row, the same fallback rule and
+ * The text half of the generation port (ADR-0091): the same ledger row, the same fallback rule and
  * cost recorded before anything else can fail, as `generator.ts` keeps for pictures.
  */
 

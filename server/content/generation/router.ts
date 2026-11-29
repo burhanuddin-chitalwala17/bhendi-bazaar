@@ -54,7 +54,7 @@ export async function orderedModels(
   return await ordered(purpose, DEFAULT_MODELS[purpose], modelById, sources);
 }
 
-/** A text purpose's models, read from the same sources as a picture's (ADR-0087 D2). */
+/** A text purpose's models, read from the same sources as a picture's (ADR-0091 D2). */
 export async function orderedTextModels(
   purpose: TextPurpose,
   sources: readonly ModelOrderSource[] = MODEL_ORDER_SOURCES,
@@ -131,7 +131,7 @@ export interface TextAnswered extends TextAnswer {
   model: TextModelEntry;
 }
 
-/** The same rule for text: on to the next model only when one is unavailable (ADR-0087 D2). */
+/** The same rule for text: on to the next model only when one is unavailable (ADR-0091 D2). */
 export async function routeTextCall(models: readonly TextModelEntry[], call: TextCall): Promise<TextAnswered> {
   return await routeEach(models, async (model) => {
     const adapter = ADAPTERS[model.adapter];

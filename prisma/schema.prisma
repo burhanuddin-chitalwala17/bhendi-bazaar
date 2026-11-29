@@ -238,7 +238,7 @@ model Generation {
   /// The seller's own words, kept apart from the platform's; null where there were none.
   brief               String?
   referenceAssetIds   String[]
-  /// Null for text, which has no shape or size (ADR-0087).
+  /// Null for text, which has no shape or size (ADR-0091).
   aspect              String?
   size                String?
   costMicroUsd        Int             @default(0)
@@ -246,7 +246,7 @@ model Generation {
   /// The day whose rate priced this call; null for a free model.
   rateDay             DateTime?       @db.Date
   outputKeys          String[]
-  /// A text generation's answer (ADR-0087); null for a picture, whose bytes are under `outputKeys`.
+  /// A text generation's answer (ADR-0091); null for a picture, whose bytes are under `outputKeys`.
   outputText          String?
   synthetic           Boolean         @default(true)
   containsPerson      Boolean         @default(false)
@@ -1709,7 +1709,7 @@ model UserAddress {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Promotions — offers the platform and its orgs can run
-// (docs/specs/promotions/, ADR-0018, ADR-0019, ADR-0020)
+// (`planning-archive-2026-11-25:docs/specs/promotions/`, ADR-0018, ADR-0019, ADR-0020)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Who funds an offer. Genuinely two-valued and staying so, which is why it is an
@@ -1894,7 +1894,7 @@ model PromotionBudgetRelease {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Payouts — what each org earned, what the platform kept, what is still owed
-// (docs/specs/org-payouts/, ADR-0019, ADR-0020)
+// (`planning-archive-2026-11-25:docs/specs/org-payouts/`, ADR-0019, ADR-0020)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// SALE is written from the paid transition; REVERSAL offsets one; ADJUSTMENT is a
@@ -2663,7 +2663,7 @@ model ChannelConnection {
 }
 
 /// One change Meta delivered by webhook, stored once by its dedupe key before anything acts on it
-/// (ADR-0084, meta-foundation D3). The payload is sealed under the platform key ring and kept 30 days.
+/// (ADR-0088, meta-foundation D3). The payload is sealed under the platform key ring and kept 30 days.
 model MetaEvent {
   id                String            @id @default(cuid())
   /// `SOCIAL_PLATFORM`: instagram, whatsapp.
@@ -2783,7 +2783,7 @@ model Conversation {
 }
 
 /// One message in a conversation, in or out, and the outbox row for what a shop sends (inbox-core
-/// D1; ADR-0086). Written only by `server/inbox/message.repository.ts`.
+/// D1; ADR-0090). Written only by `server/inbox/message.repository.ts`.
 model Message {
   id                String       @id @default(cuid())
   conversationId    String
@@ -3620,7 +3620,7 @@ model ProductAnswersArchive {
   archivedAt   DateTime @default(now())
 }
 
-/// A shop's data key, stored only wrapped by the platform key ring (ADR-0085, social-selling A-D12).
+/// A shop's data key, stored only wrapped by the platform key ring (ADR-0089, social-selling A-D12).
 /// Chat text is sealed under it; a new `version` replaces a compromised key, and a key-ring rotation
 /// re-wraps `wrappedKey` without touching a sealed row. Written only by `server/shared/seal/`.
 model OrgDataKey {

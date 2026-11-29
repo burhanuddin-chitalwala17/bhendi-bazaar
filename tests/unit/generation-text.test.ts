@@ -1,5 +1,5 @@
 /**
- * Text joins the generation port (ADR-0087; ai-images/social-posts D3, D5): priced per token in
+ * Text joins the generation port (ADR-0091; ai-images/social-posts D3, D5): priced per token in
  * integer micro-dollars, a ledger row per call, a replay never pays twice, fallback only on
  * availability. The repository, router and rate are fakes; the text generator's decisions are under test.
  */

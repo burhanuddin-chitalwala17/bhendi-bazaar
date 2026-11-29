@@ -36,7 +36,7 @@ export interface Adapter {
   isConfigured(): boolean;
   /** One picture's bytes, or a `GenerationFailure`. */
   call(model: ModelEntry, input: AdapterCall): Promise<Buffer>;
-  /** Text, for a provider that speaks it (ADR-0087); absent where it does not. */
+  /** Text, for a provider that speaks it (ADR-0091); absent where it does not. */
   callText?(model: TextModelEntry, input: TextCall): Promise<TextAnswer>;
 }
 

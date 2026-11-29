@@ -12,7 +12,7 @@ export interface GenerationRow {
   modelId: string | null;
   state: GenerationState;
   outputKeys: string[];
-  /** A text generation's answer (ADR-0087); null for a picture. */
+  /** A text generation's answer (ADR-0091); null for a picture. */
   outputText: string | null;
   costMicroUsd: number;
   costPaise: number;

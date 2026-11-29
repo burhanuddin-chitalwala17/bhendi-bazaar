@@ -38,7 +38,7 @@ export const INBOX_MESSAGE_KIND = {
 } as const;
 export type InboxMessageKind = (typeof INBOX_MESSAGE_KIND)[keyof typeof INBOX_MESSAGE_KIND];
 
-/** An outbound row's life (A-D8, ADR-0086). What the person sent has no state. */
+/** An outbound row's life (A-D8, ADR-0090). What the person sent has no state. */
 export const MESSAGE_STATE = {
   HELD: "HELD",
   QUEUED: "QUEUED",

@@ -3,7 +3,7 @@
 - **Verified:** 2026-11-25
 - **Covers:** `server/content/**`
 
-> **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **content** only. Requirements are in [docs/specs/image-enhancement/](../../docs/specs/image-enhancement/) and [docs/specs/ai-images/](../../docs/specs/ai-images/); every decision, with who made it, is in each spec's `decisions.md`.
+> **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **content** only. Requirements are in [docs/specs/image-enhancement/](../../docs/specs/image-enhancement/) and docs/specs/ai-images/ (`planning-archive-2026-11-25:docs/specs/ai-images/`); every decision, with who made it, is in each spec's `decisions.md`.
 
 ## Purpose
 What is made from an image: the six exact improvements and their ledger (`Enhancement`), renditions, what each channel asks of a photograph, and — from 2026-11-21 — every AI-generated picture through one generation module.
@@ -18,7 +18,7 @@ What is made from an image: the six exact improvements and their ledger (`Enhanc
 
 - **Every AI picture goes through `generation/`** ([ADR-0076](../../docs/adr/0076-image-generation-goes-through-one-port-and-models-are-data.md)). A caller builds a `GenerationRequest` and never names a provider. Only `generation/adapters/` may name a provider's host, field or credential; `tests/unit/generation-vendor-boundary.test.ts` fails otherwise.
 - **A model is a registry entry, with its price's source and date.** A new model is an entry in `generation/registry.ts`; a new provider is one adapter that passes `tests/unit/generation-adapter-contract.test.ts`. Which models run comes from the model-order sources in `generation/model-order.ts` (today `IMAGE_GEN_MODELS_<PURPOSE>`; purposes `scene`, `listing`, `social`, text `caption`), never a code change; an admin screen for it is a new source placed first (ai-images Q12).
-- **Text goes through the same port** ([ADR-0087](../../docs/adr/0087-text-generation-goes-through-the-generation-port.md)): `generation/text-generator.ts`, text models in `TEXT_MODELS`, priced per token. A caption states only numbers its facts hold (`caption/rules.ts`); a draft that does not is never shown.
+- **Text goes through the same port** ([ADR-0091](../../docs/adr/0091-text-generation-goes-through-the-generation-port.md)): `generation/text-generator.ts`, text models in `TEXT_MODELS`, priced per token. A caption states only numbers its facts hold (`caption/rules.ts`); a draft that does not is never shown.
 - **Fallback only on availability.** A refusal or an unreadable answer ends the run; it is never tried on another model.
 - **Money is micro-dollars to integer paise at a stored day's rate** (`generation/pricing.ts`, `generation/exchange-rate.ts`); never a rate typed into code.
 - **The exact tools never change the product's pixels** ([ADR-0059](../../docs/adr/0059-an-enhancement-never-changes-the-products-pixels-proven-before-encoding.md)): `white`, `studio` and `scene` paste the cut-out back and check it before encoding, whichever model painted the scene.

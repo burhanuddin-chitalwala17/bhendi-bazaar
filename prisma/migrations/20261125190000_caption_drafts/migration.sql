@@ -1,4 +1,4 @@
--- ai-images/social-posts unit 3 (D4, ADR-0087): text joins the generation ledger, and a drafted
+-- ai-images/social-posts unit 3 (D4, ADR-0091): text joins the generation ledger, and a drafted
 -- caption records the prices it stated. Nothing dropped; Generation's shape and size become optional.
 ALTER TABLE "Generation" ALTER COLUMN "aspect" DROP NOT NULL,
 ALTER COLUMN "size" DROP NOT NULL,

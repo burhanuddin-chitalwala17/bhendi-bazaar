@@ -1,5 +1,5 @@
 /**
- * Sealed chat text stays where its shop's members read it (social-selling A-D12, ADR-0085): no admin
+ * Sealed chat text stays where its shop's members read it (social-selling A-D12, ADR-0089): no admin
  * read model, analytics query or log line selects a sealed column. Arrived with the first one
  * (inbox-core unit 1); a new sealed column is added to SEALED in the same change.
  */

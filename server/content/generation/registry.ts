@@ -30,7 +30,7 @@ export const DIALECT = {
   GATEWAY_HOSTED: "gateway-hosted",
   GEMINI_INTERACTIONS: "gemini-interactions",
   FAL_PRODUCT_SHOT: "fal-product-shot",
-  /** A text model the gateway hosts: chat messages in, `response` back (ADR-0087). */
+  /** A text model the gateway hosts: chat messages in, `response` back (ADR-0091). */
   GATEWAY_TEXT: "gateway-text",
   GEMINI_TEXT: "gemini-generate-content",
 } as const;
@@ -165,7 +165,7 @@ export function modelById(id: string): ModelEntry | undefined {
   return MODELS.find((model) => model.id === id);
 }
 
-/** A text model route (ADR-0087 D2): no shape, size or reference; priced per token. */
+/** A text model route (ADR-0091 D2): no shape, size or reference; priced per token. */
 export interface TextModelEntry {
   id: string;
   adapter: AdapterKey;

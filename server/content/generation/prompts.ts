@@ -76,7 +76,7 @@ export function socialPrompt(face: keyof typeof FACE_RULE, brief: string): Compo
   return { version: SOCIAL_PROMPT_VERSION, text: withBrief(platform, brief) };
 }
 
-/** Captions, v1 (ai-images/social-posts D3; ADR-0087 D4): facts in, never a shop's free text. */
+/** Captions, v1 (ai-images/social-posts D3; ADR-0091 D4): facts in, never a shop's free text. */
 export const CAPTION_PROMPT_VERSION = "caption.v1";
 
 const CAPTION_LANGUAGE_RULE = {

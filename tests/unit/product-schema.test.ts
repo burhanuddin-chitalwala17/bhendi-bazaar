@@ -3,7 +3,7 @@
 // optional field that rejected its own blank value, and a NaN from `valueAsNumber`
 // that `.optional()` does not rescue. See CHANGELOG PR-22.
 import { describe, expect, it } from "vitest";
-import { productFormSchema } from "@/lib/validation/schemas/product.schema";
+import { ANSWER_UNREADABLE, MEASURE_NOT_A_NUMBER, productFormSchema } from "@/lib/validation/schemas/product.schema";
 import { categoryFormSchemaFor } from "@/lib/validation/schemas/category.schema";
 
 
@@ -55,6 +55,26 @@ describe("optional fields accept being left alone", () => {
   it("accepts a cleared low-stock threshold", () => {
     const parsed = productFormSchema.parse(filledForm({ lowStockThreshold: NaN }));
     expect(parsed.lowStockThreshold).toBeUndefined();
+  });
+
+  // A bag with only L×W×H filled failed "Invalid input" under Details: its untouched
+  // "Water resistant" checkbox is registered with no value, so the form holds `undefined`.
+  it("treats an untouched answer (undefined) as unanswered, not invalid", () => {
+    expect(
+      issuesFor(filledForm({
+        facts: { waterResistant: undefined, colour: "" },
+        measurements: { length: 30, width: 10, height: 25, capacity: undefined },
+      })),
+    ).toEqual([]);
+  });
+
+  it("names what is wrong with an answer instead of zod's \"Invalid input\"", () => {
+    expect(
+      issuesFor(filledForm({ facts: { colour: ["red"] }, measurements: { length: Number.NaN } })),
+    ).toEqual([
+      { path: "facts.colour", message: ANSWER_UNREADABLE },
+      { path: "measurements.length", message: MEASURE_NOT_A_NUMBER },
+    ]);
   });
 
   it("still enforces the rule when an optional number is filled in", () => {

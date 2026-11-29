@@ -2,7 +2,7 @@
 
 - **Verified:** 2026-11-30
 - **Branch:** `meta-whatsapp-connector`. Never merge it into `main`; never touch `inappnotification`; never force-push.
-- **Read first:** [trd.md](trd.md) (architecture), [decisions.md](decisions.md), ADR-0084…0087, then the unit's own
+- **Read first:** [trd.md](trd.md) (architecture), [decisions.md](decisions.md), ADR-0088…0091, then the unit's own
   subfeature spec, decisions, ux and trd.
 
 > Read this file to continue the build from any account. It is updated after every unit, so the branch's last

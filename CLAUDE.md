@@ -1,6 +1,6 @@
 # CLAUDE.md — Project-Wide Rules & SDLC
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-11-29
 - **Covers:** `server/*/`, `src/components/*/`, `src/app/api/`, `docs/adr/*.md`, `.claude/`
 
 ## Purpose
@@ -47,7 +47,7 @@ Each is a directory under `server/`, owning its own service, repository, and typ
 | audience | `server/audience/` | A shop's contacts and their marketing consent: the append-only log, its projection, and the one `may` every marketing sender asks |
 | campaigns | `server/campaigns/` | The one door every business-initiated WhatsApp message goes through (consent, how often, the spending limit), what each costs, and the shop's messaging settings |
 | social | `server/social/` | A shop's posts: drafts, destinations and their states. Knows no platform; a destination is a plug |
-| *(shared)* | `server/shared/` | Prisma client, audit log, pagination, retry, the job-queue seam, the closed set of channels, the one writer of `Address`, the neutral social facts (`social-events/`) and each shop's sealing key (`seal/`, ADR-0085). Only what genuinely spans domains — not a dumping ground |
+| *(shared)* | `server/shared/` | Prisma client, audit log, pagination, retry, the job-queue seam, the closed set of channels, the one writer of `Address`, the neutral social facts (`social-events/`) and each shop's sealing key (`seal/`, ADR-0089). Only what genuinely spans domains — not a dumping ground |
 
 **There is no `admin` domain.** An admin listing is a query on its domain, kept as `admin.*` files there — and those files are read models: every write is a named command on the aggregate's one repository ([ADR-0055](docs/adr/0055-an-admin-surface-reads-through-projections-and-writes-through-the-aggregates-one-repository.md)). Admin *pages* are grouped by audience in `src/app/(admin)/`, which is a UI concern.
 
@@ -118,7 +118,7 @@ Not required for typo fixes, no-behaviour config tweaks, single-function refacto
 ### Golden Rules
 1. **Architecture docs describe what exists, not what is planned.** Update *after* the change, never before.
 2. **/bb-review runs before any unit is done.** The rest — commit subjects as the record, immutable ADRs, no pasted code, `Verified:` dates — is in the index below.
-3. **Commit each unit on the working branch, then push that branch.** `.claude/settings.json` allows a plain `git push` to `origin` and denies a force-push (owner, 2026-11-24). Never push to `main` and never force-push; opening, merging or commenting on a PR stays the owner's. A new spec or TRD stays uncommitted until the owner has read it.
+3. **Commit each unit on the working branch, then push that branch.** `.claude/settings.json` allows a plain `git push` to `origin` and denies a force-push (owner, 2026-11-24). Never push to `main` and never force-push; opening, merging or commenting on a PR stays the owner's. A new spec or TRD stays uncommitted until the owner has read it, then lives on its feature branch: main holds only finished work ([ADR-0084](docs/adr/0084-main-holds-only-finished-work-planning-lives-on-its-feature-branch.md)).
 
 ## Documentation & Process Conventions
 

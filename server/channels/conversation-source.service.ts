@@ -54,7 +54,7 @@ export const conversationSources = {
       return { outcome: "sent", platformMessageId };
     } catch (error) {
       if (!(error instanceof MetaError)) {
-        // Not a platform's answer: whether the call left is unknown, and a duplicate is worse than a gap (ADR-0086).
+        // Not a platform's answer: whether the call left is unknown, and a duplicate is worse than a gap (ADR-0090).
         console.error(JSON.stringify({ scope: "channels.conversation-send", connectionId: connection.id, error: (error as Error)?.name ?? "Error" }));
         return { outcome: "uncertain" };
       }

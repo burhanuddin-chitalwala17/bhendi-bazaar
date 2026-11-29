@@ -54,6 +54,10 @@ can name columns.
 plan's sentence as `error`. Thrown as `FeatureLockedError`; a client opens the locked sheet on that
 detail instead of a toast (subscriptions/feature-access D4).
 
+**A refusal the client words itself** carries its facts as `details` from `DomainError`'s `details` option —
+the zip limit's `[{ "path": "totalBytes", ... }, { "path": "limitBytes", ... }]`, each `message` a decimal string
+(media-library/bulk-actions D1).
+
 Neither key is compiler-checked, which is why both sides go through the shared helpers
 rather than reaching into the body. A handler that hand-rolls `NextResponse.json({ ... })`
 on an error path is a defect.
