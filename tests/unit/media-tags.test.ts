@@ -9,6 +9,7 @@ import { mediaLibraryFilterSchema, mediaTagSchema } from "@/lib/validation/schem
 
 const repo = { setTag: vi.fn(), findForOrg: vi.fn() };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: repo }));
 vi.mock("@server/catalog/object-store", () => ({}));
 
 const { mediaAssetService } = await import("@server/catalog/media-asset.service");

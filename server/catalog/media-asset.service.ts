@@ -1,12 +1,13 @@
 import { hasWidthCopies, widthPathFor } from "@server/catalog/image-widths";
 import sharp from "sharp";
 import { ConflictError, DomainError, ForbiddenError, NotFoundError } from "@server/shared/domain-error";
-import { MediaAssetKind, MediaAssetSource, MediaAssetState, type Prisma } from "@prisma/client";
+import { MediaAssetKind, MediaAssetSource, MediaAssetState } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
 import { enqueue } from "@server/shared/jobs";
-import { deleteObject, ensureWidthCopies, getObject, headObject, presignUpload, publicBaseUrl, publicUrlFor, putObject } from "@server/catalog/object-store";
-import { sha256Hex } from "@server/shared/hash";
+import { deleteObject, ensureWidthCopies, getObject, headObject, presignUpload, publicUrlFor } from "@server/catalog/object-store";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
+import { mediaAssetReadRepository } from "@server/catalog/media-asset.read.repository";
+import { mediaStorageService } from "@server/catalog/media-storage.service";
 import { recordAdminAction } from "@server/shared/audit/audit.service";
 import { isVideoContentType } from "@server/catalog/video";
 import { IMAGE_QUALITY, MAX_IMAGE_EDGE } from "@server/catalog/media";
@@ -69,17 +70,6 @@ export interface ConfirmUploadResult {
 
 function validDimension(value: number | undefined): value is number {
   return Number.isInteger(value) && (value as number) > 0 && (value as number) <= MAX_DIMENSION;
-}
-
-/** A picture may only be derived from one of this org's own stored photographs. */
-async function assertDerivableSource(orgId: string, sourceAssetId: string) {
-  const source = await mediaAssetRepository.findById(sourceAssetId);
-  if (!source || source.orgId !== orgId || source.kind !== MediaAssetKind.IMAGE || !source.objectKey) {
-    throw new NotFoundError("Source image not found");
-  }
-  // Narrowed for the caller that names the derivative beside it: the check above is what makes
-  // this true, and the type should say so rather than each caller asserting it again.
-  return { ...source, objectKey: source.objectKey };
 }
 
 export const mediaAssetService = {
@@ -228,7 +218,7 @@ export const mediaAssetService = {
 
   /** One page of an org's library, filtered (spec R6). */
   async listLibrary(orgId: string, filters: MediaLibraryFilters): Promise<{ assets: MediaAssetDto[]; pagination: Pagination }> {
-    const { rows, total } = await mediaAssetRepository.listForOrg(orgId, filters);
+    const { rows, total } = await mediaAssetReadRepository.listForOrg(orgId, filters);
     return {
       assets: rows.map(toMediaAssetDto),
       pagination: {
@@ -242,9 +232,9 @@ export const mediaAssetService = {
 
   /** An asset and every place it is used, for the library's detail sheet (spec R6). */
   async assetDetail(orgId: string, id: string): Promise<MediaAssetDetailDto> {
-    const row = await mediaAssetRepository.findForOrg(orgId, id);
+    const row = await mediaAssetReadRepository.findForOrg(orgId, id);
     if (!row) throw new NotFoundError("Image not found");
-    return { asset: toMediaAssetDto(row), uses: await mediaAssetRepository.usesOf(id) };
+    return { asset: toMediaAssetDto(row), uses: await mediaAssetReadRepository.usesOf(id) };
   },
 
   /** A presigned link that saves the original (viewer trd D1). */
@@ -275,7 +265,7 @@ export const mediaAssetService = {
   /** Switch one tag on one of the org's images (ai-images/media-tags R6); another org's is "not found". */
   async setTag(orgId: string, id: string, tag: MediaTag, on: boolean): Promise<MediaAssetDto> {
     if (!(await mediaAssetRepository.setTag(orgId, id, tag, on))) throw new NotFoundError("Image not found");
-    const after = await mediaAssetRepository.findForOrg(orgId, id);
+    const after = await mediaAssetReadRepository.findForOrg(orgId, id);
     if (!after) throw new NotFoundError("Image not found");
     return toMediaAssetDto(after);
   },
@@ -287,14 +277,14 @@ export const mediaAssetService = {
    */
   async replacePoster(orgId: string, videoId: string, posterAssetId: string | null): Promise<MediaAssetDto> {
     if (posterAssetId !== null) {
-      const photo = await mediaAssetRepository.findForOrg(orgId, posterAssetId);
+      const photo = await mediaAssetReadRepository.findForOrg(orgId, posterAssetId);
       if (!photo || photo.kind !== MediaAssetKind.IMAGE || photo.state !== MediaAssetState.READY) {
         throw new NotFoundError("Photo not found");
       }
     }
     const moved = await mediaAssetRepository.setPoster(orgId, videoId, posterAssetId);
     if (!moved) throw new NotFoundError("Video not found");
-    const after = await mediaAssetRepository.findForOrg(orgId, videoId);
+    const after = await mediaAssetReadRepository.findForOrg(orgId, videoId);
     if (!after) throw new NotFoundError("Video not found");
     return toMediaAssetDto(after);
   },
@@ -305,14 +295,14 @@ export const mediaAssetService = {
    * depend on that read. A URL still written on a row that has no asset link counts as a use too.
    */
   async retire(orgId: string, id: string, now: Date = new Date()): Promise<MediaAssetDto> {
-    const row = await mediaAssetRepository.findForOrg(orgId, id);
+    const row = await mediaAssetReadRepository.findForOrg(orgId, id);
     if (!row) throw new NotFoundError("Image not found");
     if (row.state === MediaAssetState.RETIRED) return toMediaAssetDto(row);
 
     const byUrl = await mediaAssetRepository.referencedRefs([row.ref]);
     const retired = byUrl.has(row.ref) ? false : await mediaAssetRepository.retireUnused(orgId, id, now);
     if (!retired) {
-      const uses = await mediaAssetRepository.usesOf(id);
+      const uses = await mediaAssetReadRepository.usesOf(id);
       const where = uses.length ? describeUses(uses) : "a page that still shows it";
       throw new ConflictError(`This image is still used by ${where}. Remove it there first.`);
     }
@@ -320,7 +310,7 @@ export const mediaAssetService = {
     // does (renditions D5, R6). A crop or an improvement is a picture the shop made and stays.
     await mediaAssetRepository.retireRenditionsOf(id, now);
 
-    const after = await mediaAssetRepository.findForOrg(orgId, id);
+    const after = await mediaAssetReadRepository.findForOrg(orgId, id);
     return toMediaAssetDto(after ?? { ...row, state: MediaAssetState.RETIRED, retiredAt: now });
   },
 
@@ -357,7 +347,7 @@ export const mediaAssetService = {
     scope: string | null | undefined,
     filters: MediaLibraryFilters,
   ): Promise<{ assets: MediaAssetDto[]; pagination: Pagination }> {
-    const { rows, total } = await mediaAssetRepository.listIn(scope, filters);
+    const { rows, total } = await mediaAssetReadRepository.listIn(scope, filters);
     return {
       assets: rows.map(toMediaAssetDto),
       pagination: {
@@ -385,7 +375,7 @@ export const mediaAssetService = {
     reason: string,
     now: Date = new Date(),
   ): Promise<MediaAssetDto> {
-    const row = await mediaAssetRepository.findAnywhere(id);
+    const row = await mediaAssetReadRepository.findAnywhere(id);
     if (!row) throw new NotFoundError("Image not found");
     if (row.state === MediaAssetState.RETIRED) return toMediaAssetDto(row);
 
@@ -402,7 +392,7 @@ export const mediaAssetService = {
 
     await mediaAssetRepository.retireRenditionsOf(id, now);
 
-    const after = await mediaAssetRepository.findAnywhere(id);
+    const after = await mediaAssetReadRepository.findAnywhere(id);
     return toMediaAssetDto(after ?? row);
   },
 
@@ -453,101 +443,6 @@ export const mediaAssetService = {
   },
 
   /**
-   * Bytes nobody owns yet — a proposal awaiting a decision — at a key the caller names, with no
-   * record: the record comes only if the proposal is kept (image-enhancement trd D1). Returns the
-   * public URL, which is how a compare view shows it.
-   */
-  async putLooseObject(key: string, bytes: Buffer, contentType: string): Promise<string> {
-    return await putObject(key, bytes, contentType);
-  },
-
-  /** A loose object's bytes, for a retried run replaying what it already paid for (generation-foundation trd D6). */
-  async readLooseObject(key: string): Promise<Buffer> {
-    return await getObject(key);
-  },
-
-  async deleteLooseObject(key: string): Promise<void> {
-    await deleteObject(publicUrlFor(key));
-  },
-
-  /** Where the browser fetches a stored key from; the one spelling of that outside this domain. */
-  publicUrlOf(key: string): string {
-    return publicUrlFor(key);
-  },
-
-  /**
-   * Where stored objects are publicly readable from, with no key. Another domain needs it only to
-   * ask *what kind of host* that is — an image host that can transform a picture on delivery is not
-   * the same as a bare bucket — which is a question about the store and so is answered here.
-   */
-  publicBaseUrl(): string {
-    return publicBaseUrl();
-  },
-
-  /**
-   * Adopt bytes made from one of the org's photographs (image-enhancement trd D1): the object at
-   * `fromKey` is copied beside its source under `fileSuffix`, measured and hashed, and recorded as
-   * a READY DERIVED image carrying the transform that made it. The source is never altered
-   * (media-library R3). The same bytes already held by this org are answered with that asset (D11),
-   * which is also what makes a repeated acceptance harmless.
-   */
-  async registerDerivedObject(input: {
-    orgId: string;
-    uploaderId: string | null;
-    sourceAssetId: string;
-    fromKey: string;
-    /** `<tool>-<id>.webp` — appended to the source's path, minus its extension. */
-    fileSuffix: string;
-    contentType: string;
-    transform: Prisma.InputJsonValue;
-  }): Promise<{ id: string; ref: string }> {
-    // Whose source it is decides before any bytes move: fetching first would spend a read on a
-    // request that was never going to be allowed.
-    await assertDerivableSource(input.orgId, input.sourceAssetId);
-    return await this.registerDerivedBytes({ ...input, bytes: await getObject(input.fromKey) });
-  },
-
-  /**
-   * The same adoption for bytes already in hand — a crop made here rather than proposed elsewhere.
-   * One tail for both, so a derived image is measured, hashed and recorded exactly one way.
-   */
-  async registerDerivedBytes(input: {
-    orgId: string;
-    uploaderId: string | null;
-    sourceAssetId: string;
-    bytes: Buffer;
-    fileSuffix: string;
-    contentType: string;
-    transform: Prisma.InputJsonValue;
-  }): Promise<{ id: string; ref: string }> {
-    const source = await assertDerivableSource(input.orgId, input.sourceAssetId);
-    const { bytes } = input;
-    const contentHash = sha256Hex(bytes);
-    const existing = await mediaAssetRepository.findReadyByHash(input.orgId, contentHash);
-    if (existing) return { id: existing.id, ref: existing.ref };
-
-    const meta = await sharp(bytes).metadata();
-    if (!meta.width || !meta.height) throw new DomainError("Could not read the image's dimensions");
-    const pathname = `${source.objectKey.replace(/\.[^./]+$/, "")}-${input.fileSuffix}`;
-    const ref = await putObject(pathname, bytes, input.contentType);
-    return await mediaAssetRepository.createReady({
-      orgId: input.orgId,
-      uploaderId: input.uploaderId,
-      ref,
-      objectKey: pathname,
-      mimeType: input.contentType,
-      bytes: bytes.byteLength,
-      width: meta.width,
-      height: meta.height,
-      contentHash,
-      source: MediaAssetSource.DERIVED,
-      derivedFromId: source.id,
-      // An AI picture's derivatives stay AI pictures (ADR-0077).
-      transform: inheritAiMark(source.transform, input.transform),
-    });
-  },
-
-  /**
    * Reframe a photograph the org already has (media-library R8a, trd D6a): the source is turned
    * and cut here, where its bytes already are, and the result is a derived image beside it. The
    * source is never altered — a crop is a second picture, not an edit — so a surface that later
@@ -559,7 +454,7 @@ export const mediaAssetService = {
     assetId: string,
     transform: { rotation: number; crop: { x: number; y: number; width: number; height: number } },
   ): Promise<MediaAssetDto> {
-    const source = await mediaAssetRepository.findForOrg(orgId, assetId);
+    const source = await mediaAssetReadRepository.findForOrg(orgId, assetId);
     if (!source || source.kind !== MediaAssetKind.IMAGE || source.state !== MediaAssetState.READY) {
       throw new NotFoundError("Photo not found");
     }
@@ -591,7 +486,7 @@ export const mediaAssetService = {
       contentType: "image/webp",
       transform: { rotation, crop },
     });
-    const made = await mediaAssetRepository.findForOrg(orgId, derived.id);
+    const made = await mediaAssetReadRepository.findForOrg(orgId, derived.id);
     if (!made) throw new NotFoundError("Photo not found");
     return toMediaAssetDto(made);
   },
@@ -602,4 +497,6 @@ export const mediaAssetService = {
     const retired = await this.sweepRetiredObjects(now);
     return { pending, retired };
   },
+  // The storage seam lives beside this file; spread so callers keep one service (ADR-0083).
+  ...mediaStorageService,
 };

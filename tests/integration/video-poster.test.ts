@@ -58,7 +58,7 @@ describe.skipIf(!isDisposableDb)("video poster (local db)", () => {
 
     const chosen = await service.replacePoster(orgId, videoId, photoId);
     expect(chosen.poster).toBe(`${prefix}chosen.webp`);
-    expect((await repo.findForOrg(orgId, videoId))?.posterAsset?.ref).toBe(`${prefix}chosen.webp`);
+    expect((await (await import("@server/catalog/media-asset.read.repository")).mediaAssetReadRepository.findForOrg(orgId, videoId))?.posterAsset?.ref).toBe(`${prefix}chosen.webp`);
     expect(frameId).toBeTruthy();
   });
 

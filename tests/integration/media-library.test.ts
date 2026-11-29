@@ -139,7 +139,7 @@ describe.skipIf(!isDisposableDb)("media library — reads and retirement (local 
       name: "ConflictError",
       message: expect.stringContaining("1 storefront banner"),
     });
-    expect((await repo.findForOrg(orgId, assetId))?.state).toBe("READY");
+    expect((await (await import("@server/catalog/media-asset.read.repository")).mediaAssetReadRepository.findForOrg(orgId, assetId))?.state).toBe("READY");
 
     await prisma.orgBanner.deleteMany({ where: { title: stamp } });
     const retired = await service.retire(orgId, assetId);
