@@ -113,7 +113,7 @@ client code, `noindex`; phone first, one centred card at `md:` and `lg:`.
   columns `externalBusinessId` (WhatsApp account id), `externalPhoneId`, `grantedScopes`,
   `tokenKind`, `webhookSubscribedAt`, `healthJson` (quality, payments, display name: our DTO, not
   Meta's) — the unique (externalAccountId, channel) where state is not DISCONNECTED enforces one
-  shop per account (connect-* Q4, Q10).
+  shop per account (connect-instagram Q4, connect-whatsapp Q10).
 
 ## API / contract changes
 [CONTRACT] The neutral facts (shared/social-events) and the `forgetPerson` registry.
