@@ -316,6 +316,8 @@ function FactField({
       <FormController
         name={name as never}
         control={control}
+        // Untouched shows unticked and saves as unanswered (null), so a family's or brand's answer still applies.
+        defaultValue={null as never}
         disabled={readOnly}
         render={({ field }) => (
           <Checkbox
