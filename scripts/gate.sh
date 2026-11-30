@@ -5,6 +5,9 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
+# docs-integrity reads history; a shallow cloud checkout would fail it for no reason of the change (ADR-0085).
+[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ] && git fetch -q --unshallow origin 2>/dev/null
+
 FAILED=0
 check() {
   local name=$1; shift

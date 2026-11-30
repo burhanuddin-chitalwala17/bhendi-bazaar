@@ -11,7 +11,10 @@ afterEach(() => {
 
 // Placeholders for config read at import time. Never real secrets.
 process.env.NEXTAUTH_SECRET ??= "test-secret";
-process.env.NEXTAUTH_URL ??= "http://localhost:3000";
+// The origin is pinned, not defaulted: a cloud environment exports the real one, and links asserted in tests must not
+// change with the machine they run on.
+process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+process.env.NEXTAUTH_URL = "http://localhost:3000";
 process.env.ENCRYPTION_KEY ??=
   "0000000000000000000000000000000000000000000000000000000000000000";
 process.env.CREDENTIAL_KEYS ??= `1:${"0".repeat(64)}`;
