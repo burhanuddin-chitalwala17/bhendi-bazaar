@@ -83,7 +83,10 @@ describe.skipIf(!isDisposableDb)("social picture presets (local db)", () => {
       productIds: [second, bare, first],
       destinations: ["IG_STORY", "IG_FEED"],
     });
-    await expect(socialPictureService.presets(fx.orgId, post.id)).resolves.toEqual({ aspect: "4:5", referenceRefs: [bag.ref, abaya.ref] });
+    const presets = await socialPictureService.presets(fx.orgId, post.id);
+    expect(presets).toMatchObject({ aspect: "4:5", referenceRefs: [bag.ref, abaya.ref] });
+    // Add words' chips are the first product's (unit 2, D2).
+    expect(presets.lettering[0]).toEqual({ role: "price", productId: second, text: "₹100" });
   });
 
   it("never offers a photo from another shop's library, and is tall for a Status alone", async () => {
@@ -95,7 +98,7 @@ describe.skipIf(!isDisposableDb)("social picture presets (local db)", () => {
       productIds: [product],
       destinations: ["WA_STATUS"],
     });
-    await expect(socialPictureService.presets(fx.orgId, post.id)).resolves.toEqual({ aspect: "9:16", referenceRefs: [] });
+    await expect(socialPictureService.presets(fx.orgId, post.id)).resolves.toMatchObject({ aspect: "9:16", referenceRefs: [] });
   });
 
   it("is not found for another shop asking about this post", async () => {

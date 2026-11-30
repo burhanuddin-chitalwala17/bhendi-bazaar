@@ -97,7 +97,15 @@ export const geminiAdapter: Adapter = {
         method: "POST",
         headers: { "x-goog-api-key": key, "content-type": "application/json" },
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: input.prompt }] }],
+          contents: [
+            {
+              role: "user",
+              parts: [
+                { text: input.prompt },
+                ...(input.images ?? []).map((image) => ({ inline_data: { mime_type: image.mimeType, data: image.bytes.toString("base64") } })),
+              ],
+            },
+          ],
           // Thinking off: it would be billed as output beyond the bound the quote was made at.
           generationConfig: { maxOutputTokens: input.maxOutputTokens, thinkingConfig: { thinkingBudget: 0 } },
         }),

@@ -1,6 +1,6 @@
 # Contracts — content
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-11-30
 - **Covers:** `server/content/*.types.ts`
 
 The content shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -46,10 +46,21 @@ tools; a shop short of credit is `409` "Not enough credit for this picture". **`
 (`listing` | `social`; absent is `listing`, so every caller before social-posts is unchanged; on the quote an unknown
 value is `listing`, on the request it is `400`). The quote prices by that purpose's model order.
 `socialPictureService.presets(orgId, postId)` answers **`SocialPicturePresetsDto`**
-`{ aspect: "4:5" | "9:16" | null, referenceRefs: string[] }`: portrait when the post goes to the Instagram feed, tall
+`{ aspect: "4:5" | "9:16" | null, referenceRefs: string[], lettering: LetteringChipDto[] }`: portrait when the post goes to the Instagram feed, tall
 when only to a story or Status, null with no destination; the post's products' main photos in this shop's library,
 first product first, at most three. Another shop's post is `404`. Its route arrives with the composer's Make a
 picture (social-posts unit 4), which is its first caller (route-reachability).
+
+**Words on a post picture (ai-images/social-posts D2; Q54, Q55).** `requestStyledSchema` takes **`lettering`**, at
+most four picks (`server/content/lettering.types.ts`): `{ role: "price" | "offer", productId }`, `{ role: "shop" }` or
+`{ role: "own", text }` (1–40 characters, "Keep it short: 40 characters."; no control characters, "Use letters, numbers and punctuation only"). Only the shop's own words cross as text: a
+price, an offer (`"<n>% off"`, rounded down) or the shop's name is written on the server from the live product, so a
+`text` sent beside a price is dropped by the parser. Words on a `listing` picture are `400` "Words can be added only to a
+post picture"; another shop's product `404`; an offer the product does not have today `400`; no model that reads
+pictures `400` "Words on pictures are not set up yet". The quote takes **`lettering=n`** (picks); any adds one read-back
+to `chargePaise` and holds three pictures and two read-backs in `heldPaise`. **`LetteringChipDto`** `{ role, productId |
+null, text }` is one Add words chip, from the post's first product and the shop. **`EnhancementDto.lettering`** is the
+words a run was asked to carry (`string[]`, empty for any other run), so Working can say it is checking them.
 
 **A payment proof** (**`paymentProofSchema`**) is `{ method: "UPI" | "BANK_TRANSFER" | "CASH" | "OTHER", reference
 (1–120, "Add the transaction reference"), paidOn (a date, not in the future), receiptRef (a URL in our own store, or

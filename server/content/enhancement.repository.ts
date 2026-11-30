@@ -1,4 +1,5 @@
-import { EnhancementState, type EnhancementTool, type Prisma } from "@prisma/client";
+import { EnhancementState, Prisma, type EnhancementTool } from "@prisma/client";
+import type { LetteringItem } from "@server/content/lettering.types";
 import { prisma } from "@server/shared/prisma";
 import { ENHANCEMENT_STATE, USAGE_STATES, type EnhancementRow, type TimeWindow } from "@server/content/enhancement.types";
 
@@ -23,6 +24,7 @@ const ENHANCEMENT_SELECT = {
   referenceRefs: true,
   aspect: true,
   purpose: true,
+  lettering: true,
   previousId: true,
   createdAt: true,
   proposedAt: true,
@@ -51,6 +53,8 @@ export interface CreateEnhancementInput {
   referenceRefs?: string[];
   aspect?: string | null;
   purpose?: string | null;
+  /** The words a post picture is to carry, as resolved on the server (social-posts D2). */
+  lettering?: LetteringItem[] | null;
   previousId?: string | null;
 }
 
@@ -63,7 +67,7 @@ export interface CreateEnhancementInput {
 export class EnhancementRepository {
   async create(input: CreateEnhancementInput, db: EnhancementDb = prisma): Promise<EnhancementRow> {
     return await db.enhancement.create({
-      data: { ...input, state: EnhancementState.REQUESTED },
+      data: { ...input, lettering: input.lettering ? input.lettering.map(({ role, text }) => ({ role, text })) : Prisma.DbNull, state: EnhancementState.REQUESTED },
       select: ENHANCEMENT_SELECT,
     });
   }

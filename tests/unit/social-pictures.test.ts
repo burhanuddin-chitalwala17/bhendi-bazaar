@@ -44,6 +44,8 @@ vi.mock("@server/content/enhancement.service", () => ({ enhancementService: enha
 vi.mock("@server/content/generation/generator", () => ({ generate: (...a: unknown[]) => generate(...a), quoteRange: (...a: unknown[]) => quoteRange(...a) }));
 vi.mock("@server/content/generation.repository", () => ({ generationRepository: generations }));
 vi.mock("@server/shared/jobs", () => ({ enqueue: vi.fn() }));
+// Words on the picture are unit 2's, proved in social-lettering.test.ts; none here.
+vi.mock("@server/content/lettering.service", () => ({ letteringService: { chips: async () => [], resolve: async () => [] } }));
 vi.mock("@server/shared/prisma", () => ({ prisma: { $transaction: async (work: (t: unknown) => unknown) => work(tx) } }));
 
 const { styledService } = await import("@server/content/styled.service");
@@ -203,7 +205,7 @@ describe("the presets a post gives Describe it (D1, R1)", () => {
   it("offers the post's products' main photos, the first product first (spec A1)", async () => {
     posts.get.mockResolvedValue(post());
     products.mainPhotos.mockResolvedValue(new Map([["pr2", bag], ["pr1", abaya]]));
-    await expect(socialPictureService.presets("org-1", "p1")).resolves.toEqual({ aspect: "4:5", referenceRefs: [abaya.ref, bag.ref] });
+    await expect(socialPictureService.presets("org-1", "p1")).resolves.toEqual({ aspect: "4:5", referenceRefs: [abaya.ref, bag.ref], lettering: [] });
     expect(products.mainPhotos).toHaveBeenCalledWith("org-1", ["pr1", "pr2"]);
   });
 
@@ -224,7 +226,7 @@ describe("the presets a post gives Describe it (D1, R1)", () => {
 
   it("is empty for a post naming no product, and asks catalog nothing", async () => {
     posts.get.mockResolvedValue(post({ productIds: [], destinations: [] }));
-    await expect(socialPictureService.presets("org-1", "p1")).resolves.toEqual({ aspect: null, referenceRefs: [] });
+    await expect(socialPictureService.presets("org-1", "p1")).resolves.toEqual({ aspect: null, referenceRefs: [], lettering: [] });
     expect(products.mainPhotos).not.toHaveBeenCalled();
   });
 

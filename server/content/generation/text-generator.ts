@@ -23,12 +23,12 @@ import { IN_FLIGHT_MS } from "@server/content/generation/generator";
 const TEMPLATE_TOKENS = 64;
 
 /** No tokenizer makes more tokens than the prompt has bytes, so this bound is never under the bill. */
-export function worstInputTokens(prompt: string): number {
-  return Buffer.byteLength(prompt, "utf8") + TEMPLATE_TOKENS;
+export function worstInputTokens(prompt: string, images = 0, imageTokens = 0): number {
+  return Buffer.byteLength(prompt, "utf8") + TEMPLATE_TOKENS + images * imageTokens;
 }
 
-const worstMicroUsd = (model: TextModelEntry, prompt: string, maxOutputTokens: number) =>
-  priceTextMicroUsd(model.price, worstInputTokens(prompt), maxOutputTokens);
+const worstMicroUsd = (model: TextModelEntry, prompt: string, maxOutputTokens: number, images = 0) =>
+  priceTextMicroUsd(model.price, worstInputTokens(prompt, images, model.imageTokens ?? 0), maxOutputTokens);
 
 const paiseAt = (microUsd: number, rate: DayRate | null) => (rate ? microUsdToPaise(microUsd, rate.paisePerUsd) : 0);
 
@@ -37,11 +37,12 @@ export async function quoteText(
   purpose: TextPurpose,
   prompt: string,
   maxOutputTokens: number,
+  images = 0,
 ): Promise<{ first: { modelId: string; costPaise: number }; worstCostPaise: number } | null> {
-  const models = await eligibleTextModels(purpose);
+  const models = await eligibleTextModels(purpose, images);
   const [model] = models;
   if (!model) return null;
-  const prices = models.map((candidate) => worstMicroUsd(candidate, prompt, maxOutputTokens));
+  const prices = models.map((candidate) => worstMicroUsd(candidate, prompt, maxOutputTokens, images));
   const priced = prices.some((price) => price > 0);
   const rate = priced ? await storedRateOrFetch() : null;
   if (priced && !rate) throw new GenerationFailure(GENERATION_FAILURE.UNAVAILABLE, "no exchange rate stored");
@@ -68,7 +69,7 @@ export async function generateText(request: TextGenerationRequest, now: Date = n
     aspect: null,
     size: null,
     containsPerson: false,
-    enhancementId: null,
+    enhancementId: request.enhancementId ?? null,
   });
 
   if (!created) {
@@ -83,20 +84,21 @@ export async function generateText(request: TextGenerationRequest, now: Date = n
     await generationRepository.markRetriedAfterUnknown(row.id);
   }
 
-  const models = await eligibleTextModels(request.purpose);
+  const images = request.images ?? [];
+  const models = await eligibleTextModels(request.purpose, images.length);
   const rate = await rateFor(now);
   let answered: TextAnswered;
   try {
     if (models.length === 0) throw new GenerationFailure(GENERATION_FAILURE.UNAVAILABLE, "no model can take this request");
-    if (!rate && models.some((model) => worstMicroUsd(model, request.prompt, request.maxOutputTokens) > 0)) {
+    if (!rate && models.some((model) => worstMicroUsd(model, request.prompt, request.maxOutputTokens, images.length) > 0)) {
       throw new GenerationFailure(GENERATION_FAILURE.UNAVAILABLE, "no exchange rate stored");
     }
-    answered = await routeTextCall(models, { prompt: request.prompt, maxOutputTokens: request.maxOutputTokens });
+    answered = await routeTextCall(models, { prompt: request.prompt, maxOutputTokens: request.maxOutputTokens, images });
   } catch (cause) {
     if (!(cause instanceof GenerationFailure)) throw cause;
     const model = cause.modelId ? models.find((candidate) => candidate.id === cause.modelId) : undefined;
     if (cause.kind === GENERATION_FAILURE.UNCERTAIN && model) {
-      await recordSpend(row.id, model, worstMicroUsd(model, request.prompt, request.maxOutputTokens), rate);
+      await recordSpend(row.id, model, worstMicroUsd(model, request.prompt, request.maxOutputTokens, images.length), rate);
     }
     await generationRepository.fail(row.id, cause.kind === GENERATION_FAILURE.REFUSED, cause.message, cause.modelId);
     throw cause;
@@ -105,7 +107,7 @@ export async function generateText(request: TextGenerationRequest, now: Date = n
   // A count the provider did not report is charged at its bound: never recorded as less than spent.
   const costMicroUsd = priceTextMicroUsd(
     answered.model.price,
-    answered.inputTokens ?? worstInputTokens(request.prompt),
+    answered.inputTokens ?? worstInputTokens(request.prompt, images.length, answered.model.imageTokens ?? 0),
     answered.outputTokens ?? request.maxOutputTokens,
   );
   const costPaise = await recordSpend(row.id, answered.model, costMicroUsd, rate);

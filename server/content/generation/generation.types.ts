@@ -115,6 +115,8 @@ export interface GenerationRequest {
 export const TEXT_PURPOSE = {
   /** A post's caption and hashtags from its products' facts (ai-images/social-posts D3). */
   CAPTION: "caption",
+  /** The words read back from a post picture, to check its lettering (social-posts D2). */
+  LETTERING_CHECK: "lettering-check",
 } as const;
 export type TextPurpose = (typeof TEXT_PURPOSE)[keyof typeof TEXT_PURPOSE];
 
@@ -127,6 +129,15 @@ export interface TextGenerationRequest {
   /** The most the answer may run to: the bound the worst-case price is quoted at. */
   maxOutputTokens: number;
   idempotencyKey: string;
+  /** Pictures the model reads; only a model that reads images is asked (social-posts D2). */
+  images?: TextImage[];
+  /** The enhancement run this serves, so its cost settles with the run's pictures. */
+  enhancementId?: string | null;
+}
+
+export interface TextImage {
+  bytes: Buffer;
+  mimeType: string;
 }
 
 export interface TextGenerationResult {

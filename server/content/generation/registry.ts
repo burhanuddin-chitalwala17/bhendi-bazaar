@@ -172,6 +172,8 @@ export interface TextModelEntry {
   dialect: Dialect;
   path: string;
   price: TokenPrice;
+  /** Set only for a model that reads pictures: the most tokens one picture is billed as (social-posts D2). */
+  imageTokens?: number;
   checked: string;
 }
 
@@ -183,6 +185,8 @@ export const TEXT_MODELS: readonly TextModelEntry[] = [
     path: "gemini-2.5-flash",
     // Thinking is turned off in the call, so output is the caption alone.
     price: { inputPerMillion: 300_000, outputPerMillion: 2_500_000 },
+    // 258 per 768-pixel tile; a read-back picture is sent at 768 pixels, so one tile. Four is the bound.
+    imageTokens: 1_032,
     checked: "2026-11-25 ai.google.dev/gemini-api/docs/pricing (summary read; recheck)",
   },
   {
@@ -198,6 +202,8 @@ export const TEXT_MODELS: readonly TextModelEntry[] = [
 /** Gemini first for its Hindi; the gateway's Llama when Gemini is down (ai-images Q7). */
 export const DEFAULT_TEXT_MODELS: Record<TextPurpose, readonly string[]> = {
   [TEXT_PURPOSE.CAPTION]: ["gemini/gemini-2.5-flash", "cf/llama-3.3-70b"],
+  // Only a model that reads pictures can check one (social-posts D2).
+  [TEXT_PURPOSE.LETTERING_CHECK]: ["gemini/gemini-2.5-flash"],
 };
 
 export function textModelById(id: string): TextModelEntry | undefined {

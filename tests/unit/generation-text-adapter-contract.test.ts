@@ -108,3 +108,17 @@ describe.each(CASES)("$name", (c) => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("a text model that reads pictures (ai-images/social-posts D2)", () => {
+  it("sends each picture inline after the prompt, and every model that reads one is priced for it", async () => {
+    vi.stubEnv("IMAGE_GEN_GEMINI_API_KEY", "gk");
+    const fetchMock = vi.fn(async () => json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "₹999" }] } }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const model = textModelById("gemini/gemini-2.5-flash")!;
+    await geminiAdapter.callText!(model, { prompt: "read", maxOutputTokens: 256, images: [{ bytes: Buffer.from("png"), mimeType: "image/png" }] });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const parts = (JSON.parse(String(init.body)) as { contents: Array<{ parts: unknown[] }> }).contents[0]?.parts;
+    expect(parts).toEqual([{ text: "read" }, { inline_data: { mime_type: "image/png", data: Buffer.from("png").toString("base64") } }]);
+    expect(model.imageTokens).toBeGreaterThan(0);
+  });
+});

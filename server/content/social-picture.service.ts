@@ -1,6 +1,7 @@
 import { productService } from "@server/catalog/product.service";
 import { postService } from "@server/social/post.service";
 import { POST_DESTINATION_KIND, type PostDestinationKind } from "@server/social/post.types";
+import { letteringService } from "@server/content/lettering.service";
 import { STYLED_ASPECT, type SocialPicturePresetsDto, type StyledAspect } from "@server/content/enhancement.types";
 
 /** "Up to 3, the first product first" (ux journey 1); the shop can still add more up to the model's limit. */
@@ -28,6 +29,7 @@ export const socialPictureService = {
         if (referenceRefs.length === SOCIAL_PRESET_REFERENCES) break;
       }
     }
-    return { aspect: socialAspectFor(post.destinations), referenceRefs };
+    const lettering = await letteringService.chips(orgId, post.productIds[0] ?? null);
+    return { aspect: socialAspectFor(post.destinations), referenceRefs, lettering };
   },
 };

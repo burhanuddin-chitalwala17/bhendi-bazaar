@@ -62,11 +62,11 @@ export async function orderedTextModels(
   return await ordered(purpose, DEFAULT_TEXT_MODELS[purpose], textModelById, sources);
 }
 
-/** The text models that could answer, in order: configured, and their adapter speaks text. */
-export async function eligibleTextModels(purpose: TextPurpose): Promise<TextModelEntry[]> {
+/** The text models that could answer, in order: configured, their adapter speaks text, and they read any pictures sent. */
+export async function eligibleTextModels(purpose: TextPurpose, images = 0): Promise<TextModelEntry[]> {
   return (await orderedTextModels(purpose)).filter((model) => {
     const adapter = ADAPTERS[model.adapter];
-    return adapter.isConfigured() && adapter.callText !== undefined;
+    return adapter.isConfigured() && adapter.callText !== undefined && (images === 0 || model.imageTokens !== undefined);
   });
 }
 
@@ -136,6 +136,9 @@ export async function routeTextCall(models: readonly TextModelEntry[], call: Tex
   return await routeEach(models, async (model) => {
     const adapter = ADAPTERS[model.adapter];
     if (!adapter.callText) throw new GenerationFailure(GENERATION_FAILURE.UNAVAILABLE, "adapter speaks no text");
+    if (call.images?.length && model.imageTokens === undefined) {
+      throw new GenerationFailure(GENERATION_FAILURE.UNAVAILABLE, "model reads no pictures");
+    }
     return { model, ...(await adapter.callText(model, call)) };
   });
 }

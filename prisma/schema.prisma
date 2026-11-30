@@ -183,6 +183,8 @@ model Enhancement {
   aspect        String?
   /// A styled run's generation purpose (`listing`, `social`); null is listing (ai-images/social-posts D1).
   purpose       String?
+  /// The words a post picture is to carry, `[{ role, text }]` written on the server (ai-images/social-posts D2); null for none.
+  lettering     Json?
   /// The run a Regenerate came from (R9).
   previousId    String?
   previous      Enhancement?     @relation("EnhancementRegenerate", fields: [previousId], references: [id], onDelete: Restrict)

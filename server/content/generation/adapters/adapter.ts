@@ -4,6 +4,7 @@ import {
   type GenerationAspect,
   type GenerationReference,
   type GenerationSize,
+  type TextImage,
 } from "@server/content/generation/generation.types";
 import type { AdapterKey, ModelEntry, TextModelEntry } from "@server/content/generation/registry";
 
@@ -21,6 +22,7 @@ export interface AdapterCall {
 export interface TextCall {
   prompt: string;
   maxOutputTokens: number;
+  images?: TextImage[];
 }
 
 /** A text answer in our terms; token counts are null when the provider did not report them. */

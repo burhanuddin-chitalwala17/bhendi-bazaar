@@ -11,10 +11,10 @@ export interface ModelOrderSource {
   orderFor(purpose: GenerationPurpose | TextPurpose): Promise<readonly string[] | null>;
 }
 
-/** The deployment's setting: `IMAGE_GEN_MODELS_<PURPOSE>`, comma-separated registry ids. */
+/** The deployment's setting: `IMAGE_GEN_MODELS_<PURPOSE>`, comma-separated registry ids; `lettering-check` reads `_LETTERING_CHECK`. */
 export const environmentModelOrder: ModelOrderSource = {
   async orderFor(purpose) {
-    const setting = process.env[`IMAGE_GEN_MODELS_${purpose.toUpperCase()}`]?.trim();
+    const setting = process.env[`IMAGE_GEN_MODELS_${purpose.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`]?.trim();
     if (!setting) return null;
     const ids = setting.split(",").map((id) => id.trim()).filter(Boolean);
     return ids.length > 0 ? ids : null;
