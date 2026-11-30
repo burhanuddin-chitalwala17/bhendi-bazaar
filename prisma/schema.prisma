@@ -3691,6 +3691,10 @@ model PostDestination {
   attempts    Int       @default(0)
   /// When the due job claimed it; a claim older than the lease is a crashed run's and is taken again (A-D8).
   claimedAt   DateTime?
+  /// The platform's container the plug made for this destination, and when (instagram-publishing D2):
+  /// a retry within 24 hours reuses it, so a post is never published twice.
+  containerId String?
+  containerAt DateTime?
   publishedAt DateTime?
   /// Who marked a Status as posted by hand (whatsapp-status-kit).
   markedById  String?

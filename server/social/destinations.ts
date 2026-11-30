@@ -19,6 +19,14 @@ export interface DestinationToPublish {
   fields: unknown;
   /** This try, from 1; a plug reusing a container (instagram-publishing D2) reads it. */
   attempt: number;
+  /** The container an earlier try made, if any (instagram-publishing D2). */
+  container: { id: string; at: Date } | null;
+}
+
+/** What a plug may record while it works, kept over its claim so a retry can reuse it. */
+export interface PublishProgress {
+  /** False when the claim is no longer this run's: a later run holds it, so this one must not publish. */
+  saveContainer(containerId: string, at: Date): Promise<boolean>;
 }
 
 /**
@@ -39,7 +47,7 @@ export interface PostDestinationPlug {
   fieldsSchema: ZodType<unknown>;
   /** True when the shop's platform is not connected, so the destination waits instead of queueing. */
   connectionNeeded(orgId: string): Promise<boolean>;
-  publish(destination: DestinationToPublish): Promise<PublishOutcome>;
+  publish(destination: DestinationToPublish, progress: PublishProgress): Promise<PublishOutcome>;
 }
 
 const plugs = new Map<PostDestinationKind, PostDestinationPlug>();

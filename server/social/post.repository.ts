@@ -37,7 +37,7 @@ const PUBLISH_ROW = {
   caption: true,
   mediaIds: true,
   productIds: true,
-  destinations: { select: { id: true, kind: true, state: true, fields: true, attempts: true }, orderBy: { createdAt: "asc" } },
+  destinations: { select: { id: true, kind: true, state: true, fields: true, attempts: true, containerId: true, containerAt: true }, orderBy: { createdAt: "asc" } },
 } as const satisfies Prisma.PostSelect;
 export type PostPublishRow = Prisma.PostGetPayload<{ select: typeof PUBLISH_ROW }>;
 

@@ -37,7 +37,9 @@ import "@server/notifications/notifications.jobs";
 import "@server/checkout/fulfilment.jobs";
 import "@server/audience/audience.jobs";
 import "@server/social/social.jobs";
+// Destination plugs (post-composer D2): each platform half registers itself on import.
 import "@server/social/status-handoff.plug";
+import "@server/channels/instagram-publish.service";
 
 const VERSION = process.env.WORKER_VERSION ?? "dev";
 

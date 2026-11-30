@@ -72,6 +72,18 @@ export const postDestinationRepository = {
     return count === 1;
   },
 
+  /**
+   * The container a plug made (instagram-publishing D2), kept only over the claim taken at `claimedAt`: a run
+   * whose claim a later run took over records nothing, and learns it must not publish.
+   */
+  async recordContainer(id: string, claimedAt: Date, containerId: string, at: Date, db: DestinationDb = prisma): Promise<boolean> {
+    const { count } = await db.postDestination.updateMany({
+      where: { id, state: POST_DESTINATION_STATE.CLAIMED, claimedAt },
+      data: { containerId, containerAt: at },
+    });
+    return count === 1;
+  },
+
   /** The plug's answer, written only over our own claim; false when the claim was no longer ours. */
   async settle(
     id: string,

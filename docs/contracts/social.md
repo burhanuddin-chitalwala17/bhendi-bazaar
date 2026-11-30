@@ -27,7 +27,9 @@ stale or publishing has started; 400 naming `mediaIds`, `destinations`, `caption
 **`PostDestinationPlug`** (`server/social/destinations.ts`, D2) is what a destination's platform half implements:
 `kind`, `accepts(shape)`, `fieldsSchema`, `connectionNeeded(orgId)`, and `publish(DestinationToPublish)` answering a
 `PublishOutcome`: `published` (platform id, permalink), `ready` (a Status handed to the shop), `waiting` (not connected
-at its time; not retried) or `failed` (our code and words, `temporary` retried three times).
+at its time; not retried) or `failed` (our code and words, `temporary` retried three times). `publish` also takes a `PublishProgress` whose
+`saveContainer(id, at)` keeps the platform's container on the destination while it is claimed; the next try's
+`DestinationToPublish.container` carries it back, so a retry reuses it (instagram-publishing D2).
 
 The Posts page reads **`PostListPageDTO`** (`rows` of `PostListRowDTO`: caption's first line, first picture, its
 `PostDestinationDTO`s, `worst`, `failed`, and `week` on Published; `nextCursor`) and **`PostTabCounts`** from

@@ -21,8 +21,11 @@ const { statusHandoffPlug, STATUS_MEDIA_MISSING } = await import("@server/social
 const { statusMissed } = await import("@server/social/post-rules");
 const { NotFoundError } = await import("@server/shared/domain-error");
 
+/** A Status keeps no container (instagram-publishing D2 is Instagram's). */
+const NO_PROGRESS = { saveContainer: async () => true };
+
 const destination = (mediaIds: string[]) => ({
-  id: "d1", postId: "p1", orgId: "org", kind: "WA_STATUS" as const, caption: "New stock", mediaIds, productIds: [], fields: {}, attempt: 1,
+  id: "d1", postId: "p1", orgId: "org", kind: "WA_STATUS" as const, caption: "New stock", mediaIds, productIds: [], fields: {}, attempt: 1, container: null,
 });
 const asset = (id: string, kind = "IMAGE", state = "READY") => ({ asset: { id, kind, state, renditions: [] } });
 
@@ -52,7 +55,7 @@ describe("the Status plug", () => {
     catalog.assetDetail.mockImplementation(async (_org: string, id: string) => asset(id));
     catalog.readImageBytes.mockResolvedValue({ bytes: await landscape(), objectKey: "k", mimeType: "image/webp" });
 
-    expect(await statusHandoffPlug.publish(destination(["a1"]))).toEqual({ result: "ready" });
+    expect(await statusHandoffPlug.publish(destination(["a1"]), NO_PROGRESS)).toEqual({ result: "ready" });
 
     const saved = catalog.registerDerivedBytes.mock.calls[0][0] as { bytes: Buffer; contentType: string; transform: unknown; sourceAssetId: string };
     expect(saved).toMatchObject({ contentType: "image/jpeg", transform: { surface: "whatsappStatus" }, sourceAssetId: "a1" });
@@ -68,26 +71,26 @@ describe("the Status plug", () => {
   it("makes every picture of a carousel, and nothing for a video (D2, Q10)", async () => {
     catalog.assetDetail.mockImplementation(async (_org: string, id: string) => asset(id, id === "v1" ? "VIDEO" : "IMAGE"));
     catalog.readImageBytes.mockResolvedValue({ bytes: await landscape(), objectKey: "k", mimeType: "image/webp" });
-    expect(await statusHandoffPlug.publish(destination(["a1", "a2"]))).toEqual({ result: "ready" });
+    expect(await statusHandoffPlug.publish(destination(["a1", "a2"]), NO_PROGRESS)).toEqual({ result: "ready" });
     expect(catalog.registerDerivedBytes.mock.calls.map((c) => (c[0] as { sourceAssetId: string }).sourceAssetId)).toEqual(["a1", "a2"]);
 
     catalog.registerDerivedBytes.mockClear();
-    expect(await statusHandoffPlug.publish(destination(["v1"]))).toEqual({ result: "ready" });
+    expect(await statusHandoffPlug.publish(destination(["v1"]), NO_PROGRESS)).toEqual({ result: "ready" });
     expect(catalog.registerDerivedBytes).not.toHaveBeenCalled();
   });
 
   it("reuses a picture already made, so a retry renders nothing twice (D2)", async () => {
     catalog.assetDetail.mockImplementation(async (_org: string, id: string) => asset(id));
     catalog.findRendition.mockResolvedValue({ ref: "https://cdn.test/made.jpg" });
-    expect(await statusHandoffPlug.publish(destination(["a1"]))).toEqual({ result: "ready" });
+    expect(await statusHandoffPlug.publish(destination(["a1"]), NO_PROGRESS)).toEqual({ result: "ready" });
     expect(catalog.readImageBytes).not.toHaveBeenCalled();
   });
 
   it("fails with our words, not retried, when a picture was deleted or is not ready", async () => {
     catalog.assetDetail.mockRejectedValueOnce(new NotFoundError("gone"));
-    expect(await statusHandoffPlug.publish(destination(["a1"]))).toMatchObject({ result: "failed", code: STATUS_MEDIA_MISSING, temporary: false });
+    expect(await statusHandoffPlug.publish(destination(["a1"]), NO_PROGRESS)).toMatchObject({ result: "failed", code: STATUS_MEDIA_MISSING, temporary: false });
     catalog.assetDetail.mockResolvedValueOnce(asset("a1", "IMAGE", "PROCESSING"));
-    expect(await statusHandoffPlug.publish(destination(["a1"]))).toMatchObject({ result: "failed", code: STATUS_MEDIA_MISSING, temporary: false });
+    expect(await statusHandoffPlug.publish(destination(["a1"]), NO_PROGRESS)).toMatchObject({ result: "failed", code: STATUS_MEDIA_MISSING, temporary: false });
   });
 });
 

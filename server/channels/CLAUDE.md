@@ -1,6 +1,6 @@
 # CLAUDE.md — channels domain
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-01
 - **Covers:** `server/channels/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **channels** only. Requirements are in [docs/specs/marketplace-integration/](../../docs/specs/marketplace-integration/); every decision, with who made it, is in each spec's `decisions.md`.
@@ -87,6 +87,7 @@ Channels owns a shop's authorised connection to a marketplace, and to its own so
 | `whatsapp-catalogue/item.ts` | A product as its WhatsApp catalogue item, or left out with why, and the item's content hash; pure (whatsapp-catalogue D1, D2) |
 | `instagram/inbox-source.ts`, `providers/meta/instagram-messaging.ts` | Instagram's `ConversationSource` (inbox-instagram D3, D4): the reply window (free 24 h, a person's to day 7), DMs tagged `HUMAN_AGENT` in days 2–7, public comment replies, the private reply addressed to the comment, hide and unhide, seen and typing; its Graph calls |
 | `instagram/containers.ts`, `instagram/media-out.ts` | A post's Instagram destination as its containers (image, carousel, reel, story) with only the fields Instagram takes on each, or why not; pure. The addresses Instagram fetches: a JPEG rendition at the feed's square or portrait size or the story's fitted 9:16, a video's largest MP4 (instagram-publishing D1, D5) |
+| `instagram-publish.service.ts`, `instagram/publisher.ts`, `instagram/fields.ts`, `instagram/publish-copy.ts`, `providers/meta/instagram-content.ts` | The Instagram feed and story plugs, registered on import by the worker and the schedule route: quota first, the container made at publish and kept on the destination, polled under the account's `publish` lane, published once; a retry asks the kept container's status, so a post Instagram made is recorded, never repeated; refusals in ux.md's words (instagram-publishing D2–D6) |
 | `social/types.ts` | Our words for the social platforms: `SOCIAL_PLATFORM`, its labels, `SOCIAL_ERROR` (social-selling TRD A-D3) |
 | `social/checklist.ts` | A social card's setup checklist, computed from facts on each read and never stored; pure (connect-instagram D4) |
 | `providers/meta/` | The Meta platform layer: `graph-client.ts` (the one client), `errors.ts` (Meta's codes in ours), `meta-limits.ts` (dated limits and lane pace), `settings.ts` (the app's settings, the secret under rotation), `signature.ts` (Meta's signature and verify token in constant time), `signed-request.ts` (the callbacks' signed request), `instagram-login.ts` (Instagram Login: consent, token exchange and refresh, the account read, the webhook subscription), `embedded-signup.ts` (WhatsApp Embedded Signup: the code exchanged for the business token, the pop-up's ids confirmed), `webhook-split.ts` (a delivery into items and their dedupe keys; pure), `translate.ts` (a stored event into facts; pure) |

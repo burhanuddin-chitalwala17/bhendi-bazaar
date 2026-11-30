@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Domain:** channels (the Instagram plug), with social's plug contract
 - **Phase:** 11 — Listing: one entry, every channel
-- **Verified:** 2026-11-23
+- **Verified:** 2026-11-30
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md), [post-composer TRD](../post-composer/trd.md), `server/channels/listing-photos-out.ts`
 
 > Technical approach and decisions. No code — references to existing code only, to justify a decision.
@@ -26,11 +26,12 @@ expire in 24 hours and a post may wait 60 days.
   product, per ux), made by the existing renditions service and served from the object store's
   public URL for the duration of the publish. Video goes as the stored rendition; Instagram's own
   refusal reason is mapped to our words.
-- **D2 — Publish once (R2, A-D8).** The destination row stores `containerId` and `containerAt`; a
-  retry within 24 hours reuses it, after that makes a new one. `media_publish` is called once per
-  container; an "already published" answer resolves to the existing media id. A timeout after
-  `media_publish` reads the account's latest media for the container's caption hash before deciding
-  `UNCERTAIN`, so a published post is recognised, not repeated.
+- **D2 — Publish once (R2, A-D8).** The destination row stores `containerId` and `containerAt`, kept only
+  over the claim that made it; a retry asks the kept container's `status_code` first: `PUBLISHED` (however old)
+  is recorded, a live one under 24 hours is published, else a new one is made. `media_publish` is called once
+  per container, under the account's `publish` lane; whatever it answers short of success, the container's
+  status decides, so a post Instagram made is recognised, not repeated. The post is found among the account's
+  newest by caption (feed) or time (story), else recorded by its container (Q14, Q17).
 - **D3 — Waiting (Q2).** The container status is polled inside the job every 20 s up to 5 minutes
   (the job renews its lane lease); still processing → temporary failure, retried by the queue.
 - **D4 — Quota (R5, Q5).** `content_publishing_limit` read before each publish; zero → `FAILED`

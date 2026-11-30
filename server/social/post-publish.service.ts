@@ -48,6 +48,9 @@ async function publishOne(post: PostPublishRow, destination: Destination, now: D
           productIds: post.productIds,
           fields: destination.fields,
           attempt,
+          container: destination.containerId && destination.containerAt ? { id: destination.containerId, at: destination.containerAt } : null,
+        }, {
+          saveContainer: (containerId, at) => postDestinationRepository.recordContainer(destination.id, now, containerId, at),
         })
       : { result: "failed", code: "NO_PLUG", text: POST_COPY.placeUnavailable, temporary: false };
   } catch (error) {
