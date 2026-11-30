@@ -60,6 +60,8 @@ export interface OutgoingMessage {
   imageUrl: string | null;
   /** The window the send was checked against; a human-agent reply goes tagged. */
   window: ReplyWindowState;
+  /** A private reply (inbox-instagram D3): the comment it answers, which addresses the DM instead of the person's id. */
+  privateReplyTo: string | null;
 }
 
 export interface WindowInput {
@@ -81,7 +83,14 @@ export interface ConversationSource {
   typing(conversation: ConversationRef): Promise<void>;
   fetchMedia(connectionId: string, attachmentRef: string): Promise<{ bytes: Buffer; mimeType: string | null }>;
   actions(kind: ConversationRef["kind"]): readonly ConversationAction[];
+  /** Hides or shows a comment on the platform (inbox-instagram D4); only a platform that declares the action has it. */
+  setCommentHidden?(connectionId: string, commentId: string, hidden: boolean): Promise<void>;
+  /** When a private reply to a comment made at `commentAt` stops being allowed; a platform that declares the action has it. */
+  privateReplyClosesAt?(commentAt: Date): Date;
 }
+
+/** What came of a hide or unhide: done, or the platform's reason in our words. */
+export type ActionOutcome = { outcome: "done" } | { outcome: "failed"; error: SocialError };
 
 /** What came of a send, in words the inbox's state machine takes (A-D8). */
 export type SendOutcome =

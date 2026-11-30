@@ -1,9 +1,10 @@
+import { conversationSources } from "@server/channels/conversation-source.service";
 import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { seal } from "@server/shared/seal/seal";
 import { conversationRepository, type ConversationRow } from "./conversation.repository";
 import { messageRepository, type MessageRow } from "./message.repository";
-import { INBOX_MESSAGE_KIND, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
+import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 import {
   CHANGES_PAGE,
   INBOX_PAGE,
@@ -16,6 +17,7 @@ import {
   type InboxPlatform,
   type LocationDTO,
   type MessageDTO,
+  type PrivateReplyStateDTO,
   type ThreadDTO,
 } from "./inbox-view.types";
 
@@ -88,6 +90,19 @@ async function messageDTO(orgId: string, row: MessageRow): Promise<MessageDTO> {
     errorCode: row.errorCode,
     sentAt: (row.sentAt ?? row.createdAt).toISOString(),
     changeSeq: row.changeSeq.toString(),
+    hidden: row.hidden,
+  };
+}
+
+/** A comment thread's private reply: whether it went, and the seven days counted from the top comment (spec R4). */
+async function privateReplyOf(orgId: string, row: ConversationRow): Promise<PrivateReplyStateDTO | null> {
+  if (row.kind !== CONVERSATION_KIND.COMMENT) return null;
+  const top = await messageRepository.inThread(orgId, row.id, { platformMessageId: row.threadKey.replace(/^comment:/, "") });
+  const closesAt = top?.sentAt ? conversationSources.privateReplyClosesAt(row.platform, top.sentAt) : null;
+  return {
+    sentAt: row.privateReplySentAt?.toISOString() ?? null,
+    conversationId: row.privateReplyConversationId,
+    closesAt: closesAt?.toISOString() ?? null,
   };
 }
 
@@ -153,6 +168,8 @@ export const inboxRead = {
         ...(await rowDTO(orgId, conversation)),
         window: conversation.window,
         lastInboundAt: conversation.lastInboundAt?.toISOString() ?? null,
+        actions: [...conversationSources.actions(conversation.platform, conversation.kind === CONVERSATION_KIND.COMMENT ? CONVERSATION_KIND.COMMENT : CONVERSATION_KIND.DM)],
+        privateReply: await privateReplyOf(orgId, conversation),
       },
       messages: await Promise.all(page.reverse().map((row) => messageDTO(orgId, row))),
       older: rows.length > THREAD_PAGE && oldest ? encode([(oldest.sentAt ?? oldest.createdAt).getTime(), oldest.id]) : null,

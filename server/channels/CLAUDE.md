@@ -1,6 +1,6 @@
 # CLAUDE.md — channels domain
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-11-30
 - **Covers:** `server/channels/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **channels** only. Requirements are in [docs/specs/marketplace-integration/](../../docs/specs/marketplace-integration/); every decision, with who made it, is in each spec's `decisions.md`.
@@ -85,6 +85,7 @@ Channels owns a shop's authorised connection to a marketplace, and to its own so
 | `whatsapp-connect.service.ts`, `whatsapp-setup.job.ts` | Connecting WhatsApp through Meta's Embedded Signup (connect-whatsapp D1, D2): the attempt the pop-up opens with (its nonce kept on the shop's row, so a result is spent once), and the result, confirmed with Meta, claiming the number Setting up under the row lock and queueing `channels.whatsapp-setup` |
 | `instagram-connection.service.ts` | Keeping Instagram connected and ending it (connect-instagram D2, D4, D5): its own daily pass from `maintain` (the 60-day token renewed under `lockSecrets` once older than 7 days, the account read, webhooks asked for again, re-sealing), Check now, the card's message-access facts (the sheet's Done, Meta's refusal), and disconnect |
 | `whatsapp-catalogue/item.ts` | A product as its WhatsApp catalogue item, or left out with why, and the item's content hash; pure (whatsapp-catalogue D1, D2) |
+| `instagram/inbox-source.ts`, `providers/meta/instagram-messaging.ts` | Instagram's `ConversationSource` (inbox-instagram D3, D4): the reply window (free 24 h, a person's to day 7), DMs tagged `HUMAN_AGENT` in days 2–7, public comment replies, the private reply addressed to the comment, hide and unhide, seen and typing; its Graph calls |
 | `instagram/containers.ts`, `instagram/media-out.ts` | A post's Instagram destination as its containers (image, carousel, reel, story) with only the fields Instagram takes on each, or why not; pure. The addresses Instagram fetches: a JPEG rendition at the feed's square or portrait size or the story's fitted 9:16, a video's largest MP4 (instagram-publishing D1, D5) |
 | `social/types.ts` | Our words for the social platforms: `SOCIAL_PLATFORM`, its labels, `SOCIAL_ERROR` (social-selling TRD A-D3) |
 | `social/checklist.ts` | A social card's setup checklist, computed from facts on each read and never stored; pure (connect-instagram D4) |

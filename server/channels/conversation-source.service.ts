@@ -2,9 +2,19 @@ import { randomUUID } from "node:crypto";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { CONNECTION_STATE } from "./channel-connection.types";
 import { connectionLaneRepository, LANE } from "./connection-lane.repository";
-import type { ConversationSource, OutgoingMessage, ReplyWindow, SendOutcome, WindowInput } from "./conversation-source.types";
+import type {
+  ActionOutcome,
+  ConversationAction,
+  ConversationRef,
+  ConversationSource,
+  OutgoingMessage,
+  ReplyWindow,
+  SendOutcome,
+  WindowInput,
+} from "./conversation-source.types";
+import { instagramConversationSource } from "./instagram/inbox-source";
 import { MetaError } from "./providers/meta/errors";
-import { SOCIAL_ERROR } from "./social/types";
+import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 
 /**
  * The inbox's way to a platform (inbox-core D7). Each platform's source registers here; a send runs
@@ -26,6 +36,18 @@ export function resetConversationSources(): void {
   sources.clear();
 }
 
+/** The platforms whose inbox is built (inbox-instagram unit 2). A test resets and registers its own. */
+export function registerBuiltSources(): void {
+  if (!sources.has(SOCIAL_PLATFORM.INSTAGRAM)) registerConversationSource(instagramConversationSource());
+}
+registerBuiltSources();
+
+/** The shop's live connection, or null when it is gone from the shop or not connected. */
+async function liveConnection(orgId: string, connectionId: string) {
+  const connection = await channelConnectionRepository.byId(connectionId);
+  return connection && connection.orgId === orgId && connection.state === CONNECTION_STATE.CONNECTED ? connection : null;
+}
+
 export const conversationSources = {
   /** Whether a platform's inbox is built: a thread on one that is not cannot be answered yet. */
   has(platform: string): boolean {
@@ -37,15 +59,43 @@ export const conversationSources = {
     return sources.get(platform)?.window(input) ?? null;
   },
 
+  /** What a thread's ⋯ may offer (R7); nothing for a platform with no source. */
+  actions(platform: string, kind: ConversationRef["kind"]): readonly ConversationAction[] {
+    return sources.get(platform)?.actions(kind) ?? [];
+  },
+
+  /** When a private reply to a comment made then closes (spec R4); null where the platform has none. */
+  privateReplyClosesAt(platform: string, commentAt: Date): Date | null {
+    return sources.get(platform)?.privateReplyClosesAt?.(commentAt) ?? null;
+  },
+
+  /**
+   * Hides or shows a comment (inbox-instagram D4). Idempotent on the platform, so no lease: a lost
+   * answer is a failure the member may simply repeat.
+   */
+  async setCommentHidden(orgId: string, platform: string, connectionId: string, commentId: string, hidden: boolean): Promise<ActionOutcome> {
+    const source = sources.get(platform);
+    if (!source?.setCommentHidden) return { outcome: "failed", error: SOCIAL_ERROR.REFUSED };
+    if (!(await liveConnection(orgId, connectionId))) return { outcome: "failed", error: SOCIAL_ERROR.AUTH };
+    try {
+      await source.setCommentHidden(connectionId, commentId, hidden);
+      return { outcome: "done" };
+    } catch (error) {
+      if (!(error instanceof MetaError)) {
+        console.error(JSON.stringify({ scope: "channels.conversation-hide", connectionId, error: (error as Error)?.name ?? "Error" }));
+        return { outcome: "failed", error: SOCIAL_ERROR.UNAVAILABLE };
+      }
+      return { outcome: "failed", error: error.code === SOCIAL_ERROR.UNCERTAIN ? SOCIAL_ERROR.UNAVAILABLE : error.code };
+    }
+  },
+
   /** One send, for the shop that holds the connection. Never throws a platform's error: it answers an outcome. */
   async send(orgId: string, platform: string, message: OutgoingMessage): Promise<SendOutcome> {
     const source = sources.get(platform);
-    const connection = await channelConnectionRepository.byId(message.conversation.connectionId);
     // A missing source or a connection gone from the shop is a send that never left.
     if (!source) return { outcome: "not-sent", error: SOCIAL_ERROR.REFUSED, retryAfterSeconds: null };
-    if (!connection || connection.orgId !== orgId || connection.state !== CONNECTION_STATE.CONNECTED) {
-      return { outcome: "not-sent", error: SOCIAL_ERROR.AUTH, retryAfterSeconds: null };
-    }
+    const connection = await liveConnection(orgId, message.conversation.connectionId);
+    if (!connection) return { outcome: "not-sent", error: SOCIAL_ERROR.AUTH, retryAfterSeconds: null };
 
     const holder = randomUUID();
     if (!(await connectionLaneRepository.claim(connection.id, LANE.MESSAGES, holder, LEASE_SECONDS))) return { outcome: "busy" };

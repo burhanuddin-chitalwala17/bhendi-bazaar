@@ -2771,6 +2771,10 @@ model Conversation {
   accountRef        String?
   /// When this waiting spell's `conversation waiting` event went out; cleared once nothing waits (D5, Q19).
   waitingEmittedAt  DateTime?
+  /// When the shop's one private reply to this comment thread was claimed (inbox-instagram D3): the second is refused.
+  privateReplySentAt         DateTime?
+  /// The DM conversation that private reply went into ("Answered by DM").
+  privateReplyConversationId String?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
@@ -2807,7 +2811,7 @@ model Message {
   /// The platform's opaque media reference, fetched through the source on open, never by a browser; for
   /// what a member sent, the library asset's id.
   attachmentRef     String?
-  /// For a reaction or an edit: the platform id of the message it acts on.
+  /// For a reaction or an edit: the platform id of the message it acts on; for a private reply, the comment it answers.
   refersTo          String?
   platformMessageId String?
   /// Unique per shop and platform event, so a message delivered twice is stored once (R12).
@@ -2821,6 +2825,8 @@ model Message {
   errorCode         String?
   /// Platform time: a thread reads in this order (hazard: late or out-of-order delivery).
   sentAt            DateTime?
+  /// A comment the shop hid on the platform (inbox-instagram D4); deleting stays in the platform's app.
+  hidden            Boolean      @default(false)
   /// Taken afresh from its sequence on every write: an open thread's cursor.
   changeSeq         BigInt       @default(autoincrement())
   createdAt         DateTime     @default(now())

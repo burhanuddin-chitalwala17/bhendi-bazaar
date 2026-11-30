@@ -14,3 +14,21 @@ export const replySchema = z
   })
   .refine((reply) => reply.text.length > 0 || reply.mediaId !== undefined, { message: "Write a reply or add a picture.", path: ["text"] });
 export type ReplyInput = z.infer<typeof replySchema>;
+
+/** A comment answered by one DM (inbox-instagram D3): words only, as Instagram's private reply takes. */
+export const privateReplySchema = z.object({
+  clientId: z.string().uuid(),
+  text: z.string().trim().min(1, "Write a reply.").max(REPLY_TEXT_MAX, "Up to 1,000 characters."),
+});
+export type PrivateReplyInput = z.infer<typeof privateReplySchema>;
+
+/**
+ * A thread's ⋯ action (inbox-instagram D4; inbox-core R7): which one is a parameter of the one route,
+ * and only what a platform declares is accepted by the service.
+ */
+export const conversationActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("hide_comment"), messageId: z.string().min(1).max(64) }),
+  z.object({ action: z.literal("unhide_comment"), messageId: z.string().min(1).max(64) }),
+  z.object({ action: z.literal("private_reply") }).merge(privateReplySchema),
+]);
+export type ConversationActionInput = z.infer<typeof conversationActionSchema>;

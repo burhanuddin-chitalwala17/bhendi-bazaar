@@ -1,3 +1,4 @@
+import type { ConversationAction } from "@server/channels/conversation-source.types";
 import type { FactPlatform } from "@server/shared/social-events/facts";
 import type { ConversationKind, InboxMessageKind, MessageAuthor, MessageDirection, MessageState } from "./inbox.types";
 
@@ -70,10 +71,28 @@ export interface MessageDTO {
   errorCode: string | null;
   sentAt: string;
   changeSeq: string;
+  /** A comment the shop hid on the platform: greyed, with Unhide (inbox-instagram D4). */
+  hidden: boolean;
+}
+
+/** A comment thread's one private reply (inbox-instagram D3): sent, where it went, and until when one may go. */
+export interface PrivateReplyStateDTO {
+  sentAt: string | null;
+  /** The DM it went into ("Answered by DM ›"). */
+  conversationId: string | null;
+  /** When Private DM closes, seven days after the comment; null when the platform has none. */
+  closesAt: string | null;
 }
 
 export interface ThreadDTO {
-  conversation: ConversationRowDTO & { window: unknown; lastInboundAt: string | null };
+  conversation: ConversationRowDTO & {
+    window: unknown;
+    lastInboundAt: string | null;
+    /** What the thread's ⋯ may offer, as the platform declares (inbox-core R7). */
+    actions: ConversationAction[];
+    /** Null for a DM. */
+    privateReply: PrivateReplyStateDTO | null;
+  };
   /** Oldest first, the newest page. */
   messages: MessageDTO[];
   /** Pass back as `before` for older messages; null when the thread starts here. */

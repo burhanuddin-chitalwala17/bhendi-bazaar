@@ -1,6 +1,6 @@
 # Contracts — inbox
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-11-30
 - **Covers:** `server/inbox/*.types.ts`
 
 The inbox's shapes that cross a domain or the browser/server boundary (social-selling/inbox-core). Rules, the
@@ -61,11 +61,31 @@ needs Social selling.
 `inboxSendService.sendAutomatic({ orgId, conversationId, key, text })` is the automations' send: no hold, no pause,
 idempotent on the caller's `key`.
 
+## Instagram's comment actions (inbox-instagram unit 2)
+
+`POST /api/org/{orgId}/inbox/conversations/{id}/actions` takes `conversationActionSchema`
+(`src/lib/validation/schemas/inbox-reply.schema.ts`), one of:
+- `{ action: "private_reply", clientId, text }` (text 1–1,000) — answers 201 `{ reply: PrivateReplyDTO }`; **`PrivateReplyDTO`**
+  (`server/inbox/inbox-send.types.ts`: `message` (`SentReplyDTO`, `QUEUED`: not held) and `conversationId`, the DM
+  thread it went into). 409 with "You've already sent a DM for this comment.", "Private replies close 7 days after a
+  comment.", "Only a comment can be answered by DM." or, before the top comment has landed, "This comment hasn't
+  reached your inbox yet."; the same `clientId` again answers the first.
+- `{ action: "hide_comment" | "unhide_comment", messageId }` — answers `{ comment: HiddenCommentDTO }`
+  (`server/inbox/inbox-actions.types.ts`: `id`, `hidden`) once the platform did it; 409 when it did not, 404 for a
+  message that is not a person's comment in that thread.
+
+`ThreadDTO.conversation` gains `actions` (`CONVERSATION_ACTION` values the platform declares for the thread) and
+`privateReply` (null for a DM; else `sentAt`, `conversationId`, `closesAt`, all nullable). `MessageDTO` gains `hidden`.
+Needs Social selling.
+
 ## The `ConversationSource` port (channels)
 
 `server/channels/conversation-source.types.ts`: what a platform's inbox implements inside channels (inbox-core D7):
-`window`, `send`, `markRead`, `typing`, `fetchMedia`, `actions`. A source registers with
-`registerConversationSource`; the inbox reaches it only through `conversationSources` (`.has`, `.window`, `.send`),
+`window`, `send`, `markRead`, `typing`, `fetchMedia`, `actions`, and for a platform with comments
+`setCommentHidden` and `privateReplyClosesAt`. `OutgoingMessage.privateReplyTo` names the comment a private reply
+answers. A source registers with `registerConversationSource` (Instagram's is registered when the service loads);
+the inbox reaches it only through `conversationSources` (`.has`, `.window`, `.send`, `.actions`,
+`.privateReplyClosesAt`, `.setCommentHidden`, which answers an `ActionOutcome`),
 which answers a `SendOutcome` (`sent` with the platform's id, `busy`, `not-sent` with a `SOCIAL_ERROR`, `uncertain`)
 and never throws a platform's error. `ReplyWindow` is `REPLY_WINDOW` (`open`, `human_agent`, `template_only`, `shut`)
 and `closesAt`; a free reply goes only in `FREE_REPLY_WINDOWS`.

@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { conversationSources } from "@server/channels/conversation-source.service";
-import { FREE_REPLY_WINDOWS, SOCIAL_ERROR, type ConversationRef, type ReplyWindow } from "@server/channels/conversation-source.types";
+import { CONVERSATION_ACTION, FREE_REPLY_WINDOWS, SOCIAL_ERROR, type ConversationRef, type ReplyWindow } from "@server/channels/conversation-source.types";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
 import { seal } from "@server/shared/seal/seal";
-import type { ReplyInput } from "@/lib/validation/schemas/inbox-reply.schema";
+import type { PrivateReplyInput, ReplyInput } from "@/lib/validation/schemas/inbox-reply.schema";
 import { conversationReplies, conversationRepository, type ReplyTarget } from "./conversation.repository";
 import { inboxSendSpec } from "./inbox-send.job";
 import {
@@ -17,6 +17,7 @@ import {
   HOLD_SECONDS,
   INBOX_SEND_COPY,
   MAX_AUTO_ATTEMPTS,
+  type PrivateReplyDTO,
   type SentReplyDTO,
   type UndoneReplyDTO,
 } from "./inbox-send.types";
@@ -217,6 +218,95 @@ export const inboxSendService = {
     });
   },
 
+  /**
+   * A comment answered by one DM (inbox-instagram D3; R4, A4). The comment thread's claim, the DM thread
+   * and the queued reply are one transaction, so a second private reply is refused before anything is
+   * called. Not held: Undo would have to give the one claim back (decisions Q12).
+   */
+  async privateReply(orgId: string, memberId: string, conversationId: string, input: PrivateReplyInput): Promise<PrivateReplyDTO> {
+    const target = await conversationReplies.target(orgId, conversationId);
+    if (!target) throw new NotFoundError(INBOX_SEND_COPY.conversationNotFound);
+    if (target.kind !== CONVERSATION_KIND.COMMENT) throw new ConflictError(INBOX_SEND_COPY.notAComment);
+    const commentId = target.threadKey.replace(/^comment:/, "");
+    const dedupeKey = `${orgId}:member:${input.clientId}`;
+    // A double tap answers the first; the same client id on another comment is not that reply.
+    const again = async () => {
+      const first = await outboxRepository.findByDedupe(orgId, dedupeKey);
+      return first && first.refersTo === commentId ? { message: dto(first), conversationId: first.conversationId } : null;
+    };
+    const earlier = await again();
+    if (earlier) return earlier;
+
+    if (!conversationSources.actions(target.platform, CONVERSATION_KIND.COMMENT).includes(CONVERSATION_ACTION.PRIVATE_REPLY)) {
+      throw new ConflictError(INBOX_SEND_COPY.platformNotReady);
+    }
+    // Until the top comment lands, the thread may be keyed on whoever replied first: no DM is filed under them.
+    const comment = await messageRepository.inThread(orgId, conversationId, { platformMessageId: commentId });
+    if (!comment?.sentAt) throw new ConflictError(INBOX_SEND_COPY.commentNotYetHere);
+    const closesAt = conversationSources.privateReplyClosesAt(target.platform, comment.sentAt);
+    if (!closesAt || closesAt.getTime() <= Date.now()) throw new ConflictError(INBOX_SEND_COPY.privateReplyClosed);
+
+    const id = randomUUID();
+    const bodySealed = await seal.seal({ orgId, table: "Message", rowId: id }, input.text);
+    const now = new Date();
+    try {
+      const dmId = await prisma.$transaction(async (tx) => {
+        await conversationRepository.lockFeed(tx, orgId);
+        const dm = await conversationRepository.ensure(tx, {
+          orgId,
+          connectionId: target.connectionId,
+          platform: target.platform,
+          kind: CONVERSATION_KIND.DM,
+          threadKey: `dm:${target.personKey}`,
+          personKey: target.personKey,
+          personName: target.personName,
+          personHandle: target.personHandle,
+          personPhone: null,
+          postRef: null,
+          at: now,
+          accountRef: target.accountRef,
+        });
+        // Thrown, so the DM thread made above rolls back with it.
+        if (!(await conversationReplies.claimPrivateReply(tx, orgId, target.id, dm, now))) throw new ConflictError(INBOX_SEND_COPY.privateReplyTaken);
+        const written = await messageRepository.insert(tx, [
+          {
+            id,
+            conversationId: dm,
+            orgId,
+            direction: MESSAGE_DIRECTION.OUT,
+            author: MESSAGE_AUTHOR.MEMBER,
+            memberId,
+            kind: INBOX_MESSAGE_KIND.TEXT,
+            label: null,
+            bodySealed,
+            attachmentRef: null,
+            refersTo: commentId,
+            platformMessageId: null,
+            dedupeKey,
+            state: MESSAGE_STATE.QUEUED,
+            sentAt: now,
+            sendAfter: null,
+          },
+        ]);
+        // The client id is taken already (another reply's): the claim rolls back with it.
+        if (written.size === 0) throw new ConflictError(INBOX_SEND_COPY.privateReplyTaken);
+        const paused = later(BOT_PAUSE_HOURS * 3600);
+        await conversationReplies.memberReplied(tx, orgId, target.id, paused);
+        await conversationReplies.memberReplied(tx, orgId, dm, paused);
+        await enqueue(tx, inboxSendSpec, { messageId: id, orgId });
+        return dm;
+      });
+      return { message: { id, state: MESSAGE_STATE.QUEUED, sendAfter: null }, conversationId: dmId };
+    } catch (error) {
+      // A double tap racing the first: the first's reply stands.
+      if (error instanceof ConflictError) {
+        const first = await again();
+        if (first) return first;
+      }
+      throw error;
+    }
+  },
+
   /** Undo (Q16): a held reply is cancelled and its text and picture go back in the box; once released, it is too late. */
   async undo(orgId: string, messageId: string): Promise<UndoneReplyDTO> {
     const row = await outboxRepository.find(orgId, messageId);
@@ -261,8 +351,10 @@ export const inboxSendService = {
 
     const failBeforeCall = (code: string) =>
       step(orgId, messageId, (tx) => outboxRepository.markFailed(tx, orgId, messageId, [MESSAGE_STATE.QUEUED], code));
+    // A private reply answers a comment: the DM it opens has no window of its own (its 7 days were checked when written).
+    const privateReplyTo = row.conversation.kind === CONVERSATION_KIND.DM ? row.refersTo : null;
     const window = windowOf(row.conversation);
-    if (window && !FREE_REPLY_WINDOWS.includes(window.state)) return void (await failBeforeCall(SOCIAL_ERROR.WINDOW_CLOSED));
+    if (!privateReplyTo && window && !FREE_REPLY_WINDOWS.includes(window.state)) return void (await failBeforeCall(SOCIAL_ERROR.WINDOW_CLOSED));
     let imageUrl: string | null = null;
     if (row.kind === INBOX_MESSAGE_KIND.IMAGE && row.attachmentRef) {
       const asset = await mediaAssetService.findReadyImage(orgId, { assetId: row.attachmentRef });
@@ -284,6 +376,7 @@ export const inboxSendService = {
       text,
       imageUrl,
       window: window?.state ?? FREE_REPLY_WINDOWS[0],
+      privateReplyTo,
     });
 
     switch (result.outcome) {

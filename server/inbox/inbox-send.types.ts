@@ -37,4 +37,14 @@ export const INBOX_SEND_COPY = {
   mediaNotInLibrary: "Pick a picture from your library.",
   alreadySent: "Too late to undo: it has gone.",
   notFailed: "Only a message that wasn't sent can be tried again.",
+  notAComment: "Only a comment can be answered by DM.",
+  privateReplyTaken: "You've already sent a DM for this comment.",
+  privateReplyClosed: "Private replies close 7 days after a comment.",
+  commentNotYetHere: "This comment hasn't reached your inbox yet. Try again in a minute.",
 } as const;
+
+/** A private reply as the comment thread shows it right after Send DM: the reply, and the DM it went into. */
+export interface PrivateReplyDTO {
+  message: SentReplyDTO;
+  conversationId: string;
+}

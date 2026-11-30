@@ -25,6 +25,8 @@ export interface ConversationKey {
   at: Date;
   /** The platform account the thread is with, for retention (decisions Q20). */
   accountRef?: string | null;
+  /** A comment thread's top comment: its author is the thread's person, whatever reply arrived first. */
+  startsThread?: boolean;
 }
 
 export interface Arrival {
@@ -54,6 +56,9 @@ const ROW = {
   autoAnswered: true,
   sortRank: true,
   window: true,
+  privateReplySentAt: true,
+  privateReplyConversationId: true,
+  threadKey: true,
   changeSeq: true,
 } as const satisfies Prisma.ConversationSelect;
 export type ConversationRow = Prisma.ConversationGetPayload<{ select: typeof ROW }>;
@@ -100,6 +105,7 @@ export const conversationRepository = {
    */
   async ensure(tx: Tx, key: ConversationKey): Promise<string> {
     const named = key.kind === CONVERSATION_KIND.DM;
+    const starter = key.kind === CONVERSATION_KIND.COMMENT && key.startsThread === true;
     const { id } = await tx.conversation.upsert({
       where: { orgId_platform_threadKey: { orgId: key.orgId, platform: key.platform, threadKey: key.threadKey } },
       create: {
@@ -123,6 +129,7 @@ export const conversationRepository = {
         ...(named && key.personName ? { personName: key.personName } : {}),
         ...(named && key.personHandle ? { personHandle: key.personHandle } : {}),
         ...(named && key.personPhone ? { personPhone: key.personPhone } : {}),
+        ...(starter ? { personKey: key.personKey, personName: key.personName, personHandle: key.personHandle } : {}),
       },
       select: { id: true },
     });
@@ -353,14 +360,41 @@ export interface ReplyTarget {
   threadKey: string;
   postRef: string | null;
   lastInboundAt: Date | null;
+  personName: string | null;
+  personHandle: string | null;
+  accountRef: string | null;
 }
 
 export const conversationReplies = {
   async target(orgId: string, id: string): Promise<ReplyTarget | null> {
     return await prisma.conversation.findFirst({
       where: { id, orgId },
-      select: { id: true, connectionId: true, platform: true, kind: true, personKey: true, threadKey: true, postRef: true, lastInboundAt: true },
+      select: {
+        id: true,
+        connectionId: true,
+        platform: true,
+        kind: true,
+        personKey: true,
+        threadKey: true,
+        postRef: true,
+        lastInboundAt: true,
+        personName: true,
+        personHandle: true,
+        accountRef: true,
+      },
     });
+  },
+
+  /**
+   * The comment thread's one private reply (inbox-instagram D3, A4): claimed only while none is, with the
+   * DM it went into. False when one already was: the second is refused before anything is called.
+   */
+  async claimPrivateReply(tx: Tx, orgId: string, id: string, dmConversationId: string, at: Date): Promise<boolean> {
+    const { count } = await tx.conversation.updateMany({
+      where: { id, orgId, kind: CONVERSATION_KIND.COMMENT, privateReplySentAt: null },
+      data: { privateReplySentAt: at, privateReplyConversationId: dmConversationId },
+    });
+    return count === 1;
   },
 
   /** A member answered (D6): it no longer needs the shop, and automatic replies pause in it (enquiry-autoreplies R7). */

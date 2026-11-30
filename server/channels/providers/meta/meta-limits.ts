@@ -67,6 +67,20 @@ export const META_LIMITS = {
     source: "developers.facebook.com Commerce Platform › Catalog › Supported fields (additional_image_link)",
     checked: "2026-11-25",
   },
+  /** Hours after a person's last Instagram DM in which any reply is free. */
+  instagramFreeReplyHours: {
+    value: 24,
+    unit: "hours",
+    source: "INTEGRATIONS.md › What an inbox receives and may do (checked 2026-11-21)",
+    checked: "2026-11-21",
+  },
+  /** Days after a person's last Instagram DM in which a person may still reply, tagged HUMAN_AGENT. */
+  instagramHumanAgentDays: {
+    value: 7,
+    unit: "days",
+    source: "INTEGRATIONS.md › What an inbox receives and may do (checked 2026-11-21)",
+    checked: "2026-11-21",
+  },
   /** Days after a comment within which one private reply may be sent. */
   instagramPrivateReplyDays: {
     value: 7,

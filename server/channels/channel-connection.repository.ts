@@ -365,6 +365,11 @@ export const channelConnectionRepository = {
     return await db.channelConnection.findUnique({ where: { id }, select: SECRETS });
   },
 
+  /** A connection's sealed tokens by its id, unlocked: a send reads its token, never renews it. */
+  async secretsById(id: string): Promise<SecretRow | null> {
+    return await prisma.channelConnection.findUnique({ where: { id }, select: SECRETS });
+  },
+
   async secretsFor(orgId: string, channel: ConnectionChannel): Promise<SecretRow | null> {
     return await prisma.channelConnection.findUnique({
       where: { orgId_channel: { orgId, channel } },

@@ -50,6 +50,7 @@ const ROW = {
   sentAt: true,
   createdAt: true,
   changeSeq: true,
+  hidden: true,
 } as const satisfies Prisma.MessageSelect;
 export type MessageRow = Prisma.MessageGetPayload<{ select: typeof ROW }>;
 
@@ -107,6 +108,23 @@ export const messageRepository = {
     return rows.map((row) => row.conversationId);
   },
 
+  /** A message of the thread that a platform knows by its id: a comment, for hiding or a private reply. */
+  async inThread(orgId: string, conversationId: string, where: { id: string } | { platformMessageId: string }) {
+    return await prisma.message.findFirst({
+      where: { orgId, conversationId, ...where },
+      select: { id: true, direction: true, platformMessageId: true, sentAt: true, hidden: true },
+    });
+  },
+
+  /** The platform hid or showed the comment (inbox-instagram D4): stored as it now is. Answers its conversation. */
+  async setHidden(tx: Tx, orgId: string, id: string, hidden: boolean): Promise<string | null> {
+    const rows = await tx.$queryRaw<Array<{ conversationId: string }>>`
+      UPDATE "Message" SET "hidden" = ${hidden}, "changeSeq" = nextval('"Message_changeSeq_seq"'), "updatedAt" = timezone('UTC', now())
+      WHERE "id" = ${id} AND "orgId" = ${orgId}
+      RETURNING "conversationId"`;
+    return rows[0]?.conversationId ?? null;
+  },
+
   /** Whether a row in this shop already carries this platform id: our own send, echoed back. */
   async hasPlatformId(orgId: string, platformMessageId: string): Promise<boolean> {
     return (await prisma.message.count({ where: { orgId, platformMessageId } })) > 0;
@@ -135,6 +153,8 @@ export interface SendRow {
   kind: string;
   bodySealed: string | null;
   attachmentRef: string | null;
+  /** On a member's DM, the comment a private reply answers (inbox-instagram D3). */
+  refersTo: string | null;
   state: string | null;
   sendAfter: Date | null;
   sendAttempts: number;
@@ -157,6 +177,7 @@ const SEND_SELECT = {
   kind: true,
   bodySealed: true,
   attachmentRef: true,
+  refersTo: true,
   state: true,
   sendAfter: true,
   sendAttempts: true,

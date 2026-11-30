@@ -39,6 +39,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/posts/[id]/caption/price": { feature: FEATURE.SOCIAL_SELLING },
 
   "POST /api/org/[orgId]/inbox/conversations/[id]/messages": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/inbox/conversations/[id]/actions": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/inbox/messages/[id]/undo": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/inbox/messages/[id]/retry": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/posts/[id]/schedule": { feature: FEATURE.SOCIAL_SELLING },

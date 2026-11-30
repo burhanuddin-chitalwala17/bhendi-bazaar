@@ -227,6 +227,7 @@ export const inboxIntake = {
           personPhone: null,
           postRef: fact.mediaId,
           at: fact.occurredAt,
+          startsThread: !fact.parentId,
         },
         inbound: !ours,
         isArrival: true,
