@@ -10,35 +10,11 @@
 
 ## Start here (new account or session, 2026-11-30)
 
-**State.** 29 of 81 units are built and on this branch. Nothing is running. Every lane worktree and its database
-from the last run is obsolete; delete them (see *Clean up*). **The build is paused**: the owner is changing how it
-runs to cut cost and time before it restarts. Do not start units until the owner says the new approach is in.
-
-**Before the first unit, check:**
-1. `git log -1` on `origin/meta-whatsapp-connector` is this file's commit or later.
-2. On a fresh `bhendi_bazaar_ci`: `npx prisma migrate deploy`, `npm run gate` (green at the merge), then
-   `npm run test:integration` (at the merge: 973 passed, 11 failed, 21 skipped — see *Known test failures*).
-
-**Prompt for one unit** (fill in `<feature>`, `<n>` and the Delivery line from the subfeature's `trd.md`):
-
-```
-Build <feature> unit <n> by invoking the bb-build skill (as `/bb-build <feature> unit <n>`). Work only on branch
-meta-whatsapp-connector in your own worktree: fetch and pull --ff-only first. Build exactly this one unit (Delivery
-<n>: <description>). Environment: Node 22 (`export PATH=$HOME/.nvm/versions/node/v22.23.3/bin:$PATH`),
-`export GIT_TRACE2_EVENT=0` (git hangs on the git-ai daemon otherwise), a disposable local database named exactly
-`bhendi_bazaar_ci` (tests/helpers/test-db.ts silently skips any other name). Failing test per acceptance id first;
-mutation-test each new guard; `npm run gate` (stop after two identical failures and report); run this unit's own
-integration tests, and the full suite once before the final commit. /bb-review in a fresh subagent; fix its findings.
-Commit subject `<subfeature> unit <n>: <what changed>` — the hook caps the part before the colon at 40 characters,
-so drop a parent path (`notifications-core unit 2:`, not `notification-hub/notifications-core unit 2:`); add
-[CONTRACT]/[MIGRATION] where they apply; trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-Write commit messages with `git commit -F -`, never a shared temp file. A new migration must sort after every one on
-the branch. Before pushing: `git pull --rebase origin meta-whatsapp-connector`, re-run the gate if code arrived,
-then push. Never force-push, never push to main, never touch inappnotification. Record any departure from ux.md or
-the TRD as a Q row in the subfeature's decisions.md, numbered after the highest Q already there. Then update
-docs/specs/social-selling/build-handoff.md (move the unit to Done with its commit), commit and push it. Finish with a
-report under 150 words. Do not start the next unit.
-```
+**State.** 29 of 81 units are built. **The build is running** (owner, 2026-11-30) under the new approach
+(ADR-0085): every session follows [handoff/social-selling.md](handoff/social-selling.md), builds one unit, records it
+in `handoff/<short>-u<n>.md`, and starts the units it unblocked. The eight units under *Ready to start now* were
+started at once. Progress is the `handoff/` folder and the branch log, not this file's Done table, which stops at
+the 29 units built before 2026-11-30. The lane worktrees and databases from the last run are obsolete (see *Clean up*).
 
 **Lessons from the last run (apply them):**
 - **Cost.** A unit costs ~150–340k tokens. The long-running master session cost the most, because every unit
