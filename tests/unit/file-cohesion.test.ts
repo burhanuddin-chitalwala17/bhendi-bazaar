@@ -62,14 +62,13 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "A DAL composes reads; no write happens here, so none of the three gains a reason to change.",
   },
   "server/checkout/payment-confirmed.ts": {
-    domains: ["identity", "notifications", "payouts"],
+    domains: ["notifications", "payouts"],
     why:
-      "Where three domains meet by definition: once the money is real the ledger records what " +
-      "each org earned, identity supplies a recipient when the delivery address has none, and " +
-      "notifications sends the confirmation. That convergence is the module's whole purpose — " +
-      "it exists so those three are not three reasons for `order.service.ts` to change, which " +
-      "took that file from eight domains to two. Nothing here may throw: the gateway already " +
-      "has the money.",
+      "Where two domains meet by definition: once the money is real the ledger records what " +
+      "each org earned, and notifications is told the receipt and each shop's confirmation " +
+      "(order-updates D1). It exists so those are not reasons for `order.service.ts` to change, " +
+      "which took that file from eight domains to two. Nothing here may throw: the gateway " +
+      "already has the money.",
   },
   "server/checkout/cancel-give-back.ts": {
     domains: ["payments", "payouts", "promotions"],

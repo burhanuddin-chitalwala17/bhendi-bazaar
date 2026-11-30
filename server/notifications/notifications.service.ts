@@ -24,6 +24,7 @@ import {
   type NeedsYouDTO,
   type NeedsYouRow,
   type NotificationKind,
+  type OrderEventKind,
   type StillOpen,
 } from "./notification.types";
 import { policyFor } from "./policy";
@@ -100,7 +101,7 @@ class NotificationsService {
     const { kind, orgId } = row.event;
     const event: DeliveryEvent = isParcelKind(kind)
       ? { kind, orgId, facts: parcelNoticeData.parse(row.event.facts) }
-      : { kind: kind as NotificationKind, orgId, facts: eventFacts.parse(row.event.facts) };
+      : { kind: kind as NotificationKind | OrderEventKind, orgId, facts: eventFacts.parse(row.event.facts) };
     try {
       const outcome = await plug.deliver({ id: row.id, recipientId: row.recipientId, event });
       if (!outcome) return;

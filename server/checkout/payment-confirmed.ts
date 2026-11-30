@@ -1,5 +1,5 @@
 import { orderRepository } from "@server/checkout/order.repository";
-import type { OrderEmailView } from "@server/notifications/templates/purchaseConfirmationEmail";
+import { prisma } from "@server/shared/prisma";
 
 /**
  * What happens once an order's money is real.
@@ -7,10 +7,10 @@ import type { OrderEmailView } from "@server/notifications/templates/purchaseCon
  * Reached exactly once per order, because the caller is the conditional transition that flips
  * `paymentStatus` (payment-confirmation D3) — not whichever route happened to notice.
  *
- * Its own module because it is where three other domains meet: the ledger records what each org
- * earned, identity supplies a recipient when the address has none, and notifications sends the
- * confirmation. Leaving it inside `order.service.ts` made those three reasons for the order
- * service to change, which is what
+ * Its own module because it is where other domains meet: the ledger records what each org
+ * earned, and notifications is told the receipt and each shop's confirmation (the buyer's address
+ * resolved by `buyer-contact.ts`). Leaving it inside `order.service.ts` made those reasons for the
+ * order service to change, which is what
  * [ADR-0036](../../docs/adr/0036-a-files-reasons-to-change-are-a-decision.md) is about. The
  * imports stay deferred: none of this is on the path of creating an order.
  *
@@ -50,64 +50,31 @@ export async function onPaymentConfirmed(orderId: string): Promise<void> {
   // Only the heart removes a saved product, so someone who bought one as a gift
   // still has theirs saved, and a cancelled order needs nothing put back.
 
-  const deliveryAddress = order.address as OrderEmailView["address"] | null;
-  // The address book's email is per-address and usually left blank (it isn't asked
-  // for at checkout, only when adding an address). Falling back to the account's
-  // login email is why a signed-in buyer gets this at all — without it, this branch
-  // was reached almost never, only for guests, who fill email in explicitly.
-  let recipientEmail = deliveryAddress?.email ?? null;
-  if (!recipientEmail && order.userId) {
-    const { profileService } = await import("@server/identity/profile.service");
-    recipientEmail = await profileService.findLoginEmail(order.userId);
-  }
-
-  if (deliveryAddress && recipientEmail) {
-    const lineItems: OrderEmailView["items"] = [];
-    for (const shipment of order.shipments) {
-      for (const item of shipment.items) {
-        lineItems.push({
-          name: item.productName,
-          quantity: item.quantity,
-          unitPrice: item.price,
-          totalPrice: item.price * item.quantity,
-          size: item.size,
-          color: item.color,
-        });
-      }
+  // The receipt and each shop's "confirmed", on the hub (order-updates D1). This transition is reached once per
+  // order, and the event keys make a repeat harmless as well. The worker sends; a failure here unwinds nothing.
+  if (!order.address) return;
+  try {
+    const { resolveBuyerEmail } = await import("@server/checkout/buyer-contact");
+    const recipientEmail = await resolveBuyerEmail(order.address, order.userId);
+    if (!recipientEmail) {
+      // Order creation requires an email for guests and falls back to the account email for signed-in buyers,
+      // so this should be unreachable: if it fires, an order got through with no way to tell the buyer.
+      console.error(`[onPaymentConfirmed] order ${order.code} has no resolvable email — confirmation not sent`);
+      return;
     }
-
-    const { emailService } = await import("@server/notifications/email.service");
-    emailService
-      .sendPurchaseConfirmationEmail(
-        {
-          id: order.id,
-          code: order.code,
-          status: order.status,
-          paymentStatus: order.paymentStatus,
-          createdAt: order.createdAt,
-          notes: order.notes,
-          items: lineItems,
-          itemsTotal: order.itemsTotal,
-          discount: order.discount,
-          grandTotal: order.grandTotal,
-          address: deliveryAddress,
-          shipments: order.shipments.map((s) => ({
-            estimatedDelivery: s.estimatedDelivery?.toISOString(),
-          })),
-        },
-        recipientEmail
-      )
-      .catch((error) => {
-        console.error("Failed to send purchase confirmation email:", error);
-        // Email failure must not unwind a confirmed payment.
-      });
-  } else if (!recipientEmail) {
-    // Order creation requires an email for guests and falls back to the account
-    // email for logged-in buyers, so this should be unreachable in practice — if
-    // it fires, something upstream (e.g. an account with no email) let an order
-    // through with no way to notify the buyer.
-    console.error(
-      `[onPaymentConfirmed] order ${order.code} has no resolvable email — confirmation not sent`
-    );
+    const shopIds = [...new Set(order.shipments.map((s) => s.orgId))];
+    if (!shopIds.length) return;
+    const { notificationsService } = await import("@server/notifications/notifications.service");
+    const { NOTIFICATION_AUDIENCE, ORDER_EVENT_KIND } = await import("@server/notifications/notification.types");
+    const toBuyer = { audience: NOTIFICATION_AUDIENCE.BUYER, recipientRef: recipientEmail, facts: { orderId } };
+    await prisma.$transaction(async (tx) => {
+      // One receipt per order; it names the first parcel's shop because an event belongs to one (Q7).
+      await notificationsService.emit(tx, { ...toBuyer, kind: ORDER_EVENT_KIND.RECEIPT, orgId: shopIds[0], eventKey: `order:${orderId}:receipt` });
+      for (const orgId of shopIds) {
+        await notificationsService.emit(tx, { ...toBuyer, kind: ORDER_EVENT_KIND.CONFIRMED, orgId, eventKey: `order:${orderId}:confirmed:${orgId}` });
+      }
+    });
+  } catch (error) {
+    console.error(`[onPaymentConfirmed] receipt not written for order ${orderId}`, error);
   }
 }

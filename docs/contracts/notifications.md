@@ -1,6 +1,6 @@
 # Contracts — notifications
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-11-30
 - **Covers:** `server/notifications/notification.types.ts`
 
 The hub's one inbound shape ([ADR-0069](../adr/0069-notifications-are-one-hub-every-module-plugs-into.md),
@@ -8,7 +8,8 @@ notification-hub/notifications-core D1). It crosses domains on the server, not t
 [CONTRACTS.md](../CONTRACTS.md).
 
 **An event** — `notificationsService.emit(tx, input)`, parsed by `emitInput`. `kind` is one of
-`NOTIFICATION_KIND` or, for a parcel notice, `NOTICE_KIND`; `audience` is `SHOP_MEMBERS` (every member of
+`NOTIFICATION_KIND`, for a parcel notice `NOTICE_KIND`, or for a buyer's order `ORDER_EVENT_KIND` (`order-receipt`,
+`order-confirmed`; always `BUYER`, facts `{ orderId }`; order-updates D1, Q6, Q7); `audience` is `SHOP_MEMBERS` (every member of
 `orgId`) or one named recipient in `recipientRef`: `BUYER`, `SHOP_INBOX` or `STAFF_INBOX`; `eventKey` is unique per
 real happening, so emitting it again is the same event and tells nobody twice; `facts` maps a short name to an id
 or key (no spaces, at most 64 characters), never a message body. A parcel notice's facts are instead its

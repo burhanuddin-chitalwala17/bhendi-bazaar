@@ -5,19 +5,16 @@
  * - Sending verification emails
  * - Verifying email tokens
  * - Managing verification tokens in database
- * - Sending purchase confirmations
  */
 
 import { accountService } from "@server/identity/account.service";
 import { appUrl } from "@server/shared/app-url";
 import crypto from "crypto";
 import { Resend } from "resend";
-import type { OrderEmailView } from "@server/notifications/templates/purchaseConfirmationEmail";
 import type { PayoutEmailView } from "@server/notifications/templates/payoutEmail";
 import type { SendEmailOptions } from "./types";
 import { getVerificationEmailTemplate } from "./templates/verificationEmail";
 import { getPasswordResetEmailTemplate } from "./templates/passwordResetEmail";
-import { getPurchaseConfirmationEmailTemplate } from "./templates/purchaseConfirmationEmail";
 import { getPayoutEmailTemplate } from "./templates/payoutEmail";
 import {
   getOutbidEmailTemplate,
@@ -184,20 +181,6 @@ class EmailService {
       to: email,
       subject: "Reset your password - Bhendi Bazaar",
       html: getPasswordResetEmailTemplate(resetUrl, userName),
-    });
-  }
-
-  /**
-   * Send purchase confirmation email
-   */
-  async sendPurchaseConfirmationEmail(
-    order: OrderEmailView,
-    customerEmail: string
-  ): Promise<void> {
-    await this.sendEmail({
-      to: customerEmail,
-      subject: `Order Confirmation #${order.code} - Bhendi Bazaar`,
-      html: getPurchaseConfirmationEmailTemplate(order),
     });
   }
 

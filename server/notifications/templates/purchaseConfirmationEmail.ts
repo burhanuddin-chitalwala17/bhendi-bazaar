@@ -340,3 +340,6 @@ export function getPurchaseConfirmationEmailTemplate(order: OrderEmailView): str
     },
   });
 }
+
+/** The receipt's subject, beside its body so the two cannot drift (order-updates A4). */
+export const purchaseConfirmationSubject = (code: string) => `Order Confirmation #${code} - Bhendi Bazaar`;

@@ -12,6 +12,18 @@ export const NOTIFICATION_KIND = {
 export type NotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];
 
 /**
+ * What checkout tells a buyer about their order (order-updates D1, Q4). The receipt is email whatever happens (R4);
+ * confirmed is one per shop, the update that shop may send on WhatsApp. Shipped and delivered are the parcel
+ * notices that already tell the buyer, `booked_buyer` and `delivered` (Q6).
+ */
+export const ORDER_EVENT_KIND = {
+  RECEIPT: "order-receipt",
+  CONFIRMED: "order-confirmed",
+} as const;
+export type OrderEventKind = (typeof ORDER_EVENT_KIND)[keyof typeof ORDER_EVENT_KIND];
+export const isOrderEventKind = (kind: string): kind is OrderEventKind => (Object.values(ORDER_EVENT_KIND) as string[]).includes(kind);
+
+/**
  * Who hears an event. Every member of the shop is resolved by the hub; any other audience names its one
  * recipient, as a parcel notice does: the shop's own inbox, the staff inbox, or the buyer's address (Q15).
  */
@@ -43,9 +55,12 @@ const factValue = z.string().regex(/^[A-Za-z0-9_:.-]{1,64}$/);
 export const eventFacts = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,31}$/), factValue);
 export type EventFacts = z.infer<typeof eventFacts>;
 
-/** Every kind the hub carries: the shop's alerts, and the parcel notices moved onto it (D6). */
-export type HubKind = NotificationKind | NoticeKind;
-const HUB_KINDS = [...Object.values(NOTIFICATION_KIND), ...Object.values(NOTICE_KIND)] as [HubKind, ...HubKind[]];
+/** Every kind the hub carries: the shop's alerts, the parcel notices moved onto it (D6), and the buyer's order events. */
+export type HubKind = NotificationKind | NoticeKind | OrderEventKind;
+const HUB_KINDS = [...Object.values(NOTIFICATION_KIND), ...Object.values(NOTICE_KIND), ...Object.values(ORDER_EVENT_KIND)] as [
+  HubKind,
+  ...HubKind[],
+];
 
 export const isParcelKind = (kind: string): kind is NoticeKind => (Object.values(NOTICE_KIND) as string[]).includes(kind);
 
@@ -53,6 +68,8 @@ export const isParcelKind = (kind: string): kind is NoticeKind => (Object.values
 export const factsOf = (kind: string) => (isParcelKind(kind) ? parcelNoticeData : eventFacts);
 
 const ALERT_AUDIENCES: readonly NotificationAudience[] = [NOTIFICATION_AUDIENCE.SHOP_MEMBERS, NOTIFICATION_AUDIENCE.BUYER];
+const audiencesOf = (kind: HubKind): readonly NotificationAudience[] =>
+  isOrderEventKind(kind) ? [NOTIFICATION_AUDIENCE.BUYER] : ALERT_AUDIENCES;
 
 /** What `notificationsService.emit` accepts (ADR-0069 D1). Only a SHOP_MEMBERS event leaves its recipient to the hub. */
 export const emitInput = z
@@ -71,7 +88,7 @@ export const emitInput = z
     message: "an event for one recipient names it; a shop event is for every member and names none",
   })
   // A parcel notice's recipient is an address, a shop alert's a user: each kind keeps to the audiences that fit (Q15).
-  .refine((e) => (isParcelKind(e.kind) ? e.audience !== NOTIFICATION_AUDIENCE.SHOP_MEMBERS : ALERT_AUDIENCES.includes(e.audience)), {
+  .refine((e) => (isParcelKind(e.kind) ? e.audience !== NOTIFICATION_AUDIENCE.SHOP_MEMBERS : audiencesOf(e.kind).includes(e.audience)), {
     message: "this audience does not fit this kind",
   })
   .transform((e, ctx) => {

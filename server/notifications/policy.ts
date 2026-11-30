@@ -2,10 +2,13 @@ import {
   DELIVERY_CHANNEL,
   DELIVERY_TIMING,
   NOTIFICATION_KIND,
+  ORDER_EVENT_KIND,
   type DeliveryChannel,
   type DeliveryTiming,
   type HubKind,
   type NotificationKind,
+  type OrderEventKind,
+  isOrderEventKind,
   isParcelKind,
 } from "./notification.types";
 
@@ -30,4 +33,11 @@ export const DELIVERY_POLICY: Record<NotificationKind, readonly DeliveryStep[]> 
 /** A parcel notice is one email at once to the one address it names, as before the hub (D6). */
 const PARCEL_NOTICE: readonly DeliveryStep[] = [atOnce];
 
-export const policyFor = (kind: HubKind): readonly DeliveryStep[] => (isParcelKind(kind) ? PARCEL_NOTICE : DELIVERY_POLICY[kind]);
+/** The receipt is one email at once, whatever the shop's switch (order-updates R4); confirmed has no channel until WhatsApp's plug (unit 2). */
+const ORDER_EVENT_POLICY: Record<OrderEventKind, readonly DeliveryStep[]> = {
+  [ORDER_EVENT_KIND.RECEIPT]: [atOnce],
+  [ORDER_EVENT_KIND.CONFIRMED]: [],
+};
+
+export const policyFor = (kind: HubKind): readonly DeliveryStep[] =>
+  isParcelKind(kind) ? PARCEL_NOTICE : isOrderEventKind(kind) ? ORDER_EVENT_POLICY[kind] : DELIVERY_POLICY[kind];

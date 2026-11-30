@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Domain:** notifications, with checkout (order events) and campaigns (utility template sends)
 - **Phase:** 11 — Listing: one entry, every channel
-- **Verified:** 2026-11-23
+- **Verified:** 2026-11-30
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), [notifications-core TRD](../notifications-core/trd.md), [whatsapp-sending TRD](../../social-selling/whatsapp-sending/trd.md), the shipped order and parcel emails (`server/notifications/templates/`)
 
 > Technical approach and decisions. No code — references to existing code only, to justify a decision.
@@ -19,9 +19,10 @@ follows. The receipt is always email.
   back to SMS on no delivery receipt"): followed with email as the fallback.
 
 ## Technical decisions
-- **D1 — Events (R2, R4, R6, Q4).** Checkout emits `order.confirmed` (and the receipt as a
-  transactional email-only kind), fulfilment `order.shipped` and `order.delivered`, all inside the
-  transactions that change the order. Every existing notice kind is emitted through the hub with its
+- **D1 — Events (R2, R4, R6, Q4, Q6, Q7).** Checkout emits `order-confirmed` per shop (and the receipt,
+  `order-receipt`, as a transactional email-only kind) in one transaction right after the paid transition,
+  which is a single conditional statement with no transaction to join (Q7); shipped and delivered are
+  fulfilment's parcel notices `booked_buyer` and `delivered`, written inside the moves that earn them (Q6). Every existing notice kind is emitted through the hub with its
   templates unchanged (notifications-core D6).
 - **D2 — Switch (R1, Q5).** `MessagingSettings.orderUpdatesOnWhatsApp`; the card's counts are the
   month's sends and settled cost for utility sends with source `ORDER_UPDATE`.

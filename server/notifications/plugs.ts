@@ -5,22 +5,29 @@ import {
   DELIVERY_CHANNEL,
   DELIVERY_STATE,
   NOTIFICATION_KIND,
+  ORDER_EVENT_KIND,
   type DeliveryChannel,
   type EventFacts,
   type NotificationKind,
+  type OrderEventKind,
+  isOrderEventKind,
   isParcelKind,
 } from "./notification.types";
 import type { NoticeKind, ParcelNoticeData } from "./notice.types";
 import { renderStatusDueEmail } from "./templates/statusDueEmail";
 import { renderParcelNotice } from "./templates/parcelNoticeEmail";
+import { getPurchaseConfirmationEmailTemplate, purchaseConfirmationSubject } from "./templates/purchaseConfirmationEmail";
 
-/** A shop alert carries ids; a parcel notice carries its snapshot, as `Notice` did (Q15). */
+/** A shop alert or an order event carries ids; a parcel notice carries its snapshot, as `Notice` did (Q15). */
 export type DeliveryEvent =
   | { kind: NotificationKind; orgId: string; facts: EventFacts }
+  | { kind: OrderEventKind; orgId: string; facts: EventFacts }
   | { kind: NoticeKind; orgId: string; facts: ParcelNoticeData };
 type ParcelEvent = Extract<DeliveryEvent, { kind: NoticeKind }>;
-type AlertEvent = Exclude<DeliveryEvent, ParcelEvent>;
+type OrderEvent = Extract<DeliveryEvent, { kind: OrderEventKind }>;
+type AlertEvent = Extract<DeliveryEvent, { kind: NotificationKind }>;
 const isParcelEvent = (e: DeliveryEvent): e is ParcelEvent => isParcelKind(e.kind);
+const isOrderEvent = (e: DeliveryEvent): e is OrderEvent => isOrderEventKind(e.kind);
 
 export interface DeliveryToSend {
   id: string;
@@ -52,6 +59,7 @@ const emailPlug: ChannelPlug = {
   async deliver(delivery) {
     const { event } = delivery;
     if (isParcelEvent(event)) return sendParcelNotice(delivery.id, delivery.recipientId, event);
+    if (isOrderEvent(event)) return sendReceipt(delivery.id, delivery.recipientId, event);
     const rendered = AT_ONCE_EMAILS[event.kind]?.(event);
     if (!rendered) return { state: DELIVERY_STATE.SKIPPED, reason: "no at-once email for this kind and facts" };
     // Read when sending, never stored: the delivery row holds no address (Q7).
@@ -70,6 +78,24 @@ async function sendParcelNotice(id: string, to: string, event: ParcelEvent): Pro
   const { emailService } = await import("./email.service");
   await emailService.sendNotice({ to, subject, html, idempotencyKey: `notice-${id}` });
   return { state: DELIVERY_STATE.SENT, providerId: null };
+}
+
+/** The receipt, worded as before the hub (order-updates A4), from the order as checkout reads it now (Q7). */
+async function sendReceipt(id: string, to: string, event: OrderEvent): Promise<PlugOutcome> {
+  // Only the receipt has an email: confirmed reaches the buyer by WhatsApp or not at all (R4, unit 2).
+  if (event.kind !== ORDER_EVENT_KIND.RECEIPT || !event.facts.orderId) return { state: DELIVERY_STATE.SKIPPED, reason: "no email for this order event" };
+  // Loaded on send: checkout's order read reaches catalog and identity at import, which the hub's emitters must not pay for.
+  const { orderReceiptService } = await import("@server/checkout/order-receipt.service");
+  const view = await orderReceiptService.viewOf(event.facts.orderId);
+  if (!view) return { state: DELIVERY_STATE.SKIPPED, reason: "order or its address is gone" };
+  const { emailService } = await import("./email.service");
+  const providerId = await emailService.sendDelivery({
+    to,
+    subject: purchaseConfirmationSubject(view.code),
+    html: getPurchaseConfirmationEmailTemplate(view),
+    idempotencyKey: `delivery-${id}`,
+  });
+  return { state: DELIVERY_STATE.SENT, providerId };
 }
 
 /** The row is the badge: nothing is sent, and the sheet reads what is still PENDING (D3). */
