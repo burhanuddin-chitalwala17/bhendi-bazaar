@@ -1,6 +1,6 @@
 # Contracts — inbox
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-01
 - **Covers:** `server/inbox/*.types.ts`
 
 The inbox's shapes that cross a domain or the browser/server boundary (social-selling/inbox-core). Rules, the
@@ -59,7 +59,10 @@ after. `POST …/inbox/messages/{id}/retry` re-queues a `FAILED` reply and answe
 needs Social selling.
 
 `inboxSendService.sendAutomatic({ orgId, conversationId, key, text })` is the automations' send: no hold, no pause,
-idempotent on the caller's `key`.
+idempotent on the caller's `key`. `sendAutomaticToPerson({ orgId, platform, personKey, key, text })` sends the same to
+the person's DM thread, found by the key their message carried, and answers `null` when there is none (consent-core
+Q19). `inboxRead.hasConversationWith(orgId, platform, { phoneE164, personKey })` answers whether the shop has any
+thread with that person.
 
 ## Instagram's comment actions (inbox-instagram unit 2)
 

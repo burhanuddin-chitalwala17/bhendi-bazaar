@@ -2896,10 +2896,14 @@ model Contact {
   email        String?
   /// `CONTACT_LANGUAGE`: EN, HI.
   language     String    @default("EN")
+  /// When the buyer's last HINDI or ENGLISH was sent: an older one handed again does not undo it (Q18).
+  languageSetAt DateTime?
   /// `CONTACT_SOURCE`: how the shop came to know them.
   source       String
   /// Claimed once by the first-offer job; set means never sent another (Q11).
   firstOfferAt DateTime?
+  /// Removed on the shop's phone but kept: it has consent history or a conversation (Q1).
+  removedFromPhoneAt DateTime?
   createdAt    DateTime  @default(now())
 
   consentEvents    ConsentEvent[]

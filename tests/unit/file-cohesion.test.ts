@@ -48,6 +48,14 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "product and shop name, listing which fact is the material, promotions the one effective price, and payouts " +
       "the credit a model call is paid from. Each is a read or a named credit command; none gains a reason to change.",
   },
+  "server/audience/audience-intake.service.ts": {
+    domains: ["catalog", "channels", "inbox"],
+    why:
+      "A chat keyword becomes consent where three answers meet by definition (consent-core D3, Q5): channels says " +
+      "which shop a fact's connection is, catalog gives that shop's name and code for the keyword and the reply, " +
+      "and inbox sends the one confirming reply and says whether a phone contact has a thread (Q1). Each is a read " +
+      "or a named send of its owner's service; none gains a reason to change.",
+  },
   "src/app/(org)/org/[orgId]/layout.tsx": {
     domains: ["analytics", "catalog", "notifications"],
     why:

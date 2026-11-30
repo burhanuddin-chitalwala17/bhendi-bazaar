@@ -31,6 +31,16 @@ export const consentRepository = {
     return row && isConsentState(row.state) ? row.state : null;
   },
 
+  /** Whether this chat message already changed this shop's consent: a drain may hand it again (D3). Call under `lock`. */
+  async recordedFromMessage(tx: Prisma.TransactionClient, contactId: string, orgId: string, messageId: string): Promise<boolean> {
+    const rows = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM "ConsentEvent"
+      WHERE "contactId" = ${contactId} AND "orgId" = ${orgId}
+        AND "evidence"->>'messageId' = ${messageId}
+      LIMIT 1`;
+    return rows.length > 0;
+  },
+
   /** Appends the event and moves the projection to `state`; call under `lock`. */
   async append(
     tx: Prisma.TransactionClient,

@@ -1,6 +1,6 @@
 # CLAUDE.md — audience domain
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-01
 - **Covers:** `server/audience/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in
@@ -23,6 +23,12 @@ current-state projection) and `StopMarker` (what a deletion request leaves). **D
 - **An upload never revives a STOP** (R5); every other opt-in source may (`consent-rules.ts`).
 - **Every marketing sender calls `audienceService.may` inside its own transaction** (D2), so a STOP
   committed first wins.
+- **Only the buyer's own whole message is a keyword** (D3, Q5): `readKeyword` takes the word alone or with the shop's
+  code, never inside a sentence; echoes of the shop's messages reach no audience sink. A keyword's change is idempotent
+  on its message id (`recordedFromMessage`, under the consent lock), and only a change gets the one confirming reply.
+- **The phone book never overwrites the shop's words or a choice** (D4, Q1): a synced name fills only an empty or
+  synced one; a removal deletes only a contact with no conversation, consent history, first offer or marketing send
+  (`deleteIfUnused`, under the consent lock), else marks it. A keyword changes every contact the person is held as.
 - **A first offer is claimed before it is sent, once ever** (D5): `claimFirstOffer` is a conditional update.
 - **A deletion request leaves only stop markers** (D6, Q10): the phone as an HMAC under `CONTACT_HASH_KEY`, which is
   never rotated. **Anything that creates a contact from an upload or a phone sync checks `forgottenAmong` or
@@ -36,8 +42,11 @@ current-state projection) and `StopMarker` (what a deletion request leaves). **D
 | `consent-rules.ts` | `answerMay`, `nextConsent`: the pure rules |
 | `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `claimFirstOffer`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
 | `first-offer.ts` | The first offer's button payloads |
+| `consent-keywords.ts` | `readKeyword` and the confirming replies' words, in English and Hindi |
+| `audience-intake.service.ts` | Keyword messages and phone-book changes into contacts and consent |
+| `audience.sinks.ts` | Registers the two sinks after the inbox's (imported by `audience.jobs.ts`) |
 | `phone-hash.ts` | The stop marker's keyed phone hash |
-| `audience.jobs.ts` | Registers the retention pass (imported by the worker) |
+| `audience.jobs.ts` | Registers the retention pass and the sinks (imported by the worker) |
 | `contact.repository.ts` | The one repository of `Contact` |
 | `consent.repository.ts` | The one writer of `ConsentEvent` and `Consent` |
 | `stop-marker.repository.ts` | The one repository of `StopMarker` |

@@ -1,6 +1,6 @@
 # Contracts — audience
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-01
 - **Covers:** `server/audience/*.types.ts`
 
 The audience shapes other domains call. Rules, the error envelope and pagination are in
@@ -29,3 +29,10 @@ consents and history, leaves a stop marker per sender that held them on each cha
 (`contacts`, `markers`); idempotent. **`forgottenAmong(sender, phonesE164)`** answers the subset a deletion request
 removed from that sender, skipping numbers not in E.164, and **`isForgottenBsuid(sender, bsuid)`** the same for a
 business-scoped id: an upload and the phone-contact sync both check them before creating a contact (D6, Q10, Q13).
+
+Audience reads two neutral facts (`server/shared/social-events/facts.ts`), after the inbox: **`inbound-message`** on
+WhatsApp, where a whole message that is a keyword (`readKeyword`, `KEYWORD` in `server/audience/consent-keywords.ts`)
+or a first offer's button changes that shop's WhatsApp consent with the message id as evidence and sends one
+confirming reply through inbox; and **`contact-change`**, where an add or edit makes a Not yet contact (source
+`PHONE_SYNC`) and a removal deletes it only when it has no conversation, consent history, first offer or marketing
+send, else sets `removedFromPhoneAt` (D3, D4, Q1, Q17–Q19). A HINDI or ENGLISH sets `language` and `languageSetAt`.

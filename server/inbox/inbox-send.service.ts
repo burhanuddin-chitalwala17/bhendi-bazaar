@@ -307,6 +307,16 @@ export const inboxSendService = {
     }
   },
 
+  /**
+   * An automatic reply to a person's DM thread, found by the key their message carried (consent-core D3's
+   * confirming reply). Null when the shop has no such thread.
+   */
+  async sendAutomaticToPerson(input: { orgId: string; platform: string; personKey: string; key: string; text: string }): Promise<SentReplyDTO | null> {
+    const conversationId = await conversationReplies.dmOf(input.orgId, input.platform, input.personKey);
+    if (!conversationId) return null;
+    return await inboxSendService.sendAutomatic({ orgId: input.orgId, conversationId, key: input.key, text: input.text });
+  },
+
   /** Undo (Q16): a held reply is cancelled and its text and picture go back in the box; once released, it is too late. */
   async undo(orgId: string, messageId: string): Promise<UndoneReplyDTO> {
     const row = await outboxRepository.find(orgId, messageId);

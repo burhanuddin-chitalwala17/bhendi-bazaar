@@ -1,7 +1,17 @@
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@server/shared/prisma";
-import { CONSENT_CHANNEL, isConsentState, type ConsentChannel, type ConsentState, type ContactReach, type Sender } from "./consent.types";
+import {
+  CONSENT_CHANNEL,
+  CONTACT_SOURCE,
+  isConsentState,
+  NAME_SOURCE,
+  type ConsentChannel,
+  type ConsentState,
+  type ContactLanguage,
+  type ContactReach,
+  type Sender,
+} from "./consent.types";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -55,6 +65,103 @@ export const contactRepository = {
     if (person.bsuids.length > 0) or.push({ bsuid: { in: person.bsuids } });
     if (or.length === 0) return [];
     return db.contact.findMany({ where: { OR: or }, select: { id: true, orgId: true, phoneE164: true, bsuid: true } });
+  },
+
+  /**
+   * The shop's contacts for the person writing (D3): one, which takes whichever key it lacked, or two when
+   * an earlier chat kept only the id and an order or upload only the number (hazard: two ids). The
+   * business-scoped id's comes first; a keyword changes both.
+   */
+  async forChat(orgId: string, person: { bsuid: string | null; phoneE164: string | null }, db: Db = prisma): Promise<{ id: string; language: string }[]> {
+    const or: Prisma.ContactWhereInput[] = [];
+    if (person.bsuid) or.push({ bsuid: person.bsuid });
+    if (person.phoneE164) or.push({ phoneE164: person.phoneE164 });
+    if (or.length === 0) return [];
+    const rows = await db.contact.findMany({ where: { orgId, OR: or }, select: { id: true, language: true, bsuid: true, phoneE164: true }, orderBy: { createdAt: "asc" } });
+    rows.sort((a, b) => Number(b.bsuid === person.bsuid && !!person.bsuid) - Number(a.bsuid === person.bsuid && !!person.bsuid));
+    if (rows.length === 1) {
+      const [found] = rows;
+      const fill: Prisma.ContactUpdateInput = {};
+      if (!found.bsuid && person.bsuid) fill.bsuid = person.bsuid;
+      if (!found.phoneE164 && person.phoneE164) fill.phoneE164 = person.phoneE164;
+      if (Object.keys(fill).length > 0) await db.contact.update({ where: { id: found.id }, data: fill });
+    }
+    return rows.map((r) => ({ id: r.id, language: r.language }));
+  },
+
+  /** The shop's own contact's language, or null when the contact is not the shop's (R1). */
+  async languageOf(orgId: string, contactId: string, db: Db = prisma): Promise<string | null> {
+    const row = await db.contact.findFirst({ where: { id: contactId, orgId }, select: { language: true } });
+    return row?.language ?? null;
+  },
+
+  /** A person never seen, writing a keyword (Q5, Q18): a contact from the chat, named as the platform names them. */
+  async createFromChat(
+    orgId: string,
+    person: { bsuid: string | null; phoneE164: string | null; name: string | null; language: ContactLanguage },
+    db: Db = prisma,
+  ): Promise<{ id: string; language: string }> {
+    return db.contact.create({
+      data: {
+        orgId,
+        bsuid: person.bsuid,
+        phoneE164: person.phoneE164,
+        name: person.name,
+        nameSource: person.name ? NAME_SOURCE.PLATFORM : null,
+        language: person.language,
+        source: CONTACT_SOURCE.CHAT,
+      },
+      select: { id: true, language: true },
+    });
+  },
+
+  /**
+   * HINDI or ENGLISH (Q5): true when the language changed. Only a message newer than the last switch moves
+   * it, so a drain handing an older one again cannot undo a later choice (Q18).
+   */
+  async setLanguage(orgId: string, contactId: string, language: ContactLanguage, at: Date, db: Db = prisma): Promise<boolean> {
+    const newer = { OR: [{ languageSetAt: null }, { languageSetAt: { lt: at } }] };
+    const { count } = await db.contact.updateMany({ where: { id: contactId, orgId, language: { not: language }, ...newer }, data: { language, languageSetAt: at } });
+    if (count === 1) return true;
+    await db.contact.updateMany({ where: { id: contactId, orgId, ...newer }, data: { languageSetAt: at } });
+    return false;
+  },
+
+  /**
+   * A phone-book add or edit (D4, Q1): made Not yet if new, back on the phone if it had been removed. A
+   * synced name fills only an empty or earlier synced one, never one the shop typed or uploaded.
+   */
+  async syncFromPhone(orgId: string, phoneE164: string, name: string | null, db: Db = prisma): Promise<void> {
+    const { id } = await db.contact.upsert({
+      where: { orgId_phoneE164: { orgId, phoneE164 } },
+      create: { orgId, phoneE164, name, nameSource: name ? NAME_SOURCE.SYNCED : null, source: CONTACT_SOURCE.PHONE_SYNC },
+      update: { removedFromPhoneAt: null },
+      select: { id: true },
+    });
+    if (!name) return;
+    await db.contact.updateMany({
+      where: { id, OR: [{ name: null }, { nameSource: NAME_SOURCE.SYNCED }] },
+      data: { name, nameSource: NAME_SOURCE.SYNCED },
+    });
+  },
+
+  async idByPhone(orgId: string, phoneE164: string, db: Db = prisma): Promise<{ id: string; bsuid: string | null } | null> {
+    return db.contact.findUnique({ where: { orgId_phoneE164: { orgId, phoneE164 } }, select: { id: true, bsuid: true } });
+  },
+
+  /**
+   * Removed on the phone (Q1): deleted only while nothing of it must last — no consent history, no first
+   * offer (Q11: once ever) and no marketing send's record. Call under the consent lock.
+   */
+  async deleteIfUnused(id: string, db: Db = prisma): Promise<boolean> {
+    const { count } = await db.contact.deleteMany({
+      where: { id, firstOfferAt: null, consentEvents: { none: {} }, whatsAppSends: { none: {} }, marketingTouches: { none: {} } },
+    });
+    return count === 1;
+  },
+
+  async markRemovedFromPhone(id: string, at: Date, db: Db = prisma): Promise<void> {
+    await db.contact.updateMany({ where: { id, removedFromPhoneAt: null }, data: { removedFromPhoneAt: at } });
   },
 
   /** Its consents and events go with it (cascade): a deletion request leaves only stop markers (Q10). */

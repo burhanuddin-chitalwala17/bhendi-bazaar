@@ -2,7 +2,7 @@ import { conversationSources } from "@server/channels/conversation-source.servic
 import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { seal } from "@server/shared/seal/seal";
-import { conversationRepository, type ConversationRow } from "./conversation.repository";
+import { conversationReplies, conversationRepository, type ConversationRow } from "./conversation.repository";
 import { messageRepository, type MessageRow } from "./message.repository";
 import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 import {
@@ -134,6 +134,11 @@ async function requireConversation(orgId: string, id: string): Promise<Conversat
 }
 
 export const inboxRead = {
+  /** Whether the shop has a thread with this person on the platform: a phone contact with one is kept (consent-core Q1). */
+  async hasConversationWith(orgId: string, platform: InboxPlatform, person: { phoneE164: string | null; personKey: string | null }): Promise<boolean> {
+    return conversationReplies.anyWith(orgId, platform, person);
+  },
+
   /** One page of a tab (R1, R4a): Needs you first, oldest waiting first; then the rest, newest first (ux). */
   async list(orgId: string, query: { platform: InboxPlatform; filter?: InboxFilter; cursor?: string }): Promise<ConversationPageDTO> {
     const rows = await conversationRepository.page(

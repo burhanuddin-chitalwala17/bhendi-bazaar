@@ -397,6 +397,24 @@ export const conversationReplies = {
     return count === 1;
   },
 
+  /** A person's DM thread with the shop on a platform, by the key their messages carry. */
+  async dmOf(orgId: string, platform: string, personKey: string): Promise<string | null> {
+    const row = await prisma.conversation.findUnique({
+      where: { orgId_platform_threadKey: { orgId, platform, threadKey: `dm:${personKey}` } },
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  },
+
+  /** Whether the shop has any thread with this person, by number or by key (consent-core Q1). */
+  async anyWith(orgId: string, platform: string, person: { phoneE164: string | null; personKey: string | null }): Promise<boolean> {
+    const or: Prisma.ConversationWhereInput[] = [];
+    if (person.phoneE164) or.push({ personPhone: person.phoneE164 }, { personKey: person.phoneE164 });
+    if (person.personKey) or.push({ personKey: person.personKey });
+    if (or.length === 0) return false;
+    return (await prisma.conversation.count({ where: { orgId, platform, OR: or }, take: 1 })) > 0;
+  },
+
   /** A member answered (D6): it no longer needs the shop, and automatic replies pause in it (enquiry-autoreplies R7). */
   async memberReplied(tx: Tx, orgId: string, id: string, botPausedUntil: Date): Promise<void> {
     await tx.$executeRaw`
