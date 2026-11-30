@@ -31,7 +31,7 @@ const encoder = {
   withTranscodeLock: vi.fn((work: () => Promise<unknown>) => work()),
 };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
-vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: {} }));
 vi.mock("@server/catalog/object-store", () => store);
 vi.mock("@server/catalog/video-transcode", () => encoder);
 

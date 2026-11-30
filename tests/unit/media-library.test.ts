@@ -9,9 +9,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
 const repo = {
-  listForOrg: vi.fn(),
-  findForOrg: vi.fn(),
-  usesOf: vi.fn(),
   retireUnused: vi.fn(),
   referencedRefs: vi.fn(),
   findStaleRetired: vi.fn(),
@@ -21,11 +18,16 @@ const repo = {
   findById: vi.fn(),
   findReadyByHash: vi.fn(),
   createReady: vi.fn(),
-  listIn: vi.fn(),
-  findAnywhere: vi.fn(),
   retireByPlatform: vi.fn(),
   retireRenditionsOf: vi.fn(),
   findRendition: vi.fn(),
+};
+const readRepo = {
+  listForOrg: vi.fn(),
+  listIn: vi.fn(),
+  findForOrg: vi.fn(),
+  usesOf: vi.fn(),
+  findAnywhere: vi.fn(),
 };
 const audit = { recordAdminAction: vi.fn() };
 vi.mock("@server/shared/audit/audit.service", () => audit);
@@ -38,7 +40,7 @@ const store = {
   putObject: vi.fn(),
 };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
-vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: readRepo }));
 vi.mock("@server/catalog/object-store", () => store);
 
 const { mediaAssetService, RETIRED_OBJECT_GRACE_MS } = await import("@server/catalog/media-asset.service");
@@ -147,33 +149,33 @@ describe("describeUses", () => {
 
 describe("listLibrary", () => {
   it("pages by the declared size and never reports zero pages", async () => {
-    repo.listForOrg.mockResolvedValue({ rows: [row()], total: MEDIA_LIBRARY_PAGE_SIZE + 1 });
+    readRepo.listForOrg.mockResolvedValue({ rows: [row()], total: MEDIA_LIBRARY_PAGE_SIZE + 1 });
     const result = await mediaAssetService.listLibrary("org-1", { usage: "all", retired: false, page: 1 });
     expect(result.pagination).toEqual({ page: 1, limit: MEDIA_LIBRARY_PAGE_SIZE, total: MEDIA_LIBRARY_PAGE_SIZE + 1, totalPages: 2 });
-    repo.listForOrg.mockResolvedValue({ rows: [], total: 0 });
+    readRepo.listForOrg.mockResolvedValue({ rows: [], total: 0 });
     expect((await mediaAssetService.listLibrary("org-1", { usage: "all", retired: false, page: 1 })).pagination.totalPages).toBe(1);
   });
 });
 
 describe("retire", () => {
   it("is not found for another org's asset — the read is scoped, so the id alone opens nothing", async () => {
-    repo.findForOrg.mockResolvedValue(null);
+    readRepo.findForOrg.mockResolvedValue(null);
     await expect(mediaAssetService.retire("org-2", "a1")).rejects.toMatchObject({ name: "NotFoundError" });
     expect(repo.retireUnused).not.toHaveBeenCalled();
   });
 
   it("is idempotent: retiring a retired image writes nothing", async () => {
-    repo.findForOrg.mockResolvedValue(row({ state: "RETIRED", retiredAt: new Date() }));
+    readRepo.findForOrg.mockResolvedValue(row({ state: "RETIRED", retiredAt: new Date() }));
     const dto = await mediaAssetService.retire("org-1", "a1");
     expect(dto.state).toBe("RETIRED");
     expect(repo.retireUnused).not.toHaveBeenCalled();
   });
 
   it("refuses, naming the uses, when the conditional write moves nothing", async () => {
-    repo.findForOrg.mockResolvedValue(row());
+    readRepo.findForOrg.mockResolvedValue(row());
     repo.referencedRefs.mockResolvedValue(new Set());
     repo.retireUnused.mockResolvedValue(false);
-    repo.usesOf.mockResolvedValue([
+    readRepo.usesOf.mockResolvedValue([
       { kind: "product", id: "p1", label: "Attar", slot: "front" },
       { kind: "storefront-banner", id: "b1", label: "Sale", slot: null },
     ]);
@@ -184,9 +186,9 @@ describe("retire", () => {
   });
 
   it("refuses when a URL still shows it even though no row links the asset", async () => {
-    repo.findForOrg.mockResolvedValue(row());
+    readRepo.findForOrg.mockResolvedValue(row());
     repo.referencedRefs.mockResolvedValue(new Set(["https://img.test/p/a.webp"]));
-    repo.usesOf.mockResolvedValue([]);
+    readRepo.usesOf.mockResolvedValue([]);
     await expect(mediaAssetService.retire("org-1", "a1")).rejects.toMatchObject({
       name: "ConflictError",
       message: expect.stringContaining("a page that still shows it"),
@@ -196,7 +198,7 @@ describe("retire", () => {
 
   it("retires an unused image and hands back the retired record", async () => {
     const now = new Date("2026-09-27T12:00:00Z");
-    repo.findForOrg.mockResolvedValueOnce(row()).mockResolvedValueOnce(row({ state: "RETIRED", retiredAt: now }));
+    readRepo.findForOrg.mockResolvedValueOnce(row()).mockResolvedValueOnce(row({ state: "RETIRED", retiredAt: now }));
     repo.referencedRefs.mockResolvedValue(new Set());
     repo.retireUnused.mockResolvedValue(true);
     const dto = await mediaAssetService.retire("org-1", "a1", now);
@@ -243,14 +245,14 @@ describe("a crop of something already stored", () => {
   beforeEach(() => vi.resetAllMocks());
 
   it("is refused when the photo is not this org's ready image", async () => {
-    repo.findForOrg.mockResolvedValue(null);
+    readRepo.findForOrg.mockResolvedValue(null);
     await expect(
       mediaAssetService.cropAsset("org-2", "u1", "a1", { rotation: 0, crop: { x: 0, y: 0, width: 10, height: 10 } }),
     ).rejects.toMatchObject({ name: "NotFoundError" });
   });
 
   it("refuses a frame the picture cannot give, rather than storing a broken one", async () => {
-    repo.findForOrg.mockResolvedValue(row());
+    readRepo.findForOrg.mockResolvedValue(row());
     repo.findById.mockResolvedValue({ ...row(), objectKey: "products/o/a.webp", orgId: "org-1" });
     store.getObject.mockResolvedValue(Buffer.from("not an image"));
     await expect(
@@ -265,7 +267,7 @@ describe("the platform owner's view of every library (R12, trd D10)", () => {
   });
 
   it("asks one query for every library, one library, or the platform's own", async () => {
-    repo.listIn.mockResolvedValue({ rows: [], total: 0 });
+    readRepo.listIn.mockResolvedValue({ rows: [], total: 0 });
     const filters = parseMediaLibraryFilters({});
 
     await mediaAssetService.listAnywhere(undefined, filters);
@@ -274,12 +276,12 @@ describe("the platform owner's view of every library (R12, trd D10)", () => {
 
     // The scope is the only difference between the admin listing and the org's own. Two
     // queries would be two answers about what a library holds.
-    expect(repo.listIn.mock.calls.map((call) => call[0])).toEqual([undefined, "org_1", null]);
+    expect(readRepo.listIn.mock.calls.map((call) => call[0])).toEqual([undefined, "org_1", null]);
   });
 
   it("takes an image down with its reason on the asset, not only in the trail", async () => {
     const before = row({ id: "a9", state: "READY", orgId: "org_1" });
-    repo.findAnywhere.mockResolvedValueOnce(before).mockResolvedValueOnce(
+    readRepo.findAnywhere.mockResolvedValueOnce(before).mockResolvedValueOnce(
       row({ id: "a9", state: "RETIRED", orgId: "org_1", retiredBy: "PLATFORM", retiredReason: "Not their photograph" }),
     );
     repo.retireByPlatform.mockResolvedValue(true);
@@ -294,17 +296,17 @@ describe("the platform owner's view of every library (R12, trd D10)", () => {
 
   it("does not wait for the image to be unused, unlike an org retiring its own", async () => {
     // A breach comes down while it is on a page. `usesOf` is the org path's question.
-    repo.findAnywhere.mockResolvedValue(row({ id: "a9", state: "READY" }));
+    readRepo.findAnywhere.mockResolvedValue(row({ id: "a9", state: "READY" }));
     repo.retireByPlatform.mockResolvedValue(true);
 
     await mediaAssetService.retireAsPlatform("admin_1", "a9", "Breaks the rules");
 
-    expect(repo.usesOf).not.toHaveBeenCalled();
+    expect(readRepo.usesOf).not.toHaveBeenCalled();
     expect(repo.retireUnused).not.toHaveBeenCalled();
   });
 
   it("records the action, naming the shop and the file", async () => {
-    repo.findAnywhere.mockResolvedValue(row({ id: "a9", state: "READY", orgId: "org_7" }));
+    readRepo.findAnywhere.mockResolvedValue(row({ id: "a9", state: "READY", orgId: "org_7" }));
     repo.retireByPlatform.mockResolvedValue(true);
 
     await mediaAssetService.retireAsPlatform("admin_1", "a9", "Breaks the rules");
@@ -320,7 +322,7 @@ describe("the platform owner's view of every library (R12, trd D10)", () => {
   });
 
   it("is idempotent: taking down what is already down changes nothing and logs nothing", async () => {
-    repo.findAnywhere.mockResolvedValue(row({ id: "a9", state: "RETIRED", retiredBy: "PLATFORM" }));
+    readRepo.findAnywhere.mockResolvedValue(row({ id: "a9", state: "RETIRED", retiredBy: "PLATFORM" }));
 
     await mediaAssetService.retireAsPlatform("admin_1", "a9", "Again");
 
@@ -329,7 +331,7 @@ describe("the platform owner's view of every library (R12, trd D10)", () => {
   });
 
   it("refuses rather than reports success when the conditional write loses", async () => {
-    repo.findAnywhere.mockResolvedValue(row({ id: "a9", state: "READY" }));
+    readRepo.findAnywhere.mockResolvedValue(row({ id: "a9", state: "READY" }));
     repo.retireByPlatform.mockResolvedValue(false);
 
     await expect(mediaAssetService.retireAsPlatform("admin_1", "a9", "Breaks the rules")).rejects.toThrow(

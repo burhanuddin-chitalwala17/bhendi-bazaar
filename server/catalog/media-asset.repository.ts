@@ -7,7 +7,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import type { MediaTag } from "@server/catalog/media-library.types";
-import { UNUSED } from "@server/catalog/media-asset.read.repository";
+import { UNUSED } from "@server/catalog/media-asset.uses";
 
 /** A Prisma client or the transaction client a caller is already inside. */
 export type MediaDb = Pick<typeof prisma, "mediaAsset">;

@@ -13,6 +13,7 @@ import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
 describe.skipIf(!isDisposableDb)("video poster (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
   let repo: typeof import("@server/catalog/media-asset.repository").mediaAssetRepository;
+  let readRepo: typeof import("@server/catalog/media-asset.read.repository").mediaAssetReadRepository;
   let service: typeof import("@server/catalog/media-asset.service").mediaAssetService;
   const stamp = `poster-${Date.now().toString(36)}`;
   const prefix = `https://media.test/${stamp}/`;
@@ -26,6 +27,7 @@ describe.skipIf(!isDisposableDb)("video poster (local db)", () => {
   beforeAll(async () => {
     ({ prisma } = await import("@server/shared/prisma"));
     ({ mediaAssetRepository: repo } = await import("@server/catalog/media-asset.repository"));
+    ({ mediaAssetReadRepository: readRepo } = await import("@server/catalog/media-asset.read.repository"));
     ({ mediaAssetService: service } = await import("@server/catalog/media-asset.service"));
     ({ orgId, otherOrgId } = await ensureFixtures());
     const ready = { uploaderId: null, objectKey: null, bytes: 10, width: 1920, height: 1080 };
@@ -58,7 +60,7 @@ describe.skipIf(!isDisposableDb)("video poster (local db)", () => {
 
     const chosen = await service.replacePoster(orgId, videoId, photoId);
     expect(chosen.poster).toBe(`${prefix}chosen.webp`);
-    expect((await (await import("@server/catalog/media-asset.read.repository")).mediaAssetReadRepository.findForOrg(orgId, videoId))?.posterAsset?.ref).toBe(`${prefix}chosen.webp`);
+    expect((await readRepo.findForOrg(orgId, videoId))?.posterAsset?.ref).toBe(`${prefix}chosen.webp`);
     expect(frameId).toBeTruthy();
   });
 

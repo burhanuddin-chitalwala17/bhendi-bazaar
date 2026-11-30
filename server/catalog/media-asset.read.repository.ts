@@ -3,25 +3,7 @@ import { MediaAssetKind, MediaAssetState, Prisma } from "@prisma/client";
 import type { MediaLibraryFilters } from "@/lib/validation/schemas/media-library.schema";
 import { MEDIA_LIBRARY_PAGE_SIZE, type MediaAssetRow, type MediaUseDto } from "@server/catalog/media-library.types";
 import { VIDEO_TRANSFORM } from "@server/catalog/video";
-
-/**
- * Where an asset is *shown*: a gallery row, a category's hero, a shop's mark or cover, a banner,
- * or as a video's poster (spec R8). These are its uses, and a use is what retirement is refused
- * over — the picture would vanish from a page somebody is looking at.
- */
-const USE_RELATIONS = [
-  "productMedia",
-  "categoryHeroes",
-  "profileLogos",
-  "profileHeroes",
-  "storefrontSlots",
-  "orgBanners",
-  "banners",
-  "orgBannerPhones",
-  "storefrontSlotPhones",
-  "bannerPhones",
-  "postersFor",
-] as const;
+import { UNUSED, USED, USE_RELATIONS } from "@server/catalog/media-asset.uses";
 
 /**
  * A derivative is not a use. A crop, a rendition, an enhanced copy is its own file shown on its
@@ -35,13 +17,6 @@ const LINEAGE_RELATIONS = ["derivatives"] as const;
 const REFERENCE_COUNTS = Object.fromEntries(
   [...USE_RELATIONS, ...LINEAGE_RELATIONS].map((relation) => [relation, true]),
 ) as Record<(typeof USE_RELATIONS)[number] | (typeof LINEAGE_RELATIONS)[number], true>;
-
-export const UNUSED: Prisma.MediaAssetWhereInput = Object.fromEntries(
-  USE_RELATIONS.map((relation) => [relation, { none: {} }]),
-);
-const USED: Prisma.MediaAssetWhereInput = {
-  OR: USE_RELATIONS.map((relation) => ({ [relation]: { some: {} } })),
-};
 
 const LIBRARY_SELECT = {
   id: true,

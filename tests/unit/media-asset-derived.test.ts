@@ -24,7 +24,7 @@ const store = {
   publicUrlFor: (key: string) => `https://img.test/${key}`,
 };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
-vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: {} }));
 vi.mock("@server/catalog/object-store", () => store);
 vi.mock("@server/shared/prisma", () => ({ prisma: {} }));
 vi.mock("@server/shared/jobs", () => ({ enqueue: vi.fn() }));

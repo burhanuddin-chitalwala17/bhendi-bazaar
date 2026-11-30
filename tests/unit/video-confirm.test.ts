@@ -25,7 +25,7 @@ const enqueue = vi.fn();
 const videoTranscodeSpec = { type: "media.transcode" };
 
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
-vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: {} }));
 vi.mock("@server/catalog/object-store", () => store);
 vi.mock("@server/shared/prisma", () => ({ prisma }));
 vi.mock("@server/shared/jobs", () => ({ enqueue: (...args: unknown[]) => enqueue(...args) }));

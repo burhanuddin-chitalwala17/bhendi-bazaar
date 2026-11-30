@@ -113,5 +113,4 @@ export const mediaStorageService = {
       transform: inheritAiMark(source.transform, input.transform),
     });
   },
-
 };
