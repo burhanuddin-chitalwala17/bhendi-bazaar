@@ -1,3 +1,6 @@
+import { notificationsService } from "@server/notifications/notifications.service";
+import { NOTIFICATION_AUDIENCE, NOTIFICATION_KIND } from "@server/notifications/notification.types";
+import { prisma } from "@server/shared/prisma";
 import { destinationPlug, type PublishOutcome } from "./destinations";
 import { postDestinationRepository } from "./post-destination.repository";
 import { postRepository, type PostPublishRow } from "./post.repository";
@@ -64,7 +67,18 @@ async function publishOne(post: PostPublishRow, destination: Destination, now: D
       });
       return "settled";
     case "ready":
-      await postDestinationRepository.settle(destination.id, { state: POST_DESTINATION_STATE.READY, errorCode: null, errorText: null });
+      // Handed to the shop, who is told at once in the same transaction (whatsapp-status-kit D1, Q4, Q9); a
+      // second run finds the claim gone and tells nobody, and the event key holds if it does not.
+      await prisma.$transaction(async (tx) => {
+        if (!(await postDestinationRepository.settle(destination.id, { state: POST_DESTINATION_STATE.READY, errorCode: null, errorText: null }, tx))) return;
+        await notificationsService.emit(tx, {
+          kind: NOTIFICATION_KIND.POST_DUE,
+          orgId: post.orgId,
+          audience: NOTIFICATION_AUDIENCE.SHOP_MEMBERS,
+          facts: { postId: post.id },
+          eventKey: `post-due:${destination.id}`,
+        });
+      });
       return "settled";
     case "waiting":
       // Not connected at its time (Q13): waits for the shop, not a failure and not retried.

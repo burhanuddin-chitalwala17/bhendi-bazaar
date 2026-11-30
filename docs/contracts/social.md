@@ -1,6 +1,6 @@
 # Contracts — social
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-11-30
 - **Covers:** `server/social/*.types.ts`
 
 The social shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -32,3 +32,12 @@ at its time; not retried) or `failed` (our code and words, `temporary` retried t
 The Posts page reads **`PostListPageDTO`** (`rows` of `PostListRowDTO`: caption's first line, first picture, its
 `PostDestinationDTO`s, `worst`, `failed`, and `week` on Published; `nextCursor`) and **`PostTabCounts`** from
 `server/social/posts.read.ts` (D9).
+
+## social-selling/whatsapp-status-kit
+
+The Status plug (`server/social/status-handoff.plug.ts`, D1) answers `ready`: the destination turns `READY` and one
+`post-due` event (facts `postId`, key `post-due:<destinationId>`) is emitted in the same transaction.
+`POST_DESTINATION_STATE` gains **`SKIPPED`**. `POST …/posts/{id}/status/posted` and `POST …/posts/{id}/status/skipped`
+take no body and answer `{ status }`, a **`StatusHandoffStateDTO`** (`postId`, `state`, `missed`: Ready 24 hours past
+`dueAt`, `dueAt` ISO or null): `PUBLISHED` (marked by the caller, `publishedAt` now) or `SKIPPED`; the same again on a
+repeat, 409 when the Status is not Ready, 404 when the post is not the shop's or has no Status. Both need Social selling.

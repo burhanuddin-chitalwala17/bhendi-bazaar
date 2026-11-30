@@ -30,6 +30,8 @@ export const POST_DESTINATION_STATE = {
   PUBLISHED: "PUBLISHED",
   /** A Status handed to the shop to post by hand (whatsapp-status-kit D1). */
   READY: "READY",
+  /** A Status the shop marked as not posted (whatsapp-status-kit D4). */
+  SKIPPED: "SKIPPED",
   FAILED: "FAILED",
   CANCELLED: "CANCELLED",
 } as const;
@@ -56,6 +58,9 @@ export const POST_PUBLISH_ATTEMPTS_MAX = 4;
  * the longest a plug works on one destination (Instagram polls its container up to 5 minutes).
  */
 export const POST_CLAIM_LEASE_MS = 15 * 60_000;
+
+/** A Status still Ready this long after its time reads "Not posted", still shareable (whatsapp-status-kit R6, Q4). */
+export const STATUS_MISSED_AFTER_MS = 24 * 60 * 60_000;
 
 /** What each picked library item is, for the shape (R2): a linked video or anything else is OTHER. */
 export const POST_MEDIA_KIND = {
@@ -99,6 +104,15 @@ export interface PostDestinationDTO {
   /** Tries so far: a QUEUED destination with tries is Retrying (ux.md). */
   attempts: number;
   publishedAt: string | null;
+}
+
+/** A post's Status as the shop's commands answer it (whatsapp-status-kit D4). */
+export interface StatusHandoffStateDTO {
+  postId: string;
+  state: PostDestinationState;
+  /** Ready a day past its time: "Not posted · was due <time>" (R6), derived on read. */
+  missed: boolean;
+  dueAt: string | null;
 }
 
 export const POST_TAB = {
@@ -153,4 +167,6 @@ export const POST_COPY = {
   notPostable: "This can't be posted here. Pick an uploaded picture or video.",
   placeUnavailable: "Posting here isn't available yet. Pick another place.",
   publishCrashed: "Something went wrong while posting. Trying again.",
+  mediaMissing: "A picture in this post was deleted from your library.",
+  statusNotReady: "This Status isn't waiting to be posted.",
 } as const;

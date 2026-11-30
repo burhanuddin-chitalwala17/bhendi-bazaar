@@ -3672,7 +3672,7 @@ model PostDestination {
   post        Post      @relation(fields: [postId], references: [id], onDelete: Restrict)
   /// `POST_DESTINATION_KIND`: IG_FEED, IG_STORY, WA_STATUS.
   kind        String
-  /// `POST_DESTINATION_STATE`: DRAFT until the post is scheduled, then the A-D8 machine (D3, D4).
+  /// `POST_DESTINATION_STATE`: DRAFT until the post is scheduled, then the A-D8 machine (D3, D4); a Status READY, then PUBLISHED or SKIPPED by hand.
   state       String    @default("DRAFT")
   /// The destination plug's own fields, checked by that plug's schema (D2).
   fields      Json      @default("{}")

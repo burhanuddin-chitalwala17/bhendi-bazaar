@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Domain:** social
 - **Phase:** 11 — Listing: one entry, every channel
-- **Verified:** 2026-11-23
+- **Verified:** 2026-11-30
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md), [post-composer TRD](../post-composer/trd.md), [notifications-core TRD](../../notification-hub/notifications-core/trd.md)
 
 > Technical approach and decisions. No code — references to existing code only, to justify a decision.
@@ -42,10 +42,10 @@ the QR first. Pending and toasts per ux-patterns. Words in `social-copy.ts`.
 Route mark-posted/skipped; the page route; `MAY_USE_SHEET`.
 
 ## Data model
-None beyond `PostDestination` (kind `WA_STATUS`, `renditionId`).
+None beyond `PostDestination` (kind `WA_STATUS`) and its new state `SKIPPED`; the picture is the asset's `whatsappStatus` rendition, with no column (Q11).
 
 ## API / contract changes
-None.
+`POST_DESTINATION_STATE.SKIPPED`, `StatusHandoffStateDTO`, and `POST …/posts/{id}/status/posted` and `…/skipped` ([contracts/social.md](../../../contracts/social.md)).
 
 ## Test plan
 - Due → READY and one event; missed after 24 h derived.

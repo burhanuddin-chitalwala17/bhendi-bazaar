@@ -207,7 +207,7 @@ export const ZOOMABLE_IMAGE_SIZES = `${Math.min(MAX_ZOOM_SCALE, 2) * 100}vw`;
  * to the ceiling and to the zoom rule ([ADR-0027](../../docs/adr/0027-zoomable-surfaces-declare-the-size-they-zoom-to.md)).
  *
  * `cover` fills the box and loses what does not fit; `inside` fits the whole picture within it
- * and keeps the shape; `blurFill` fits it on a blurred copy of itself. Nothing else pads, and
+ * and keeps the shape; `blurFill` fits it on a blurred copy of itself, `plainFill` on white. Nothing else pads, and
  * nothing stretches: where the pixels are not there, the rendition is made from the untouched
  * original instead (R4).
  */
@@ -233,6 +233,8 @@ export const MEDIA_SURFACES = {
   instagramPortrait: { width: 1080, height: 1350, fit: "cover", quality: 85, format: "jpeg", exactShape: true },
   /** A 9:16 story never crops off the product: the whole picture on a blurred fill of itself (ux.md). */
   instagramStory: { width: 1080, height: 1920, fit: "blurFill", quality: 85, format: "jpeg" },
+  /** A WhatsApp Status the shop shares by hand: the whole picture at 9:16 on a plain background (whatsapp-status-kit Q2). */
+  whatsappStatus: { width: 1080, height: 1920, fit: "plainFill", quality: 85, format: "jpeg" },
 } as const satisfies Record<string, MediaSurface>;
 
 export interface MediaSurface {
@@ -240,9 +242,9 @@ export interface MediaSurface {
   height: number;
   /**
    * `cover` fills and crops; `inside` fits the whole picture and keeps its shape; `blurFill` fits it
-   * inside the full box, filled behind with a blurred cover of itself.
+   * inside the full box, filled behind with a blurred cover of itself; `plainFill` the same on white.
    */
-  fit: "cover" | "inside" | "blurFill";
+  fit: "cover" | "inside" | "blurFill" | "plainFill";
   /** Whole-number quality as sharp takes it, not the 0-1 fraction `IMAGE_QUALITY` uses. */
   quality: number;
   /** WebP unless a destination refuses it; a JPEG is flattened onto white, having no transparency. */

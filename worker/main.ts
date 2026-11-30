@@ -37,6 +37,7 @@ import "@server/notifications/notifications.jobs";
 import "@server/checkout/fulfilment.jobs";
 import "@server/audience/audience.jobs";
 import "@server/social/social.jobs";
+import "@server/social/status-handoff.plug";
 
 const VERSION = process.env.WORKER_VERSION ?? "dev";
 

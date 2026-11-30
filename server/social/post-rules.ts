@@ -6,6 +6,7 @@ import {
   POST_MEDIA_KIND,
   POST_SCHEDULE_DAYS_MAX,
   POST_SHAPE,
+  STATUS_MISSED_AFTER_MS,
   type PostDestinationState,
   type PostMediaKind,
   type PostShape,
@@ -52,10 +53,20 @@ const SEVERITY: readonly PostDestinationState[] = [
   POST_DESTINATION_STATE.QUEUED,
   POST_DESTINATION_STATE.READY,
   POST_DESTINATION_STATE.PUBLISHED,
+  POST_DESTINATION_STATE.SKIPPED,
   POST_DESTINATION_STATE.CANCELLED,
   POST_DESTINATION_STATE.DRAFT,
 ];
 
 export function worstDestination(states: readonly PostDestinationState[]): PostDestinationState | null {
   return SEVERITY.find((s) => states.includes(s)) ?? null;
+}
+
+/**
+ * A Status still Ready a day after its time reads "Not posted · was due <time>" (whatsapp-status-kit R6, D4):
+ * derived from the time on every read, never written by a job, and still shareable.
+ */
+export function statusMissed(state: PostDestinationState, dueAt: Date | null, now: Date): boolean {
+  if (state !== POST_DESTINATION_STATE.READY || !dueAt) return false;
+  return now.getTime() - dueAt.getTime() >= STATUS_MISSED_AFTER_MS;
 }

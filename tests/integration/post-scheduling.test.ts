@@ -116,6 +116,11 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     resetDestinationPlugs();
     const ids = (await prisma.post.findMany({ where: { caption: { startsWith: stamp } }, select: { id: true } })).map((p) => p.id);
     await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'social.publish-due' AND data->'payload'->>'postId' = ANY(${ids})`;
+    // A Ready Status tells the shop (whatsapp-status-kit D1): its event and deliveries go with the posts.
+    const keys = (await prisma.postDestination.findMany({ where: { postId: { in: ids } }, select: { id: true } })).map((d) => `post-due:${d.id}`);
+    await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'notify.deliver' AND data->'payload'->>'deliveryId' IN (SELECT id FROM "Delivery" WHERE "eventKey" = ANY(${keys}))`;
+    await prisma.delivery.deleteMany({ where: { eventKey: { in: keys } } });
+    await prisma.notificationEvent.deleteMany({ where: { eventKey: { in: keys } } });
     await prisma.postDestination.deleteMany({ where: { postId: { in: ids } } });
     await prisma.post.deleteMany({ where: { id: { in: ids } } });
     await prisma.product.deleteMany({ where: { id: product } });

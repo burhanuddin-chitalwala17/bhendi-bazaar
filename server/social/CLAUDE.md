@@ -19,6 +19,7 @@ A shop's posts: composed once from its library, its caption and the products it 
 - **Closed sets are the constants in `post.types.ts`**; the migrations pin state and kind with CHECKs.
 - **Schedule carries the whole post and moves the version** (D3, Q16); the due job carries that version, so an edit or a cancel leaves the old job a no-op.
 - **A destination is published only through its claim** (A-D8): `QUEUED → CLAIMED` in one statement, after the job has taken the post at its version (`PUBLISHING`), which also locks it against edits. A claim older than its 15-minute lease is a dead run's and is taken again; the plug's `attempt` lets it reuse what the dead run made. Each plug takes its own platform lane (A-D9) inside `publish`.
+- **A Status is handed over, never posted** (whatsapp-status-kit D1, D4): its plug makes each picture at 9:16 and answers `ready`; the `post-due` event is emitted in the transaction that settles it READY. Only the shop's word moves it on, `READY → PUBLISHED | SKIPPED` in one statement on its own post; "Not posted" is derived from time.
 - **A plug answers in our words** (`PublishOutcome.text` is shown to the shop). A plug registers itself on import; the worker entry and the schedule route import each plug module, so social imports no platform.
 
 ## Structure
@@ -29,6 +30,7 @@ A shop's posts: composed once from its library, its caption and the products it 
 | `post-rules.ts` | Pure rules: shape, caption limits, schedule window, worst destination |
 | `post.service.ts` | Drafts (create, get, autosave, duplicate), schedule and cancel |
 | `post-publish.job.ts`, `post-publish.service.ts` | `social.publish-due` (D4): claim, publish through the plug, retry, settle |
+| `status-handoff.plug.ts`, `status-handoff.service.ts` | The WhatsApp Status plug, and the shop's "I've posted it" and Mark as skipped, read and the bell's still-due check (whatsapp-status-kit) |
 | `posts.read.ts` | The Posts page's tabs, counts and weeks (D9) |
 | `post-caption.service.ts` | A post's caption from content: write, price changes, Update price (ai-images/social-posts D3, D4) |
 | `social.jobs.ts` | Handlers; only the worker imports it |

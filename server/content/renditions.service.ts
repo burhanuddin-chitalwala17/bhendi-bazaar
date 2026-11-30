@@ -52,8 +52,8 @@ export async function sourceForSurface(
 ): Promise<string> {
   const asset = await mediaAssetService.describeForRendition(assetId);
   if (!asset) return assetId;
-  // A blurred fill crops nothing, so the shop's own crop always serves.
-  if (surface.fit === "blurFill" || coversSurface(asset, surface)) return assetId;
+  // A fill crops nothing, so the shop's own crop always serves.
+  if (surface.fit === "blurFill" || surface.fit === "plainFill" || coversSurface(asset, surface)) return assetId;
   return asset.derivedFromId ?? assetId;
 }
 
@@ -82,6 +82,13 @@ function blurFilled(bytes: Buffer, picture: Buffer, surface: MediaSurface): Shar
     .resize(surface.width, surface.height, { fit: "cover" })
     .blur(40)
     .composite([{ input: picture, gravity: "centre" }]);
+}
+
+/** The whole picture centred on white at the full box, so a tall box crops nothing off it and enlarges nothing. */
+function plainFilled(picture: Buffer, surface: MediaSurface): Sharp {
+  return sharp({ create: { width: surface.width, height: surface.height, channels: 3, background: "#ffffff" } }).composite([
+    { input: picture, gravity: "centre" },
+  ]);
 }
 
 function fitted(bytes: Buffer, box: { width: number; height: number }, fit: "cover" | "inside"): Sharp {
@@ -116,6 +123,9 @@ export async function renditionUrl(
   let sized: Sharp;
   if (surface.fit === "blurFill") {
     sized = blurFilled(bytes, await fitted(bytes, surface, "inside").toBuffer(), surface);
+  } else if (surface.fit === "plainFill") {
+    // Flattened first, so a transparent picture sits on the same white as the fill around it.
+    sized = plainFilled(await fitted(bytes, surface, "inside").flatten({ background: "#ffffff" }).toBuffer(), surface);
   } else {
     sized = fitted(bytes, box, surface.fit);
   }

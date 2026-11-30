@@ -72,7 +72,7 @@ export const postDestinationRepository = {
     return count === 1;
   },
 
-  /** The plug's answer, written only over our own claim. */
+  /** The plug's answer, written only over our own claim; false when the claim was no longer ours. */
   async settle(
     id: string,
     result: {
@@ -84,7 +84,44 @@ export const postDestinationRepository = {
       publishedAt?: Date | null;
     },
     db: DestinationDb = prisma,
-  ): Promise<void> {
-    await db.postDestination.updateMany({ where: { id, state: POST_DESTINATION_STATE.CLAIMED }, data: result });
+  ): Promise<boolean> {
+    const { count } = await db.postDestination.updateMany({ where: { id, state: POST_DESTINATION_STATE.CLAIMED }, data: result });
+    return count === 1;
+  },
+
+  /**
+   * The shop's word on a Status (whatsapp-status-kit D4): only a READY one of the shop's own posts moves, in
+   * one statement, so a second tap or another shop's id changes nothing.
+   */
+  async markByHand(
+    orgId: string,
+    postId: string,
+    kind: PostDestinationKind,
+    to: typeof POST_DESTINATION_STATE.PUBLISHED | typeof POST_DESTINATION_STATE.SKIPPED,
+    userId: string,
+    now: Date,
+  ): Promise<boolean> {
+    const { count } = await prisma.postDestination.updateMany({
+      where: { postId, kind, state: POST_DESTINATION_STATE.READY, post: { orgId } },
+      data: { state: to, markedById: userId, publishedAt: to === POST_DESTINATION_STATE.PUBLISHED ? now : null },
+    });
+    return count === 1;
+  },
+
+  /** A Status as the shop's own post holds it, for the handoff and its commands; null when not the shop's. */
+  async findStatus(orgId: string, postId: string, kind: PostDestinationKind) {
+    return await prisma.postDestination.findFirst({
+      where: { postId, kind, post: { orgId } },
+      select: { id: true, state: true, markedById: true, publishedAt: true, post: { select: { scheduledAt: true } } },
+    });
+  },
+
+  /** Which of these posts still has a Status waiting for the shop (the Needs you bell, notifications-core Q10). */
+  async readyStatusPosts(postIds: readonly string[], kind: PostDestinationKind): Promise<Set<string>> {
+    const rows = await prisma.postDestination.findMany({
+      where: { postId: { in: [...postIds] }, kind, state: POST_DESTINATION_STATE.READY },
+      select: { postId: true },
+    });
+    return new Set(rows.map((r) => r.postId));
   },
 };
