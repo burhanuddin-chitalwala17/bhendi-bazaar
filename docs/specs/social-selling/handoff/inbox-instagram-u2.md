@@ -17,7 +17,7 @@
   `deliver` skips the DM's window for a private reply; `inboxActions.setCommentHidden` (stored only once Instagram did it).
 - Route `POST …/inbox/conversations/[id]/actions` (`conversationActionSchema`), `replyApiClient.privateReply` /
   `.setCommentHidden`, feature-registry line.
-- Migration `20261130130000_inbox_instagram_actions`: `Conversation.privateReplySentAt`, `privateReplyConversationId`,
+- Migration `20261130200000_inbox_instagram_actions`: `Conversation.privateReplySentAt`, `privateReplyConversationId`,
   `Message.hidden`. Additive.
 - `ThreadDTO.conversation.actions` / `.privateReply`, `MessageDTO.hidden`. Contract in `docs/contracts/inbox.md`.
 
