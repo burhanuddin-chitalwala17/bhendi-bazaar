@@ -1,6 +1,6 @@
 # Conventions index
 
-- **Verified:** 2026-11-29
+- **Verified:** 2026-11-30
 - **Covers:** `docs/adr/*.md`, `docs/specs/*/`
 
 The canonical index of *how we work*, moved out of the root `CLAUDE.md` on 2026-11-01 so it is read when
@@ -20,6 +20,7 @@ nothing more; detail lives in the ADR so it has one wording ([ADR-0009](adr/0009
 - **Checks run through `npm run gate`; two identical failures stop the session; lockfile, build output and the archive are not read** — the gate runs every blocking check and prints only failures. [ADR-0079](adr/0079-agent-sessions-are-kept-cheap-without-removing-a-check.md)
 - **Planning and building never share a session** — an Accepted TRD ends the planning session with one `/bb-build` prompt per unit (`after U<k>` / `independent`); each unit is built in a new session. [ADR-0080](adr/0080-planning-and-building-never-share-a-session.md)
 - **Nobody coordinates a build** — the planning session writes `handoff/<feature>.md` (prompt, dependency and files per unit), starts the first unit and stops; each unit writes its handoff once, starts the next and stops; the last merges its chain. [ADR-0085](adr/0085-nobody-coordinates-a-build-each-unit-hands-off-to-the-next.md)
+- **The review checklist loads by area** — `bb-review/SKILL.md` holds the invariants and the rules for every diff; `api-and-forms.md`, `ui.md`, `listing-channels.md` and `docs.md` are read when the diff touches their paths. A new rule goes in the file whose paths it is about. [ADR-0086](adr/0086-the-review-checklist-loads-only-what-the-diff-touches.md)
 - **The cycle's mechanical steps are scripts** — `spec:new`, `spec:status` (Implemented also deletes the build docs and pins links), `check:main-ready`, `mutate`, `adr:new`; `docs:index` also rewrites ARCHITECTURE.md's counts; a `commit-msg` hook checks `<area>: <what changed>` and the `[MIGRATION]`/`[CONTRACT]` flags. [ADR-0081](adr/0081-the-mechanical-steps-of-the-cycle-are-scripts.md)
 - **A DTO is recorded in its domain's `docs/contracts/<domain>.md`** — `CONTRACTS.md` holds the rules, the error envelope and shared shapes, and indexes the rest. [ADR-0082](adr/0082-the-contracts-are-split-by-domain.md)
 - **A source file stays under 25 KB; the eleven over it are pinned and only shrink** — `tests/unit/file-size.test.ts`, each entry naming its split. [ADR-0083](adr/0083-a-source-file-stays-under-25-kb-and-larger-ones-only-shrink.md)
