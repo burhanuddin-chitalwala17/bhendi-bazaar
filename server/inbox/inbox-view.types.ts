@@ -161,3 +161,16 @@ export interface AutomaticReplyContext {
   /** Automatic replies in this chat since the hour asked about. */
   automaticSince: number;
 }
+
+/**
+ * A comment an automation answered, as its activity shows it (comment-automations D5, Q16): who wrote it, its
+ * words, and the thread to open, the DM's when one was queued. `dmState` is the DM's own state, never a copy.
+ */
+export interface CommentAnswerDTO {
+  commentId: string;
+  personName: string | null;
+  personHandle: string | null;
+  text: string | null;
+  conversationId: string | null;
+  dmState: MessageState | null;
+}

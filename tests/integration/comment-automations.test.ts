@@ -78,6 +78,7 @@ describe.skipIf(!isDisposableDb)("comment-to-DM (local db)", () => {
     await prisma.postDestination.deleteMany({ where: { postId: { in: posts.map((p) => p.id) } } });
     await prisma.post.deleteMany({ where: { orgId } });
     await prisma.product.deleteMany({ where: { orgId } });
+    await prisma.mediaAsset.deleteMany({ where: { orgId } });
     await prisma.conversation.deleteMany({ where: { orgId } });
     await prisma.channelConnection.deleteMany({ where: { orgId } });
     await prisma.orgDataKey.deleteMany({ where: { orgId } });
@@ -357,4 +358,129 @@ describe.skipIf(!isDisposableDb)("comment-to-DM (local db)", () => {
     await send.deliver(orgId, one!.id);
     expect((await prisma.message.findUniqueOrThrow({ where: { id: one!.id } })).state).toBe("SENT");
   }, 120_000);
+
+  describe("unit 2: default-on, Pause and Resume, the post's activity", () => {
+    let postService: typeof import("@server/social/post.service").postService;
+    let rules: typeof import("@server/automations/comment-rule.service").commentRuleService;
+    let activity: typeof import("@server/automations/comment-activity.read").commentActivityRead;
+    let picture = "";
+
+    beforeAll(async () => {
+      ({ postService } = await import("@server/social/post.service"));
+      ({ commentRuleService: rules } = await import("@server/automations/comment-rule.service"));
+      ({ commentActivityRead: activity } = await import("@server/automations/comment-activity.read"));
+      await import("@server/automations/automations.hooks");
+      const { registerDestinationPlug, resetDestinationPlugs } = await import("@server/social/destinations");
+      const { z } = await import("zod");
+      resetDestinationPlugs();
+      for (const kind of ["IG_FEED", "IG_STORY"] as const) {
+        registerDestinationPlug({ kind, accepts: () => true, fieldsSchema: z.object({}).passthrough(), connectionNeeded: async () => false, publish: async () => ({ result: "waiting" }) });
+      }
+      picture = (await prisma.mediaAsset.create({ data: { orgId, kind: "IMAGE", ref: `https://media.test/ca-${RUN}`, source: "UPLOAD", state: "READY" }, select: { id: true } })).id;
+    });
+
+    afterAll(async () => {
+      const { resetDestinationPlugs } = await import("@server/social/destinations");
+      const { resetAfterSchedule } = await import("@server/social/after-schedule");
+      resetDestinationPlugs();
+      resetAfterSchedule();
+    });
+
+    /** The composer's schedule, now, as the route calls it. */
+    async function scheduled(productIds: string[], destinations: Array<"IG_FEED" | "IG_STORY"> = ["IG_FEED"]) {
+      const draft = await postService.createDraft(orgId, userId, { caption: "New in", mediaIds: [picture], productIds, destinations });
+      const post = await postService.schedule(orgId, draft.id, { version: draft.version, caption: draft.caption, mediaIds: draft.mediaIds, productIds, destinations, at: null });
+      return post;
+    }
+
+    /** Instagram published it: the platform's id on the feed destination, as instagram-publishing records it. */
+    async function published(postId: string) {
+      const mediaId = `media-${randomUUID()}`;
+      await prisma.postDestination.updateMany({ where: { postId, kind: "IG_FEED" }, data: { state: "PUBLISHED", platformId: mediaId } });
+      return mediaId;
+    }
+
+    const ruleOf = (postId: string) => prisma.commentRule.findFirst({ where: { orgId, postId } });
+
+    it("a post scheduled to Instagram naming one product gets a rule, keyword SHOP and the product's DM; a 'shop 🙏' comment then gets the link (spec A1)", async () => {
+      const abaya = await product("Black nidha abaya");
+      const post = await scheduled([abaya.id]);
+      expect(await ruleOf(post.id)).toMatchObject({ keyword: "SHOP", messageTemplate: "Here's the Black nidha abaya you asked about 👇", productIds: [abaya.id], paused: false, publicReply: false });
+
+      const fact = commentFact(await published(post.id), "shop 🙏");
+      await drain([fact]);
+      const dms = await dmsTo(fact.personKey);
+      expect(dms).toHaveLength(1);
+      const text = await dmText(dms[0]!.id);
+      expect(text.startsWith("Here's the Black nidha abaya you asked about 👇")).toBe(true);
+      expect(text).toContain(`/product/${abaya.slug}`);
+    });
+
+    it("several products start with the shared words, an archived one is never named; no product, or only a story, makes no rule (D2, Q12, Q18)", async () => {
+      const several = await scheduled([(await product()).id, (await product()).id]);
+      expect((await ruleOf(several.id))?.messageTemplate).toBe("Here's what you asked about 👇");
+      expect(await ruleOf((await scheduled([])).id)).toBeNull();
+      const archived = await product("Old abaya");
+      await prisma.product.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
+      const kept = await product("New abaya");
+      expect((await ruleOf((await scheduled([archived.id, kept.id])).id))?.messageTemplate).toBe("Here's the New abaya you asked about 👇");
+      expect(await ruleOf((await scheduled([(await product()).id], ["IG_STORY"])).id)).toBeNull();
+    });
+
+    it("scheduling again keeps the rule as the shop left it: its words, and paused (D2)", async () => {
+      const first = await scheduled([(await product()).id]);
+      const rule = (await ruleOf(first.id))!;
+      await prisma.commentRule.update({ where: { id: rule.id }, data: { messageTemplate: "My own words", paused: true } });
+      await postService.schedule(orgId, first.id, { version: first.version, caption: first.caption, mediaIds: first.mediaIds, productIds: first.productIds, destinations: ["IG_FEED"], at: null });
+      expect(await ruleOf(first.id)).toMatchObject({ id: rule.id, messageTemplate: "My own words", paused: true });
+    });
+
+    it("Pause sends nothing and keeps the settings; Resume answers new comments; a stale version is refused (spec A4, D5)", async () => {
+      const post = await scheduled([(await product()).id]);
+      const mediaId = await published(post.id);
+      const rule = (await ruleOf(post.id))!;
+
+      const paused = await rules.setPaused(orgId, rule.id, rule.version, true);
+      expect(paused).toMatchObject({ paused: true, keyword: "SHOP", version: rule.version + 1 });
+      expect(await rules.setPaused(orgId, rule.id, rule.version + 1, true)).toMatchObject({ paused: true, version: rule.version + 1 });
+      const whilePaused = commentFact(mediaId, "SHOP");
+      await drain([whilePaused]);
+      expect(await dmsTo(whilePaused.personKey)).toHaveLength(0);
+
+      await expect(rules.setPaused(orgId, rule.id, rule.version, false)).rejects.toMatchObject({ name: "ConflictError" });
+      expect((await ruleOf(post.id))!.paused).toBe(true);
+      const resumed = await rules.setPaused(orgId, rule.id, paused.version, false);
+      expect(resumed.paused).toBe(false);
+      expect(await ruleOf(post.id)).toMatchObject({ messageTemplate: rule.messageTemplate, productIds: rule.productIds });
+      const afterResume = commentFact(mediaId, "SHOP");
+      await drain([afterResume]);
+      expect(await dmsTo(afterResume.personKey)).toHaveLength(1);
+
+      await expect(rules.setPaused(orgId, "not-a-rule", 0, true)).rejects.toMatchObject({ name: "NotFoundError" });
+      // Another shop cannot pause this one's rule, nor read its post's activity.
+      await expect(rules.setPaused(fx.orgId, rule.id, resumed.version, true)).rejects.toMatchObject({ name: "NotFoundError" });
+      expect((await ruleOf(post.id))!.paused).toBe(false);
+      expect(await activity.forPost(fx.orgId, post.id)).toBeNull();
+    });
+
+    it("the post's activity: counts, the person and their words, the DM's own state, and too late (spec A5, R9, Q11, Q16)", async () => {
+      const post = await scheduled([(await product()).id]);
+      expect((await activity.forPost(orgId, post.id))).toMatchObject({ sentToday: 0, sentTotal: 0, answering: 0, matches: [] });
+      const mediaId = await published(post.id);
+      const sent = commentFact(mediaId, "shop 🙏", { personHandle: "ayesha" });
+      const late = commentFact(mediaId, "SHOP", { occurredAt: new Date(Date.now() - 8 * DAY), personHandle: "rm" });
+      await drain([sent, late]);
+
+      const seen = (await activity.forPost(orgId, post.id))!;
+      expect(seen).toMatchObject({ sentToday: 1, sentTotal: 1, answering: 1, rule: { keyword: "SHOP", paused: false } });
+      const [dm] = await dmsTo(sent.personKey);
+      const dmRow = await prisma.message.findUniqueOrThrow({ where: { id: dm!.id }, select: { conversationId: true } });
+      expect(seen.matches.find((m) => m.outcome === "SENT")).toMatchObject({ personHandle: "ayesha", comment: "shop 🙏", conversationId: dmRow.conversationId, dmState: "QUEUED" });
+      expect(seen.matches.find((m) => m.outcome === "TOO_LATE")).toMatchObject({ personHandle: "rm", dmState: null });
+
+      await prisma.message.update({ where: { id: dm!.id }, data: { state: "SENT" } });
+      expect((await activity.forPost(orgId, post.id))).toMatchObject({ answering: 0, matches: expect.arrayContaining([expect.objectContaining({ dmState: "SENT" })]) });
+      expect(await activity.forPost(orgId, (await scheduled([])).id)).toBeNull();
+    });
+  });
 });

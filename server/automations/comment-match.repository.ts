@@ -68,6 +68,33 @@ export const commentMatchRepository = {
     });
   },
 
+  /** A rule's newest matches, on `(ruleId, at DESC)` (D5). */
+  async recent(orgId: string, ruleId: string, take: number) {
+    return await prisma.commentMatch.findMany({
+      where: { orgId, ruleId },
+      orderBy: [{ at: "desc" }, { id: "desc" }],
+      take,
+      select: { id: true, commentId: true, outcome: true, reason: true, messageId: true, at: true },
+    });
+  },
+
+  /** DMs a rule sent in all, and since `since` (D5, Q11): SENT rows, pending ones too (Q16). */
+  async sentCounts(orgId: string, ruleId: string, since: Date): Promise<{ total: number; since: number }> {
+    const where = { orgId, ruleId, outcome: COMMENT_MATCH_OUTCOME.SENT };
+    const [total, recent] = await Promise.all([prisma.commentMatch.count({ where }), prisma.commentMatch.count({ where: { ...where, at: { gte: since } } })]);
+    return { total, since: recent };
+  },
+
+  /** A rule's SENT rows from `since`: the inbox ids of those queued, and how many are claimed but not queued yet. */
+  async sentFrom(orgId: string, ruleId: string, since: Date): Promise<{ messageIds: string[]; unqueued: number }> {
+    const rows = await prisma.commentMatch.findMany({
+      where: { orgId, ruleId, outcome: COMMENT_MATCH_OUTCOME.SENT, at: { gte: since } },
+      select: { messageId: true },
+    });
+    const messageIds = rows.flatMap((r) => (r.messageId ? [r.messageId] : []));
+    return { messageIds, unqueued: rows.length - messageIds.length };
+  },
+
   /** Meta asked us to forget the person (meta-foundation R7): their matches go, in every shop. */
   async forgetPerson(personKey: string): Promise<void> {
     await prisma.commentMatch.deleteMany({ where: { personKey } });

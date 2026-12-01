@@ -31,6 +31,10 @@ at its time; not retried) or `failed` (our code and words, `temporary` retried t
 `saveContainer(id, at)` keeps the platform's container on the destination while it is claimed; the next try's
 `DestinationToPublish.container` carries it back, so a retry reuses it (instagram-publishing D2).
 
+**After-schedule hooks** (`server/social/after-schedule.ts`; comment-automations D2): `registerAfterSchedule({ name,
+prepare(ScheduledPost) })`; schedule prepares every hook before its transaction (`{ orgId, postId, productIds,
+commentable }`) and runs the writes they answer inside it, so posting imports no automation ([automations.md](automations.md)).
+
 The Posts page reads **`PostListPageDTO`** (`rows` of `PostListRowDTO`: caption's first line, first picture, its
 `PostDestinationDTO`s, `worst`, `failed`, and `week` on Published; `nextCursor`) and **`PostTabCounts`** from
 `server/social/posts.read.ts` (D9).

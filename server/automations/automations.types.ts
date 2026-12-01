@@ -34,3 +34,40 @@ export interface DmProduct {
   buyUrl: string | null;
   pageUrl: string;
 }
+
+/** How many of a rule's newest matches its activity carries (D5); the screen shows fewer and "See all". */
+export const ACTIVITY_PAGE = 50;
+
+/** A rule as its activity and Pause/Resume answer it (D5, R9). */
+export interface CommentRuleDTO {
+  id: string;
+  postId: string | null;
+  keyword: string;
+  paused: boolean;
+  publicReply: boolean;
+  version: number;
+}
+
+/** One match in a post's activity (Q11): its outcome, and the comment and DM as the inbox has them (Q16). */
+export interface CommentMatchDTO {
+  id: string;
+  outcome: CommentMatchOutcome;
+  reason: string | null;
+  at: string;
+  personName: string | null;
+  personHandle: string | null;
+  comment: string | null;
+  conversationId: string | null;
+  /** The DM's own state in the inbox (`MESSAGE_STATE`); null while it is not queued, or for no DM. */
+  dmState: string | null;
+}
+
+/** A post's Comment-to-DM section (D5, Q11; ux "Post activity"). */
+export interface CommentActivityDTO {
+  rule: CommentRuleDTO;
+  sentToday: number;
+  sentTotal: number;
+  /** DMs matched but not yet taken by the platform: a burst waiting out the rate limit (ux "Rate limited"). */
+  answering: number;
+  matches: CommentMatchDTO[];
+}

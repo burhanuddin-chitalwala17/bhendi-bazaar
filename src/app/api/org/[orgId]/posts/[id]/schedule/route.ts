@@ -6,6 +6,8 @@ import { postService } from "@server/social/post.service";
 // Each destination plug registers on import (post-composer D2); schedule refuses a kind with none.
 import "@server/social/status-handoff.plug";
 import "@server/channels/instagram-publish.service";
+// The post's default comment-to-DM rule is made in schedule's transaction (comment-automations D2).
+import "@server/automations/automations.hooks";
 import { FEATURE } from "@server/subscriptions/feature-access.types";
 import { postScheduleSchema } from "@/lib/validation/schemas/post.schema";
 

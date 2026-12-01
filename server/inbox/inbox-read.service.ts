@@ -2,7 +2,7 @@ import { conversationSources } from "@server/channels/conversation-source.servic
 import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { seal } from "@server/shared/seal/seal";
-import { conversationReplies, conversationRepository, type ConversationRow } from "./conversation.repository";
+import { conversationCare, conversationReplies, conversationRepository, type ConversationRow } from "./conversation.repository";
 import { automaticContext, messageRepository, outboxRepository, type MessageRow } from "./message.repository";
 import { socialOwners } from "@server/channels/social-owners.service";
 import { FACT_PLATFORMS } from "@server/shared/social-events/facts";
@@ -13,6 +13,7 @@ import {
   THREAD_PAGE,
   type AutomaticReplyContext,
   type ConversationPageDTO,
+  type CommentAnswerDTO,
   type ConversationRowDTO,
   type InboxChangesDTO,
   type InboxCountsDTO,
@@ -232,6 +233,42 @@ export const inboxRead = {
     const connected = new Map(connections.map((c) => [c.platform as string, c.connected]));
     const held = new Set(platforms);
     return FACT_PLATFORMS.filter((p) => connected.has(p) || held.has(p)).map((platform) => ({ platform, connected: connected.get(platform) ?? false }));
+  },
+
+  /**
+   * Comments an automation answered, for its activity (comment-automations D5, Q16): the person, the words and
+   * the thread to open, the DM's when one was queued, with the DM's own state. Missing ones are left out.
+   */
+  async commentAnswers(orgId: string, entries: ReadonlyArray<{ commentId: string; messageId: string | null }>): Promise<Map<string, CommentAnswerDTO>> {
+    const dmIds = entries.flatMap((e) => (e.messageId ? [e.messageId] : []));
+    const [comments, dms] = await Promise.all([
+      messageRepository.byPlatformIds(orgId, entries.map((e) => e.commentId)),
+      messageRepository.statesOf(orgId, dmIds),
+    ]);
+    const commentOf = new Map(comments.map((c) => [c.platformMessageId, c]));
+    const dmOf = new Map(dms.map((d) => [d.id, d]));
+    const people = new Map((await conversationCare.names(orgId, [...new Set(comments.map((c) => c.conversationId))])).map((p) => [p.id, p]));
+    const answers = new Map<string, CommentAnswerDTO>();
+    for (const entry of entries) {
+      const comment = commentOf.get(entry.commentId);
+      if (!comment) continue;
+      const dm = entry.messageId ? dmOf.get(entry.messageId) : undefined;
+      const person = people.get(comment.conversationId);
+      answers.set(entry.commentId, {
+        commentId: entry.commentId,
+        personName: person?.personName ?? null,
+        personHandle: person?.personHandle ?? null,
+        text: await opened(orgId, "Message", comment.id, comment.bodySealed),
+        conversationId: dm?.conversationId ?? comment.conversationId,
+        dmState: (dm?.state as MessageState | undefined) ?? null,
+      });
+    }
+    return answers;
+  },
+
+  /** How many of these automatic sends the platform has not taken yet: a burst still being answered (comment-automations ux). */
+  async stillSending(orgId: string, messageIds: readonly string[]): Promise<number> {
+    return await messageRepository.unsentCount(orgId, messageIds, [MESSAGE_STATE.HELD, MESSAGE_STATE.QUEUED, MESSAGE_STATE.CLAIMED]);
   },
 
   /** A message's file, fetched through its platform on open (D2, R8); null when it cannot be had. */

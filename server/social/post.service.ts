@@ -6,6 +6,7 @@ import { fromIndiaMinute } from "@server/shared/india-time";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { prisma } from "@server/shared/prisma";
 import type { PostDraftInput, PostDraftSaveInput, PostScheduleInput } from "@/lib/validation/schemas/post.schema";
+import { prepareAfterSchedule } from "./after-schedule";
 import { destinationPlug } from "./destinations";
 import { publishDueSpec } from "./post-publish.job";
 import { captionProblem, postShape, scheduleTimeProblem } from "./post-rules";
@@ -184,7 +185,8 @@ export const postService = {
   /**
    * Schedule, now or at a minute in IST (D3, Q13, Q16). Editing a scheduled post is scheduling it again
    * from the version the composer saw. In one transaction: the post's content, state and time, each
-   * destination QUEUED (connected) or WAITING (not), and the due job carrying the new version.
+   * destination QUEUED (connected) or WAITING (not), the due job carrying the new version, and the
+   * after-schedule hooks (comment-automations D2).
    */
   async schedule(orgId: string, id: string, input: PostScheduleInput, now: Date = new Date()): Promise<PostDraftDTO> {
     const stored = await postRepository.find(orgId, id);
@@ -195,11 +197,14 @@ export const postService = {
     const queued = plan.some((p) => p.state === POST_DESTINATION_STATE.QUEUED);
     // Nothing connected: kept under Saved with its time, published only when the shop releases it (Q13).
     const state = queued ? POST_STATE.SCHEDULED : POST_STATE.SAVED;
+    const commentable = input.destinations.includes(POST_DESTINATION_KIND.IG_FEED);
+    const afterSchedule = await prepareAfterSchedule({ orgId, postId: id, productIds: input.productIds, commentable });
     const scheduled = await prisma.$transaction(async (tx) => {
       if (!(await postRepository.scheduleIfVersion(orgId, id, input.version, contentOf(input), { state, scheduledAt: at }, tx))) return false;
       await assertNothingTried(id, tx);
       await postDestinationRepository.plan(id, plan, tx);
       if (queued) await enqueue(tx, publishDueSpec, { postId: id, orgId, version: input.version + 1 }, { startAfter: at });
+      for (const write of afterSchedule) await write(tx);
       return true;
     });
     if (scheduled) return await read(orgId, id);

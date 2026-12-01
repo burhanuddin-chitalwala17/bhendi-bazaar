@@ -8,7 +8,7 @@ The automations shapes other domains read. Rules, the error envelope and paginat
 
 ## social-selling/comment-automations
 
-Comment-to-DM (`server/automations/automations.types.ts`, D1). Nothing outside calls it yet: it is a sink on the
+Comment-to-DM (`server/automations/automations.types.ts`, D1). A sink on the
 `comment` fact (order 10, after the inbox's). A match's outcome is one of **`COMMENT_MATCH_OUTCOME`** (SENT, FAILED,
 TOO_LATE, REPEAT, NOTHING_TO_SEND) with a **`COMMENT_MATCH_REASON`** (`not_ready`, `already_answered`,
 `products_gone`) where it is ours. **`DmProduct`** (`name`, `buyUrl` or null, `pageUrl`) is a product as the DM names it.
@@ -19,6 +19,30 @@ commentId, key, text })`** answering **`AutomaticPrivateReply`** (`{ outcome: "q
 **`publicReplyAutomatic(...)`** answering a boolean ([inbox.md](inbox.md)); social's
 **`postService.byPlatformPost(orgId, platformId)`** answering `{ id, productIds }` or null; catalog's
 **`productService.forMessage(orgId, productIds)`** answering `{ id, name, slug, archived }[]` in the order asked.
+
+### Default-on, Pause and Resume, activity (unit 2)
+
+Social's **after-schedule hook** (`server/social/after-schedule.ts`, D2): `registerAfterSchedule({ name, prepare(ScheduledPost) })`:
+`prepare` reads outside schedule's transaction and answers an **`AfterScheduleWrite`** (`(tx) => Promise<void>`, run
+inside it) or null, given **`ScheduledPost`** (`orgId`, `postId`, `productIds`,
+`commentable`: an Instagram feed post is among its destinations). Automations registers it in `automations.hooks.ts`,
+which the schedule route imports: a commentable post naming a product gets a rule (keyword SHOP, "Here's the
+<product> you asked about 👇" for one product still sold, or "Here's what you asked about 👇" for several); a post with a rule keeps it (Q17).
+
+- `GET /api/org/{orgId}/posts/{id}/comment-activity` answers `{ activity: CommentActivityDTO | null }` (null: the post
+  has no rule). **`CommentActivityDTO`**: `rule` (**`CommentRuleDTO`**: `id`, `postId`, `keyword`, `paused`,
+  `publicReply`, `version`), `sentToday` (India's day), `sentTotal`, `answering` (matched in the last 7 days and not
+  yet taken by the platform), `matches` (newest 50, **`CommentMatchDTO`**: `id`, `outcome`, `reason`, `at`,
+  `personName`, `personHandle`, `comment`, `conversationId` — the DM's thread when one was queued, else the
+  comment's — and `dmState`, the inbox message's `MESSAGE_STATE` or null).
+- `POST /api/org/{orgId}/comment-rules/{id}/pause` and `…/resume` take `commentRulePauseSchema` (`{ version }`,
+  `src/lib/validation/schemas/comment-rule.schema.ts`) and answer `{ rule: CommentRuleDTO }`; asking for the state the
+  rule is already in at its version answers it unchanged; 409 "This was changed elsewhere. Here it is as it is now."
+  when stale, 404 for another shop's rule. All three need Social selling.
+
+Inbox reads added for it: **`inboxRead.commentAnswers(orgId, [{ commentId, messageId }])`** answering a map of
+**`CommentAnswerDTO`** (`server/inbox/inbox-view.types.ts`) and **`inboxRead.stillSending(orgId, messageIds)`**
+answering a count ([inbox.md](inbox.md)).
 
 ## social-selling/enquiry-autoreplies
 
@@ -36,4 +60,3 @@ most 4 starter questions; `parts` names only what changed, each question replace
 the pause after a member replies are Messaging settings' (`messagingSettingsService`, decisions Q7).
 
 What it calls elsewhere, added for it: inbox's **`inboxRead.forAutomaticReply(...)`** ([inbox.md](inbox.md)).
-

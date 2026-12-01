@@ -55,6 +55,8 @@ const ROW = {
 } as const satisfies Prisma.MessageSelect;
 export type MessageRow = Prisma.MessageGetPayload<{ select: typeof ROW }>;
 
+const UNSENT_SLICE = 10_000;
+
 export const messageRepository = {
   /** A thread newest first, from before `before` when paging up; on `(conversationId, sentAt, id)`. */
   async thread(orgId: string, conversationId: string, before: { at: Date; id: string } | null, take: number): Promise<MessageRow[]> {
@@ -124,6 +126,31 @@ export const messageRepository = {
       WHERE "id" = ${id} AND "orgId" = ${orgId}
       RETURNING "conversationId"`;
     return rows[0]?.conversationId ?? null;
+  },
+
+  /** The shop's rows the platform knows by these ids: comments, for an automation's activity (comment-automations D5). */
+  async byPlatformIds(orgId: string, platformMessageIds: readonly string[]) {
+    if (platformMessageIds.length === 0) return [];
+    return await prisma.message.findMany({
+      where: { orgId, platformMessageId: { in: [...platformMessageIds] } },
+      select: { id: true, conversationId: true, platformMessageId: true, bodySealed: true },
+    });
+  },
+
+  /** Where each of the shop's sends stands, and its thread. */
+  async statesOf(orgId: string, ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    return await prisma.message.findMany({ where: { orgId, id: { in: [...ids] } }, select: { id: true, conversationId: true, state: true } });
+  },
+
+  /** How many of these sends the platform has not taken yet. */
+  async unsentCount(orgId: string, ids: readonly string[], unsent: readonly MessageState[]): Promise<number> {
+    let total = 0;
+    // In slices: a viral post's week of DMs passes Postgres's 65,535 bind parameters.
+    for (let at = 0; at < ids.length; at += UNSENT_SLICE) {
+      total += await prisma.message.count({ where: { orgId, id: { in: ids.slice(at, at + UNSENT_SLICE) }, state: { in: [...unsent] } } });
+    }
+    return total;
   },
 
   /** Whether a row in this shop already carries this platform id: our own send, echoed back. */

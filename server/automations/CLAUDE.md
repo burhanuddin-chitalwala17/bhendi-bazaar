@@ -31,6 +31,10 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
   Q4).
 - **Pacing is the inbox's** (R7): the send job takes the connection's messages lane, and an automatic reply waits
   out the rate limit (`AUTOMATIC_RATE_LIMIT_ATTEMPTS`) rather than failing.
+- **A post's rule is made on by default, once** (D2, Q12, Q17): social's after-schedule hook, in schedule's transaction,
+  for a post with an Instagram feed destination that names a product. A post that has a rule keeps it as the shop left it.
+- **Pause and Resume are a compare-and-set on `version`** (D5): a stale one is 409 and changes nothing; the settings stay.
+- **A DM's fate is the inbox's** (Q16): the activity reads the message's state and the comment through `inboxRead`, never a copy.
 - **The sink runs after the inbox's** (order 10 > 0, A-D7), so the comment it answers is stored; one that is not
   is a `PermanentFactError`, so it dies rather than stall the account's drain.
 
@@ -45,6 +49,9 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 | `automations.types.ts`, `automations-copy.ts` | Outcomes, reasons and limits; the words |
 | `comment-rules.ts` | Pure: the keyword matcher (D3) and the DM's text (Q4) |
 | `comment-automation.service.ts` | The comment sink's work: rule, claim, links, private reply, public reply (D4) |
+| `comment-rule.service.ts` | The default rule on schedule (D2) and Pause/Resume (D5) |
+| `comment-activity.read.ts` | A post's section: rule, counts, still answering, recent matches (D5, Q11) |
+| `automations.hooks.ts` | The after-schedule registration; the schedule route imports it |
 | `comment-rule.repository.ts`, `comment-match.repository.ts` | The one writers of `CommentRule` and `CommentMatch` |
 | `auto-replies.types.ts`, `auto-reply-rules.ts` | Automatic replies' closed sets and shapes; pure matching and `decide` (enquiry D2, D5) |
 | `auto-reply.service.ts` | Their settings (view, versioned save) and the inbound-message sink's decision |

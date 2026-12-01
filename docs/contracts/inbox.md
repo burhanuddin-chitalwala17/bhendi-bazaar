@@ -113,6 +113,14 @@ list (`server/channels/conversation-source.types.ts`). `messages_off` while the 
 refusal for message access is newer than any message in and any read Instagram answered; the tab shows ux journey 5's note with **Show me how**. A
 message the platform's webhook missed arrives like any other: no new shape.
 
+## Comment-to-DM's activity (comment-automations unit 2)
+
+`inboxRead.commentAnswers(orgId, entries)` takes `{ commentId, messageId | null }[]` and answers a `Map` of
+**`CommentAnswerDTO`** (`server/inbox/inbox-view.types.ts`: `commentId`, `personName`, `personHandle`, `text` (the
+comment, unsealed), `conversationId` (the DM's thread when `messageId` names one, else the comment's), `dmState`); a
+comment the inbox does not hold is absent. `inboxRead.stillSending(orgId, messageIds)` counts those HELD, QUEUED or
+CLAIMED. Read by [automations](automations.md).
+
 ## The `ConversationSource` port (channels)
 
 `server/channels/conversation-source.types.ts`: what a platform's inbox implements inside channels (inbox-core D7):

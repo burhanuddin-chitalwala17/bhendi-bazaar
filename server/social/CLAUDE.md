@@ -20,6 +20,7 @@ A shop's posts: composed once from its library, its caption and the products it 
 - **Schedule carries the whole post and moves the version** (D3, Q16); the due job carries that version, so an edit or a cancel leaves the old job a no-op.
 - **A destination is published only through its claim** (A-D8): `QUEUED → CLAIMED` in one statement, after the job has taken the post at its version (`PUBLISHING`), which also locks it against edits. A claim older than its 15-minute lease is a dead run's and is taken again; the plug's `attempt` lets it reuse what the dead run made. Each plug takes its own platform lane (A-D9) inside `publish`.
 - **A Status is handed over, never posted** (whatsapp-status-kit D1, D4): its plug makes each picture at 9:16 and answers `ready`; the `post-due` event is emitted in the transaction that settles it READY. Only the shop's word moves it on, `READY → PUBLISHED | SKIPPED` in one statement on its own post; "Not posted" is derived from time.
+- **Schedule prepares the after-schedule hooks before its transaction and runs their writes inside it** (comment-automations D2): another module's rows for a post exist exactly when the schedule does, the transaction holds one connection, and social imports none of them.
 - **A plug answers in our words** (`PublishOutcome.text` is shown to the shop). A plug registers itself on import; the worker entry and the schedule route import each plug module, so social imports no platform.
 
 ## Structure
@@ -27,6 +28,7 @@ A shop's posts: composed once from its library, its caption and the products it 
 |---|---|
 | `post.types.ts` | `POST_STATE`, `POST_DESTINATION_KIND`, `POST_DESTINATION_STATE`, `POST_SHAPE`, `POST_TAB`, limits, DTOs, words |
 | `destinations.ts` | The plug contract and registry (D2) |
+| `after-schedule.ts` | Hooks other modules register to run in schedule's transaction (comment-automations D2) |
 | `post-rules.ts` | Pure rules: shape, caption limits, schedule window, worst destination |
 | `post.service.ts` | Drafts (create, get, autosave, duplicate), schedule and cancel |
 | `post-publish.job.ts`, `post-publish.service.ts` | `social.publish-due` (D4): claim, publish through the plug, retry, settle |

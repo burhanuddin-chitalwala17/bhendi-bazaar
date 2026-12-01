@@ -110,7 +110,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   audience: [],
   // social-selling A-Q7: a platform-free tool; its services and types only.
   // The plug contract a destination's platform half implements (post-composer D2).
-  social: ["destinations"],
+  // The after-schedule hook registry (comment-automations D2): posting calls it, automations registers.
+  social: ["destinations", "after-schedule"],
   // social-selling inbox-core: services and types only; its repositories and sinks stay inside.
   inbox: [],
   // comment-automations: services and types only; its repositories and sinks stay inside.
