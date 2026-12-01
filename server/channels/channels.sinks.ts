@@ -4,6 +4,9 @@ import { channelConnectionRepository } from "./channel-connection.repository";
 import { CONNECTION_ERROR } from "./channel-connection.types";
 import { connectionHealth } from "./connection-health.service";
 import { whatsappConnection } from "./whatsapp-connection.service";
+import { socialOwnersRepository } from "./social-owners.repository";
+import { instagramReconcile } from "./instagram-reconcile.service";
+import { SOCIAL_PLATFORM } from "./social/types";
 
 /**
  * Channels' own sinks, registered when the worker imports this file (ADR-0088 decision 4):
@@ -60,5 +63,29 @@ registerSink({
       if (!last || fact.occurredAt > last) latest.set(fact.connectionId, fact.occurredAt);
     }
     for (const [id, first] of earliest) await channelConnectionRepository.markMessageArrived(id, first, latest.get(id) ?? first);
+  },
+});
+
+/**
+ * A message from an Instagram buyer starts the conversations re-read if none is running
+ * (inbox-instagram D5): it runs while the account is active and stops on its own after 7 quiet days.
+ */
+registerSink({
+  name: "channels.instagram-reconcile",
+  kind: FACT_KIND.INBOUND_MESSAGE,
+  order: 110,
+  async handle(facts) {
+    const earliest = new Map<string, Date>();
+    for (const fact of facts) {
+      if (fact.platform !== SOCIAL_PLATFORM.INSTAGRAM) continue;
+      const first = earliest.get(fact.connectionId);
+      if (!first || fact.occurredAt < first) earliest.set(fact.connectionId, fact.occurredAt);
+    }
+    if (earliest.size === 0) return;
+    const owners = new Map((await socialOwnersRepository.of([...earliest.keys()])).map((row) => [row.id, row.orgId]));
+    for (const [connectionId, first] of earliest) {
+      const orgId = owners.get(connectionId);
+      if (orgId) await instagramReconcile.start(connectionId, orgId, first);
+    }
   },
 });

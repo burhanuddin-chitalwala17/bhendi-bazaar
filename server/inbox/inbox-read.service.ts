@@ -172,6 +172,7 @@ export const inboxRead = {
     const last = page.at(-1);
     return {
       rows: await Promise.all(page.map((row) => rowDTO(orgId, row))),
+      notes: await conversationSources.tabNotes(orgId, query.platform),
       next: rows.length > INBOX_PAGE && last ? encode([last.sortRank, last.lastMessageAt.getTime(), last.id]) : null,
     };
   },
@@ -179,7 +180,7 @@ export const inboxRead = {
   /** A person by name or handle prefix, or a phone's last four digits, in the current tab (R11, D8). No message text. */
   async search(orgId: string, platform: InboxPlatform, q: string): Promise<ConversationPageDTO> {
     const rows = await conversationRepository.search(orgId, platform, q.trim().toLowerCase(), INBOX_PAGE);
-    return { rows: await Promise.all(rows.map((row) => rowDTO(orgId, row))), next: null };
+    return { rows: await Promise.all(rows.map((row) => rowDTO(orgId, row))), next: null, notes: await conversationSources.tabNotes(orgId, platform) };
   },
 
   /** A thread's newest messages, or the page before `before`; reading never marks it read (that is `markRead`). */

@@ -40,6 +40,13 @@ export const CONVERSATION_ACTION = {
 } as const;
 export type ConversationAction = (typeof CONVERSATION_ACTION)[keyof typeof CONVERSATION_ACTION];
 
+/** What a platform's tab says about the account above its list (inbox-instagram D6, ux journey 5). */
+export const INBOX_TAB_NOTE = {
+  /** The shop turned off access to messages in the platform's settings: replies from here fail until it is back. */
+  MESSAGES_OFF: "messages_off",
+} as const;
+export type InboxTabNote = (typeof INBOX_TAB_NOTE)[keyof typeof INBOX_TAB_NOTE];
+
 /** The thread a call is about, in the inbox's own words (inbox-core D1). */
 export interface ConversationRef {
   connectionId: string;

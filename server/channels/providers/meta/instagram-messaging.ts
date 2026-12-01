@@ -14,6 +14,49 @@ const REPLIED = z.object({ id: z.string().min(1) }).passthrough();
 const OK = z.object({ success: z.literal(true) }).passthrough();
 const ANY = z.unknown();
 
+const PARTY = z.object({ id: z.string().min(1) }).passthrough();
+const STORY_LINK = z.object({ id: z.string().optional(), link: z.string().optional() }).passthrough();
+/** One message as the Conversations API returns it; `id` is the same `mid` a webhook carries. */
+const READ_MESSAGE = z
+  .object({
+    id: z.string().min(1),
+    created_time: z.string(),
+    from: PARTY,
+    to: z.object({ data: z.array(PARTY) }).passthrough(),
+    message: z.string().optional(),
+    is_unsupported: z.boolean().optional(),
+    attachments: z.object({ data: z.array(z.record(z.string(), z.unknown())) }).passthrough().optional(),
+    story: z.object({ reply_to: STORY_LINK.optional(), mention: STORY_LINK.optional() }).passthrough().optional(),
+    /** A shared post or reel: its address only (INTEGRATIONS.md). */
+    shares: z.object({ data: z.array(z.record(z.string(), z.unknown())) }).passthrough().optional(),
+  })
+  .passthrough();
+const CONVERSATIONS = z
+  .object({
+    data: z.array(
+      z
+        .object({
+          id: z.string().min(1),
+          updated_time: z.string(),
+          messages: z.object({ data: z.array(READ_MESSAGE) }).passthrough().optional(),
+        })
+        .passthrough(),
+    ),
+    paging: z.object({ cursors: z.object({ after: z.string().optional() }).passthrough().optional(), next: z.string().optional() }).passthrough().optional(),
+  })
+  .passthrough();
+
+export type ReadMessage = z.infer<typeof READ_MESSAGE>;
+export interface ReadConversation {
+  id: string;
+  updatedAt: Date;
+  messages: ReadMessage[];
+}
+
+/** Each conversation's newest messages, enough to cover a 15-minute gap in a busy thread. */
+const MESSAGES_PER_CONVERSATION = 20;
+const CONVERSATIONS_PER_PAGE = 25;
+
 /** Who a Send API message goes to: the person's scoped id, or the comment a private reply answers. */
 export type InstagramRecipient = { id: string } | { comment_id: string };
 
@@ -69,6 +112,34 @@ export function instagramMessaging(graph: GraphClient = createGraphClient({ appS
         },
         OK,
       );
+    },
+
+    /**
+     * One page of the account's DM conversations, newest first, each with its latest messages
+     * (inbox-instagram D5). `after` is the previous page's cursor; null when there is no next page.
+     */
+    async conversations(token: string, after: string | null, connectionId: string): Promise<{ conversations: ReadConversation[]; after: string | null }> {
+      const { data } = await graph.call(
+        {
+          host: "instagram",
+          method: "GET",
+          path: "/me/conversations",
+          step: "ig.read-conversations",
+          token,
+          query: {
+            platform: "instagram",
+            limit: CONVERSATIONS_PER_PAGE,
+            fields: `updated_time,messages.limit(${MESSAGES_PER_CONVERSATION}){id,created_time,from,to,message,attachments,shares,story,is_unsupported}`,
+            ...(after ? { after } : {}),
+          },
+          context: { connectionId },
+        },
+        CONVERSATIONS,
+      );
+      return {
+        conversations: data.data.map((c) => ({ id: c.id, updatedAt: new Date(c.updated_time), messages: c.messages?.data ?? [] })),
+        after: data.paging?.next ? (data.paging.cursors?.after ?? null) : null,
+      };
     },
 
     /** Seen and typing: a courtesy, safe to lose. */

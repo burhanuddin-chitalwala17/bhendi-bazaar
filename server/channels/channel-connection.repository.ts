@@ -455,12 +455,13 @@ export const channelConnectionRepository = {
   },
 
   /**
-   * A message arrived (D3): the first one ticks Turn on replies, and any one newer than Meta's
-   * refusal proves access is back. Both conditional, so a replayed or older fact writes nothing.
+   * A message arrived (D3), or with no `first` a read Meta answered (inbox-instagram Q14): the first
+   * message ticks Turn on replies, and either, no older than Meta's refusal, proves access is back.
+   * Both conditional, so a replayed or older fact writes nothing.
    */
-  async markMessageArrived(id: string, first: Date, last: Date): Promise<void> {
-    await prisma.channelConnection.updateMany({ where: { id, firstMessageAt: null }, data: { firstMessageAt: first } });
-    await prisma.channelConnection.updateMany({ where: { id, messagesOffAt: { lt: last } }, data: { messagesOffAt: null } });
+  async markMessageArrived(id: string, first: Date | null, last: Date): Promise<void> {
+    if (first) await prisma.channelConnection.updateMany({ where: { id, firstMessageAt: null }, data: { firstMessageAt: first } });
+    await prisma.channelConnection.updateMany({ where: { id, messagesOffAt: { lte: last } }, data: { messagesOffAt: null } });
   },
 
   /** Meta refused a message read or send because access is off (D3). Live rows only. */

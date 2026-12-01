@@ -41,6 +41,8 @@ import { metaCallbacksService } from "./meta-callbacks.service";
 import "./channels.sinks";
 import { metaRetentionSpec, metaSweepSpec } from "./meta-upkeep.job";
 import { metaUpkeepService } from "./meta-upkeep.service";
+import { instagramReconcileSpec } from "./instagram-reconcile.job";
+import { instagramReconcile } from "./instagram-reconcile.service";
 import { seal } from "@server/shared/seal/seal";
 
 /**
@@ -263,6 +265,19 @@ export const drainEventsJob = registerJob({
     if (result.retryAfterSeconds !== null) {
       await metaDrainService.request(payload.connectionId, payload.orgId, result.retryAfterSeconds);
     }
+  },
+});
+
+/** Instagram's conversations re-read for missed messages (inbox-instagram D5); queues its own next run while active. */
+export const instagramReconcileJob = registerJob({
+  ...instagramReconcileSpec,
+  handler: async ({ jobId, payload }) => {
+    const outcome = await instagramReconcile.reconcile(payload.connectionId, {
+      since: new Date(payload.since),
+      after: payload.after ?? null,
+      sweepStartedAt: payload.sweepStartedAt ? new Date(payload.sweepStartedAt) : null,
+    });
+    console.log(`[jobs] channels.ig-reconcile ${jobId}: ${JSON.stringify(outcome)}`);
   },
 });
 

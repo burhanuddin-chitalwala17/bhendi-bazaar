@@ -10,6 +10,11 @@ export const PLATFORM_NAME: Record<InboxPlatform, string> = SOCIAL_PLATFORM_LABE
 
 export const INBOX_COPY = {
   title: "Inbox",
+  /** A tab's line above its list (inbox-instagram ux journey 5). */
+  tabNote: {
+    messagesOff: "Replies from here are off in Instagram",
+    showMeHow: "Show me how",
+  },
   platformsLabel: "Platforms",
   filtersLabel: "Show",
   filters: { all: "All", needsYou: "Needs you", unread: "Unread", auto: "Answered automatically" },

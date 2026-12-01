@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { channelConnectionRepository } from "./channel-connection.repository";
-import { CONNECTION_STATE } from "./channel-connection.types";
+import { CONNECTION_STATE, type ConnectionChannel } from "./channel-connection.types";
+import { INBOX_TAB_NOTE } from "./conversation-source.types";
 import { connectionLaneRepository, LANE } from "./connection-lane.repository";
 import type {
   ActionOutcome,
   ConversationAction,
   ConversationRef,
   ConversationSource,
+  InboxTabNote,
   OutgoingMessage,
   ReplyWindow,
   SendOutcome,
@@ -52,6 +54,17 @@ export const conversationSources = {
   /** Whether a platform's inbox is built: a thread on one that is not cannot be answered yet. */
   has(platform: string): boolean {
     return sources.has(platform);
+  },
+
+  /**
+   * What the tab says above its list (inbox-instagram D6): message access off while Meta's last refusal
+   * is newer than any message in. Only for a connected account; a disconnected one has its own box.
+   */
+  async tabNotes(orgId: string, platform: string): Promise<InboxTabNote[]> {
+    if (!sources.has(platform)) return [];
+    const connection = await channelConnectionRepository.find(orgId, platform as ConnectionChannel);
+    if (!connection || connection.state !== CONNECTION_STATE.CONNECTED) return [];
+    return connection.messagesOffAt ? [INBOX_TAB_NOTE.MESSAGES_OFF] : [];
   },
 
   /** The reply window now (D3); null when the platform has no source. */

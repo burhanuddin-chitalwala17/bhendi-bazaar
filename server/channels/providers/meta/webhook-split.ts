@@ -114,11 +114,14 @@ function splitWhatsApp(body: unknown, now: Date): WebhookItem[] | null {
   return items;
 }
 
+/** An Instagram message's one key, whether a webhook or the reconcile brought it (inbox-instagram D5, A6). */
+export const instagramMessageKey = (account: string, mid: string) => `instagram:${account}:mid:${mid}`;
+
 function instagramMessagingKey(account: string, event: Record<string, unknown>): { field: string; key: string | null } {
   const sender = str(obj(event.sender)?.id) ?? "";
   const at = String(event.timestamp ?? "");
   const message = obj(event.message);
-  if (message) return { field: "messaging.message", key: str(message.mid) && `instagram:${account}:mid:${message.mid}` };
+  if (message) return { field: "messaging.message", key: str(message.mid) && instagramMessageKey(account, String(message.mid)) };
   const reaction = obj(event.reaction);
   if (reaction) {
     // React, unreact, react again with the same emoji are three events: the time tells them apart.

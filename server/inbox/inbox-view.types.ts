@@ -1,4 +1,4 @@
-import type { ConversationAction } from "@server/channels/conversation-source.types";
+import type { ConversationAction, InboxTabNote } from "@server/channels/conversation-source.types";
 import type { FactPlatform } from "@server/shared/social-events/facts";
 import { REPLY_WINDOW } from "@server/channels/conversation-source.types";
 import type { ConversationKind, InboxMessageKind, MessageAuthor, MessageDirection, MessageState } from "./inbox.types";
@@ -46,6 +46,8 @@ export interface ConversationPageDTO {
   rows: ConversationRowDTO[];
   /** Pass back as `cursor` for the next page; null at the end. */
   next: string | null;
+  /** What the tab says above its list (`INBOX_TAB_NOTE`; inbox-instagram D6). */
+  notes: InboxTabNote[];
 }
 
 /** A shared place: its sealed body is JSON, not words (inbox-whatsapp Q12). */

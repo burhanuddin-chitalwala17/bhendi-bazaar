@@ -95,10 +95,13 @@ export function instagramConversationSource(
     graph?: GraphClient;
     tokenFor?: (connectionId: string) => Promise<string | null>;
     fetchFile?: (url: URL, init: RequestInit) => Promise<Response>;
+    /** Meta refused a DM because the shop turned message access off (D6): the card and the tab say so. */
+    messagesRefused?: (connectionId: string) => Promise<unknown>;
   } = {},
 ): ConversationSource {
   const messaging = instagramMessaging(deps.graph ?? createGraphClient({ appSecret: instagramAppSecret }));
   const tokenFor = deps.tokenFor ?? liveToken;
+  const messagesRefused = deps.messagesRefused ?? ((connectionId: string) => channelConnectionRepository.markMessagesOff(connectionId, new Date()));
   const fetchFile =
     deps.fetchFile ?? ((url: URL, init: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS.transfer) }));
 
@@ -132,7 +135,20 @@ export function instagramConversationSource(
       const access = await token(conversation.connectionId, "ig.send-message");
       const recipient = message.privateReplyTo ? { comment_id: message.privateReplyTo } : { id: conversation.personKey };
       const humanAgent = !message.privateReplyTo && message.window === REPLY_WINDOW.HUMAN_AGENT;
-      return { platformMessageId: await messaging.send(access, recipient, outgoing, humanAgent, conversation.connectionId) };
+      try {
+        return { platformMessageId: await messaging.send(access, recipient, outgoing, humanAgent, conversation.connectionId) };
+      } catch (error) {
+        // Only the Send API needs message access; a public comment reply refused is about that comment.
+        if (error instanceof MetaError && error.code === SOCIAL_ERROR.PERMISSION) {
+          // The send's own answer matters more than the card's note: a failed mark is logged, never thrown in its place.
+          await Promise.resolve()
+            .then(() => messagesRefused(conversation.connectionId))
+            .catch(() =>
+            console.error(JSON.stringify({ scope: "channels.ig-messages-off", connectionId: conversation.connectionId, error: "mark-failed" })),
+          );
+        }
+        throw error;
+      }
     },
 
     async markRead(conversation) {

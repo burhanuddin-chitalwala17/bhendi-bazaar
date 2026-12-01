@@ -188,6 +188,10 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "channels.drain-events": {
     core: "Hands on what Meta already sent for a connection that exists; the Social selling lock (Q36) is asserted where a shop connects and acts.",
   },
+  "channels.ig-reconcile": {
+    feature: FEATURE.SOCIAL_SELLING,
+    how: "instagramReconcile.reconcile reads nothing for a shop without Social selling and ends the chain (inbox-instagram Q14).",
+  },
   "channels.whatsapp-setup": {
     feature: FEATURE.SOCIAL_SELLING,
     how: "Queued only by a sign-up that has just asserted Social selling (connect-whatsapp D2); a shop that lost it meanwhile has its setup ended, nothing kept (D3).",

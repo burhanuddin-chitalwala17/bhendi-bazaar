@@ -92,6 +92,13 @@ thread with that person.
 `privateReply` (null for a DM; else `sentAt`, `conversationId`, `closesAt`, all nullable). `MessageDTO` gains `hidden`.
 Needs Social selling.
 
+## Instagram's re-read and message access (inbox-instagram unit 3)
+
+`ConversationPageDTO` (the list and the search) gains `notes`: `INBOX_TAB_NOTE` values for the tab's line above the
+list (`server/channels/conversation-source.types.ts`). `messages_off` while the account is connected and Meta's last
+refusal for message access is newer than any message in and any read Instagram answered; the tab shows ux journey 5's note with **Show me how**. A
+message the platform's webhook missed arrives like any other: no new shape.
+
 ## The `ConversationSource` port (channels)
 
 `server/channels/conversation-source.types.ts`: what a platform's inbox implements inside channels (inbox-core D7):
@@ -99,7 +106,7 @@ Needs Social selling.
 `setCommentHidden` and `privateReplyClosesAt`. `OutgoingMessage.privateReplyTo` names the comment a private reply
 answers. A source registers with `registerConversationSource` (Instagram's is registered when the service loads);
 the inbox reaches it only through `conversationSources` (`.has`, `.window`, `.send`, `.actions`,
-`.privateReplyClosesAt`, `.setCommentHidden`, `.fetchMedia`, which answers an `ActionOutcome`),
+`.privateReplyClosesAt`, `.setCommentHidden`, `.fetchMedia`, which answers an `ActionOutcome`, `.tabNotes`),
 which answers a `SendOutcome` (`sent` with the platform's id, `busy`, `not-sent` with a `SOCIAL_ERROR`, `uncertain`)
 and never throws a platform's error. `ReplyWindow` is `REPLY_WINDOW` (`open`, `human_agent`, `template_only`, `shut`)
 and `closesAt`; a free reply goes only in `FREE_REPLY_WINDOWS`.

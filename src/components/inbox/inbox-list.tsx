@@ -10,8 +10,10 @@ import { EmptyState } from "@/components/shared/states/EmptyState";
 import { ErrorState } from "@/components/shared/states/ErrorState";
 import { LoadMore } from "@/components/shared/load-more";
 import { ROUTES } from "@server/shared/routes";
+import type { InboxTabNote } from "@server/channels/conversation-source.types";
 import type { ConversationRowDTO, InboxFilter, InboxPlatform } from "@server/inbox/inbox-view.types";
 import { ConversationRow } from "./conversation-row";
+import { TabNotes } from "./tab-notes";
 import { INBOX_COPY, PLATFORM_NAME } from "./inbox-copy";
 import { useChangeFeed } from "./useChangeFeed";
 import { useConversationList } from "./useConversationList";
@@ -21,7 +23,7 @@ interface InboxListProps {
   orgId: string;
   platform: InboxPlatform;
   filter: InboxFilter | undefined;
-  initial: { rows: ConversationRowDTO[]; next: string | null; after: string };
+  initial: { rows: ConversationRowDTO[]; next: string | null; after: string; notes: InboxTabNote[] };
 }
 
 /**
@@ -50,6 +52,7 @@ export function InboxList({ orgId, platform, filter, initial }: InboxListProps) 
 
   return (
     <div className="flex flex-col gap-3">
+      <TabNotes orgId={orgId} notes={initial.notes} />
       <div className="flex items-center gap-2">
         {searchOpen ? (
           <>
