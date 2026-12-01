@@ -27,6 +27,7 @@ import {
   type ReadError,
   type ReadState,
 } from "./channel-connection.types";
+import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService, isStalled } from "./channel-connection.service";
 import { channelListingRepository, type ListingFilter, type ListingRow } from "./channel-listing.repository";
@@ -174,7 +175,7 @@ export const channelImportService = {
   async runRead(connectionId: string, now = new Date()) {
     const startedAt = now;
     if (!(await channelConnectionRepository.claimRead(connectionId, startedAt))) return { claimed: false as const };
-    const connection = await channelConnectionRepository.forRead(connectionId);
+    const connection = await connectionPassesRepository.forRead(connectionId);
     if (!connection || !isMarketplaceChannel(connection.channel)) return { claimed: false as const };
     const channel = connection.channel;
     const target = { id: connection.id, orgId: connection.orgId, channel };

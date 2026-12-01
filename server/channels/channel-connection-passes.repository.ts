@@ -3,7 +3,7 @@ import { prisma } from "@server/shared/prisma";
 import { CONNECTION_STATE } from "./channel-connection.types";
 import { MARKETPLACES, SECRETS, type OrdersCheckRow, type SecretRow } from "./channel-connection.repository";
 import { STOCK_SYNC } from "./channel-stock.types";
-import type { SocialPlatform } from "./social/types";
+import { SOCIAL_PLATFORM, type SocialPlatform } from "./social/types";
 
 /**
  * Read-only `ChannelConnection` projections for passes over many shops and for routing Meta's events.
@@ -56,10 +56,49 @@ export const connectionPassesRepository = {
     return await prisma.channelConnection.findMany({
       where: {
         channel,
-        state: { not: CONNECTION_STATE.DISCONNECTED },
+        // A failed setup holds no number (connect-whatsapp Q27): its events belong to no shop.
+        state: { notIn: [CONNECTION_STATE.DISCONNECTED, CONNECTION_STATE.SETUP_FAILED] },
         OR: [{ externalAccountId: { in: list } }, { externalPhoneId: { in: list } }, { externalBusinessId: { in: list } }],
       },
       select: { id: true, orgId: true, externalAccountId: true, externalPhoneId: true, externalBusinessId: true },
+    });
+  },
+
+  /** What the WhatsApp setup job needs of its connection, sealed token and PIN included (connect-whatsapp D3). */
+  async forSetup(id: string) {
+    return await prisma.channelConnection.findUnique({
+      where: { id },
+      select: {
+        id: true, orgId: true, state: true, externalBusinessId: true, externalPhoneId: true, externalAccountKind: true,
+        accessToken: true, setupCursor: true, contactSyncStartedAt: true, registeredPinSealed: true, connectedAt: true,
+      },
+    });
+  },
+
+  /** Each connection's state, for the hub's "still needs you" (notifications-core D3). */
+  async states(ids: readonly string[]): Promise<Array<{ id: string; state: string }>> {
+    if (ids.length === 0) return [];
+    return await prisma.channelConnection.findMany({ where: { id: { in: [...ids] } }, select: { id: true, state: true } });
+  },
+
+  /** What deciding whether sync may start needs (inventory-sync Q28). */
+  async syncOf(id: string) {
+    return await prisma.channelConnection.findUnique({ where: { id }, select: { id: true, orgId: true, state: true, stockSync: true } });
+  },
+
+  /** What the read job needs to act on one connection. */
+  async forRead(id: string) {
+    return await prisma.channelConnection.findUnique({
+      where: { id },
+      select: { id: true, orgId: true, channel: true, state: true, externalAccountId: true, readStartedAt: true },
+    });
+  },
+
+  /** WhatsApp connections stuck Setting up since before `before`: the daily pass ends them (connect-whatsapp Q27). */
+  async setupStuck(before: Date): Promise<Array<{ id: string; orgId: string }>> {
+    return await prisma.channelConnection.findMany({
+      where: { channel: SOCIAL_PLATFORM.WHATSAPP, state: CONNECTION_STATE.SETTING_UP, connectedAt: { lt: before } },
+      select: { id: true, orgId: true },
     });
   },
 

@@ -2,27 +2,42 @@ import { ACCOUNT_EVENT, FACT_KIND } from "@server/shared/social-events/facts";
 import { registerSink } from "@server/shared/social-events/sinks";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { CONNECTION_ERROR } from "./channel-connection.types";
+import { connectionHealth } from "./connection-health.service";
+import { whatsappConnection } from "./whatsapp-connection.service";
 
 /**
  * Channels' own sinks, registered when the worker imports this file (ADR-0088 decision 4):
  * WhatsApp telling us the shop removed our app, or set its Business app up on another phone,
- * turns the card to Needs reconnecting (meta-foundation D6). The daily check stays the backstop.
+ * turns the card to Needs reconnecting and tells the shop once (meta-foundation D6); a change to the
+ * number's quality, limit or name re-reads its health (connect-whatsapp D5). The daily check stays the backstop.
  */
 
 const ENDING = {
   [ACCOUNT_EVENT.REMOVED]: CONNECTION_ERROR.REMOVED_IN_APP,
   [ACCOUNT_EVENT.OFFBOARDED]: CONNECTION_ERROR.OFFBOARDED,
 } as const;
+const HEALTH_CHANGED = new Set<string>([ACCOUNT_EVENT.QUALITY_CHANGED, ACCOUNT_EVENT.LIMIT_CHANGED, ACCOUNT_EVENT.NAME_CHANGED]);
 
 registerSink({
   name: "channels.connection-health",
   kind: FACT_KIND.ACCOUNT_UPDATE,
   order: 0,
   async handle(facts) {
+    const reread = new Set<string>();
     for (const fact of facts) {
       const reason = ENDING[fact.event as keyof typeof ENDING];
       // Conditional on a live row older than the notice: a repeat, or a notice older than a reconnect, writes nothing.
-      if (reason) await channelConnectionRepository.markRemoved(fact.connectionId, reason, fact.occurredAt);
+      if (reason) {
+        const { connectionId: id, occurredAt: at } = fact;
+        await connectionHealth.lost(id, reason, at, (db) => channelConnectionRepository.markRemoved(id, reason, at, db));
+      } else if (HEALTH_CHANGED.has(fact.event)) reread.add(fact.connectionId);
+    }
+    // Meta's notice names the change, not always the new quality: the number is read again. A failed read
+    // waits for the daily pass rather than holding the drain.
+    for (const id of reread) {
+      await whatsappConnection.refresh(id).catch((error: unknown) => {
+        console.error(JSON.stringify({ scope: "channels.whatsapp", step: "notice-reread", connection: id, error: error instanceof Error ? error.name : "error" }));
+      });
     }
   },
 });

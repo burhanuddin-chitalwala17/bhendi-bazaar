@@ -2649,6 +2649,13 @@ model ChannelConnection {
   /// The live WhatsApp sign-up attempt's nonce (connect-whatsapp D1): set when the pop-up opens,
   /// cleared when its result is spent, so a replayed result connects nothing.
   signupNonce    String?
+  /// WhatsApp setup (connect-whatsapp D3): the last step done, `SETUP_STEP`, so a re-run resumes;
+  /// when the Business app's one contact sync was started (never twice); a new number's PIN, sealed.
+  setupCursor          String?
+  contactSyncStartedAt DateTime?
+  registeredPinSealed  String?
+  /// The number's health as Meta last reported it (D5): `numberHealth` in channel-connection.types.
+  healthJson           Json?
 
   listings  ChannelListing[]
   locations ChannelLocation[]

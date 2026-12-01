@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { CHANNEL, type Channel } from "@server/shared/channels";
 import type { StockSyncState } from "./channel-stock.types";
 import type { SocialPlatform } from "./social/types";
@@ -45,6 +46,8 @@ export const CONNECTION_ERROR = {
   OFFBOARDED: "offboarded",
   /** The shop removed our app inside Instagram or Meta (meta-foundation D6). */
   REMOVED_IN_APP: "removed_in_app",
+  /** WhatsApp setup could not finish after Meta's pop-up; nothing is kept and the shop tries again (connect-whatsapp R6). */
+  SETUP_FAILED: "setup_failed",
 } as const;
 export type ConnectionError = (typeof CONNECTION_ERROR)[keyof typeof CONNECTION_ERROR];
 
@@ -113,6 +116,32 @@ export type SocialAccountKind = (typeof SOCIAL_ACCOUNT_KIND)[keyof typeof SOCIAL
  */
 export const WHATSAPP_NUMBER_KIND = { COEXISTENCE: "coexistence", CLOUD: "cloud" } as const;
 export type WhatsAppNumberKind = (typeof WHATSAPP_NUMBER_KIND)[keyof typeof WHATSAPP_NUMBER_KIND];
+
+/**
+ * The setup job's steps in order (connect-whatsapp D3); the cursor holds the last one done. Contact
+ * sync runs for a coexistence number only, registration for a new one only; the health read and the
+ * turn to Connected are one last step, committed together.
+ */
+export const SETUP_STEP = {
+  SUBSCRIBED: "subscribed",
+  CONTACTS: "contacts",
+  REGISTERED: "registered",
+} as const;
+export type SetupStep = (typeof SETUP_STEP)[keyof typeof SETUP_STEP];
+
+/** Meta's quality rating for a number (connect-whatsapp Q8); anything else Meta sends reads as UNKNOWN. */
+export const NUMBER_QUALITY = { GREEN: "GREEN", YELLOW: "YELLOW", RED: "RED", UNKNOWN: "UNKNOWN" } as const;
+export type NumberQuality = (typeof NUMBER_QUALITY)[keyof typeof NUMBER_QUALITY];
+
+/** A number's health as last read from Meta (D5), stored on the connection; parsed on every read. */
+export const numberHealth = z.object({
+  displayNumber: z.string().nullable(),
+  displayName: z.string().nullable(),
+  quality: z.enum(Object.values(NUMBER_QUALITY) as [NumberQuality, ...NumberQuality[]]).nullable(),
+  tier: z.string().nullable(),
+  paymentSet: z.boolean(),
+});
+export type NumberHealthDTO = z.infer<typeof numberHealth>;
 
 /** What Meta's pop-up opens with (connect-whatsapp D1): the signed state and the app's public ids, or why not. */
 export type WhatsAppSignupStart = { state: string; appId: string; configId: string } | { result: ConnectResult };

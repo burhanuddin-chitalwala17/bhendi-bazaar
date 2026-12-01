@@ -1,3 +1,4 @@
+import { connectionHealth } from "@server/channels/connection-health.service";
 import { inboxWaiting } from "@server/inbox/inbox-waiting.service";
 import { statusHandoffService } from "@server/social/status-handoff.service";
 import { notificationsService } from "./notifications.service";
@@ -12,6 +13,7 @@ import { NOTIFICATION_KIND, type NotificationKind, type StillOpen } from "./noti
 const CHECKS: Partial<Record<NotificationKind, StillOpen>> = {
   [NOTIFICATION_KIND.CONVERSATION_WAITING]: (facts) => inboxWaiting.stillWaiting(facts),
   [NOTIFICATION_KIND.POST_DUE]: (facts) => statusHandoffService.stillDue(facts),
+  [NOTIFICATION_KIND.CONNECTION_NEEDS_YOU]: (facts) => connectionHealth.stillNeedsYou(facts),
 };
 
 let registered = false;

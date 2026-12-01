@@ -6,6 +6,7 @@ import { prisma } from "@server/shared/prisma";
 import { appUrl } from "@server/shared/app-url";
 import { ROUTES } from "@server/shared/routes";
 import { allForgetters } from "@server/shared/social-events/forget";
+import { connectionHealth } from "./connection-health.service";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { CONNECTION_ERROR } from "./channel-connection.types";
@@ -83,7 +84,12 @@ export const metaCallbacksService = {
     const routes = (await connectionPassesRepository.socialRoutes(SOCIAL_PLATFORM.INSTAGRAM, [userId])).filter((r) => r.externalAccountId === userId);
     let changed = 0;
     // Meta's own time when it gives one, so a notice replayed after a reconnect changes nothing.
-    for (const route of routes) changed += await channelConnectionRepository.markRemoved(route.id, CONNECTION_ERROR.REMOVED_IN_APP, issuedAt ?? now);
+    const at = issuedAt ?? now;
+    const reason = CONNECTION_ERROR.REMOVED_IN_APP;
+    for (const { id } of routes) {
+      // Told to the shop once, through the same door as every other turn to Needs reconnecting (connect-whatsapp Q29).
+      if (await connectionHealth.lost(id, reason, at, (db) => channelConnectionRepository.markRemoved(id, reason, at, db))) changed++;
+    }
     console.info(JSON.stringify({ scope: "meta.callback", step: "deauthorize", matched: routes.length, changed }));
   },
 

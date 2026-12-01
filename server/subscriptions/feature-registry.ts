@@ -189,7 +189,15 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   },
   "channels.whatsapp-setup": {
     feature: FEATURE.SOCIAL_SELLING,
-    how: "Queued only by a sign-up that has just asserted Social selling (connect-whatsapp D2).",
+    how: "Queued only by a sign-up that has just asserted Social selling (connect-whatsapp D2); a shop that lost it meanwhile has its setup ended, nothing kept (D3).",
+  },
+  "campaigns.submit-starters": {
+    feature: FEATURE.SOCIAL_SELLING,
+    how: "Queued only by a WhatsApp setup that has just checked Social selling and turned the number Connected (connect-whatsapp D3).",
+  },
+  "channels.catalogue-begin": {
+    feature: FEATURE.SOCIAL_SELLING,
+    how: "Queued only by a WhatsApp setup that has just checked Social selling and turned the number Connected (connect-whatsapp D3).",
   },
   "inbox.waiting": { core: "Tells a shop a chat has waited four hours: only threads that came through a connection it already made, whatever the plan now." },
   "inbox.retention": { core: "Deletes chats 90 days after an account is left: a promise to the people in them, whatever the plan." },

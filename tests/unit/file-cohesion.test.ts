@@ -41,6 +41,13 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "server/notifications/still-open.registry.ts": {
+    domains: ["channels", "inbox", "social"],
+    why:
+      "Every hub kind's \"does this still need the shop?\" lives in one place (notifications-core Q10), answered by the " +
+      "domain that emits it: inbox for waiting chats, social for Status posts due, channels for connections needing " +
+      "reconnect. Each is one batched read on that domain's service; a new emitting domain adds one line here.",
+  },
   "server/content/caption.service.ts": {
     domains: ["catalog", "listing", "payouts", "promotions"],
     why:

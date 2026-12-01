@@ -6,6 +6,7 @@ import { channelConnectionRepository, type SecretRow } from "./channel-connectio
 import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { CONNECTION_ERROR, CONNECTION_STATE } from "./channel-connection.types";
 import { socialPlan } from "./channel-plan";
+import { connectionHealth } from "./connection-health.service";
 import { MetaError } from "./providers/meta/errors";
 import { INSTAGRAM_TOKEN_DAYS, instagramLogin, type InstagramLogin } from "./providers/meta/instagram-login";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
@@ -42,8 +43,9 @@ const log = (step: string, id: string, error: unknown) =>
   console.error(JSON.stringify({ scope: "channels.instagram", step, connection: id, error: codeOf(error) }));
 
 export function instagramConnectionService(login: InstagramLogin = instagramLogin()) {
-  /** Our access is gone: the card asks the shop to reconnect (R8). Conditional, so a disconnect stays one. */
-  const lost = (id: string, now: Date) => channelConnectionRepository.markNeedsReconnect(id, CONNECTION_ERROR.REVOKED, now);
+  /** Our access is gone: the card asks the shop to reconnect (R8), and the hub tells it once. Conditional, so a disconnect stays one. */
+  const lost = (id: string, now: Date) =>
+    connectionHealth.lost(id, CONNECTION_ERROR.REVOKED, now, (db) => channelConnectionRepository.markNeedsReconnect(id, CONNECTION_ERROR.REVOKED, now, db));
 
   async function liveToken(orgId: string): Promise<{ id: string; token: string } | null> {
     const row = await channelConnectionRepository.secretsFor(orgId, CHANNEL);

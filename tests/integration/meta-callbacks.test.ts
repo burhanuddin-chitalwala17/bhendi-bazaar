@@ -75,6 +75,9 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     const mine = await connection("instagram", { externalAccountId: ACCOUNT });
     await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, IG_SECRET));
     expect(await stateOf(mine)).toEqual({ state: "NEEDS_RECONNECT", lastErrorCode: "removed_in_app" });
+    // The shop is told once, through the hub (notifications-core A1; connect-whatsapp Q29).
+    const { prisma } = await import("@server/shared/prisma");
+    expect(await prisma.notificationEvent.count({ where: { eventKey: { startsWith: `connection-needs-you:${mine}:` } } })).toBe(1);
   });
 
   it("A3: a deauthorize Meta signed before the shop reconnected changes nothing", async () => {

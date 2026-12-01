@@ -170,7 +170,7 @@ export const channelStockService = {
    * under its lock, with the count as it is then.
    */
   async dailyCheck(connectionId: string): Promise<{ checked: number; corrected: number }> {
-    const connection = await channelConnectionRepository.forRead(connectionId);
+    const connection = await connectionPassesRepository.forRead(connectionId);
     if (!connection || !isMarketplaceChannel(connection.channel)) return { checked: 0, corrected: 0 };
     const full = await channelConnectionRepository.find(connection.orgId, connection.channel);
     if (!full || full.state !== CONNECTION_STATE.CONNECTED || full.stockSync !== STOCK_SYNC.ON) return { checked: 0, corrected: 0 };
@@ -232,7 +232,7 @@ export const channelStockService = {
    * ours, so once every location is matched a connection still off is turned on. Paused stays paused.
    */
   async startIfReady(connectionId: string): Promise<boolean> {
-    const connection = await channelConnectionRepository.syncOf(connectionId);
+    const connection = await connectionPassesRepository.syncOf(connectionId);
     if (!connection || connection.state !== CONNECTION_STATE.CONNECTED || connection.stockSync !== STOCK_SYNC.OFF) return false;
     if (unmatched(await channelLocationRepository.forConnection(connectionId))) return false;
     await start(connection.id, connection.orgId);

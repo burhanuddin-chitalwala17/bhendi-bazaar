@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
 
 import {
+  CONNECTION_ERROR,
   CONNECTION_STATE,
   READ_ERROR,
   READ_STALL_MS,
@@ -10,7 +11,9 @@ import {
   type ConnectionChannel,
   type ConnectionError,
   type MarketplaceChannel,
+  type NumberHealthDTO,
   type ReadError,
+  type SetupStep,
 } from "./channel-connection.types";
 import type { SocialPlatform } from "./social/types";
 import { STOCK_SYNC, type StockProblem, type StockSyncState } from "./channel-stock.types";
@@ -61,6 +64,8 @@ export interface ConnectionRow {
   repliesAskedAt: Date | null;
   firstMessageAt: Date | null;
   messagesOffAt: Date | null;
+  /** WhatsApp's number health (connect-whatsapp D5), unparsed: read it with `numberHealth`. */
+  healthJson: unknown;
   connectedBy: { name: string | null; email: string | null } | null;
   disconnectedBy: { name: string | null; email: string | null } | null;
 }
@@ -106,6 +111,7 @@ const ROW = {
   repliesAskedAt: true,
   firstMessageAt: true,
   messagesOffAt: true,
+  healthJson: true,
   ...PEOPLE,
 } as const;
 
@@ -311,6 +317,11 @@ export const channelConnectionRepository = {
       lastErrorCode: null,
       lastErrorAt: null,
       signupNonce: null,
+      // Each claim is a new onboarding: its setup starts again from the first step (connect-whatsapp Q27).
+      setupCursor: null,
+      contactSyncStartedAt: null,
+      registeredPinSealed: null,
+      healthJson: Prisma.DbNull,
     };
     return await db.channelConnection.upsert({
       where: { orgId_channel: { orgId: input.orgId, channel: input.channel } },
@@ -397,8 +408,8 @@ export const channelConnectionRepository = {
     await db.channelConnection.update({ where: { id }, data: sealed, select: { id: true } });
   },
 
-  /** `account` refreshes a social card's line: a handle can change on the platform. */
-  async markChecked(id: string, now: Date, account?: { username: string; accountKind: string }): Promise<void> {
+  /** `account` refreshes a social card's line: a handle can change on the platform; `health` a WhatsApp number's (D5). */
+  async markChecked(id: string, now: Date, account?: { username: string; accountKind: string }, health?: NumberHealthDTO): Promise<void> {
     await prisma.channelConnection.updateMany({
       where: { id, state: CONNECTION_STATE.CONNECTED },
       data: {
@@ -406,8 +417,32 @@ export const channelConnectionRepository = {
         lastErrorCode: null,
         lastErrorAt: null,
         ...(account ? { externalUsername: account.username, externalAccountKind: account.accountKind } : {}),
+        ...(health ? { healthJson: health } : {}),
       },
     });
+  },
+
+  /** WhatsApp setup (connect-whatsapp D3): each step's mark, only while still Setting up, so a disconnect stops it. */
+  async advanceSetup(id: string, data: { setupCursor?: SetupStep; registeredPinSealed?: string }): Promise<boolean> {
+    const pinOnce = data.registeredPinSealed ? { registeredPinSealed: null } : {};
+    const { count } = await prisma.channelConnection.updateMany({ where: { id, state: CONNECTION_STATE.SETTING_UP, ...pinOnce }, data });
+    return count === 1;
+  },
+
+  /** The one contact sync, claimed before Meta is asked (never twice); `at: null` gives back a claim Meta never acted on. */
+  async claimContactSync(id: string, at: Date | null): Promise<boolean> {
+    const where = at ? { contactSyncStartedAt: null, state: CONNECTION_STATE.SETTING_UP } : { state: CONNECTION_STATE.SETTING_UP };
+    const { count } = await prisma.channelConnection.updateMany({ where: { id, ...where }, data: { contactSyncStartedAt: at } });
+    return count === 1;
+  },
+
+  /** Setup's end: Connected with its health, or failed holding nothing (R6, Q27). Conditional on Setting up. */
+  async endSetup(db: ConnectionDb, id: string, now: Date, health: NumberHealthDTO | null): Promise<boolean> {
+    const data = health
+      ? { state: CONNECTION_STATE.CONNECTED, healthJson: health, lastCheckedAt: now }
+      : { state: CONNECTION_STATE.SETUP_FAILED, accessToken: null, registeredPinSealed: null, lastErrorCode: CONNECTION_ERROR.SETUP_FAILED, lastErrorAt: now };
+    const { count } = await db.channelConnection.updateMany({ where: { id, state: CONNECTION_STATE.SETTING_UP }, data });
+    return count === 1;
   },
 
   /** The shop said it turned replies on (connect-instagram D3): the checklist step waits for a message. */
@@ -503,20 +538,21 @@ export const channelConnectionRepository = {
     await db.channelConnection.updateMany({ where: { id }, data: { [field]: now } });
   },
 
-  /** Conditional, so a disconnect that landed mid-check is never turned back into a live row. */
-  async markNeedsReconnect(id: string, reason: ConnectionError, now: Date): Promise<void> {
-    await prisma.channelConnection.updateMany({
-      where: { id, state: CONNECTION_STATE.CONNECTED },
+  /** Conditional, so a disconnect that landed mid-check is never turned back into a live row. A setup losing access lands here too. */
+  async markNeedsReconnect(id: string, reason: ConnectionError, now: Date, db: ConnectionDb = prisma): Promise<number> {
+    const { count } = await db.channelConnection.updateMany({
+      where: { id, state: { in: [CONNECTION_STATE.CONNECTED, CONNECTION_STATE.SETTING_UP] } },
       data: { state: CONNECTION_STATE.NEEDS_RECONNECT, lastErrorCode: reason, lastErrorAt: now },
     });
+    return count;
   },
 
   /**
    * A platform's notice that our app was removed (meta-foundation D6): conditional on the notice
    * being newer than the connection, so one delayed past a reconnect never undoes it.
    */
-  async markRemoved(id: string, reason: ConnectionError, noticeAt: Date): Promise<number> {
-    const { count } = await prisma.channelConnection.updateMany({
+  async markRemoved(id: string, reason: ConnectionError, noticeAt: Date, db: ConnectionDb = prisma): Promise<number> {
+    const { count } = await db.channelConnection.updateMany({
       where: { id, state: CONNECTION_STATE.CONNECTED, OR: [{ connectedAt: null }, { connectedAt: { lt: noticeAt } }] },
       data: { state: CONNECTION_STATE.NEEDS_RECONNECT, lastErrorCode: reason, lastErrorAt: noticeAt },
     });
@@ -571,19 +607,6 @@ export const channelConnectionRepository = {
     await prisma.channelConnection.updateMany({
       where: { id, readState: READ_STATE.RUNNING },
       data: { readState: READ_STATE.STOPPED, readErrorCode: error, readTouchedAt: now },
-    });
-  },
-
-  /** The read state of one connection, and what the read job needs to act. */
-  /** What deciding whether sync may start needs (inventory-sync Q28). */
-  async syncOf(id: string) {
-    return await prisma.channelConnection.findUnique({ where: { id }, select: { id: true, orgId: true, state: true, stockSync: true } });
-  },
-
-  async forRead(id: string) {
-    return await prisma.channelConnection.findUnique({
-      where: { id },
-      select: { id: true, orgId: true, channel: true, state: true, externalAccountId: true, readStartedAt: true },
     });
   },
 

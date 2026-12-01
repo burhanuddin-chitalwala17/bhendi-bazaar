@@ -1,6 +1,7 @@
 import { decryptSecret } from "@server/shared/crypto";
 import { registerDestinationPlug, type PostDestinationPlug } from "@server/social/destinations";
 import { POST_DESTINATION_KIND, POST_SHAPE, type PostShape } from "@server/social/post.types";
+import { connectionHealth } from "./connection-health.service";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { CONNECTION_ERROR, CONNECTION_STATE } from "./channel-connection.types";
 import { socialPlan } from "./channel-plan";
@@ -26,7 +27,10 @@ export function instagramPublisherDeps(overrides: Partial<InstagramPublisherDeps
   return {
     content: instagramContent(),
     connection: liveConnection,
-    lostAccess: (id, now) => channelConnectionRepository.markNeedsReconnect(id, CONNECTION_ERROR.REVOKED, now),
+    // Through the one door every turn to Needs reconnecting takes, so the shop is told once (connect-whatsapp Q29).
+    lostAccess: async (id, now) => {
+      await connectionHealth.lost(id, CONNECTION_ERROR.REVOKED, now, (db) => channelConnectionRepository.markNeedsReconnect(id, CONNECTION_ERROR.REVOKED, now, db));
+    },
     claimLane: (id, holder, seconds) => connectionLaneRepository.claim(id, LANE.PUBLISH, holder, seconds),
     releaseLane: (id, holder) => connectionLaneRepository.release(id, LANE.PUBLISH, holder),
     media: instagramMedia,

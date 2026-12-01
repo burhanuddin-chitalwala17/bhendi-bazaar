@@ -89,6 +89,7 @@ export const REASON: Record<ConnectionError, (label: string) => string> = {
     `This ${label} account is already connected to another shop. An account can belong to one shop only; disconnect it there first.`,
   removed_in_app: (label) => `Bhendi Bazaar was removed inside ${label}, so the connection stopped.`,
   offboarded: () => "Your WhatsApp Business app was set up on another phone, so the connection stopped.",
+  setup_failed: () => "Meta connected your number but we couldn't finish setting it up. Nothing is half-done; try again.",
 };
 
 export const ACTION = {

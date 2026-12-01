@@ -159,7 +159,7 @@ describe.skipIf(!isDisposableDb)("WhatsApp sign-up (local db)", () => {
     const wa = await service(meta());
     expect(await wa.complete(await attempt(wa, orgId), result())).toBe("connected");
     const { prisma } = await import("@server/shared/prisma");
-    await prisma.channelConnection.updateMany({ where: { orgId, channel: "whatsapp" }, data: { state: "SETUP_FAILED" } });
+    await prisma.channelConnection.updateMany({ where: { orgId, channel: "whatsapp" }, data: { state: "SETUP_FAILED", accessToken: null } });
     expect(await wa.complete(await attempt(wa, orgId), result(OTHER_PHONE))).toBe("connected");
     expect(await row(orgId)).toMatchObject({ state: "SETTING_UP", externalPhoneId: OTHER_PHONE });
   });

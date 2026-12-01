@@ -6,6 +6,9 @@ import { registerSchedule } from "@server/shared/jobs/jobs.schedule";
 import { adminOrgService } from "@server/catalog/org.service";
 
 import { instagramConnection } from "./instagram-connection.service";
+import { whatsappConnection } from "./whatsapp-connection.service";
+import { whatsappSetup } from "./whatsapp-setup.service";
+import { whatsappSetupSpec } from "./whatsapp-setup.job";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelImportService } from "./channel-import.service";
 import { listingReadSpec } from "./listing-read.job";
@@ -98,6 +101,12 @@ export const channelsMaintainJob = registerJob({
       return null;
     });
     if (instagram) console.log(`[jobs] channels.maintain ${jobId}: instagram ${JSON.stringify(instagram)}`);
+    // WhatsApp numbers' health read, and any setup whose job was lost ended (connect-whatsapp D5, Q27).
+    const whatsapp = await whatsappConnection.maintain(isSuspended).catch((error: unknown) => {
+      console.error(`[channels] whatsapp pass failed: ${error instanceof Error ? error.name : "error"}`);
+      return null;
+    });
+    if (whatsapp) console.log(`[jobs] channels.maintain ${jobId}: whatsapp ${JSON.stringify(whatsapp)}`);
     // Stock sync's daily check, and a restart of the order check if its chain stopped (inventory-sync Q23).
     await enqueue(prisma, checkStockSpec, {});
     await enqueueLater(prisma, checkOrdersSpec, {}, { afterSeconds: 0, onePerSeconds: ORDERS_CHECK_EVERY_SECONDS });
@@ -145,6 +154,15 @@ export const channelsMaintainJob = registerJob({
 });
 
 registerSchedule(channelsMaintainJob, {}, CHANNELS_MAINTAIN_INTERVAL_SECONDS);
+
+/** A claimed WhatsApp number made ready (connect-whatsapp D3). A temporary failure throws, so the queue retries it. */
+export const whatsappSetupJob = registerJob({
+  ...whatsappSetupSpec,
+  handler: async ({ jobId, payload }) => {
+    const outcome = await whatsappSetup.run(payload.connectionId);
+    console.log(`[jobs] channels.whatsapp-setup ${jobId}: ${JSON.stringify({ connection: payload.connectionId, outcome })}`);
+  },
+});
 
 /** A settled listing's photos onto its product (product-merge D6). A photo that fails is counted, not retried here. */
 export const listingPhotosJob = registerJob({

@@ -1,6 +1,6 @@
 # Contracts — channels
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-01
 - **Covers:** `server/channels/*.types.ts`
 
 The channels shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -77,6 +77,15 @@ public ids), or `{ result }` when WhatsApp is not open. `POST /api/channels/what
 pop-up's session-info message; `kind` from `WHATSAPP_NUMBER_KIND`, coexistence or cloud), every
 field untrusted until the state is spent and Meta lists the number under the account for the
 exchanged token, and answers `{ result }`: `connected` means the number is claimed Setting up.
+
+Since connect-whatsapp unit 2 the setup job (`channels.whatsapp-setup`) ends the connection
+`CONNECTED` with its **`NumberHealthDTO`** (`numberHealth`: `displayNumber`, `displayName`, `quality` as
+Meta's GREEN/YELLOW/RED/UNKNOWN, `tier`, `paymentSet`), `NEEDS_RECONNECT`, or `SETUP_FAILED` holding no
+token and no number (`CONNECTION_ERROR.setup_failed`). On Connected it queues two shared jobs,
+`server/shared/jobs/whatsapp-handoff.job.ts`, each `{ orgId, connectionId }`:
+`campaigns.submit-starters` (handled by campaigns) and `channels.catalogue-begin` (handled by the
+WhatsApp catalogue). A connection turning Needs reconnecting emits the hub's `connection-needs-you`
+with facts `{ connectionId, platform, reason }`; it stays open while the connection still needs reconnecting.
 
 `CONNECT_RESULT` is a closed set (connected, cancelled, expired, other_session, other_shop,
 different_account, unreachable, full, unavailable, and since connect-instagram unit 1 personal); a client renders each with ux.md's copy and
