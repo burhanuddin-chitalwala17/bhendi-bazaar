@@ -24,6 +24,8 @@ export interface NewMessage {
   sentAt: Date;
   memberId?: string | null;
   sendAfter?: Date | null;
+  /** Reply buttons an automatic message offers (enquiry-autoreplies D7). */
+  buttons?: Prisma.InputJsonValue;
 }
 
 export interface StatusChange {
@@ -170,6 +172,27 @@ export interface AutomaticContextRow {
   automaticSince: number;
 }
 
+/** Automatic replies sent since a time, by the last part of their caller's key (enquiry-autoreplies ux: Success). */
+export const automaticCounts = {
+  async bySuffix(orgId: string, keyPrefix: string, suffixes: readonly string[], since: Date): Promise<Record<string, number>> {
+    const counts = await Promise.all(
+      suffixes.map((suffix) =>
+        prisma.message.count({
+          where: {
+            orgId,
+            author: MESSAGE_AUTHOR.AUTOMATIC,
+            // Only what the platform took: a greeting a member's reply cancelled answered nobody.
+            state: { in: [MESSAGE_STATE.SENT, MESSAGE_STATE.DELIVERED, MESSAGE_STATE.READ] },
+            sentAt: { gte: since },
+            dedupeKey: { startsWith: keyPrefix, endsWith: `:${suffix}` },
+          },
+        }),
+      ),
+    );
+    return Object.fromEntries(suffixes.map((suffix, i) => [suffix, counts[i]]));
+  },
+};
+
 export const automaticContext = {
   async of(orgId: string, dedupeKey: string, since: Date): Promise<AutomaticContextRow | null> {
     const row = await prisma.message.findFirst({
@@ -230,6 +253,7 @@ export interface SendRow {
   state: string | null;
   sendAfter: Date | null;
   sendAttempts: number;
+  buttons: Prisma.JsonValue | null;
   conversation: {
     connectionId: string;
     platform: string;
@@ -253,6 +277,7 @@ const SEND_SELECT = {
   state: true,
   sendAfter: true,
   sendAttempts: true,
+  buttons: true,
   conversation: {
     select: { connectionId: true, platform: true, kind: true, personKey: true, threadKey: true, postRef: true, lastInboundAt: true },
   },

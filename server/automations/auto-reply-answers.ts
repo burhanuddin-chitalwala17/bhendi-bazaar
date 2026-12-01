@@ -1,7 +1,7 @@
 import { RETURNS_PRESET_LABEL, type ReturnsPreset } from "@server/catalog/shop-details.types";
 import { WEEKDAYS, type ShopHours } from "@server/campaigns/campaigns.types";
 import { AUTOMATIONS_COPY as COPY } from "./automations-copy";
-import { GREETING_LANGUAGE, QUESTION, type AutoReplyQuestion, type GreetingLanguage, type QuestionId } from "./auto-replies.types";
+import { ANSWER_SOURCE, GREETING_LANGUAGE, QUESTION, type AnswerSource, TALK_BUTTON, questionButton, type AutoReplyQuestion, type GreetingLanguage, type QuestionId } from "./auto-replies.types";
 
 /** Pure words of automatic replies (enquiry-autoreplies D3, D4, D6): answers from the shop's live settings, the greeting, the away and handover lines. */
 
@@ -91,4 +91,61 @@ export function greetingText(input: { greeting: { en: string; hi: string }; lang
 /** "Someone will reply…" (R6): from the opening time outside hours, else as soon as they can. */
 export function handoverText(opening: { open: boolean; from: string | null }): string {
   return !opening.open && opening.from ? fill(COPY.handoverFrom, { time: opening.from }) : COPY.handover;
+}
+
+/** A tappable button: its label and the payload that comes back (D7). */
+export interface AutoButton {
+  payload: string;
+  title: string;
+}
+
+export const questionButtonOf = (id: QuestionId): AutoButton => ({ payload: questionButton(id), title: COPY.questions[id] });
+
+/** The greeting's buttons (R3): every question it can answer, then "Talk to the shop", which is always there (R6). */
+export function greetingButtons(offered: ReadonlyArray<{ id: QuestionId }>): AutoButton[] {
+  return [...offered.map(({ id }) => questionButtonOf(id)), { payload: TALK_BUTTON, title: COPY.talkToShop }];
+}
+
+/** The profile's starter questions (R8): those picked that can be answered now, in the shop's order; none while replies are off. */
+export function starterButtons(input: { enabled: boolean; picked: readonly QuestionId[]; offered: ReadonlyArray<{ id: QuestionId }> }): AutoButton[] {
+  if (!input.enabled) return [];
+  const offered = new Set(input.offered.map((q) => q.id));
+  return input.picked.filter((id) => offered.has(id)).map(questionButtonOf);
+}
+
+/** Where each question's answer is drawn from (D4, Q8). */
+export function sourceOf(id: QuestionId): AnswerSource {
+  switch (id) {
+    case QUESTION.RETURNS:
+      return ANSWER_SOURCE.RETURN_POLICY;
+    case QUESTION.WHERE:
+      return ANSWER_SOURCE.ADDRESS;
+    case QUESTION.HOW_TO_ORDER:
+      return ANSWER_SOURCE.STORE;
+    default:
+      return ANSWER_SOURCE.OWN_WORDS;
+  }
+}
+
+/** The shop's week in one line, days with the same hours run together: "Mon–Sat 10 am–9 pm"; null when no day has hours. */
+export function hoursLine(hours: ShopHours): string | null {
+  const runs: Array<{ from: number; to: number; span: string }> = [];
+  WEEKDAYS.forEach((day, i) => {
+    const today = hours[day];
+    if (!today) return;
+    const span = `${clock(today.open)}–${clock(today.close)}`;
+    const last = runs.at(-1);
+    if (last && last.to === i - 1 && last.span === span) last.to = i;
+    else runs.push({ from: i, to: i, span });
+  });
+  if (runs.length === 0) return null;
+  const days = (run: { from: number; to: number }) =>
+    run.from === run.to ? COPY.daysShort[WEEKDAYS[run.from]] : `${COPY.daysShort[WEEKDAYS[run.from]]}–${COPY.daysShort[WEEKDAYS[run.to]]}`;
+  return runs.map((run) => `${days(run)} ${run.span}`).join(", ");
+}
+
+/** The away line as the tab shows it: the first opening of the week stands for "when the shop opens next". */
+export function awayPreview(hours: ShopHours): string | null {
+  const first = WEEKDAYS.map((day) => hours[day]).find((day) => day !== null);
+  return first ? fill(COPY.away, { time: clock(first.open) }) : null;
 }

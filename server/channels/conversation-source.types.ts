@@ -69,6 +69,14 @@ export interface OutgoingMessage {
   window: ReplyWindowState;
   /** A private reply (inbox-instagram D3): the comment it answers, which addresses the DM instead of the person's id. */
   privateReplyTo: string | null;
+  /** Reply buttons under the text (enquiry-autoreplies D7); each source draws them its own way, within its limits. */
+  buttons?: readonly ReplyButton[];
+}
+
+/** A button the person can tap: its label, and what comes back as the message's `buttonPayload`. */
+export interface ReplyButton {
+  payload: string;
+  title: string;
 }
 
 export interface WindowInput {
@@ -94,6 +102,8 @@ export interface ConversationSource {
   setCommentHidden?(connectionId: string, commentId: string, hidden: boolean): Promise<void>;
   /** When a private reply to a comment made at `commentAt` stops being allowed; a platform that declares the action has it. */
   privateReplyClosesAt?(commentAt: Date): Date;
+  /** Questions shown before a person's first message (Instagram's ice breakers, enquiry-autoreplies D7); empty clears them. */
+  setStarterQuestions?(connectionId: string, items: readonly ReplyButton[]): Promise<void>;
 }
 
 /** What came of a hide or unhide: done, or the platform's reason in our words. */

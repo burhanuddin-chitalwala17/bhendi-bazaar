@@ -91,7 +91,11 @@ export const autoReplySettingsChange = z
     greetingEn: z.string().trim().min(1).max(GREETING_MAX).nullable().optional(),
     greetingHi: z.string().trim().min(1).max(GREETING_MAX).nullable().optional(),
     parts: autoReplyParts.optional(),
-    starterQuestions: z.array(z.enum(QUESTIONS as [QuestionId, ...QuestionId[]])).max(STARTER_QUESTIONS_MAX).optional(),
+    starterQuestions: z
+      .array(z.enum(QUESTIONS as [QuestionId, ...QuestionId[]]))
+      .max(STARTER_QUESTIONS_MAX)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .optional(),
     version: z.number().int().min(0),
   })
   .strict();
@@ -114,4 +118,73 @@ export interface AutoReplySettingsDTO {
   questions: AutoReplyQuestion[];
   starterQuestions: QuestionId[];
   version: number;
+}
+
+/** Where a question's answer comes from, as the settings tab names it (D4, Q8). */
+export const ANSWER_SOURCE = {
+  RETURN_POLICY: "return_policy",
+  ADDRESS: "address",
+  STORE: "store",
+  /** COD and delivery have no setting yet: only the shop's own words answer them (Q8). */
+  OWN_WORDS: "own_words",
+} as const;
+export type AnswerSource = (typeof ANSWER_SOURCE)[keyof typeof ANSWER_SOURCE];
+
+/** A button as the tab and Try it draw it. */
+export interface AutoButtonDTO {
+  payload: string;
+  title: string;
+}
+
+export interface AutoReplyQuestionView extends AutoReplyQuestion {
+  source: AnswerSource;
+  /** What a buyer is told, or null: then it is not offered and the tab says how to add one (ux: Partial). */
+  answer: string | null;
+}
+
+/** The Auto-replies tab (ux.md): the settings and everything read live around them. */
+export interface AutoRepliesTabDTO {
+  settings: AutoReplySettingsDTO;
+  questions: AutoReplyQuestionView[];
+  /** The greeting as a buyer sees it, in English, with its buttons. */
+  preview: { text: string; buttons: AutoButtonDTO[] };
+  /** "Mon–Sat 10 am–9 pm", or null when no day has hours. */
+  hoursLine: string | null;
+  /** The away line as it reads, or null when there are no hours to name. */
+  awayLine: string | null;
+  greetingDelaySeconds: number;
+  botPauseHours: number;
+  /** Connected platforms: none is ux's Not connected; Instagram shows the starter questions. */
+  connected: { instagram: boolean; whatsapp: boolean };
+  week: { answered: number; handedOver: number };
+}
+
+/** The greeting's wait and the pause after a member replies, as the tab's chips offer them (Q7, Q12). */
+export const GREETING_DELAY_CHOICES = [0, 30, 60] as const;
+export const BOT_PAUSE_CHOICES = [1, 2, 12] as const;
+
+export const autoReplyTimingChange = z
+  .object({
+    greetingDelaySeconds: z.union([z.literal(0), z.literal(30), z.literal(60)]).optional(),
+    botPauseHours: z.union([z.literal(1), z.literal(2), z.literal(12)]).optional(),
+  })
+  .strict();
+export type AutoReplyTimingChange = z.infer<typeof autoReplyTimingChange>;
+
+/** Try it (D8): a typed message or a tapped button, and what the pretend chat has seen so far. */
+export const autoReplyTry = z
+  .object({
+    text: z.string().trim().max(1_000).nullable(),
+    button: z.string().max(200).nullable(),
+    first: z.boolean(),
+    handedOver: z.boolean(),
+  })
+  .strict();
+export type AutoReplyTry = z.infer<typeof autoReplyTry>;
+
+export interface AutoReplyTryDTO {
+  replies: Array<{ text: string; buttons: AutoButtonDTO[] }>;
+  /** Seconds the greeting would wait, shown as "typing…"; null when the reply goes at once. */
+  waitSeconds: number | null;
+  handedOver: boolean;
 }

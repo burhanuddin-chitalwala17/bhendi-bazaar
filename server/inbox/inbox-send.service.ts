@@ -19,9 +19,11 @@ import {
   HOLD_SECONDS,
   INBOX_SEND_COPY,
   MAX_AUTO_ATTEMPTS,
+  replyButtons,
   type AutomaticPrivateReply,
   type PrivateReplyDTO,
   type PrivateReplyRefusal,
+  type ReplyButtons,
   type SentReplyDTO,
   type UndoneReplyDTO,
 } from "./inbox-send.types";
@@ -94,6 +96,12 @@ const dto = (row: Pick<SendRow, "id" | "state" | "sendAfter">): SentReplyDTO => 
   sendAfter: row.sendAfter?.toISOString() ?? null,
 });
 
+/** A row's buttons as the source takes them; a shape that no longer reads sends the words alone rather than nothing. */
+function buttonsOf(json: Prisma.JsonValue | null): ReplyButtons {
+  const parsed = replyButtons.safeParse(json ?? []);
+  return parsed.success ? parsed.data : [];
+}
+
 /** A free reply goes only where the platform allows one now (D3, Q7); the server checks, whatever the box showed. */
 function assertCanReply(target: ReplyTarget): void {
   if (!conversationSources.has(target.platform)) throw new ConflictError(INBOX_SEND_COPY.platformNotReady);
@@ -112,6 +120,7 @@ async function queueRow(input: {
   hold: boolean;
   /** An automatic reply that a member's reply, landed meanwhile, must cancel (enquiry-autoreplies Q2). */
   unlessPaused?: boolean;
+  buttons?: ReplyButtons;
 }): Promise<SentReplyDTO> {
   const { orgId, target } = input;
   const existing = await outboxRepository.findByDedupe(orgId, input.dedupeKey);
@@ -148,6 +157,7 @@ async function queueRow(input: {
         state,
         sentAt: now,
         sendAfter,
+        ...(input.buttons?.length ? { buttons: replyButtons.parse(input.buttons) } : {}),
       },
     ]);
     // A second tap racing the first: the first's row and job stand.
@@ -327,7 +337,7 @@ export const inboxSendService = {
    * An automatic reply (automations): no hold, no pause, Needs you untouched. `key` is the caller's
    * own idempotency key, so a re-run of its job sends once.
    */
-  async sendAutomatic(input: { orgId: string; conversationId: string; key: string; text: string; unlessPaused?: boolean }): Promise<SentReplyDTO> {
+  async sendAutomatic(input: { orgId: string; conversationId: string; key: string; text: string; unlessPaused?: boolean; buttons?: ReplyButtons }): Promise<SentReplyDTO> {
     const target = await conversationReplies.target(input.orgId, input.conversationId);
     if (!target) throw new NotFoundError(INBOX_SEND_COPY.conversationNotFound);
     assertCanReply(target);
@@ -341,6 +351,7 @@ export const inboxSendService = {
       mediaId: null,
       hold: false,
       unlessPaused: input.unlessPaused,
+      buttons: input.buttons,
     });
   },
 
@@ -473,6 +484,7 @@ export const inboxSendService = {
       imageUrl,
       window: window?.state ?? FREE_REPLY_WINDOWS[0],
       privateReplyTo,
+      buttons: buttonsOf(row.buttons),
     });
 
     switch (result.outcome) {

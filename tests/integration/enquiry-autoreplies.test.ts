@@ -1,12 +1,13 @@
 /**
- * Automatic replies against a real database (social-selling/enquiry-autoreplies units 1 and 2): the settings, the
- * sink's decision over what the inbox stored, and what it sends through a fake WhatsApp source.
+ * Automatic replies against a real database (social-selling/enquiry-autoreplies units 1 to 3): the settings, the
+ * sink's decision over what the inbox stored, what it sends through a fake WhatsApp source (buttons included), the
+ * starter questions, the settings tab and Try it.
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { isDisposableDb } from "../helpers/test-db";
-import type { ConversationRef, ConversationSource, OutgoingMessage } from "@server/channels/conversation-source.types";
+import type { ConversationRef, ConversationSource, OutgoingMessage, ReplyButton } from "@server/channels/conversation-source.types";
 import type { FactOf } from "@server/shared/social-events/facts";
 
 const RUN = Date.now();
@@ -25,6 +26,7 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
 
   const sends: OutgoingMessage[] = [];
   const typing: ConversationRef[] = [];
+  const starters: Array<{ connectionId: string; items: readonly ReplyButton[] }> = [];
   const fake: ConversationSource = {
     platform: "whatsapp",
     window: () => ({ state: "open", closesAt: null }),
@@ -36,6 +38,7 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
     typing: async (conversation) => void typing.push(conversation),
     fetchMedia: async () => ({ bytes: Buffer.alloc(0), mimeType: null }),
     actions: () => [],
+    setStarterQuestions: async (connectionId, items) => void starters.push({ connectionId, items }),
   };
 
   beforeAll(async () => {
@@ -63,6 +66,7 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
   beforeEach(() => {
     sends.length = 0;
     typing.length = 0;
+    starters.length = 0;
   });
 
   afterAll(async () => {
@@ -70,6 +74,8 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
     resetConversationSources();
     registerBuiltSources();
     await prisma.messagingSettings.deleteMany({ where: { orgId } });
+    await prisma.orgFeature.deleteMany({ where: { orgId } });
+    await prisma.$executeRawUnsafe(`DELETE FROM pgboss.job WHERE data->'payload'->>'orgId' = $1`, orgId);
     await prisma.adminLog.deleteMany({ where: { resourceId: orgId } });
     await prisma.autoReplyPending.deleteMany({ where: { orgId } });
     await prisma.autoReplySettings.deleteMany({ where: { orgId } });
@@ -126,6 +132,7 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
     expect(on).toMatchObject({ enabled: true, version: 1, starterQuestions: ["COD"] });
     await expect(replies.save(orgId, userId, { version: 0, enabled: false })).rejects.toMatchObject({ name: "ConflictError" });
     await expect(replies.save(orgId, userId, { version: 1, starterQuestions: ["COD", "WHERE", "RETURNS", "DELIVERY", "HOW_TO_ORDER"] })).rejects.toMatchObject({ name: "ZodError" });
+    await expect(replies.save(orgId, userId, { version: 1, starterQuestions: ["COD", "COD"] })).rejects.toMatchObject({ name: "ZodError" });
     expect(await prisma.adminLog.count({ where: { resourceId: orgId, action: "AUTO_REPLIES_SAVED" } })).toBe(1);
     expect((await replies.settings(orgId)).enabled).toBe(true);
   });
@@ -394,6 +401,135 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
       expect(botPausedUntil!.getTime() - before).toBeLessThan(2 * 3_600_000 + 60_000);
       sends.length = 0;
       expect(await sink(message(person, "exchange?"))).toEqual([]);
+    });
+  });
+  describe("buttons, starter questions, the tab and Try it (unit 3)", () => {
+    const COD_WORDS = "Yes, cash on delivery across Mumbai.";
+
+    beforeAll(async () => {
+      const { version } = await replies.settings(orgId);
+      await replies.save(orgId, userId, { version, enabled: true, parts: { questions: { COD: { wording: COD_WORDS } } } });
+    });
+
+    it("the greeting goes with a button per answerable question and Talk to the shop (spec A1, R3, Q9)", async () => {
+      const fact = message(`P-${randomUUID()}`, "hi");
+      await sink(fact);
+      expect(await replies.greet((await greetingFor(fact))!)).toBe(true);
+      await deliverQueued();
+      const greeting = sends.at(-1)!;
+      expect(greeting.buttons?.map((b) => b.title)).toEqual(["Cash on delivery", "Returns", "Where we are", "How to order", "Talk to the shop"]);
+      expect(greeting.buttons?.map((b) => b.payload)).toEqual(["AR:Q:COD", "AR:Q:RETURNS", "AR:Q:WHERE", "AR:Q:HOW_TO_ORDER", "AR:TALK"]);
+      // Delivery has no answer (Q8): never a button.
+      expect(greeting.buttons?.some((b) => b.title === "Delivery")).toBe(false);
+    });
+
+    it("an answer and the handover go without buttons", async () => {
+      const person = `P-${randomUUID()}`;
+      await greeted(person);
+      await sink(message(person, null, { buttonPayload: "AR:Q:COD" }));
+      expect(sends.at(-1)).toMatchObject({ text: COD_WORDS });
+      expect(sends.at(-1)!.buttons ?? []).toEqual([]);
+    });
+
+    it("sets the picked starter questions that can be answered, and tapping one is answered (spec A5, R8)", async () => {
+      await prisma.orgFeature.upsert({ where: { orgId_feature: { orgId, feature: "social_selling" } }, create: { orgId, feature: "social_selling", enabled: true }, update: { enabled: true } });
+      const { version } = await replies.settings(orgId);
+      await replies.save(orgId, userId, { version, starterQuestions: ["DELIVERY", "COD", "WHERE"] });
+      const [{ n }] = await prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT count(*) AS "n" FROM pgboss.job WHERE "data"->>'type' = 'automations.starter-questions' AND "data"->'payload'->>'orgId' = ${orgId}`;
+      expect(Number(n)).toBeGreaterThan(0);
+      expect(await replies.pushStarterQuestions(orgId)).toBe(1);
+      expect(starters.at(-1)).toEqual({ connectionId: wa, items: [{ payload: "AR:Q:COD", title: "Cash on delivery" }, { payload: "AR:Q:WHERE", title: "Where we are" }] });
+      // A starter question's tap arrives as its payload, before any greeting: answered at once.
+      expect(await sink(message(`P-${randomUUID()}`, "Cash on delivery", { buttonPayload: "AR:Q:COD" }))).toEqual([COD_WORDS]);
+    });
+
+    it("a run that read an older save sets again once its call has landed, so the newest list wins (Q11)", async () => {
+      const { version } = await replies.settings(orgId);
+      let saved = false;
+      fake.setStarterQuestions = async (connectionId, items) => {
+        starters.push({ connectionId, items });
+        // A newer save lands while this run's call is in flight.
+        if (!saved) {
+          saved = true;
+          await replies.save(orgId, userId, { version, starterQuestions: ["WHERE"] });
+        }
+      };
+      await replies.pushStarterQuestions(orgId);
+      fake.setStarterQuestions = async (connectionId, items) => void starters.push({ connectionId, items });
+      expect(starters.at(-1)?.items).toEqual([{ payload: "AR:Q:WHERE", title: "Where we are" }]);
+    });
+
+    it("clears the starter questions while replies are off or Social selling is not held (R1)", async () => {
+      await prisma.orgFeature.update({ where: { orgId_feature: { orgId, feature: "social_selling" } }, data: { enabled: false } });
+      await replies.pushStarterQuestions(orgId);
+      expect(starters.at(-1)?.items).toEqual([]);
+      await prisma.orgFeature.update({ where: { orgId_feature: { orgId, feature: "social_selling" } }, data: { enabled: true } });
+      const { version } = await replies.settings(orgId);
+      const off = await replies.save(orgId, userId, { version, enabled: false });
+      await replies.pushStarterQuestions(orgId);
+      expect(starters.at(-1)?.items).toEqual([]);
+      await replies.save(orgId, userId, { version: off.version, enabled: true });
+    });
+
+    it("Try it answers like the real thing and sends nothing (D8)", async () => {
+      const before = await prisma.message.count({ where: { orgId } });
+      const hi = await replies.tryIt(orgId, { text: "hi", button: null, first: true, handedOver: false });
+      expect(hi.replies).toHaveLength(1);
+      expect(hi.replies[0].text).toContain("Welcome to Niqab Boutique");
+      expect(hi.replies[0].buttons.at(-1)).toEqual({ payload: "AR:TALK", title: "Talk to the shop" });
+      expect(hi.waitSeconds).toBeGreaterThan(0);
+      const cod = await replies.tryIt(orgId, { text: null, button: "AR:Q:COD", first: false, handedOver: false });
+      expect(cod).toEqual({ replies: [{ text: COD_WORDS, buttons: [] }], waitSeconds: null, handedOver: false });
+      const talk = await replies.tryIt(orgId, { text: null, button: "AR:TALK", first: false, handedOver: false });
+      expect(talk.handedOver).toBe(true);
+      expect(talk.replies[0].text).toMatch(/^Thanks! Someone from the shop will reply/);
+      expect((await replies.tryIt(orgId, { text: "anything else", button: null, first: false, handedOver: true })).replies).toEqual([]);
+      expect(await prisma.message.count({ where: { orgId } })).toBe(before);
+      expect(sends).toEqual([]);
+    });
+
+    it("Try it answers before the shop turns replies on (ux journey 8)", async () => {
+      const { version } = await replies.settings(orgId);
+      const off = await replies.save(orgId, userId, { version, enabled: false });
+      const cod = await replies.tryIt(orgId, { text: null, button: "AR:Q:COD", first: false, handedOver: false });
+      await replies.save(orgId, userId, { version: off.version, enabled: true });
+      expect(cod.replies).toEqual([{ text: COD_WORDS, buttons: [] }]);
+    });
+
+    it("the tab reads each answer's source live, the hours, the week's figures and what is connected (ux)", async () => {
+      const tab = await replies.tab(orgId);
+      const by = Object.fromEntries(tab.questions.map((q) => [q.id, q]));
+      expect(by.DELIVERY).toMatchObject({ source: "own_words", answer: null });
+      expect(by.COD).toMatchObject({ source: "own_words", answer: COD_WORDS });
+      expect(by.RETURNS.source).toBe("return_policy");
+      expect(by.WHERE.answer).toContain("Bhendi Bazaar, Mumbai");
+      expect(tab.hoursLine).toBe("Mon–Sat 10 am–9 pm");
+      expect(tab.awayLine).toBe("We're closed now and reply from 10 am.");
+      expect(tab.preview.buttons.at(-1)?.title).toBe("Talk to the shop");
+      expect(tab.connected).toEqual({ instagram: false, whatsapp: true });
+      expect(tab.week.answered).toBeGreaterThan(0);
+      expect(tab.week.handedOver).toBeGreaterThan(0);
+    });
+
+    it("the week's figures count only replies the platform took", async () => {
+      const person = `P-${randomUUID()}`;
+      await greeted(person);
+      const before = (await replies.tab(orgId)).week.answered;
+      const cod = message(person, null, { buttonPayload: "AR:Q:COD" });
+      await intake.messages([cod], true);
+      await replies.messages([cod]);
+      expect((await replies.tab(orgId)).week.answered).toBe(before);
+      await deliverQueued();
+      expect((await replies.tab(orgId)).week.answered).toBe(before + 1);
+    });
+
+    it("the wait and the pause chips save to Messaging settings, only their values (Q7, Q12)", async () => {
+      const tab = await replies.saveTiming(orgId, userId, { greetingDelaySeconds: 60, botPauseHours: 2 });
+      expect(tab).toMatchObject({ greetingDelaySeconds: 60, botPauseHours: 2 });
+      expect(await messaging.get(orgId)).toMatchObject({ greetingDelaySeconds: 60, botPauseHours: 2 });
+      await expect(replies.saveTiming(orgId, userId, { botPauseHours: 5 })).rejects.toMatchObject({ name: "ZodError" });
+      await replies.saveTiming(orgId, userId, { greetingDelaySeconds: 30 });
     });
   });
 });

@@ -2837,6 +2837,8 @@ model Message {
   sentAt            DateTime?
   /// A comment the shop hid on the platform (inbox-instagram D4); deleting stays in the platform's app.
   hidden            Boolean      @default(false)
+  /// Reply buttons an automatic message offers (enquiry-autoreplies D7): `[{payload, title}]`, the shop's own labels, never the person's words.
+  buttons           Json?
   /// Taken afresh from its sequence on every write: an open thread's cursor.
   changeSeq         BigInt       @default(autoincrement())
   createdAt         DateTime     @default(now())

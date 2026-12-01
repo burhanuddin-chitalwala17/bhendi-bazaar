@@ -60,7 +60,19 @@ const CONVERSATIONS_PER_PAGE = 25;
 /** Who a Send API message goes to: the person's scoped id, or the comment a private reply answers. */
 export type InstagramRecipient = { id: string } | { comment_id: string };
 
-export type InstagramOutgoing = { text: string } | { attachment: { type: "image"; payload: { url: string } } };
+export interface InstagramQuickReply {
+  content_type: "text";
+  title: string;
+  payload: string;
+}
+
+export type InstagramOutgoing = { text: string; quick_replies?: InstagramQuickReply[] } | { attachment: { type: "image"; payload: { url: string } } };
+
+/** An ice breaker on the account's profile: the question shown and what its tap carries back. */
+export interface InstagramIceBreaker {
+  question: string;
+  payload: string;
+}
 
 export function instagramMessaging(graph: GraphClient = createGraphClient({ appSecret: instagramAppSecret })) {
   return {
@@ -140,6 +152,42 @@ export function instagramMessaging(graph: GraphClient = createGraphClient({ appS
         conversations: data.data.map((c) => ({ id: c.id, updatedAt: new Date(c.updated_time), messages: c.messages?.data ?? [] })),
         after: data.paging?.next ? (data.paging.cursors?.after ?? null) : null,
       };
+    },
+
+    /**
+     * The profile's ice breakers (enquiry-autoreplies D7): replaced whole, or removed when there are none.
+     * Setting the same list twice changes nothing, so a lost answer is a plain failure the job retries.
+     */
+    async setIceBreakers(token: string, items: readonly InstagramIceBreaker[], connectionId: string): Promise<void> {
+      if (items.length === 0) {
+        await graph.call(
+          {
+            host: "instagram",
+            method: "DELETE",
+            path: "/me/messenger_profile",
+            step: "ig.clear-ice-breakers",
+            token,
+            body: { platform: "instagram", fields: ["ice_breakers"] },
+            mayHaveTakenEffect: false,
+            context: { connectionId },
+          },
+          ANY,
+        );
+        return;
+      }
+      await graph.call(
+        {
+          host: "instagram",
+          method: "POST",
+          path: "/me/messenger_profile",
+          step: "ig.set-ice-breakers",
+          token,
+          body: { platform: "instagram", ice_breakers: [{ call_to_actions: items.map(({ question, payload }) => ({ question, payload })), locale: "default" }] },
+          mayHaveTakenEffect: false,
+          context: { connectionId },
+        },
+        ANY,
+      );
     },
 
     /** Seen and typing: a courtesy, safe to lose. */

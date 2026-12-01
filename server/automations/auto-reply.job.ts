@@ -21,3 +21,16 @@ export const autoReplyGreetSpec: JobSpec<AutoReplyGreetPayload> = {
   schema: autoReplyGreetPayload,
   group: (payload) => payload.orgId,
 };
+
+export const starterQuestionsPayload = z.object({ orgId: z.string() });
+export type StarterQuestionsPayload = z.infer<typeof starterQuestionsPayload>;
+
+/**
+ * The shop's starter questions set on its profiles (enquiry-autoreplies D7). The job reads the settings when it
+ * runs, so a run after a newer save sets the newer list. Its handler is in `automations.jobs.ts`.
+ */
+export const starterQuestionsSpec: JobSpec<StarterQuestionsPayload> = {
+  type: "automations.starter-questions",
+  schema: starterQuestionsPayload,
+  group: (payload) => payload.orgId,
+};

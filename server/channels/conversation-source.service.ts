@@ -10,6 +10,7 @@ import type {
   ConversationSource,
   InboxTabNote,
   OutgoingMessage,
+  ReplyButton,
   ReplyWindow,
   SendOutcome,
   WindowInput,
@@ -115,6 +116,29 @@ export const conversationSources = {
       console.error(JSON.stringify({ scope: "channels.conversation-media", connectionId, error: (error as Error)?.name ?? "Error" }));
       return null;
     }
+  },
+
+  /**
+   * The shop's starter questions on every connected platform that shows them (enquiry-autoreplies D7): replaced
+   * whole, empty clears them. Idempotent, so no lease. A platform that is busy or down throws for the job to retry;
+   * any other refusal is logged and left, since the next save sets the list again.
+   */
+  async setStarterQuestions(orgId: string, items: readonly ReplyButton[]): Promise<number> {
+    let set = 0;
+    for (const source of sources.values()) {
+      if (!source.setStarterQuestions) continue;
+      const connection = await channelConnectionRepository.find(orgId, source.platform as ConnectionChannel);
+      if (!connection || connection.state !== CONNECTION_STATE.CONNECTED) continue;
+      try {
+        await source.setStarterQuestions(connection.id, items);
+        set += 1;
+      } catch (error) {
+        const code = error instanceof MetaError ? error.code : null;
+        if (code === SOCIAL_ERROR.UNAVAILABLE || code === SOCIAL_ERROR.RATE_LIMITED) throw error;
+        console.error(JSON.stringify({ scope: "channels.starter-questions", connectionId: connection.id, error: code ?? (error as Error)?.name ?? "Error" }));
+      }
+    }
+    return set;
   },
 
   /** "typing…" in a thread (enquiry-autoreplies D3): a courtesy, safe to lose, so it never throws and takes no lease. */

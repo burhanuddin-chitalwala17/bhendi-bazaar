@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerFor, greetingText, handoverText, languageOf, offeredQuestions, openingOf, sourcedAnswer, type AnswerSources } from "@server/automations/auto-reply-answers";
+import { answerFor, awayPreview, greetingButtons, greetingText, hoursLine, sourceOf, starterButtons, handoverText, languageOf, offeredQuestions, openingOf, sourcedAnswer, type AnswerSources } from "@server/automations/auto-reply-answers";
 import { DEFAULT_KEYWORDS } from "@server/automations/auto-reply-rules";
 import { QUESTIONS, type AutoReplyQuestion } from "@server/automations/auto-replies.types";
 import type { ShopHours } from "@server/campaigns/campaigns.types";
@@ -75,5 +75,43 @@ describe("answers from the shop's own settings (spec A2, R4, Q3, Q8)", () => {
     expect(offeredQuestions(questions(), SOURCES).map((q) => q.id)).toEqual(["RETURNS", "WHERE", "HOW_TO_ORDER"]);
     expect(offeredQuestions(questions({ WHERE: { enabled: false }, COD: { wording: "Yes." } }), SOURCES).map((q) => q.id)).toEqual(["COD", "RETURNS", "HOW_TO_ORDER"]);
     expect(offeredQuestions(questions(), NONE)).toEqual([]);
+  });
+});
+
+describe("buttons and the profile's starter questions (unit 3; spec A1, A5, R3, R8, D7)", () => {
+  it("the greeting's buttons are the answerable questions, then always Talk to the shop", () => {
+    expect(greetingButtons([{ id: "COD" }, { id: "WHERE" }])).toEqual([
+      { payload: "AR:Q:COD", title: "Cash on delivery" },
+      { payload: "AR:Q:WHERE", title: "Where we are" },
+      { payload: "AR:TALK", title: "Talk to the shop" },
+    ]);
+    expect(greetingButtons([])).toEqual([{ payload: "AR:TALK", title: "Talk to the shop" }]);
+  });
+
+  it("every label fits WhatsApp's 20 characters", () => {
+    for (const button of greetingButtons(QUESTIONS.map((id) => ({ id })))) expect(button.title.length).toBeLessThanOrEqual(20);
+  });
+
+  it("starter questions are the picked ones that can be answered, in the shop's order; none while off", () => {
+    const offered = [{ id: "COD" as const }, { id: "RETURNS" as const }];
+    expect(starterButtons({ enabled: true, picked: ["RETURNS", "DELIVERY", "COD"], offered }).map((b) => b.payload)).toEqual(["AR:Q:RETURNS", "AR:Q:COD"]);
+    expect(starterButtons({ enabled: false, picked: ["RETURNS"], offered })).toEqual([]);
+  });
+});
+
+describe("the settings tab's lines (unit 3; ux journeys 3, 4)", () => {
+  it("runs days with the same hours together", () => {
+    expect(hoursLine(MON_SAT)).toBe("Mon–Sat 10 am–9 pm");
+    expect(hoursLine({ ...MON_SAT, WED: null, SUN: { open: "11:30", close: "14:00" } })).toBe("Mon–Tue 10 am–9 pm, Thu–Sat 10 am–9 pm, Sun 11:30 am–2 pm");
+    expect(hoursLine({ MON: null, TUE: null, WED: null, THU: null, FRI: null, SAT: null, SUN: null })).toBeNull();
+  });
+
+  it("previews the away line from the week's first opening, and promises no time without hours", () => {
+    expect(awayPreview(MON_SAT)).toBe("We're closed now and reply from 10 am.");
+    expect(awayPreview({ MON: null, TUE: null, WED: null, THU: null, FRI: null, SAT: null, SUN: null })).toBeNull();
+  });
+
+  it("names where each answer comes from: COD and delivery only from the shop's own words (Q8)", () => {
+    expect(QUESTIONS.map(sourceOf)).toEqual(["own_words", "return_policy", "own_words", "address", "store"]);
   });
 });

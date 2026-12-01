@@ -227,3 +227,43 @@ describe("A hide Instagram declined", () => {
     await expect(source.setCommentHidden!("conn-1", "178-c", true)).rejects.toThrow("unexpected shape");
   });
 });
+
+describe("Instagram's buttons and ice breakers (enquiry-autoreplies unit 3; D7, spec A5)", () => {
+  it("sends a message's buttons as quick replies, labels cut to Instagram's 20 characters", async () => {
+    const { seen, source } = harness();
+    await source.send(dm({ text: "Hi! How can we help?", buttons: [{ payload: "AR:Q:COD", title: "Cash on delivery" }, { payload: "AR:TALK", title: "Talk to the shop right now please" }] }));
+    expect(seen[0].body?.message).toEqual({
+      text: "Hi! How can we help?",
+      quick_replies: [
+        { content_type: "text", title: "Cash on delivery", payload: "AR:Q:COD" },
+        { content_type: "text", title: "Talk to the shop rig", payload: "AR:TALK" },
+      ],
+    });
+  });
+
+  it("a message without buttons carries no quick_replies field", async () => {
+    const { seen, source } = harness();
+    await source.send(dm({ buttons: [] }));
+    expect(seen[0].body?.message).toEqual({ text: "Yes, size M is in stock." });
+  });
+
+  it("sets up to four ice breakers on the profile, and clears them when there are none", async () => {
+    const { seen, source } = harness(() => Response.json({ result: "success" }));
+    const five = ["COD", "RETURNS", "DELIVERY", "WHERE", "HOW_TO_ORDER"].map((id) => ({ payload: `AR:Q:${id}`, title: id }));
+    await source.setStarterQuestions!("conn-1", five);
+    expect(seen[0]).toMatchObject({ method: "POST", path: "/v26.0/me/messenger_profile", auth: "Bearer IGtoken-1" });
+    expect(seen[0].body).toEqual({
+      platform: "instagram",
+      ice_breakers: [{ locale: "default", call_to_actions: five.slice(0, 4).map(({ payload, title }) => ({ question: title, payload })) }],
+    });
+    await source.setStarterQuestions!("conn-1", []);
+    expect(seen[1]).toMatchObject({ method: "DELETE", path: "/v26.0/me/messenger_profile" });
+    expect(seen[1].body).toEqual({ platform: "instagram", fields: ["ice_breakers"] });
+  });
+
+  it("a lost token sets nothing", async () => {
+    const { seen, source } = harness();
+    await expect(source.setStarterQuestions!("conn-gone", [])).rejects.toMatchObject({ code: SOCIAL_ERROR.AUTH });
+    expect(seen).toHaveLength(0);
+  });
+});

@@ -9,12 +9,13 @@ import {
   type ConversationRef,
   type ConversationSource,
   type OutgoingMessage,
+  type ReplyButton,
   type ReplyWindow,
   type WindowInput,
 } from "../conversation-source.types";
 import { MetaError } from "../providers/meta/errors";
 import { createGraphClient, type GraphClient } from "../providers/meta/graph-client";
-import { instagramMessaging, type InstagramOutgoing } from "../providers/meta/instagram-messaging";
+import { instagramMessaging, type InstagramOutgoing, type InstagramQuickReply } from "../providers/meta/instagram-messaging";
 import { META_LIMITS } from "../providers/meta/meta-limits";
 import { instagramAppSecret } from "../providers/meta/settings";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "../social/types";
@@ -51,6 +52,20 @@ export function instagramWindow(input: WindowInput): ReplyWindow {
 }
 
 /** The top comment a comment thread is keyed on (inbox-core D1). */
+const INSTAGRAM_ICE_BREAKERS_MAX = META_LIMITS.instagramIceBreakers.value;
+
+/** Buttons as Instagram's quick replies, within its count and label limits; none is no field at all. */
+function quickReplies(buttons: readonly ReplyButton[] | undefined): { quick_replies?: InstagramQuickReply[] } {
+  if (!buttons?.length) return {};
+  return {
+    quick_replies: buttons.slice(0, META_LIMITS.instagramQuickReplies.value).map(({ title, payload }) => ({
+      content_type: "text",
+      title: title.slice(0, META_LIMITS.instagramQuickReplyTitle.value),
+      payload,
+    })),
+  };
+}
+
 const topCommentOf = (ref: ConversationRef) => ref.threadKey.replace(/^comment:/, "");
 
 async function liveToken(connectionId: string): Promise<string | null> {
@@ -121,7 +136,7 @@ export function instagramConversationSource(
       const outgoing: InstagramOutgoing | null = message.imageUrl
         ? { attachment: { type: "image", payload: { url: message.imageUrl } } }
         : message.text
-          ? { text: message.text }
+          ? { text: message.text, ...quickReplies(message.buttons) }
           : null;
       if (!outgoing) throw new MetaError(SOCIAL_ERROR.REFUSED, "ig.send-empty");
 
@@ -149,6 +164,11 @@ export function instagramConversationSource(
         }
         throw error;
       }
+    },
+
+    async setStarterQuestions(connectionId, items) {
+      const access = await token(connectionId, "ig.set-ice-breakers");
+      await messaging.setIceBreakers(access, items.slice(0, INSTAGRAM_ICE_BREAKERS_MAX).map(({ title, payload }) => ({ question: title, payload })), connectionId);
     },
 
     async markRead(conversation) {

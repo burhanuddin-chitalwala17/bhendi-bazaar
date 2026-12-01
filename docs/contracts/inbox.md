@@ -96,6 +96,11 @@ source, a courtesy that never throws (channels' `conversationSources.typing(orgI
 reply now pauses automatic replies for the shop's `botPauseHours`, read from campaigns' `messagingSettingsService`
 (enquiry Q5, Q7); the constant `BOT_PAUSE_HOURS` is gone.
 
+Enquiry-autoreplies unit 3 adds `sendAutomatic`'s optional **`buttons`** (**`ReplyButtons`**, `replyButtons` in
+`inbox-send.types.ts`: up to 13 `{ payload, title }`), kept on the row's new `Message.buttons` and handed to the source
+at send; and **`inboxRead.automaticReplyCounts(orgId, suffixes, since)`**: automatic replies since a time, by the last
+part of their caller's key.
+
 ## Instagram's comment actions (inbox-instagram unit 2)
 
 `POST /api/org/{orgId}/inbox/conversations/{id}/actions` takes `conversationActionSchema`
@@ -138,4 +143,8 @@ the inbox reaches it only through `conversationSources` (`.has`, `.window`, `.se
 `.privateReplyClosesAt`, `.setCommentHidden`, `.fetchMedia`, which answers an `ActionOutcome`, `.tabNotes`),
 which answers a `SendOutcome` (`sent` with the platform's id, `busy`, `not-sent` with a `SOCIAL_ERROR`, `uncertain`)
 and never throws a platform's error. `ReplyWindow` is `REPLY_WINDOW` (`open`, `human_agent`, `template_only`, `shut`)
-and `closesAt`; a free reply goes only in `FREE_REPLY_WINDOWS`.
+and `closesAt`; a free reply goes only in `FREE_REPLY_WINDOWS`. `OutgoingMessage.buttons` (enquiry-autoreplies D7) carries
+**`ReplyButton`**s `{ payload, title }`; each source draws them within its own limits (Instagram: quick replies, 13,
+titles cut to 20). An optional **`setStarterQuestions(connectionId, items)`** sets the profile's questions (Instagram's
+ice breakers, 4); `conversationSources.setStarterQuestions(orgId, items)` calls it for each connected platform that has
+it, throwing only a busy or down platform for the job to retry.

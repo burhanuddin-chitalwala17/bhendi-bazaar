@@ -88,6 +88,27 @@ export const META_LIMITS = {
     source: "INTEGRATIONS.md › What an inbox receives and may do (checked 2026-11-21)",
     checked: "2026-11-21",
   },
+  /** Quick replies under one Instagram message. */
+  instagramQuickReplies: {
+    value: 13,
+    unit: "buttons / message",
+    source: "developers.facebook.com Instagram Platform › Messaging API › Quick Replies",
+    checked: "2026-12-01",
+  },
+  /** A quick reply's label, in characters; a longer one is cut by Instagram. */
+  instagramQuickReplyTitle: {
+    value: 20,
+    unit: "characters",
+    source: "developers.facebook.com Instagram Platform › Messaging API › Quick Replies",
+    checked: "2026-12-01",
+  },
+  /** Ice breakers on an Instagram profile. */
+  instagramIceBreakers: {
+    value: 4,
+    unit: "questions",
+    source: "developers.facebook.com Instagram Platform › Messaging API › Ice Breakers",
+    checked: "2026-12-01",
+  },
 } as const satisfies Record<string, MetaLimit>;
 
 /**

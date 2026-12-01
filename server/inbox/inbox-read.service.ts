@@ -3,7 +3,7 @@ import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { seal } from "@server/shared/seal/seal";
 import { conversationCare, conversationReplies, conversationRepository, type ConversationRow } from "./conversation.repository";
-import { automaticContext, messageRepository, outboxRepository, type MessageRow } from "./message.repository";
+import { automaticContext, automaticCounts, messageRepository, outboxRepository, type MessageRow } from "./message.repository";
 import { socialOwners } from "@server/channels/social-owners.service";
 import { FACT_PLATFORMS } from "@server/shared/social-events/facts";
 import { automaticKey, CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, messageKey, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
@@ -160,6 +160,11 @@ export const inboxRead = {
   /** Whether an automatic reply under the caller's key is already in the thread (enquiry-autoreplies D3). */
   async hasAutomaticReply(orgId: string, key: string): Promise<boolean> {
     return (await outboxRepository.findByDedupe(orgId, automaticKey(orgId, key))) !== null;
+  },
+
+  /** How many automatic replies whose key ends in each word went since `since` (enquiry-autoreplies ux: Success). */
+  async automaticReplyCounts(orgId: string, suffixes: readonly string[], since: Date): Promise<Record<string, number>> {
+    return await automaticCounts.bySuffix(orgId, automaticKey(orgId, ""), suffixes, since);
   },
 
   async forAutomaticReply(orgId: string, platform: InboxPlatform, messageId: string, since: Date): Promise<AutomaticReplyContext | null> {

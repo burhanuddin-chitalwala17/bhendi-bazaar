@@ -50,6 +50,10 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "GET /api/org/[orgId]/posts/[id]/comment-activity": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/comment-rules/[id]/pause": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/comment-rules/[id]/resume": { feature: FEATURE.SOCIAL_SELLING },
+  "GET /api/org/[orgId]/inbox/auto-replies": { feature: FEATURE.SOCIAL_SELLING },
+  "PATCH /api/org/[orgId]/inbox/auto-replies": { feature: FEATURE.SOCIAL_SELLING },
+  "PATCH /api/org/[orgId]/inbox/auto-replies/timing": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/inbox/auto-replies/try": { feature: FEATURE.SOCIAL_SELLING },
 
   "GET /api/org/[orgId]/inbox/conversations": { feature: FEATURE.SOCIAL_SELLING },
   "GET /api/org/[orgId]/inbox/conversations/[id]": { feature: FEATURE.SOCIAL_SELLING },
@@ -215,6 +219,10 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   },
   "automations.greet": {
     core: "Sends a greeting the inbound-message sink decided on seconds before, as inbox.send finishes a reply already pressed; automatic replies themselves are the shop's switch (enquiry-autoreplies Q1).",
+  },
+  "automations.starter-questions": {
+    feature: FEATURE.SOCIAL_SELLING,
+    how: "autoReplyService.pushStarterQuestions clears the profile's questions for a shop without Social selling rather than offering answers it no longer sends.",
   },
   "channels.meta-retention": { core: "Deletes raw events past 30 days for every account: a promise to the people in them, whatever the plan." },
   "channels.meta-sweep": { core: "Re-asks drains and deletion requests a lost job left behind; each does only what was already owed." },

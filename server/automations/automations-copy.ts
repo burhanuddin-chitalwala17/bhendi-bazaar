@@ -24,10 +24,14 @@ export const AUTOMATIONS_COPY = {
   onDay: "{time} on {day}",
   am: "am",
   pm: "pm",
+  daysShort: { MON: "Mon", TUE: "Tue", WED: "Wed", THU: "Thu", FRI: "Fri", SAT: "Sat", SUN: "Sun" },
   days: { MON: "Monday", TUE: "Tuesday", WED: "Wednesday", THU: "Thursday", FRI: "Friday", SAT: "Saturday", SUN: "Sunday" },
   /** Answers drawn from the shop's own settings (D4, Q3); a question with none is never offered. */
   answerReturns: "Returns: {promise}.",
   answerReturnsNote: "Returns: {promise}. {note}",
   answerWhere: "You'll find us at {location}.",
   answerHowToOrder: "Pick what you like on our shop and order there: {url}",
+  /** Button labels under the greeting and on Instagram's profile (D7, ux.md copy deck); WhatsApp's cap is 20 characters. */
+  questions: { COD: "Cash on delivery", RETURNS: "Returns", DELIVERY: "Delivery", WHERE: "Where we are", HOW_TO_ORDER: "How to order" },
+  talkToShop: "Talk to the shop",
 } as const;

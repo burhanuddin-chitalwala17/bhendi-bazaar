@@ -63,11 +63,12 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "read once per send.",
   },
   "server/automations/auto-reply.service.ts": {
-    domains: ["campaigns", "catalog", "channels", "inbox"],
+    domains: ["campaigns", "catalog", "channels", "inbox", "subscriptions"],
     why:
-      "Automatic replies are the orchestration the TRD names (enquiry-autoreplies D2-D6): channels says whose account " +
-      "it is, inbox what the chat holds and sends, catalog's Shop details are the answers' source (Q3), and campaigns' " +
-      "Messaging settings hold the hours, the delay and the pause (Q7). Each is one public read or command.",
+      "Automatic replies are the orchestration the TRD names (enquiry-autoreplies D2-D7): channels says whose account " +
+      "it is and sets the profile's starter questions, inbox what the chat holds and sends, catalog's Shop details are the " +
+      "answers' source (Q3), campaigns' Messaging settings hold the hours, the delay and the pause (Q7), and subscriptions " +
+      "says whether the shop still holds Social selling before its profile offers answers. Each is one public read or command.",
   },
   "server/content/caption.service.ts": {
     domains: ["catalog", "listing", "payouts", "promotions"],

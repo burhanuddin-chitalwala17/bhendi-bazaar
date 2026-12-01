@@ -1,7 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { messagingSettingsService } from "@server/campaigns/messaging-settings.service";
 import { shopDetailsService } from "@server/catalog/shop-details.service";
+import { conversationSources } from "@server/channels/conversation-source.service";
 import { socialOwners } from "@server/channels/social-owners.service";
+import { featureAccessService } from "@server/subscriptions/feature-access.service";
+import { FEATURE } from "@server/subscriptions/feature-access.types";
 import { inboxRead } from "@server/inbox/inbox-read.service";
 import { inboxSendService } from "@server/inbox/inbox-send.service";
 import { inboxWaiting } from "@server/inbox/inbox-waiting.service";
@@ -12,23 +15,42 @@ import { ConflictError, NotFoundError } from "@server/shared/domain-error";
 import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
 import { ROUTES } from "@server/shared/routes";
-import type { FactOf } from "@server/shared/social-events/facts";
+import { FACT_PLATFORMS, type FactOf } from "@server/shared/social-events/facts";
 import { PermanentFactError } from "@server/shared/social-events/sinks";
 import { AUTOMATIONS_COPY } from "./automations-copy";
-import { answerFor, greetingText, handoverText, languageOf, offeredQuestions, openingOf, type AnswerSources } from "./auto-reply-answers";
-import { autoReplyGreetSpec, type AutoReplyGreetPayload } from "./auto-reply.job";
+import {
+  answerFor,
+  awayPreview,
+  greetingButtons,
+  greetingText,
+  handoverText,
+  hoursLine,
+  languageOf,
+  offeredQuestions,
+  openingOf,
+  sourceOf,
+  starterButtons,
+  type AnswerSources,
+  type AutoButton,
+} from "./auto-reply-answers";
+import { autoReplyGreetSpec, starterQuestionsSpec, type AutoReplyGreetPayload } from "./auto-reply.job";
 import { autoReplyPendingRepository } from "./auto-reply-pending.repository";
 import { decide, DEFAULT_KEYWORDS } from "./auto-reply-rules";
 import { autoReplySettingsRepository, type AutoReplySettingsRow } from "./auto-reply-settings.repository";
 import {
   autoReplyParts,
   autoReplySettingsChange,
+  autoReplyTimingChange,
+  autoReplyTry,
   AUTO_DECISION,
   HANDOVER_REASON,
+  GREETING_LANGUAGE,
   QUESTIONS,
   type AutoDecision,
   type AutoReplyParts,
+  type AutoRepliesTabDTO,
   type AutoReplySettingsDTO,
+  type AutoReplyTryDTO,
   type QuestionId,
 } from "./auto-replies.types";
 
@@ -85,6 +107,11 @@ async function sourcesOf(orgId: string): Promise<AnswerSources> {
 }
 
 const GREET = "greet";
+const ANSWER = "answer";
+const HANDOVER = "handover";
+const WEEK = 7 * 24 * HOUR;
+const STARTER_PUSH_ATTEMPTS = 3;
+const [INSTAGRAM, WHATSAPP] = FACT_PLATFORMS;
 const replyKey = (conversationId: string, messageId: string, what: string) => `${conversationId}:${messageId}:${what}`;
 
 interface Decided {
@@ -96,7 +123,7 @@ interface Decided {
 }
 
 /** An automatic send the inbox refuses (a member replied meanwhile, the window shut, the platform not built) is dropped, never retried: a late answer is worse than none. */
-async function sendOrDrop(input: { orgId: string; conversationId: string; key: string; text: string }): Promise<boolean> {
+async function sendOrDrop(input: { orgId: string; conversationId: string; key: string; text: string; buttons?: AutoButton[] }): Promise<boolean> {
   try {
     await inboxSendService.sendAutomatic({ ...input, unlessPaused: true });
     return true;
@@ -115,14 +142,14 @@ async function act(orgId: string, fact: Inbound, decided: Decided, now: Date): P
     case AUTO_DECISION.ANSWER: {
       const question = settings.questions.find((q) => q.id === decision.question);
       const text = question && answerFor(question, sources);
-      if (text) await sendOrDrop({ orgId, conversationId, key: key("answer"), text });
+      if (text) await sendOrDrop({ orgId, conversationId, key: key(ANSWER), text });
       return;
     }
     case AUTO_DECISION.HANDOVER: {
       // Marked first: a buyer who is not told still reaches a person (R6).
       await inboxWaiting.markNeedsYou(conversationId, decision.reason === HANDOVER_REASON.ASKED ? NEEDS_YOU_REASON.HANDOVER : NEEDS_YOU_REASON.UNANSWERABLE, now);
       const { hours } = await messagingSettingsService.get(orgId);
-      await sendOrDrop({ orgId, conversationId, key: key("handover"), text: handoverText(openingOf(hours, now)) });
+      await sendOrDrop({ orgId, conversationId, key: key(HANDOVER), text: handoverText(openingOf(hours, now)) });
       return;
     }
     case AUTO_DECISION.GREET: {
@@ -161,8 +188,98 @@ export const autoReplyService = {
       const row = await autoReplySettingsRepository.save(tx, orgId, version, fields);
       if (!row) throw new ConflictError("These settings changed since you opened them");
       await recordAdminActionIn(tx, { adminId: actorId, action: "AUTO_REPLIES_SAVED", resource: RESOURCE, resourceId: orgId, metadata: { enabled: row.enabled, version: row.version } });
+      // Any save may change which starter questions can be answered; the job reads the settings as they stand when it runs.
+      await enqueue(tx, starterQuestionsSpec, { orgId });
       return toDto(row);
     });
+  },
+
+  /** The greeting's wait and the pause after a member replies, kept on Messaging settings (Q7); only the chips' values (Q12). */
+  async saveTiming(orgId: string, actorId: string, input: unknown): Promise<AutoRepliesTabDTO> {
+    const change = autoReplyTimingChange.parse(input);
+    const { howOftenDay, howOftenWeek, greetingDelaySeconds, botPauseHours, alertsPerProductPerDay } = await messagingSettingsService.get(orgId);
+    await messagingSettingsService.setAdvanced(orgId, actorId, {
+      howOftenDay,
+      howOftenWeek,
+      alertsPerProductPerDay,
+      greetingDelaySeconds: change.greetingDelaySeconds ?? greetingDelaySeconds,
+      botPauseHours: change.botPauseHours ?? botPauseHours,
+    });
+    return this.tab(orgId);
+  },
+
+  /** The Auto-replies tab (ux.md): every answer drawn live, the greeting as a buyer sees it, the week's figures. */
+  async tab(orgId: string, now = new Date()): Promise<AutoRepliesTabDTO> {
+    const [settings, sources, messaging, platforms, counts] = await Promise.all([
+      this.settings(orgId),
+      sourcesOf(orgId),
+      messagingSettingsService.get(orgId),
+      socialOwners.platformsOf(orgId),
+      inboxRead.automaticReplyCounts(orgId, [GREET, ANSWER, HANDOVER], new Date(now.getTime() - WEEK)),
+    ]);
+    const connected = (platform: string) => platforms.some((p) => p.platform === platform && p.connected);
+    const text = greetingText({ greeting: settings.greeting, language: GREETING_LANGUAGE.EN, personName: null, shopName: sources.shopName, open: true, from: null });
+    return {
+      settings,
+      questions: settings.questions.map((q) => ({ ...q, source: sourceOf(q.id), answer: answerFor(q, sources) })),
+      preview: { text, buttons: greetingButtons(offeredQuestions(settings.questions, sources)) },
+      hoursLine: hoursLine(messaging.hours),
+      awayLine: awayPreview(messaging.hours),
+      greetingDelaySeconds: messaging.greetingDelaySeconds,
+      botPauseHours: messaging.botPauseHours,
+      connected: { instagram: connected(INSTAGRAM), whatsapp: connected(WHATSAPP) },
+      week: { answered: counts[GREET] + counts[ANSWER], handedOver: counts[HANDOVER] },
+    };
+  },
+
+  /**
+   * Try it (D8): what the replies would say to a typed message or a tapped button, nothing sent. Answers as if
+   * replies were on, so a shop sees them before it turns them on (ux journey 8).
+   */
+  async tryIt(orgId: string, input: unknown, now = new Date()): Promise<AutoReplyTryDTO> {
+    const { text, button, first, handedOver } = autoReplyTry.parse(input);
+    const [settings, sources, messaging] = await Promise.all([this.settings(orgId), sourcesOf(orgId), messagingSettingsService.get(orgId)]);
+    const offered = offeredQuestions(settings.questions, sources);
+    const decision = decide({
+      message: { text, buttonPayload: button },
+      conversation: { isDm: true, firstFromPerson: first, botPausedUntil: null, needsYou: handedOver, greetingPending: false, automaticInLastHour: 0 },
+      settings: { enabled: true, greetingOn: settings.greetingOn, offered },
+      now,
+    });
+    const opening = openingOf(messaging.hours, now);
+    const none: AutoReplyTryDTO = { replies: [], waitSeconds: null, handedOver };
+    switch (decision.kind) {
+      case AUTO_DECISION.GREET: {
+        const greeting = greetingText({ greeting: settings.greeting, language: languageOf(text), personName: null, shopName: sources.shopName, ...opening });
+        return { replies: [{ text: greeting, buttons: greetingButtons(offered) }], waitSeconds: messaging.greetingDelaySeconds || null, handedOver };
+      }
+      case AUTO_DECISION.ANSWER: {
+        const question = settings.questions.find((q) => q.id === decision.question);
+        const answer = question && answerFor(question, sources);
+        return answer ? { replies: [{ text: answer, buttons: [] }], waitSeconds: null, handedOver } : none;
+      }
+      case AUTO_DECISION.HANDOVER:
+        return { replies: [{ text: handoverText(opening), buttons: [] }], waitSeconds: null, handedOver: true };
+      default:
+        return none;
+    }
+  },
+
+  /**
+   * The starter questions on every connected profile that shows them (D7, R8): the picked ones that can be answered
+   * now, none while replies are off or Social selling is not held. Read at run time, so the newest save wins.
+   */
+  async pushStarterQuestions(orgId: string): Promise<number> {
+    let set = 0;
+    for (let attempt = 0; attempt < STARTER_PUSH_ATTEMPTS; attempt++) {
+      const [settings, sources, allowed] = await Promise.all([this.settings(orgId), sourcesOf(orgId), featureAccessService.can(orgId, FEATURE.SOCIAL_SELLING)]);
+      const items = starterButtons({ enabled: allowed && settings.enabled, picked: settings.starterQuestions, offered: offeredQuestions(settings.questions, sources) });
+      set = await conversationSources.setStarterQuestions(orgId, items);
+      // Two runs may overlap (the queue runs two per shop): one that read an older save sets again once its call
+      // has landed, so whichever finishes last has set the newest list (Q11).
+      if ((await this.settings(orgId)).version === settings.version) return set;
+    }
+    return set;
   },
 
   /** What to do with one buyer's message (D2), once the inbox has stored it; null when replies are off or the shop's own account wrote it. */
@@ -207,7 +324,9 @@ export const autoReplyService = {
       const [sources, { hours }] = await Promise.all([sourcesOf(orgId), messagingSettingsService.get(orgId)]);
       const opening = openingOf(hours, now);
       const text = greetingText({ greeting: settings.greeting, language: payload.language, personName: context.personName, shopName: sources.shopName, ...opening });
-      sent = await sendOrDrop({ orgId, conversationId, key: replyKey(conversationId, messageId, GREET), text });
+      // Its buttons are the questions it can answer now, and always a person (R3, R6).
+      const buttons = greetingButtons(offeredQuestions(settings.questions, sources));
+      sent = await sendOrDrop({ orgId, conversationId, key: replyKey(conversationId, messageId, GREET), text, buttons });
     }
     await autoReplyPendingRepository.release(conversationId, dueAt);
     return sent;

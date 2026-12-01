@@ -94,7 +94,8 @@ export const ROUTES = {
       return `/org/${orgId}/inbox${query ? `?${query}` : ""}`;
     },
     inboxThread: (orgId: Id, conversationId: Id) => `/org/${orgId}/inbox/${conversationId}`,
-    inboxSettings: (orgId: Id) => `/org/${orgId}/inbox/settings`,
+    /** The Inbox's settings; `tab` "auto-replies" opens Auto-replies (enquiry-autoreplies ux). */
+    inboxSettings: (orgId: Id, tab?: string) => `/org/${orgId}/inbox/settings${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`,
   },
 
   admin: {

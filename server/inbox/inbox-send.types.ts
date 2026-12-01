@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { MessageState } from "./inbox.types";
 
 /** Sending from the inbox (social-selling inbox-core D6; spec R5, R9; decisions Q9, Q16). */
@@ -56,3 +57,7 @@ export type PrivateReplyRefusal = "not-ready" | "not-here" | "closed" | "taken";
 
 /** A private reply queued, or the reason it was not: an automation records either as an outcome. */
 export type AutomaticPrivateReply = { outcome: "queued"; reply: PrivateReplyDTO } | { outcome: PrivateReplyRefusal };
+
+/** Reply buttons as an automatic message's row keeps them (enquiry-autoreplies D7); labels are the shop's, never the person's. */
+export const replyButtons = z.array(z.object({ payload: z.string().min(1).max(200), title: z.string().min(1).max(40) })).max(13);
+export type ReplyButtons = z.infer<typeof replyButtons>;

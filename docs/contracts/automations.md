@@ -70,3 +70,17 @@ the pause after a member replies are Messaging settings' (`messagingSettingsServ
 What it calls elsewhere, added for it: inbox's **`inboxRead.forAutomaticReply(...)`** and **`inboxSendService.typing(...)`**
 ([inbox.md](inbox.md)); it also reads catalog's `shopDetailsService.get` and campaigns' `messagingSettingsService.get`.
 
+Unit 3 (the tab, Try it, buttons, starter questions; D7, D8): the greeting goes with **buttons**, each an
+**`AutoButtonDTO`** `{ payload, title }`: every question it can answer (`AR:Q:<id>`), then always `AR:TALK` "Talk to the
+shop". `autoReplyService.tab(orgId)` answers **`AutoRepliesTabDTO`** (`settings`; `questions` as
+**`AutoReplyQuestionView`**, each with its **`AnswerSource`** (`ANSWER_SOURCE`: `return_policy`, `address`, `store`,
+`own_words`) and the `answer` drawn live or null; `preview { text, buttons }`; `hoursLine`; `awayLine`;
+`greetingDelaySeconds`; `botPauseHours`; `connected { instagram, whatsapp }`; `week { answered, handedOver }`).
+`saveTiming(orgId, actorId, input)` parses **`autoReplyTimingChange`** (`greetingDelaySeconds` 0, 30 or 60;
+`botPauseHours` 1, 2 or 12; Q12) onto Messaging settings and answers the tab. `tryIt(orgId, input)` parses
+**`autoReplyTry`** (`{ text, button, first, handedOver }`) and answers **`AutoReplyTryDTO`** (`replies[]` of
+`{ text, buttons }`, `waitSeconds`, `handedOver`), sending nothing and answering as if replies were on. Every `save`
+enqueues **`automations.starter-questions`** (`{ orgId }`), whose run reads the settings and calls channels'
+`conversationSources.setStarterQuestions` (Q11). Routes: `GET`/`PATCH /api/org/[orgId]/inbox/auto-replies`,
+`PATCH …/auto-replies/timing`, `POST …/auto-replies/try`, all behind Social selling.
+
