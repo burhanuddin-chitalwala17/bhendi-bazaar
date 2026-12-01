@@ -6,8 +6,6 @@ import type { MessageState } from "./inbox.types";
 export const REPLY_TEXT_MAX = 1_000;
 /** What a member sends waits this long, with Undo (Q16). */
 export const HOLD_SECONDS = 7;
-/** Automatic replies pause in a thread a member answered (enquiry-autoreplies R7; its default, enquiry Q5). */
-export const BOT_PAUSE_HOURS = 12;
 /** A send that found the account's lane busy looks again after this. */
 export const BUSY_RETRY_SECONDS = 2;
 /** The one automatic retry of a not-sent error waits this long, or the platform's own reset (Q9). */
@@ -44,6 +42,7 @@ export const INBOX_SEND_COPY = {
   privateReplyTaken: "You've already sent a DM for this comment.",
   privateReplyClosed: "Private replies close 7 days after a comment.",
   commentNotYetHere: "This comment hasn't reached your inbox yet. Try again in a minute.",
+  botPaused: "A member has replied here, so automatic replies are paused.",
 } as const;
 
 /** A private reply as the comment thread shows it right after Send DM: the reply, and the DM it went into. */

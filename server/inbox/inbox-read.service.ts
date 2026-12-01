@@ -6,7 +6,7 @@ import { conversationCare, conversationReplies, conversationRepository, type Con
 import { automaticContext, messageRepository, outboxRepository, type MessageRow } from "./message.repository";
 import { socialOwners } from "@server/channels/social-owners.service";
 import { FACT_PLATFORMS } from "@server/shared/social-events/facts";
-import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, messageKey, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
+import { automaticKey, CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, messageKey, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 import {
   CHANGES_PAGE,
   INBOX_PAGE,
@@ -157,6 +157,11 @@ async function requireConversation(orgId: string, id: string): Promise<Conversat
 
 export const inboxRead = {
   /** A person's message as automatic replies see it, once the inbox stored it (A-D7); null when it has not. */
+  /** Whether an automatic reply under the caller's key is already in the thread (enquiry-autoreplies D3). */
+  async hasAutomaticReply(orgId: string, key: string): Promise<boolean> {
+    return (await outboxRepository.findByDedupe(orgId, automaticKey(orgId, key))) !== null;
+  },
+
   async forAutomaticReply(orgId: string, platform: InboxPlatform, messageId: string, since: Date): Promise<AutomaticReplyContext | null> {
     const row = await automaticContext.of(orgId, messageKey(orgId, platform, messageId), since);
     if (!row) return null;

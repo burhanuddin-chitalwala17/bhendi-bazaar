@@ -87,4 +87,7 @@ export const NEEDS_YOU_REASON = {
 export type NeedsYouReason = (typeof NEEDS_YOU_REASON)[keyof typeof NEEDS_YOU_REASON];
 
 /** A person's or the app's message by its platform id: its dedupe key, and how automatic replies find it (enquiry-autoreplies D2). */
+/** An automatic reply's dedupe key, from its caller's own key: a re-run sends once. */
+export const automaticKey = (orgId: string, key: string) => `${orgId}:automatic:${key}`;
+
 export const messageKey = (orgId: string, platform: string, messageId: string) => `${orgId}:${platform}:${messageId}`;

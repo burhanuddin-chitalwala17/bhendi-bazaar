@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { messagingSettingsService } from "@server/campaigns/messaging-settings.service";
 import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { conversationSources } from "@server/channels/conversation-source.service";
 import { CONVERSATION_ACTION, FREE_REPLY_WINDOWS, SOCIAL_ERROR, type ConversationRef, type ReplyWindow } from "@server/channels/conversation-source.types";
@@ -14,7 +15,6 @@ import {
   AUTO_RETRY_SECONDS,
   AUTOMATIC_RATE_LIMIT_ATTEMPTS,
   AUTOMATIC_RETRY_CAP_SECONDS,
-  BOT_PAUSE_HOURS,
   BUSY_RETRY_SECONDS,
   HOLD_SECONDS,
   INBOX_SEND_COPY,
@@ -26,6 +26,7 @@ import {
   type UndoneReplyDTO,
 } from "./inbox-send.types";
 import {
+  automaticKey,
   CONVERSATION_KIND,
   INBOX_MESSAGE_KIND,
   MESSAGE_AUTHOR,
@@ -58,6 +59,11 @@ const retryPause = (waits: boolean, attempts: number) =>
   waits ? Math.min(AUTO_RETRY_SECONDS * 2 ** attempts, AUTOMATIC_RETRY_CAP_SECONDS) : AUTO_RETRY_SECONDS;
 
 const later = (seconds: number) => new Date(Date.now() + seconds * 1000);
+
+/** Until when a member's reply pauses automatic replies: the shop's own setting on Messaging settings (enquiry Q5, Q7). */
+async function pauseAfterMemberReply(orgId: string): Promise<Date> {
+  return later((await messagingSettingsService.get(orgId)).botPauseHours * 3600);
+}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -104,6 +110,8 @@ async function queueRow(input: {
   text: string | null;
   mediaId: string | null;
   hold: boolean;
+  /** An automatic reply that a member's reply, landed meanwhile, must cancel (enquiry-autoreplies Q2). */
+  unlessPaused?: boolean;
 }): Promise<SentReplyDTO> {
   const { orgId, target } = input;
   const existing = await outboxRepository.findByDedupe(orgId, input.dedupeKey);
@@ -116,9 +124,12 @@ async function queueRow(input: {
   const bodySealed = input.text ? await seal.seal({ orgId, table: "Message", rowId: id }, input.text) : null;
   const now = new Date();
   const sendAfter = input.hold ? later(HOLD_SECONDS) : null;
+  const pausedUntil = input.author === MESSAGE_AUTHOR.MEMBER ? await pauseAfterMemberReply(orgId) : null;
   const state = input.hold ? MESSAGE_STATE.HELD : MESSAGE_STATE.QUEUED;
   const written = await prisma.$transaction(async (tx) => {
     await conversationRepository.lockFeed(tx, orgId);
+    // Checked under the lock a member's send takes, so a reply landing between decision and send always wins.
+    if (input.unlessPaused && (await conversationReplies.botPaused(tx, orgId, target.id, now))) throw new ConflictError(INBOX_SEND_COPY.botPaused);
     const ids = await messageRepository.insert(tx, [
       {
         id,
@@ -141,8 +152,8 @@ async function queueRow(input: {
     ]);
     // A second tap racing the first: the first's row and job stand.
     if (ids.size === 0) return false;
-    if (input.author === MESSAGE_AUTHOR.MEMBER) {
-      await conversationReplies.memberReplied(tx, orgId, target.id, later(BOT_PAUSE_HOURS * 3600));
+    if (pausedUntil) {
+      await conversationReplies.memberReplied(tx, orgId, target.id, pausedUntil);
     } else {
       await conversationRepository.touched(tx, [target.id]);
     }
@@ -230,6 +241,7 @@ async function answerPrivately(input: {
   const id = randomUUID();
   const bodySealed = await seal.seal({ orgId, table: "Message", rowId: id }, input.text);
   const now = new Date();
+  const paused = memberId ? await pauseAfterMemberReply(orgId) : null;
   const dmId = await prisma.$transaction(async (tx) => {
     await conversationRepository.lockFeed(tx, orgId);
     const dm = await conversationRepository.ensure(tx, {
@@ -270,8 +282,7 @@ async function answerPrivately(input: {
     ]);
     // The key is taken already (another reply's): the claim rolls back with it.
     if (written.size === 0) throw new PrivateReplyTaken();
-    if (memberId) {
-      const paused = later(BOT_PAUSE_HOURS * 3600);
+    if (paused) {
       await conversationReplies.memberReplied(tx, orgId, target.id, paused);
       await conversationReplies.memberReplied(tx, orgId, dm, paused);
     } else {
@@ -316,20 +327,28 @@ export const inboxSendService = {
    * An automatic reply (automations): no hold, no pause, Needs you untouched. `key` is the caller's
    * own idempotency key, so a re-run of its job sends once.
    */
-  async sendAutomatic(input: { orgId: string; conversationId: string; key: string; text: string }): Promise<SentReplyDTO> {
+  async sendAutomatic(input: { orgId: string; conversationId: string; key: string; text: string; unlessPaused?: boolean }): Promise<SentReplyDTO> {
     const target = await conversationReplies.target(input.orgId, input.conversationId);
     if (!target) throw new NotFoundError(INBOX_SEND_COPY.conversationNotFound);
     assertCanReply(target);
     return await queueRow({
       orgId: input.orgId,
       target,
-      dedupeKey: `${input.orgId}:automatic:${input.key}`,
+      dedupeKey: automaticKey(input.orgId, input.key),
       author: MESSAGE_AUTHOR.AUTOMATIC,
       memberId: null,
       text: input.text,
       mediaId: null,
       hold: false,
+      unlessPaused: input.unlessPaused,
     });
+  },
+
+  /** "typing…" in a DM while an automatic greeting waits (enquiry-autoreplies D3): a courtesy, never an error. */
+  async typing(orgId: string, conversationId: string): Promise<void> {
+    const target = await conversationReplies.target(orgId, conversationId);
+    if (!target || kindOf(target.kind) !== CONVERSATION_KIND.DM) return;
+    await conversationSources.typing(orgId, target.platform, refOf(target));
   },
 
   /**
@@ -355,7 +374,7 @@ export const inboxSendService = {
     const thread = await conversationReplies.commentThread(input.orgId, input.platform, input.commentId);
     const target = thread ? await conversationReplies.target(input.orgId, thread.id) : null;
     if (!target) return { outcome: "not-here" };
-    return await answerPrivately({ orgId: input.orgId, target, dedupeKey: `${input.orgId}:automatic:${input.key}`, memberId: null, text: input.text });
+    return await answerPrivately({ orgId: input.orgId, target, dedupeKey: automaticKey(input.orgId, input.key), memberId: null, text: input.text });
   },
 
   /**

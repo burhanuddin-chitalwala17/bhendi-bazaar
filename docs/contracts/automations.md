@@ -50,7 +50,15 @@ Automatic replies to DMs (`server/automations/auto-replies.types.ts`, D1, D2). A
 (order 10, after the inbox's) decides one **`AutoDecision`**: `GREET`, `ANSWER` with a **`QuestionId`** (`QUESTION`:
 COD, RETURNS, DELIVERY, WHERE, HOW_TO_ORDER), `HANDOVER` with a `HANDOVER_REASON` (`asked`, `unmatched`) or `QUIET` with
 a `QUIET_REASON` (`off`, `not_a_dm`, `paused`, `greeting_pending`, `handed_over`, `loop_limit`). A button we send carries
-`AR:TALK` or `AR:Q:<QuestionId>`. Unit 1 decides; unit 2 sends.
+`AR:TALK` or `AR:Q:<QuestionId>`. Unit 1 decides; unit 2 sends, as text (buttons are unit 3's, Q9):
+- `GREET` claims an `AutoReplyPending` row (one per chat), shows "typing…" and enqueues **`automations.greet`**
+  (`auto-reply.job.ts`: `{ orgId, conversationId, platform, messageId, dueAt, language }`, `startAfter` the shop's
+  `greetingDelaySeconds`). The job sends only while its row stands, replies are on and no member answered since; it
+  adds the away line outside shop hours (Messaging settings' `hours`, IST). `language` is `en` or `hi` from the buyer's script (Q10).
+- Every send asks the inbox to refuse it if a member has replied since (`unlessPaused`), and a refused send is dropped.
+- `ANSWER` sends the shop's wording or the answer drawn from Shop details (D4, Q8); a question with neither is never offered.
+- `HANDOVER` calls inbox's **`inboxWaiting.markNeedsYou`** (`handover` when asked, `unanswerable` when unmatched) and
+  sends the handover line. Every send's key is `<conversationId>:<messageId>:<greet|answer|handover>`.
 
 `autoReplyService.settings(orgId)` answers **`AutoReplySettingsDTO`** (`enabled`, `greeting { en, hi }` with `{name}` and
 `{shop}` to fill, `greetingOn`, `questions: AutoReplyQuestion[]` of `{ id, enabled, keywords, wording }`,
@@ -59,4 +67,6 @@ actorId, input)` parses **`autoReplySettingsChange`** (strict; `version` require
 most 4 starter questions; `parts` names only what changed, each question replaced whole, the rest kept) and answers the DTO, or a `ConflictError` when the version is stale. The greeting's delay and
 the pause after a member replies are Messaging settings' (`messagingSettingsService`, decisions Q7).
 
-What it calls elsewhere, added for it: inbox's **`inboxRead.forAutomaticReply(...)`** ([inbox.md](inbox.md)).
+What it calls elsewhere, added for it: inbox's **`inboxRead.forAutomaticReply(...)`** and **`inboxSendService.typing(...)`**
+([inbox.md](inbox.md)); it also reads catalog's `shopDetailsService.get` and campaigns' `messagingSettingsService.get`.
+

@@ -12,4 +12,22 @@ export const AUTOMATIONS_COPY = {
     names.length === 1 ? `Here's the ${names[0]} you asked about 👇` : "Here's what you asked about 👇",
   ruleNotFound: "This post has no comment-to-DM.",
   stale: "This was changed elsewhere. Here it is as it is now.",
+  /** `{name}` when the platform gave none, `{shop}` when the shop has no profile yet. */
+  nameFallback: "there",
+  shopFallback: "our shop",
+  /** Outside shop hours (Q2); `{time}` is when it opens next. */
+  away: "We're closed now and reply from {time}.",
+  handover: "Thanks! Someone from the shop will reply as soon as they can.",
+  handoverFrom: "Thanks! Someone from the shop will reply from {time}.",
+  /** When the shop opens next, if not today. */
+  tomorrow: "{time} tomorrow",
+  onDay: "{time} on {day}",
+  am: "am",
+  pm: "pm",
+  days: { MON: "Monday", TUE: "Tuesday", WED: "Wednesday", THU: "Thursday", FRI: "Friday", SAT: "Saturday", SUN: "Sunday" },
+  /** Answers drawn from the shop's own settings (D4, Q3); a question with none is never offered. */
+  answerReturns: "Returns: {promise}.",
+  answerReturnsNote: "Returns: {promise}. {note}",
+  answerWhere: "You'll find us at {location}.",
+  answerHowToOrder: "Pick what you like on our shop and order there: {url}",
 } as const;

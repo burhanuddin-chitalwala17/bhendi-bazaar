@@ -55,6 +55,20 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "is under, catalog which products are still sold, cart makes their checkout links, channels says whose account " +
       "it is and when the platform's reply window shuts, and inbox sends. Each is one public read or command.",
   },
+  "server/inbox/inbox-send.service.ts": {
+    domains: ["campaigns", "catalog", "channels"],
+    why:
+      "Sending is the inbox's (inbox-core D6): catalog says a picture is the shop's, channels carries the call, and " +
+      "campaigns' Messaging settings hold how long a member's reply pauses automatic replies (enquiry-autoreplies Q5, Q7), " +
+      "read once per send.",
+  },
+  "server/automations/auto-reply.service.ts": {
+    domains: ["campaigns", "catalog", "channels", "inbox"],
+    why:
+      "Automatic replies are the orchestration the TRD names (enquiry-autoreplies D2-D6): channels says whose account " +
+      "it is, inbox what the chat holds and sends, catalog's Shop details are the answers' source (Q3), and campaigns' " +
+      "Messaging settings hold the hours, the delay and the pause (Q7). Each is one public read or command.",
+  },
   "server/content/caption.service.ts": {
     domains: ["catalog", "listing", "payouts", "promotions"],
     why:

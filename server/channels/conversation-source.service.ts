@@ -117,6 +117,15 @@ export const conversationSources = {
     }
   },
 
+  /** "typing…" in a thread (enquiry-autoreplies D3): a courtesy, safe to lose, so it never throws and takes no lease. */
+  async typing(orgId: string, platform: string, conversation: ConversationRef): Promise<void> {
+    const source = sources.get(platform);
+    if (!source || !(await liveConnection(orgId, conversation.connectionId))) return;
+    await source.typing(conversation).catch((error: unknown) =>
+      console.error(JSON.stringify({ scope: "channels.conversation-typing", connectionId: conversation.connectionId, error: (error as Error)?.name ?? "Error" })),
+    );
+  },
+
   /** One send, for the shop that holds the connection. Never throws a platform's error: it answers an outcome. */
   async send(orgId: string, platform: string, message: OutgoingMessage): Promise<SendOutcome> {
     const source = sources.get(platform);

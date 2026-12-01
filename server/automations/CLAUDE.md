@@ -42,6 +42,11 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
   anything else (off, a comment thread, a member's pause, the hour's loop limit), then a button, then words, then the
   greeting on a first message, else the shop's once. "Talk to the shop" always reaches a person (R6). The shop's own
   account is never answered.
+- **A greeting is a row before it is a job** (D3): one `AutoReplyPending` per chat, claimed with `skipDuplicates`; only
+  the run that inserted it enqueues. The job sends while the row stands and deletes it after, so a retry sends once
+  under the same key; a member's reply (`botPausedUntil`) or replies switched off cancels it.
+- **An answer is never invented** (Q3, Q8): the shop's wording, else Shop details; nothing else is offered.
+- **A send the inbox refuses is dropped, not retried** (`ConflictError`: the window shut, no source yet).
 
 ## Structure
 | Path | Holds |
@@ -54,6 +59,7 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 | `automations.hooks.ts` | The after-schedule registration; the schedule route imports it |
 | `comment-rule.repository.ts`, `comment-match.repository.ts` | The one writers of `CommentRule` and `CommentMatch` |
 | `auto-replies.types.ts`, `auto-reply-rules.ts` | Automatic replies' closed sets and shapes; pure matching and `decide` (enquiry D2, D5) |
-| `auto-reply.service.ts` | Their settings (view, versioned save) and the inbound-message sink's decision |
+| `auto-reply-answers.ts` | Pure: answers from the shop's live settings, shop hours in IST, the greeting, away and handover lines (D3, D4, D6) |
+| `auto-reply.service.ts`, `auto-reply.job.ts` | Their settings (view, versioned save), the inbound-message sink's decision and sends, and the delayed greeting's job |
 | `auto-reply-settings.repository.ts`, `auto-reply-pending.repository.ts` | The one writers of `AutoReplySettings` and `AutoReplyPending` |
-| `automations.sinks.ts`, `automations.jobs.ts` | The sink and the forgetter, registered when the worker imports `automations.jobs.ts` |
+| `automations.sinks.ts`, `automations.jobs.ts` | The sinks, the greeting job and the forgetter, registered when the worker imports `automations.jobs.ts` |

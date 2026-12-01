@@ -1,18 +1,30 @@
 import type { Prisma } from "@prisma/client";
+import { messagingSettingsService } from "@server/campaigns/messaging-settings.service";
+import { shopDetailsService } from "@server/catalog/shop-details.service";
 import { socialOwners } from "@server/channels/social-owners.service";
 import { inboxRead } from "@server/inbox/inbox-read.service";
+import { inboxSendService } from "@server/inbox/inbox-send.service";
+import { inboxWaiting } from "@server/inbox/inbox-waiting.service";
+import { NEEDS_YOU_REASON } from "@server/inbox/inbox.types";
+import { appUrl } from "@server/shared/app-url";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
-import { ConflictError } from "@server/shared/domain-error";
+import { ConflictError, NotFoundError } from "@server/shared/domain-error";
+import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
+import { ROUTES } from "@server/shared/routes";
 import type { FactOf } from "@server/shared/social-events/facts";
 import { PermanentFactError } from "@server/shared/social-events/sinks";
 import { AUTOMATIONS_COPY } from "./automations-copy";
+import { answerFor, greetingText, handoverText, languageOf, offeredQuestions, openingOf, type AnswerSources } from "./auto-reply-answers";
+import { autoReplyGreetSpec, type AutoReplyGreetPayload } from "./auto-reply.job";
 import { autoReplyPendingRepository } from "./auto-reply-pending.repository";
 import { decide, DEFAULT_KEYWORDS } from "./auto-reply-rules";
 import { autoReplySettingsRepository, type AutoReplySettingsRow } from "./auto-reply-settings.repository";
 import {
   autoReplyParts,
   autoReplySettingsChange,
+  AUTO_DECISION,
+  HANDOVER_REASON,
   QUESTIONS,
   type AutoDecision,
   type AutoReplyParts,
@@ -55,9 +67,82 @@ function toDto(row: AutoReplySettingsRow | null): AutoReplySettingsDTO {
   };
 }
 
-/** What the sink does with a decision. Unit 1 decides; unit 2 sends the greeting, the answer and the handover. */
-async function act(orgId: string, conversationId: string, decision: AutoDecision): Promise<void> {
-  console.log(`[automations] auto-reply ${decision.kind} ${"reason" in decision ? decision.reason : "question" in decision ? decision.question : ""} org ${orgId} conversation ${conversationId}`);
+/** What answers can be drawn from, read live (D4); a shop with no profile yet answers only in its own words. */
+async function sourcesOf(orgId: string): Promise<AnswerSources> {
+  try {
+    const details = await shopDetailsService.get(orgId);
+    return {
+      shopName: details.name,
+      storeUrl: `${appUrl()}${ROUTES.store(details.handle)}`,
+      location: details.location?.trim() || null,
+      returnsPreset: details.returnsPreset,
+      promiseNote: details.promiseNote?.trim() || null,
+    };
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+    return { shopName: null, storeUrl: null, location: null, returnsPreset: null, promiseNote: null };
+  }
+}
+
+const GREET = "greet";
+const replyKey = (conversationId: string, messageId: string, what: string) => `${conversationId}:${messageId}:${what}`;
+
+interface Decided {
+  conversationId: string;
+  decision: AutoDecision;
+  personName: string | null;
+  settings: AutoReplySettingsDTO;
+  sources: AnswerSources;
+}
+
+/** An automatic send the inbox refuses (a member replied meanwhile, the window shut, the platform not built) is dropped, never retried: a late answer is worse than none. */
+async function sendOrDrop(input: { orgId: string; conversationId: string; key: string; text: string }): Promise<boolean> {
+  try {
+    await inboxSendService.sendAutomatic({ ...input, unlessPaused: true });
+    return true;
+  } catch (error) {
+    if (!(error instanceof ConflictError || error instanceof NotFoundError)) throw error;
+    console.log(`[automations] auto-reply not sent in conversation ${input.conversationId}: ${error.name}`);
+    return false;
+  }
+}
+
+/** What the sink does with a decision (D3, D4, D6). Every send's key holds the chat and the buyer's message, so a drain handing it again sends once. */
+async function act(orgId: string, fact: Inbound, decided: Decided, now: Date): Promise<void> {
+  const { conversationId, decision, settings, sources } = decided;
+  const key = (what: string) => replyKey(conversationId, fact.messageId, what);
+  switch (decision.kind) {
+    case AUTO_DECISION.ANSWER: {
+      const question = settings.questions.find((q) => q.id === decision.question);
+      const text = question && answerFor(question, sources);
+      if (text) await sendOrDrop({ orgId, conversationId, key: key("answer"), text });
+      return;
+    }
+    case AUTO_DECISION.HANDOVER: {
+      // Marked first: a buyer who is not told still reaches a person (R6).
+      await inboxWaiting.markNeedsYou(conversationId, decision.reason === HANDOVER_REASON.ASKED ? NEEDS_YOU_REASON.HANDOVER : NEEDS_YOU_REASON.UNANSWERABLE, now);
+      const { hours } = await messagingSettingsService.get(orgId);
+      await sendOrDrop({ orgId, conversationId, key: key("handover"), text: handoverText(openingOf(hours, now)) });
+      return;
+    }
+    case AUTO_DECISION.GREET: {
+      const { greetingDelaySeconds } = await messagingSettingsService.get(orgId);
+      // A drain handing the first message again after its greeting went: no second "typing…".
+      if (await inboxRead.hasAutomaticReply(orgId, key(GREET))) return;
+      const dueAt = new Date(now.getTime() + greetingDelaySeconds * 1000);
+      await autoReplyPendingRepository.clearStale(orgId, conversationId, now);
+      const payload: AutoReplyGreetPayload = { orgId, conversationId, platform: fact.platform, messageId: fact.messageId, dueAt: dueAt.toISOString(), language: languageOf(fact.text) };
+      const claimed = await prisma.$transaction(async (tx) => {
+        if (!(await autoReplyPendingRepository.claim(tx, orgId, conversationId, dueAt))) return false;
+        await enqueue(tx, autoReplyGreetSpec, payload, { startAfter: dueAt });
+        return true;
+      });
+      if (claimed) await inboxSendService.typing(orgId, conversationId);
+      return;
+    }
+    default:
+      return;
+  }
 }
 
 export const autoReplyService = {
@@ -81,7 +166,7 @@ export const autoReplyService = {
   },
 
   /** What to do with one buyer's message (D2), once the inbox has stored it; null when replies are off or the shop's own account wrote it. */
-  async decideFor(orgId: string, selfIds: readonly string[], fact: Inbound, now = new Date()): Promise<{ conversationId: string; decision: AutoDecision } | null> {
+  async decideFor(orgId: string, selfIds: readonly string[], fact: Inbound, now = new Date()): Promise<Decided | null> {
     // The shop's own account never gets an answer: no bot answers itself (hazard: a loop).
     if (selfIds.includes(fact.personKey)) return null;
     const settings = toDto(await autoReplySettingsRepository.find(orgId));
@@ -90,33 +175,54 @@ export const autoReplyService = {
     const context = await inboxRead.forAutomaticReply(orgId, fact.platform, fact.messageId, new Date(now.getTime() - HOUR));
     // The inbox's sink runs first (A-D7): a message it did not store will never appear.
     if (!context) throw new PermanentFactError("enquiry-autoreplies: the message is not in the inbox");
+    const sources = await sourcesOf(orgId);
     const decision = decide({
       message: { text: fact.text, buttonPayload: fact.buttonPayload },
       conversation: {
         ...context,
         automaticInLastHour: context.automaticSince,
-        greetingPending: await autoReplyPendingRepository.isPending(orgId, context.conversationId),
+        greetingPending: await autoReplyPendingRepository.isPending(orgId, context.conversationId, now),
       },
-      settings: {
-        enabled: settings.enabled,
-        greetingOn: settings.greetingOn,
-        // Unit 2 narrows this to questions whose source has an answer (D4); nothing is sent before then.
-        offered: settings.questions.filter((q) => q.enabled),
-      },
+      // A question the shop's settings cannot answer is never offered (R4, D4).
+      settings: { enabled: settings.enabled, greetingOn: settings.greetingOn, offered: offeredQuestions(settings.questions, sources) },
       now,
     });
-    return { conversationId: context.conversationId, decision };
+    return { conversationId: context.conversationId, decision, personName: context.personName, settings, sources };
   },
 
-  /** The `inbound-message` sink (D2): idempotent, since a drain may hand a message again and unit 2's sends carry its key. */
+  /**
+   * The greeting once its delay is out (D3): sent only if its pending row still stands, replies are still on and no
+   * member answered meanwhile. The row goes after the send, so a retried job re-sends under the same key, once.
+   */
+  async greet(payload: AutoReplyGreetPayload, now = new Date()): Promise<boolean> {
+    const { orgId, conversationId, messageId } = payload;
+    const dueAt = new Date(payload.dueAt);
+    if (!(await autoReplyPendingRepository.holds(conversationId, dueAt))) return false;
+    const settings = toDto(await autoReplySettingsRepository.find(orgId));
+    const context = await inboxRead.forAutomaticReply(orgId, payload.platform, messageId, new Date(now.getTime() - HOUR));
+    // Handed to a person in the delay (Talk to the shop): "How can we help?" after that would be noise.
+    const cancelled = !settings.enabled || !settings.greetingOn || !context || context.needsYou || (context.botPausedUntil !== null && context.botPausedUntil > now);
+    let sent = false;
+    if (!cancelled) {
+      const [sources, { hours }] = await Promise.all([sourcesOf(orgId), messagingSettingsService.get(orgId)]);
+      const opening = openingOf(hours, now);
+      const text = greetingText({ greeting: settings.greeting, language: payload.language, personName: context.personName, shopName: sources.shopName, ...opening });
+      sent = await sendOrDrop({ orgId, conversationId, key: replyKey(conversationId, messageId, GREET), text });
+    }
+    await autoReplyPendingRepository.release(conversationId, dueAt);
+    return sent;
+  },
+
+  /** The `inbound-message` sink (D2): idempotent, since a drain may hand a message again and every send carries its key. */
   async messages(facts: ReadonlyArray<Inbound>): Promise<void> {
     const owners = await socialOwners.of([...new Set(facts.map((fact) => fact.connectionId))]);
     for (const fact of facts) {
       // A connection that does not exist is the inbox sink's to report; it ran first.
       const owner = owners.get(fact.connectionId);
       if (!owner) continue;
-      const decided = await this.decideFor(owner.orgId, owner.selfIds, fact);
-      if (decided) await act(owner.orgId, decided.conversationId, decided.decision);
+      const now = new Date();
+      const decided = await this.decideFor(owner.orgId, owner.selfIds, fact, now);
+      if (decided) await act(owner.orgId, fact, decided, now);
     }
   },
 };

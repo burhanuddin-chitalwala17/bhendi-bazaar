@@ -85,9 +85,16 @@ rate limit is retried up to `AUTOMATIC_RATE_LIMIT_ATTEMPTS` times, its pause dou
 
 Enquiry-autoreplies unit 1 adds one read. `inboxRead.forAutomaticReply(orgId, platform, messageId, since)` answers
 **`AutomaticReplyContext`** (`inbox-view.types.ts`) for a person's message the inbox stored, or null when it has not:
-`{ conversationId, isDm, firstFromPerson, botPausedUntil, needsYou, automaticSince }`, where `firstFromPerson` is true for
+`{ conversationId, isDm, firstFromPerson, botPausedUntil, needsYou, personName, automaticSince }`, where `firstFromPerson` is true for
 exactly one message per chat (a tie in time goes to the lower row id) and `automaticSince` counts automatic replies in
 the chat since `since`. Flags and counts only, never a body.
+
+Enquiry-autoreplies unit 2 adds **`inboxSendService.typing(orgId, conversationId)`**: "typing…" in a DM through the
+source, a courtesy that never throws (channels' `conversationSources.typing(orgId, platform, ref)`);
+**`inboxRead.hasAutomaticReply(orgId, key)`**; and `sendAutomatic`'s optional `unlessPaused`, which refuses with a
+`ConflictError` when a member's reply pauses the chat, checked under the feed lock a member's send takes. A member's
+reply now pauses automatic replies for the shop's `botPauseHours`, read from campaigns' `messagingSettingsService`
+(enquiry Q5, Q7); the constant `BOT_PAUSE_HOURS` is gone.
 
 ## Instagram's comment actions (inbox-instagram unit 2)
 

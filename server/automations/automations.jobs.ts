@@ -1,6 +1,17 @@
-/** Automations' worker registrations: its sinks and its forgetter. Only the worker imports this file. */
+/** Automations' worker registrations: its sinks, the greeting job and its forgetter. Only the worker imports this file. */
 import "./automations.sinks";
+import { registerJob } from "@server/shared/jobs/jobs.registry";
 import { registerForgetter } from "@server/shared/social-events/forget";
+import { autoReplyGreetSpec } from "./auto-reply.job";
+import { autoReplyService } from "./auto-reply.service";
 import { commentAutomation } from "./comment-automation.service";
 
 registerForgetter({ name: "automations", forget: (_platform, platformUserId) => commentAutomation.forgetPerson(platformUserId) });
+
+/** A greeting whose delay is out: sent unless a member answered first (enquiry-autoreplies D3). */
+export const autoReplyGreetJob = registerJob({
+  ...autoReplyGreetSpec,
+  handler: async ({ payload }) => {
+    await autoReplyService.greet(payload);
+  },
+});

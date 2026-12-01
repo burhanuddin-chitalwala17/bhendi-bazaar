@@ -158,6 +158,8 @@ export interface AutomaticReplyContext {
   firstFromPerson: boolean;
   botPausedUntil: Date | null;
   needsYou: boolean;
+  /** What the platform calls the person, for a greeting's `{name}`. */
+  personName: string | null;
   /** Automatic replies in this chat since the hour asked about. */
   automaticSince: number;
 }

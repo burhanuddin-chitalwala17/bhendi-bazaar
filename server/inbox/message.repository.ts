@@ -165,6 +165,7 @@ export interface AutomaticContextRow {
   kind: string;
   botPausedUntil: Date | null;
   needsYou: boolean;
+  personName: string | null;
   firstFromPerson: boolean;
   automaticSince: number;
 }
@@ -173,7 +174,7 @@ export const automaticContext = {
   async of(orgId: string, dedupeKey: string, since: Date): Promise<AutomaticContextRow | null> {
     const row = await prisma.message.findFirst({
       where: { orgId, dedupeKey },
-      select: { id: true, sentAt: true, platformMessageId: true, conversation: { select: { id: true, kind: true, botPausedUntil: true, needsYou: true } } },
+      select: { id: true, sentAt: true, platformMessageId: true, conversation: { select: { id: true, kind: true, botPausedUntil: true, needsYou: true, personName: true } } },
     });
     if (!row?.sentAt) return null;
     const { conversation } = row;
@@ -195,6 +196,7 @@ export const automaticContext = {
       kind: conversation.kind,
       botPausedUntil: conversation.botPausedUntil,
       needsYou: conversation.needsYou,
+      personName: conversation.personName,
       firstFromPerson: earlier === 0,
       automaticSince: automatic,
     };

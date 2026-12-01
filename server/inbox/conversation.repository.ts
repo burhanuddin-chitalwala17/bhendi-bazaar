@@ -373,6 +373,11 @@ export interface ReplyTarget {
 }
 
 export const conversationReplies = {
+  /** Whether a member's reply pauses automatic replies now, read under the feed lock a member's send also takes. */
+  async botPaused(tx: Prisma.TransactionClient, orgId: string, id: string, now: Date): Promise<boolean> {
+    return (await tx.conversation.count({ where: { id, orgId, botPausedUntil: { gt: now } } })) > 0;
+  },
+
   async target(orgId: string, id: string): Promise<ReplyTarget | null> {
     return await prisma.conversation.findFirst({
       where: { id, orgId },

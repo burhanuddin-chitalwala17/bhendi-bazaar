@@ -50,6 +50,10 @@ export type AutoDecision =
   | { kind: typeof AUTO_DECISION.HANDOVER; reason: HandoverReason }
   | { kind: typeof AUTO_DECISION.QUIET; reason: QuietReason };
 
+/** The greeting's two languages (Q1, Q10). */
+export const GREETING_LANGUAGE = { EN: "en", HI: "hi" } as const;
+export type GreetingLanguage = (typeof GREETING_LANGUAGE)[keyof typeof GREETING_LANGUAGE];
+
 /** What a button we sent carries back (R3, R8): `AR:Q:<question>` or `AR:TALK`. */
 export const BUTTON_PREFIX = "AR:";
 export const TALK_BUTTON = `${BUTTON_PREFIX}TALK`;

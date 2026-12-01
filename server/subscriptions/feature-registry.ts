@@ -212,6 +212,9 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "inbox.send": {
     core: "Sends what a member already pressed Send on behind the Social selling lock (the reply route); a send queued before a lapse finishes, as image.enhance's does.",
   },
+  "automations.greet": {
+    core: "Sends a greeting the inbound-message sink decided on seconds before, as inbox.send finishes a reply already pressed; automatic replies themselves are the shop's switch (enquiry-autoreplies Q1).",
+  },
   "channels.meta-retention": { core: "Deletes raw events past 30 days for every account: a promise to the people in them, whatever the plan." },
   "channels.meta-sweep": { core: "Re-asks drains and deletion requests a lost job left behind; each does only what was already owed." },
   "social.publish-due": { core: "Publishes only what the shop scheduled while it held Social selling; schedule is refused without it (the route's lock)." },
