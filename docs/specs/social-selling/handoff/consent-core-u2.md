@@ -15,7 +15,7 @@
   `createFromChat`, `setLanguage` (newer-than-last-switch only), `syncFromPhone`, `idByPhone`, `deleteIfUnused`,
   `markRemovedFromPhone`. `consent.repository.ts`: `recordedFromMessage`.
 - inbox: `inboxSendService.sendAutomaticToPerson` (DM thread by person key) and `inboxRead.hasConversationWith`.
-- Migration `20261130210000_contact_phone_sync_and_language`: `Contact.removedFromPhoneAt`, `Contact.languageSetAt`.
+- Migration `20261130220000_contact_phone_sync_and_language`: `Contact.removedFromPhoneAt`, `Contact.languageSetAt`.
 - `tests/unit/file-cohesion.test.ts`: the intake service is RECORDED (catalog, channels, inbox) with its reason.
 - Decisions: Q1, Q5 (rewritten in place: ux.md's reply words), Q9, Q12 implemented; new Q17–Q19.
 
