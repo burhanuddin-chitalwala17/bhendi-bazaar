@@ -37,8 +37,12 @@ export type PortalNavTarget =
 
 /** Every navigation key, closed so a page's "?" (help=…) cannot name one that does not exist. */
 export type PortalNavKey =
-  | "home" | "orders" | "products" | "shop" | "listing" | "library" | "storefront" | "locations"
+  | "home" | "orders" | "inbox" | "products" | "shop" | "listing" | "library" | "storefront" | "locations"
   | "reviews" | "promotions" | "channels" | "bidding" | "earnings" | "details" | "requests" | "help";
+
+/** The paid features a tab can depend on, as the shop's plan answers them (`FeatureAccessDTO`'s keys). */
+type TabFeature = "socialSelling";
+export type TabFeatures = Partial<Record<TabFeature, boolean>>;
 
 export interface PortalNavEntry {
   key: PortalNavKey;
@@ -53,6 +57,8 @@ export interface PortalNavEntry {
   tab?: boolean;
   /** The tab bar's one word, where the full label would not fit under an icon. */
   tabLabel?: string;
+  /** A tab only while the shop holds this paid feature, in the slot of the tab it replaces (social-selling Q115). */
+  tabIf?: { feature: TabFeature; replaces: PortalNavKey };
   /** Further sections a tab counts as its own, so it stays marked on them. */
   alsoActiveOn?: string[];
 }
@@ -61,6 +67,7 @@ export const PORTAL_NAV: readonly PortalNavEntry[] = [
   { key: "home", label: PORTAL_NAV_COPY.home.label, purpose: PORTAL_NAV_COPY.home.purpose, icon: "home", target: { page: "" }, tab: true },
   { key: "products", label: PORTAL_NAV_COPY.products.label, purpose: PORTAL_NAV_COPY.products.purpose, icon: "products", target: { page: "products" }, group: PORTAL_GROUP.SELL, tab: true },
   { key: "orders", label: PORTAL_NAV_COPY.orders.label, purpose: PORTAL_NAV_COPY.orders.purpose, icon: "orders", target: { page: "orders" }, group: PORTAL_GROUP.SELL, tab: true },
+  { key: "inbox", label: PORTAL_NAV_COPY.inbox.label, purpose: PORTAL_NAV_COPY.inbox.purpose, icon: "message", target: { page: "inbox" }, group: PORTAL_GROUP.SELL, tab: true, tabIf: { feature: "socialSelling", replaces: "earnings" } },
   { key: "shop", label: PORTAL_NAV_COPY.shop.label, purpose: PORTAL_NAV_COPY.shop.purpose, icon: "shop", target: { page: "shop" }, group: PORTAL_GROUP.SHOP },
   { key: "listing", label: PORTAL_NAV_COPY.listing.label, purpose: PORTAL_NAV_COPY.listing.purpose, icon: "layers", target: { page: "listing" }, group: PORTAL_GROUP.SELL },
   { key: "library", label: PORTAL_NAV_COPY.library.label, purpose: PORTAL_NAV_COPY.library.purpose, icon: "photos", target: { page: "library" }, group: PORTAL_GROUP.SELL },
@@ -85,6 +92,13 @@ export function portalHref(entry: PortalNavEntry, orgId: string): string | null 
   const base = ROUTES.org.home(orgId);
   if (target.page === "") return base;
   return target.page.startsWith("#") ? `${base}${target.page}` : `${base}/${target.page}`;
+}
+
+/** The tab bar's tabs for this shop's plan: a conditional tab takes its slot only while its feature is held. */
+export function portalTabs(features: TabFeatures = {}): PortalNavEntry[] {
+  const held = (entry: PortalNavEntry) => !entry.tabIf || features[entry.tabIf.feature] === true;
+  const swaps = new Map(PORTAL_NAV.filter((e) => e.tab && e.tabIf && held(e)).map((e) => [e.tabIf!.replaces, e]));
+  return PORTAL_NAV.filter((e) => e.tab && !e.tabIf).map((e) => swaps.get(e.key) ?? e);
 }
 
 /** The fifth tab, which opens the drawer instead of a page. */
@@ -117,11 +131,12 @@ export function activePortalEntry(orgId: string, pathname: string): PortalNavEnt
 }
 
 /** Which tab is lit: the page's own tab, the tab that claims its section, or More. */
-export function activeTabKey(orgId: string, pathname: string): string {
+export function activeTabKey(orgId: string, pathname: string, features: TabFeatures = {}): string {
   const entry = activePortalEntry(orgId, pathname);
   if (!entry) return MORE_TAB;
-  if (entry.tab) return entry.key;
+  const tabs = portalTabs(features);
+  if (tabs.includes(entry)) return entry.key;
   const page = pageOf(entry);
-  const claimant = PORTAL_NAV.find((tab) => tab.tab && page !== null && tab.alsoActiveOn?.includes(page));
+  const claimant = tabs.find((tab) => page !== null && tab.alsoActiveOn?.includes(page));
   return claimant?.key ?? MORE_TAB;
 }

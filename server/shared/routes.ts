@@ -88,6 +88,13 @@ export const ROUTES = {
     bidding: (orgId: Id) => `/org/${orgId}/bidding`,
     newBidding: (orgId: Id) => `/org/${orgId}/bidding/new`,
     earnings: (orgId: Id) => `/org/${orgId}/earnings`,
+    /** A tab and filter of the inbox (inbox-core ux.md); `filter` "all" is every conversation in the tab. */
+    inbox: (orgId: Id, tab?: string, filter?: string) => {
+      const query = new URLSearchParams({ ...(tab ? { tab } : {}), ...(filter ? { filter } : {}) }).toString();
+      return `/org/${orgId}/inbox${query ? `?${query}` : ""}`;
+    },
+    inboxThread: (orgId: Id, conversationId: Id) => `/org/${orgId}/inbox/${conversationId}`,
+    inboxSettings: (orgId: Id) => `/org/${orgId}/inbox/settings`,
   },
 
   admin: {

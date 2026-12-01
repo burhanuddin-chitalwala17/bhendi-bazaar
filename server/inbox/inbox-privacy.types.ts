@@ -33,3 +33,9 @@ export interface SharedMessageDTO {
   body: string | null;
   sentAt: string | null;
 }
+
+/** A request a chat can be shared with support for (D9): one of the shop's own, still with us. */
+export interface ShareableRequestDTO {
+  id: string;
+  title: string;
+}

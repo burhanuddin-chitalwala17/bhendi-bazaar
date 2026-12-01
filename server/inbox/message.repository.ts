@@ -47,6 +47,7 @@ const ROW = {
   refersTo: true,
   state: true,
   errorCode: true,
+  sendAfter: true,
   sentAt: true,
   createdAt: true,
   changeSeq: true,

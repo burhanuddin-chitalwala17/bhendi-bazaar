@@ -3,8 +3,10 @@ import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { seal } from "@server/shared/seal/seal";
 import { conversationReplies, conversationRepository, type ConversationRow } from "./conversation.repository";
-import { messageRepository, type MessageRow } from "./message.repository";
-import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
+import { messageRepository, outboxRepository, type MessageRow } from "./message.repository";
+import { socialOwners } from "@server/channels/social-owners.service";
+import { FACT_PLATFORMS } from "@server/shared/social-events/facts";
+import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 import {
   CHANGES_PAGE,
   INBOX_PAGE,
@@ -15,7 +17,10 @@ import {
   type InboxCountsDTO,
   type InboxFilter,
   type InboxPlatform,
+  type InboxTabDTO,
   type LocationDTO,
+  type ReplyBoxDTO,
+  REPLY_BOX,
   type MessageDTO,
   type PrivateReplyStateDTO,
   type ThreadDTO,
@@ -88,6 +93,7 @@ async function messageDTO(orgId: string, row: MessageRow): Promise<MessageDTO> {
     refersTo: row.refersTo,
     state: row.state as MessageState | null,
     errorCode: row.errorCode,
+    sendAfter: row.state === MESSAGE_STATE.HELD ? (row.sendAfter?.toISOString() ?? null) : null,
     sentAt: (row.sentAt ?? row.createdAt).toISOString(),
     changeSeq: row.changeSeq.toString(),
     hidden: row.hidden,
@@ -125,6 +131,20 @@ export function decodeListCursor(cursor: string) {
 export function decodeThreadCursor(cursor: string) {
   const [ms, id] = decode(cursor, 2);
   return { at: new Date(Number(ms)), id };
+}
+
+/** What the reply box says (R6, D3): asked of the platform's source now, never stored. */
+async function replyBoxOf(orgId: string, row: ConversationRow, now: Date): Promise<ReplyBoxDTO> {
+  const none = { closesAt: null, freeEndedAt: null };
+  const owner = (await socialOwners.of([row.connectionId])).get(row.connectionId);
+  if (!owner || owner.orgId !== orgId || !owner.connected) return { state: REPLY_BOX.DISCONNECTED, ...none };
+  const input = { kind: row.kind as ConversationKind, lastInboundAt: row.lastInboundAt };
+  const window = conversationSources.window(row.platform, { ...input, now });
+  if (!window) return { state: REPLY_BOX.NOT_READY, ...none };
+  // The window as it stood when the person last wrote ends where free replies ended.
+  const free = row.lastInboundAt ? conversationSources.window(row.platform, { ...input, now: row.lastInboundAt }) : null;
+  const freeEnded = window.state !== REPLY_BOX.OPEN && free?.closesAt && free.closesAt <= now ? free.closesAt : null;
+  return { state: window.state, closesAt: window.closesAt?.toISOString() ?? null, freeEndedAt: freeEnded?.toISOString() ?? null };
 }
 
 async function requireConversation(orgId: string, id: string): Promise<ConversationRow> {
@@ -171,7 +191,7 @@ export const inboxRead = {
     return {
       conversation: {
         ...(await rowDTO(orgId, conversation)),
-        window: conversation.window,
+        reply: await replyBoxOf(orgId, conversation, new Date()),
         lastInboundAt: conversation.lastInboundAt?.toISOString() ?? null,
         actions: [...conversationSources.actions(conversation.platform, conversation.kind === CONVERSATION_KIND.COMMENT ? CONVERSATION_KIND.COMMENT : CONVERSATION_KIND.DM)],
         privateReply: await privateReplyOf(orgId, conversation),
@@ -191,6 +211,24 @@ export const inboxRead = {
       const row = await requireConversation(orgId, conversationId);
       return { unread: (await conversationRepository.markRead(tx, orgId, conversationId, seenThrough)) ? false : row.unread };
     });
+  },
+
+  /**
+   * The tabs (R1): each platform the shop has connected at some time, or holds chats from, in a fixed
+   * order. Empty is "nothing connected yet".
+   */
+  async tabs(orgId: string): Promise<InboxTabDTO[]> {
+    const [connections, platforms] = await Promise.all([socialOwners.platformsOf(orgId), conversationRepository.platforms(orgId)]);
+    const connected = new Map(connections.map((c) => [c.platform as string, c.connected]));
+    const held = new Set(platforms);
+    return FACT_PLATFORMS.filter((p) => connected.has(p) || held.has(p)).map((platform) => ({ platform, connected: connected.get(platform) ?? false }));
+  },
+
+  /** A message's file, fetched through its platform on open (D2, R8); null when it cannot be had. */
+  async media(orgId: string, messageId: string): Promise<{ bytes: Buffer; mimeType: string | null } | null> {
+    const row = await outboxRepository.find(orgId, messageId);
+    if (!row?.attachmentRef) return null;
+    return await conversationSources.fetchMedia(orgId, row.conversation.platform, row.conversation.connectionId, row.attachmentRef);
   },
 
   /** The menu's count and each tab's, read off the partial indexes every time; stored nowhere (D4). */

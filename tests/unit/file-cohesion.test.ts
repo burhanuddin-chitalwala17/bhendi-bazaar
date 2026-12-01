@@ -64,9 +64,14 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "or a named send of its owner's service; none gains a reason to change.",
   },
   "src/app/(org)/org/[orgId]/layout.tsx": {
-    domains: ["analytics", "catalog", "notifications"],
+    domains: ["analytics", "catalog", "inbox", "notifications"],
     why:
-      "The org portal's chrome: who is signed in and which shops (catalog), and the two counts every page carries, parcels to pack (analytics) and the Needs you bell (notifications-core D3). Each is one guarded read of its owner's service.",
+      "The org portal's chrome: who is signed in and which shops (catalog), and the counts every page carries, parcels to pack (analytics), the Needs you bell (notifications-core D3) and the Inbox's chats needing the shop (inbox-core R4). Each is one guarded read of its owner's service.",
+  },
+  "src/data-access-layer/org/inbox.dal.ts": {
+    domains: ["catalog", "inbox", "requests"],
+    why:
+      "The inbox's pages: the chats (inbox), who replied by first name (catalog's members, inbox-core R3) and the open requests a chat can be shared with support for (requests, D9). Each is one read of its owner's service.",
   },
   "src/data-access-layer/org/readiness-fix.dal.ts": {
     domains: ["catalog", "channels", "listing"],

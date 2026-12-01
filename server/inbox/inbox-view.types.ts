@@ -1,5 +1,6 @@
 import type { ConversationAction } from "@server/channels/conversation-source.types";
 import type { FactPlatform } from "@server/shared/social-events/facts";
+import { REPLY_WINDOW } from "@server/channels/conversation-source.types";
 import type { ConversationKind, InboxMessageKind, MessageAuthor, MessageDirection, MessageState } from "./inbox.types";
 
 /** What the inbox's screens read (inbox-core unit 2: D4, D8, D11). Bodies arrive opened; a sealed column never leaves. */
@@ -69,6 +70,8 @@ export interface MessageDTO {
   refersTo: string | null;
   state: MessageState | null;
   errorCode: string | null;
+  /** When a held reply goes (Q16), ISO; null for any other state. The countdown is display only. */
+  sendAfter: string | null;
   sentAt: string;
   changeSeq: string;
   /** A comment the shop hid on the platform: greyed, with Unhide (inbox-instagram D4). */
@@ -84,9 +87,34 @@ export interface PrivateReplyStateDTO {
   closesAt: string | null;
 }
 
+/**
+ * What the reply box says now (R6, Q7): the platform's window, or that the account is not connected,
+ * or that this platform's inbox cannot send yet. The server checks again at Send.
+ */
+export const REPLY_BOX = {
+  ...REPLY_WINDOW,
+  DISCONNECTED: "disconnected",
+  NOT_READY: "not_ready",
+} as const;
+export type ReplyBoxState = (typeof REPLY_BOX)[keyof typeof REPLY_BOX];
+
+export interface ReplyBoxDTO {
+  state: ReplyBoxState;
+  /** When the present state ends (a person's reply up to day 7), ISO; null when it does not. */
+  closesAt: string | null;
+  /** When free replies ended, for "Free replies ended 26 h ago"; null unless they have. */
+  freeEndedAt: string | null;
+}
+
+/** A social platform the shop has connected at some time: a tab of the inbox (R1). */
+export interface InboxTabDTO {
+  platform: InboxPlatform;
+  connected: boolean;
+}
+
 export interface ThreadDTO {
   conversation: ConversationRowDTO & {
-    window: unknown;
+    reply: ReplyBoxDTO;
     lastInboundAt: string | null;
     /** What the thread's ⋯ may offer, as the platform declares (inbox-core R7). */
     actions: ConversationAction[];

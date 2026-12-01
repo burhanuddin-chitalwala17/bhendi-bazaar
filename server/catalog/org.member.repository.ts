@@ -47,6 +47,12 @@ export class OrgMemberRepository {
     return memberships.map(({ org, role }) => ({ ...org, role }));
   }
 
+  /** Each member's id and name: who sent a reply, shown to the other members (inbox-core R3). */
+  async listMemberNames(orgId: string): Promise<Array<{ userId: string; name: string | null }>> {
+    const rows = await prisma.orgMember.findMany({ where: { orgId }, select: { userId: true, user: { select: { name: true } } } });
+    return rows.map((r) => ({ userId: r.userId, name: r.user.name }));
+  }
+
   /** Everyone with a seat at this org: who the notifications hub tells about it (notifications-core Q2). */
   async listMemberIds(orgId: string): Promise<string[]> {
     const rows = await prisma.orgMember.findMany({ where: { orgId }, select: { userId: true }, orderBy: { userId: "asc" } });

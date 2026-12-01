@@ -6,11 +6,11 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { MORE_TAB, PORTAL_NAV, activeTabKey, portalHref, type PortalNavKey } from "@/components/layout/portal-nav";
+import { MORE_TAB, activeTabKey, portalHref, portalTabs, type PortalNavKey, type TabFeatures } from "@/components/layout/portal-nav";
 import { ORG_TAB_BAR_COPY } from "./layout-copy";
 import { ROUTES } from "@server/shared/routes";
 
-// The shop's phone navigation: Home · Products · Orders · Earnings, then More, which opens the
+// The shop's phone navigation: Home · Products · Orders · Earnings (Inbox with Social selling), then More, which opens the
 // grouped list. Same shape as the storefront's bar; hidden from md.
 
 const TAB_CLASSES =
@@ -28,15 +28,17 @@ export function OrgTabBar({
   moreOpen,
   onMore,
   counts = {},
+  features = {},
 }: {
   orgId: string;
   moreOpen: boolean;
   onMore: () => void;
   counts?: TabCounts;
+  features?: TabFeatures;
 }) {
   const pathname = usePathname();
-  const active = activeTabKey(orgId, pathname);
-  const tabs = PORTAL_NAV.filter((entry) => entry.tab);
+  const active = activeTabKey(orgId, pathname, features);
+  const tabs = portalTabs(features);
 
   return (
     <nav

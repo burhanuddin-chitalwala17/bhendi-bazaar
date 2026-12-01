@@ -20,6 +20,10 @@ export const inboxApiClient = {
   counts(orgId: string) {
     return apiRequest<InboxCountsDTO>(`/api/org/${orgId}/inbox/counts`);
   },
+  /** Where a message's file is played or opened from (D2): fetched through the platform on open. */
+  mediaUrl(orgId: string, messageId: string) {
+    return `/api/org/${orgId}/inbox/messages/${messageId}/media`;
+  },
   /** A 304 (nothing changed since the cursor, the usual answer) arrives as an ApiError, read here as null. */
   async changes(orgId: string, cursors: { after: string; conversationId?: string; messagesAfter?: string }): Promise<InboxChangesDTO | null> {
     try {

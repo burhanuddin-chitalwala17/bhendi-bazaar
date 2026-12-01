@@ -1,0 +1,69 @@
+import { adminOrgService } from "@server/catalog/org.service";
+import { inboxPrivacy } from "@server/inbox/inbox-privacy.service";
+import { inboxRead } from "@server/inbox/inbox-read.service";
+import type { ShareableRequestDTO, SupportShareDTO } from "@server/inbox/inbox-privacy.types";
+import type {
+  ConversationPageDTO,
+  InboxCountsDTO,
+  InboxFilter,
+  InboxPlatform,
+  InboxTabDTO,
+  ThreadDTO,
+} from "@server/inbox/inbox-view.types";
+import { requestService } from "@server/requests/request.service";
+import { SHOP_STATE } from "@server/requests/request.types";
+import { isDomainError } from "@server/shared/domain-error";
+
+export type InboxListView = ConversationPageDTO & { after: string };
+export type InboxThreadView = ThreadDTO & { after: string; messagesAfter: string | null };
+
+/** What the inbox's pages read (inbox-core unit 5). A failed list costs the list, not the page. */
+export const inboxDAL = {
+  async overview(orgId: string): Promise<{ tabs: InboxTabDTO[]; counts: InboxCountsDTO }> {
+    const [tabs, counts] = await Promise.all([inboxRead.tabs(orgId), inboxRead.counts(orgId)]);
+    return { tabs, counts };
+  },
+
+  /** The tab's first page and the cursor to poll from; null when the read failed. */
+  async firstPage(orgId: string, platform: InboxPlatform, filter: InboxFilter | undefined): Promise<InboxListView | null> {
+    try {
+      // The cursor first, so a change made while the page is read reaches the poll too (D11).
+      const { after } = await inboxRead.cursors(orgId);
+      return { ...(await inboxRead.list(orgId, { platform, filter })), after };
+    } catch (error) {
+      console.error("[Inbox] list read failed:", error instanceof Error ? error.name : error);
+      return null;
+    }
+  },
+
+  /** A thread with its cursors; null when it is not this shop's. */
+  async thread(orgId: string, conversationId: string): Promise<InboxThreadView | null> {
+    try {
+      const cursors = await inboxRead.cursors(orgId, conversationId);
+      return { ...(await inboxRead.thread(orgId, conversationId)), ...cursors };
+    } catch (error) {
+      if (isDomainError(error) && error.status === 404) return null;
+      throw error;
+    }
+  },
+
+  /** Each member's first name, so a reply shows who sent it (R3). */
+  memberNames(orgId: string): Promise<Record<string, string>> {
+    return adminOrgService.memberFirstNames(orgId);
+  },
+
+  shareOf(orgId: string, conversationId: string): Promise<SupportShareDTO | null> {
+    return inboxPrivacy.shareOf(orgId, conversationId);
+  },
+
+  /** The shop's open requests a chat can be shared for; none on a failed read (the sheet then says to raise one). */
+  async shareableRequests(orgId: string): Promise<ShareableRequestDTO[]> {
+    try {
+      const tickets = await requestService.forShop(orgId, { take: 25 });
+      return tickets.filter((t) => t.state === SHOP_STATE.WITH_US).map((t) => ({ id: t.id, title: t.title }));
+    } catch (error) {
+      console.error("[Inbox] requests read failed:", error instanceof Error ? error.name : error);
+      return [];
+    }
+  },
+};

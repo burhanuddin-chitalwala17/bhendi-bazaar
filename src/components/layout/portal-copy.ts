@@ -12,6 +12,7 @@ export const PORTAL_NAV_COPY = {
   home: { label: "Home", purpose: "What needs you today" },
   products: { label: "Products", purpose: "Add and edit what you sell" },
   orders: { label: "Orders", purpose: "Pack and track parcels" },
+  inbox: { label: "Inbox", purpose: "Answer messages from Instagram and WhatsApp" },
   shop: { label: "Shop", purpose: "Your link and what buyers see" },
   listing: { label: "Brands and defaults", purpose: "Facts every product starts with" },
   library: { label: "Photos", purpose: "All your pictures in one place" },

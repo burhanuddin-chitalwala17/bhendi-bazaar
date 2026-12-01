@@ -1,6 +1,6 @@
 # CLAUDE.md — inbox domain
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-01
 - **Covers:** `server/inbox/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/social-selling/inbox-core/](../../docs/specs/social-selling/inbox-core/); every decision is in its `decisions.md`.
@@ -25,6 +25,7 @@ A shop's conversations on its social platforms, and every message in them: what 
 - **A send is a row before it is a call** (D6, ADR-0090): a member's reply is written `HELD` with its `inbox.send` job in one transaction, so a closed tab still sends. The job is due at once and waits out `sendAfter` (the hold, a busy lane, the retry's pause) itself, because the queue wakes a worker only for a job due now; a wait over 30 s goes back to the queue. Undo and the job's release are both conditional on `HELD`, so exactly one wins. The job claims `QUEUED → CLAIMED` and only a count of one calls the platform through channels' `conversationSources`. Only a platform's "not sent" (`rate_limited`, `unavailable`) is retried, once (Q9); a row found `CLAIMED` on a later run, or a call that may have gone, is `UNCERTAIN`, never sent again. A reply clears Needs you and pauses automatic replies (`botPausedUntil`).
 - **The database assigns `changeSeq`, after a per-shop lock held to commit** (trigger `inbox_take_change_seq`, decisions Q23), so a shop's numbers commit in order and the feed reads past none in flight; an update that changes nothing keeps its number. **Every write transaction calls `conversationRepository.lockFeed(tx, orgId)` first**: the trigger takes the lock only after its row's lock, so without it two writers deadlock.
 - **A comment has one private reply** (inbox-instagram D3, Q12): `claimPrivateReply` is conditional on `privateReplySentAt` being empty, in the transaction that makes the DM thread and queues the row, so the second is refused before any call.
+- **The reply box's state is asked, never stored** (D3, decisions Q27): the source's window on each thread read, `disconnected` from channels' `socialOwners`, `not_ready` when the platform has no source.
 - **Reads open sealed text only for the shop's own member routes** (`inbox-read.service.ts`); a body that will not open reads as none.
 
 ## Structure
@@ -34,13 +35,14 @@ A shop's conversations on its social platforms, and every message in them: what 
 | `message-rows.ts` | What a message fact becomes in a thread, named lines included; pure |
 | `inbox-intake.service.ts` | Facts into conversations and messages, one transaction per fact |
 | `inbox.sinks.ts`, `inbox.jobs.ts` | The sinks, the jobs and the forgetter, registered when the worker imports `inbox.jobs.ts` |
-| `inbox-read.service.ts`, `inbox-view.types.ts` | What members read: list, search, thread, read state, counts, the change feed (unit 2) |
+| `inbox-read.service.ts`, `inbox-view.types.ts` | What members read: list, search, thread with its reply box's state, read state, counts, the change feed (unit 2), the tabs and a message's file (unit 5) |
 | `conversation.repository.ts` | The one writer of `Conversation` (`conversationCare`: Needs you, waiting, retention) |
 | `inbox-waiting.service.ts` | Needs you, the waiting sweep and its still-open check |
 | `inbox-privacy.service.ts`, `inbox-privacy.types.ts` | Support shares, support's one open, the shop's open log |
 | `inbox-retention.service.ts` | Retention and a person's deletion |
 | `inbox-care.job.ts` | The sweep's and retention's job specs and their wake-ups |
 | `support-grant.repository.ts`, `seal-access.repository.ts` | The one writers of `SupportGrant` and `SealAccess` |
+| `inbox-media.ts` | How a message's file is answered: what is served inline, byte ranges; pure |
 | `message.repository.ts` | The one writer of `Message`; `outboxRepository` there holds an outbound row's conditional steps |
 | `inbox-send.service.ts`, `inbox-send.types.ts`, `inbox-send.job.ts` | Replies: send with a hold, Undo, Try again, `sendAutomatic`, a comment's one private reply (inbox-instagram D3), and the job's `deliver` (D6) |
 | `inbox-actions.service.ts`, `inbox-actions.types.ts` | A comment hidden or shown on the platform, stored once it did (inbox-instagram D4) |

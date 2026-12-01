@@ -40,6 +40,7 @@ export interface Arrival {
 /** What every read of a conversation selects: the list row, a thread's header and the feed share it. */
 const ROW = {
   id: true,
+  connectionId: true,
   platform: true,
   kind: true,
   personName: true,
@@ -230,6 +231,12 @@ export const conversationRepository = {
       WHERE "orgId" = ${orgId} AND ("needsYou" OR "unread")
       GROUP BY "platform"
       ORDER BY "platform"`;
+  },
+
+  /** The platforms a shop holds chats from (R1's tabs). */
+  async platforms(orgId: string): Promise<string[]> {
+    const rows = await prisma.conversation.findMany({ where: { orgId }, distinct: ["platform"], select: { platform: true } });
+    return rows.map((row) => row.platform);
   },
 
   async latestSeq(orgId: string): Promise<bigint> {

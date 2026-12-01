@@ -89,6 +89,21 @@ export const conversationSources = {
     }
   },
 
+  /**
+   * A message's file, fetched on open (inbox-core D2): null when the platform has no source, the connection
+   * is not the shop's and connected, or the platform would not give it. Never a platform's error.
+   */
+  async fetchMedia(orgId: string, platform: string, connectionId: string, attachmentRef: string): Promise<{ bytes: Buffer; mimeType: string | null } | null> {
+    const source = sources.get(platform);
+    if (!source || !(await liveConnection(orgId, connectionId))) return null;
+    try {
+      return await source.fetchMedia(connectionId, attachmentRef);
+    } catch (error) {
+      console.error(JSON.stringify({ scope: "channels.conversation-media", connectionId, error: (error as Error)?.name ?? "Error" }));
+      return null;
+    }
+  },
+
   /** One send, for the shop that holds the connection. Never throws a platform's error: it answers an outcome. */
   async send(orgId: string, platform: string, message: OutgoingMessage): Promise<SendOutcome> {
     const source = sources.get(platform);

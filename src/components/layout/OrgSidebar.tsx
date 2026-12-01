@@ -12,6 +12,7 @@ import {
   activePortalEntry,
   portalHref,
   type PortalNavEntry,
+  type TabFeatures,
 } from "@/components/layout/portal-nav";
 import { ContactSheet } from "@/components/support/contact-sheet";
 import { OrgSwitcher, type SwitcherOrg } from "@/components/org/org-switcher";
@@ -25,11 +26,13 @@ export function OrgSidebar({
   orgs,
   signedIn,
   counts,
+  features,
 }: {
   orgId: string;
   orgs: SwitcherOrg[];
   signedIn: boolean;
   counts?: TabCounts;
+  features?: TabFeatures;
 }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -67,7 +70,7 @@ export function OrgSidebar({
         open={moreOpen}
         onOpenChange={setMoreOpen}
       />
-      <OrgTabBar orgId={orgId} moreOpen={moreOpen} onMore={() => setMoreOpen(true)} counts={counts} />
+      <OrgTabBar orgId={orgId} moreOpen={moreOpen} onMore={() => setMoreOpen(true)} counts={counts} features={features} />
       <ContactSheet open={helpOpen} onOpenChange={setHelpOpen} signedIn={signedIn} />
     </>
   );

@@ -1,5 +1,5 @@
 import { CONNECTION_STATE } from "./channel-connection.types";
-import { SOCIAL_PLATFORM } from "./social/types";
+import { SOCIAL_PLATFORM, type SocialPlatform } from "./social/types";
 import { socialOwnersRepository } from "./social-owners.repository";
 
 /** Who a fact's connection belongs to: its shop, and the platform ids that are the shop itself. */
@@ -9,6 +9,14 @@ export interface SocialOwner {
   selfIds: string[];
   /** The account people write to (the Instagram account, the WhatsApp number): what a thread is with (inbox-core Q20). */
   accountId: string | null;
+  /** Whether the shop can act on the account now: the inbox's reply box says Reconnect when not (inbox-core ux). */
+  connected: boolean;
+}
+
+/** A social platform a shop has connected at some time, and whether it is connected now (inbox-core R1). */
+export interface SocialPlatformState {
+  platform: SocialPlatform;
+  connected: boolean;
 }
 
 /** A social connection that has stood as it is long enough for retention to act (inbox-core D10). */
@@ -19,7 +27,7 @@ export interface SettledConnection {
   liveAccountId: string | null;
 }
 
-type OwnerRow = { channel: string; externalAccountId: string | null; externalPhoneId: string | null };
+type OwnerRow = { channel: string; state: string; externalAccountId: string | null; externalPhoneId: string | null };
 
 // One kind of id per platform: a fallback could change kind later and make a live account's threads look past.
 const accountOf = (row: OwnerRow) => (row.channel === SOCIAL_PLATFORM.WHATSAPP ? row.externalPhoneId : row.externalAccountId);
@@ -38,9 +46,16 @@ export const socialOwners = {
           orgId: row.orgId,
           selfIds: [row.externalAccountId, row.externalPhoneId, row.externalBusinessId].filter((id): id is string => Boolean(id)),
           accountId: accountOf(row),
+          connected: row.state === CONNECTION_STATE.CONNECTED,
         },
       ]),
     );
+  },
+
+  /** The social platforms a shop holds a connection for, connected or not: a disconnected one's chats stay readable (R13). */
+  async platformsOf(orgId: string): Promise<SocialPlatformState[]> {
+    const rows = await socialOwnersRepository.forOrg(orgId);
+    return rows.map((row) => ({ platform: row.channel as SocialPlatform, connected: row.state === CONNECTION_STATE.CONNECTED }));
   },
 
   /** Connections disconnected, or on their present account, since at least `before`. */

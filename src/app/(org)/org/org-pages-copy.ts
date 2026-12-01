@@ -20,4 +20,7 @@ export const ORG_PAGE_TITLES = {
   listings: "Listings",
   publish: "Review changes",
   openShop: "Open your shop",
+  inbox: "Inbox",
+  inboxThread: "Conversation",
+  inboxSettings: "Inbox settings",
 } as const;

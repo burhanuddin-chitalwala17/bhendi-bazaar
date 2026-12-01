@@ -15,7 +15,7 @@ sealed column never leaves: bodies and previews arrive opened, or null when ther
   (`rows` of **`ConversationRowDTO`**, `next` cursor or null; 30 a page) plus `after`, the change cursor to poll
   from. `filter` is `needs-you`, `unread` or `auto`; Needs you rows come first, oldest first, then the rest newest
   first. `q` searches the tab by name or handle prefix, or a phone's last four digits (one page, no message text).
-- `GET …/inbox/conversations/{id}?before=` answers **`ThreadDTO`** (the conversation with `window` and
+- `GET …/inbox/conversations/{id}?before=` answers **`ThreadDTO`** (the conversation with `reply` and
   `lastInboundAt`, `messages` oldest first as **`MessageDTO`**, `older` cursor) plus `after` and `messagesAfter`.
   A LOCATION message carries `location` (`place`, `latitude`, `longitude`) and a null `body`. Reading never
   marks it read.
@@ -26,6 +26,17 @@ sealed column never leaves: bodies and previews arrive opened, or null when ther
 - `GET …/inbox/changes?after=&conversationId=&messagesAfter=` answers **`InboxChangesDTO`** (changed rows in
   change order, the named thread's changed messages, and the cursors to send next), or **304** when nothing
   changed. Change numbers are decimal strings (bigint).
+
+## The screens (unit 5)
+
+The thread's `reply` is **`ReplyBoxDTO`** (`state`: `REPLY_BOX`, the source's `REPLY_WINDOW` plus `disconnected` and
+`not_ready`; `closesAt` and `freeEndedAt`, ISO or null), asked of the source on every read, never stored (decisions
+Q27). A held `MessageDTO` carries `sendAfter` (ISO), null in every other state. `inboxRead.tabs(orgId)` answers
+**`InboxTabDTO[]`** (`platform`, `connected`). `GET …/inbox/messages/{id}/media` answers the file's bytes with its type,
+fetched through the platform for the shop's own connected account, 404 otherwise; Social selling. Channels'
+`socialOwners` gains `platformsOf(orgId)` and `connected` on `SocialOwner`; `conversationSources` gains
+`fetchMedia(orgId, platform, connectionId, ref)` (null, never a platform's error). **`ShareableRequestDTO`** (`id`,
+`title`) in `inbox-privacy.types.ts` is what the share sheet offers.
 
 ## Needs you and waiting (unit 4)
 
@@ -88,7 +99,7 @@ Needs Social selling.
 `setCommentHidden` and `privateReplyClosesAt`. `OutgoingMessage.privateReplyTo` names the comment a private reply
 answers. A source registers with `registerConversationSource` (Instagram's is registered when the service loads);
 the inbox reaches it only through `conversationSources` (`.has`, `.window`, `.send`, `.actions`,
-`.privateReplyClosesAt`, `.setCommentHidden`, which answers an `ActionOutcome`),
+`.privateReplyClosesAt`, `.setCommentHidden`, `.fetchMedia`, which answers an `ActionOutcome`),
 which answers a `SendOutcome` (`sent` with the platform's id, `busy`, `not-sent` with a `SOCIAL_ERROR`, `uncertain`)
 and never throws a platform's error. `ReplyWindow` is `REPLY_WINDOW` (`open`, `human_agent`, `template_only`, `shut`)
 and `closesAt`; a free reply goes only in `FREE_REPLY_WINDOWS`.
