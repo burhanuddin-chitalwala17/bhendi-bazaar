@@ -83,6 +83,12 @@ key, text })` answers under the comment and returns false when it cannot. An aut
 rate limit is retried up to `AUTOMATIC_RATE_LIMIT_ATTEMPTS` times, its pause doubling to
 `AUTOMATIC_RETRY_CAP_SECONDS`; every other reply keeps its one retry.
 
+Enquiry-autoreplies unit 1 adds one read. `inboxRead.forAutomaticReply(orgId, platform, messageId, since)` answers
+**`AutomaticReplyContext`** (`inbox-view.types.ts`) for a person's message the inbox stored, or null when it has not:
+`{ conversationId, isDm, firstFromPerson, botPausedUntil, needsYou, automaticSince }`, where `firstFromPerson` is true for
+exactly one message per chat (a tie in time goes to the lower row id) and `automaticSince` counts automatic replies in
+the chat since `since`. Flags and counts only, never a body.
+
 ## Instagram's comment actions (inbox-instagram unit 2)
 
 `POST /api/org/{orgId}/inbox/conversations/{id}/actions` takes `conversationActionSchema`

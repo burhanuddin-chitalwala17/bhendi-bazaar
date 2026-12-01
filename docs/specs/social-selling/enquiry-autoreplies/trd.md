@@ -21,10 +21,9 @@ shop's live settings at send time, never stored copies.
   period after a person replies. Followed; Meta requires that a person can always be reached.
 
 ## Technical decisions
-- **D1 — Settings.** `AutoReplySettings(orgId PK, enabled, greeting {en, hi}, delaySeconds
-  (0|30|60), pauseHours (default 12, Q5), parts JSON (each question: enabled, keywords, wording
-  override), starterQuestions (≤4), version)`. Shop hours are read from whatsapp-sending's Messaging
-  settings (Q112), never copied.
+- **D1 — Settings.** `AutoReplySettings(orgId PK, enabled, greeting {en, hi}, parts JSON (each question: enabled, keywords, wording
+  override), starterQuestions (≤4), version)`. Shop hours, the greeting's delay and the pause after a member
+  replies (Q5) are read from whatsapp-sending's Messaging settings (parent Q112, Q7), never copied.
 - **D2 — Decision (R3–R7).** Pure `decide(message, conversation, settings, now)` → `GREET |
   ANSWER(questionId) | HANDOVER(reason) | QUIET(reason)`, table-tested. Quiet when disabled, when
   `botPausedUntil > now`, or for an echo or our own send.

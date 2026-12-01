@@ -7,14 +7,15 @@
 > [docs/specs/social-selling/comment-automations/](../../docs/specs/social-selling/comment-automations/); every decision is in its `decisions.md`.
 
 ## Purpose
-What a shop's social accounts answer on their own: today, a comment holding a post's keyword gets one DM with
-the shop's words and its products' links (comment-to-DM). Knows no platform: comments arrive as neutral facts,
+What a shop's social accounts answer on their own: a comment holding a post's keyword gets one DM with
+the shop's words and its products' links (comment-to-DM), and a buyer's DM gets a greeting, an answer or a person
+([enquiry-autoreplies](../../docs/specs/social-selling/enquiry-autoreplies/)). Knows no platform: comments arrive as neutral facts,
 the DM leaves through the inbox.
 
 ## Boundaries
-**Owns:** `CommentRule`, `CommentMatch`. **Does not own:** posts (social, asked through `postService.byPlatformPost`),
+**Owns:** `CommentRule`, `CommentMatch`, `AutoReplySettings`, `AutoReplyPending`. **Does not own:** posts (social, asked through `postService.byPlatformPost`),
 conversations and sends (inbox, through `inboxSendService.privateReplyAutomatic` and `publicReplyAutomatic`),
-checkout links (cart), products (catalog's `productService.forMessage`), or who an account belongs to (channels'
+shop hours, the greeting's delay and the bot pause (campaigns' Messaging settings, enquiry Q7), checkout links (cart), products (catalog's `productService.forMessage`), or who an account belongs to (channels'
 `socialOwners`).
 
 ## Rules
@@ -33,6 +34,11 @@ checkout links (cart), products (catalog's `productService.forMessage`), or who 
 - **The sink runs after the inbox's** (order 10 > 0, A-D7), so the comment it answers is stored; one that is not
   is a `PermanentFactError`, so it dies rather than stall the account's drain.
 
+- **Automatic replies decide in one pure function** (enquiry D2): `decide` in `auto-reply-rules.ts`, quiet before
+  anything else (off, a comment thread, a member's pause, the hour's loop limit), then a button, then words, then the
+  greeting on a first message, else the shop's once. "Talk to the shop" always reaches a person (R6). The shop's own
+  account is never answered.
+
 ## Structure
 | Path | Holds |
 |---|---|
@@ -40,4 +46,7 @@ checkout links (cart), products (catalog's `productService.forMessage`), or who 
 | `comment-rules.ts` | Pure: the keyword matcher (D3) and the DM's text (Q4) |
 | `comment-automation.service.ts` | The comment sink's work: rule, claim, links, private reply, public reply (D4) |
 | `comment-rule.repository.ts`, `comment-match.repository.ts` | The one writers of `CommentRule` and `CommentMatch` |
+| `auto-replies.types.ts`, `auto-reply-rules.ts` | Automatic replies' closed sets and shapes; pure matching and `decide` (enquiry D2, D5) |
+| `auto-reply.service.ts` | Their settings (view, versioned save) and the inbound-message sink's decision |
+| `auto-reply-settings.repository.ts`, `auto-reply-pending.repository.ts` | The one writers of `AutoReplySettings` and `AutoReplyPending` |
 | `automations.sinks.ts`, `automations.jobs.ts` | The sink and the forgetter, registered when the worker imports `automations.jobs.ts` |

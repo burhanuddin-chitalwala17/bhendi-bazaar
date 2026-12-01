@@ -149,3 +149,15 @@ export interface InboxChangesDTO {
   after: string;
   messagesAfter: string | null;
 }
+
+/** What automatic replies know of a person's message and its chat (enquiry-autoreplies D2): flags and counts, never a body. */
+export interface AutomaticReplyContext {
+  conversationId: string;
+  isDm: boolean;
+  /** No earlier message from the person in this chat. */
+  firstFromPerson: boolean;
+  botPausedUntil: Date | null;
+  needsYou: boolean;
+  /** Automatic replies in this chat since the hour asked about. */
+  automaticSince: number;
+}

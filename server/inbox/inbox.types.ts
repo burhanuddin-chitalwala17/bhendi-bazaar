@@ -85,3 +85,6 @@ export const NEEDS_YOU_REASON = {
   UNANSWERABLE: "unanswerable",
 } as const;
 export type NeedsYouReason = (typeof NEEDS_YOU_REASON)[keyof typeof NEEDS_YOU_REASON];
+
+/** A person's or the app's message by its platform id: its dedupe key, and how automatic replies find it (enquiry-autoreplies D2). */
+export const messageKey = (orgId: string, platform: string, messageId: string) => `${orgId}:${platform}:${messageId}`;

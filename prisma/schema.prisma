@@ -896,6 +896,8 @@ model Org {
   whatsAppSends      WhatsAppSend[]
   marketingTouches   MarketingTouch[]
   commentRules       CommentRule[]
+  autoReplySettings  AutoReplySettings?
+  autoReplyPending   AutoReplyPending[]
 
   @@index([email])
   @@index([isActive])
@@ -3907,4 +3909,35 @@ model CommentMatch {
   at        DateTime    @default(now())
 
   @@index([ruleId, at(sort: Desc)])
+}
+
+/// A shop's automatic replies to DMs (enquiry-autoreplies D1). No row reads as off with every reply pre-filled (Q1).
+/// The greeting's delay and the pause after a member replies are Messaging settings' (parent Q112, decisions Q7).
+model AutoReplySettings {
+  orgId            String   @id
+  org              Org      @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  enabled          Boolean  @default(false)
+  /// The shop's own greeting; null is the pre-filled one, so a renamed shop's greeting follows (Q1).
+  greetingEn       String?
+  greetingHi       String?
+  /// `AutoReplyParts`: each part's switch, a question's keywords and wording; a missing entry is the default (Q3, Q4).
+  parts            Json     @default("{}")
+  /// `QUESTION` ids shown as Instagram's starter questions, at most 4 (Q6).
+  starterQuestions String[] @default([])
+  /// Bumped by every save; a save carries the version it saw.
+  version          Int      @default(0)
+  updatedAt        DateTime @updatedAt
+}
+
+/// A greeting waiting out its delay (D3). A member's send in the window deletes it; the job sends only if it still holds.
+model AutoReplyPending {
+  /// inbox's `Conversation.id`, by reference only.
+  conversationId String   @id
+  orgId          String
+  org            Org      @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  dueAt          DateTime
+  version        Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([orgId])
 }

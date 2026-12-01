@@ -3,14 +3,15 @@ import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { seal } from "@server/shared/seal/seal";
 import { conversationReplies, conversationRepository, type ConversationRow } from "./conversation.repository";
-import { messageRepository, outboxRepository, type MessageRow } from "./message.repository";
+import { automaticContext, messageRepository, outboxRepository, type MessageRow } from "./message.repository";
 import { socialOwners } from "@server/channels/social-owners.service";
 import { FACT_PLATFORMS } from "@server/shared/social-events/facts";
-import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
+import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, messageKey, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 import {
   CHANGES_PAGE,
   INBOX_PAGE,
   THREAD_PAGE,
+  type AutomaticReplyContext,
   type ConversationPageDTO,
   type ConversationRowDTO,
   type InboxChangesDTO,
@@ -154,6 +155,14 @@ async function requireConversation(orgId: string, id: string): Promise<Conversat
 }
 
 export const inboxRead = {
+  /** A person's message as automatic replies see it, once the inbox stored it (A-D7); null when it has not. */
+  async forAutomaticReply(orgId: string, platform: InboxPlatform, messageId: string, since: Date): Promise<AutomaticReplyContext | null> {
+    const row = await automaticContext.of(orgId, messageKey(orgId, platform, messageId), since);
+    if (!row) return null;
+    const { kind, ...rest } = row;
+    return { ...rest, isDm: kind === CONVERSATION_KIND.DM };
+  },
+
   /** Whether the shop has a thread with this person on the platform: a phone contact with one is kept (consent-core Q1). */
   async hasConversationWith(orgId: string, platform: InboxPlatform, person: { phoneE164: string | null; personKey: string | null }): Promise<boolean> {
     return conversationReplies.anyWith(orgId, platform, person);

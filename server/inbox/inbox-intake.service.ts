@@ -16,6 +16,7 @@ import {
   type MessageState,
 } from "./inbox.types";
 import { messageRepository, type NewMessage } from "./message.repository";
+import { messageKey } from "./inbox.types";
 import { messageRows, previewOf, STRUCTURED_KINDS } from "./message-rows";
 import { waitingAfterArrival } from "./inbox-care.job";
 
@@ -137,7 +138,7 @@ export const inboxIntake = {
         key: dmKey(fact),
         inbound,
         isArrival: true,
-        dedupeKey: `${base(orgId, fact)}:${fact.messageId}`,
+        dedupeKey: messageKey(orgId, fact.platform, fact.messageId),
         platformMessageId: fact.messageId,
         refersTo: null,
         state: inbound ? null : MESSAGE_STATE.SENT,

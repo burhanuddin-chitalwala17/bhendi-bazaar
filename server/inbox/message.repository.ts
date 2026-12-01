@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import { MESSAGE_STATE, statesBelow, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
+import { MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE, statesBelow, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 
 /** The one writer of `Message` (Invariant 5): stored once by its dedupe key (R12), its state only ever raised (D2). */
 
@@ -129,6 +129,48 @@ export const messageRepository = {
   /** Whether a row in this shop already carries this platform id: our own send, echoed back. */
   async hasPlatformId(orgId: string, platformMessageId: string): Promise<boolean> {
     return (await prisma.message.count({ where: { orgId, platformMessageId } })) > 0;
+  },
+};
+
+/** What automatic replies ask of a person's message and its chat (enquiry-autoreplies D2). Never a body. */
+export interface AutomaticContextRow {
+  conversationId: string;
+  kind: string;
+  botPausedUntil: Date | null;
+  needsYou: boolean;
+  firstFromPerson: boolean;
+  automaticSince: number;
+}
+
+export const automaticContext = {
+  async of(orgId: string, dedupeKey: string, since: Date): Promise<AutomaticContextRow | null> {
+    const row = await prisma.message.findFirst({
+      where: { orgId, dedupeKey },
+      select: { id: true, sentAt: true, platformMessageId: true, conversation: { select: { id: true, kind: true, botPausedUntil: true, needsYou: true } } },
+    });
+    if (!row?.sentAt) return null;
+    const { conversation } = row;
+    const [earlier, automatic] = await Promise.all([
+      // Another message from the person before this one; a tie in time goes to the lower id, so exactly one is first.
+      prisma.message.count({
+        where: {
+          conversationId: conversation.id,
+          direction: MESSAGE_DIRECTION.IN,
+          author: MESSAGE_AUTHOR.PERSON,
+          NOT: { platformMessageId: row.platformMessageId },
+          OR: [{ sentAt: { lt: row.sentAt } }, { sentAt: row.sentAt, id: { lt: row.id } }],
+        },
+      }),
+      prisma.message.count({ where: { conversationId: conversation.id, author: MESSAGE_AUTHOR.AUTOMATIC, createdAt: { gte: since } } }),
+    ]);
+    return {
+      conversationId: conversation.id,
+      kind: conversation.kind,
+      botPausedUntil: conversation.botPausedUntil,
+      needsYou: conversation.needsYou,
+      firstFromPerson: earlier === 0,
+      automaticSince: automatic,
+    };
   },
 };
 
