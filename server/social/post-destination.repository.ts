@@ -32,6 +32,15 @@ export const postDestinationRepository = {
     });
   },
 
+  /** The shop's post a platform post is, by the id the platform gave it on publishing (comment-automations D4). */
+  async postByPlatformId(orgId: string, platformId: string, db: Pick<typeof prisma, "postDestination"> = prisma) {
+    const row = await db.postDestination.findFirst({
+      where: { platformId, post: { orgId } },
+      select: { post: { select: { id: true, productIds: true } } },
+    });
+    return row?.post ?? null;
+  },
+
   async statesOf(postId: string, db: DestinationDb = prisma): Promise<PostDestinationState[]> {
     const rows = await db.postDestination.findMany({ where: { postId }, select: { state: true } });
     return rows.map((r) => r.state as PostDestinationState);

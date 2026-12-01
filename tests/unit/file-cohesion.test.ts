@@ -48,6 +48,13 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "domain that emits it: inbox for waiting chats, social for Status posts due, channels for connections needing " +
       "reconnect. Each is one batched read on that domain's service; a new emitting domain adds one line here.",
   },
+  "server/automations/comment-automation.service.ts": {
+    domains: ["cart", "catalog", "channels", "inbox", "social"],
+    why:
+      "Comment-to-DM is the orchestration the TRD names (comment-automations D4): social says which post a comment " +
+      "is under, catalog which products are still sold, cart makes their checkout links, channels says whose account " +
+      "it is and when the platform's reply window shuts, and inbox sends. Each is one public read or command.",
+  },
   "server/content/caption.service.ts": {
     domains: ["catalog", "listing", "payouts", "promotions"],
     why:

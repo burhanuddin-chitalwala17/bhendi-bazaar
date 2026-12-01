@@ -392,6 +392,14 @@ export const conversationReplies = {
     });
   },
 
+  /** The thread a top-level comment started, found by the platform's comment id (comment-automations D4). */
+  async commentThread(orgId: string, platform: string, commentId: string): Promise<{ id: string } | null> {
+    return await prisma.conversation.findUnique({
+      where: { orgId_platform_threadKey: { orgId, platform, threadKey: `comment:${commentId}` } },
+      select: { id: true },
+    });
+  },
+
   /**
    * The comment thread's one private reply (inbox-instagram D3, A4): claimed only while none is, with the
    * DM it went into. False when one already was: the second is refused before anything is called.

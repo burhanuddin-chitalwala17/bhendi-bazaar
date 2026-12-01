@@ -131,6 +131,11 @@ async function read(orgId: string, id: string): Promise<PostDraftDTO> {
 export const postService = {
   get: read,
 
+  /** Which of the shop's posts a platform post is, and the products it names; null for one made in the platform's own app. */
+  async byPlatformPost(orgId: string, platformId: string): Promise<{ id: string; productIds: string[] } | null> {
+    return await postDestinationRepository.postByPlatformId(orgId, platformId);
+  },
+
   async createDraft(orgId: string, userId: string, input: PostDraftInput): Promise<PostDraftDTO> {
     const content = contentOf(input);
     await assertOwned(orgId, content);

@@ -9,6 +9,7 @@ import { adminProductsRepository } from "@server/catalog/product.repository";
 import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/product.read.repository";
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { productPhotoRepository } from "@server/catalog/product-photo.read.repository";
+import { productMessageRepository } from "@server/catalog/product-message.read.repository";
 import { collectSubtreeIds } from "@server/catalog/category.tree";
 import type { ProductFilter, ProductSuggestion } from "@server/catalog/product.types";
 import type { MarketplaceEntry, MarketplaceFill, MarketplaceFilled } from "@server/catalog/admin.product.types";
@@ -300,6 +301,15 @@ export class ProductService {
    */
   async countOutsideOrg(productIds: string[], orgId: string): Promise<number> {
     return await productsRepository.countOutsideOrg(productIds, orgId);
+  }
+
+  /** A shop's own products a message names, in the order asked; an archived one is marked, not dropped (comment-automations R8). */
+  async forMessage(orgId: string, productIds: readonly string[]): Promise<Array<{ id: string; name: string; slug: string; archived: boolean }>> {
+    const rows = new Map((await productMessageRepository.forMessage(orgId, productIds)).map((r) => [r.id, r]));
+    return productIds.flatMap((id) => {
+      const row = rows.get(id);
+      return row ? [{ id, name: row.name, slug: row.slug, archived: row.archivedAt !== null }] : [];
+    });
   }
 
   /** Each named product's main photo in this org's library, for a post picture (ai-images/social-posts D1). */

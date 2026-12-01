@@ -12,12 +12,16 @@ import { conversationReplies, conversationRepository, type ReplyTarget } from ".
 import { inboxSendSpec } from "./inbox-send.job";
 import {
   AUTO_RETRY_SECONDS,
+  AUTOMATIC_RATE_LIMIT_ATTEMPTS,
+  AUTOMATIC_RETRY_CAP_SECONDS,
   BOT_PAUSE_HOURS,
   BUSY_RETRY_SECONDS,
   HOLD_SECONDS,
   INBOX_SEND_COPY,
   MAX_AUTO_ATTEMPTS,
+  type AutomaticPrivateReply,
   type PrivateReplyDTO,
+  type PrivateReplyRefusal,
   type SentReplyDTO,
   type UndoneReplyDTO,
 } from "./inbox-send.types";
@@ -43,6 +47,15 @@ import { previewOf } from "./message-rows";
 
 /** The platform said nothing went: the one automatic retry may follow (Q9). */
 const NOT_SENT_RETRYABLE = new Set<string>([SOCIAL_ERROR.RATE_LIMITED, SOCIAL_ERROR.UNAVAILABLE]);
+
+/**
+ * An automatic private reply waits out the rate limit (comment-automations R7, Q13): a viral post's DMs drain
+ * over hours and none is dropped. Any other reply keeps its one retry (Q9).
+ */
+const waitsOutRateLimit = (row: Pick<SendRow, "author">, privateReplyTo: string | null, error: string) =>
+  row.author === MESSAGE_AUTHOR.AUTOMATIC && privateReplyTo !== null && error === SOCIAL_ERROR.RATE_LIMITED;
+const retryPause = (waits: boolean, attempts: number) =>
+  waits ? Math.min(AUTO_RETRY_SECONDS * 2 ** attempts, AUTOMATIC_RETRY_CAP_SECONDS) : AUTO_RETRY_SECONDS;
 
 const later = (seconds: number) => new Date(Date.now() + seconds * 1000);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -177,6 +190,107 @@ async function release(orgId: string, messageId: string): Promise<boolean> {
   return false;
 }
 
+const REFUSAL_COPY: Record<PrivateReplyRefusal, string> = {
+  "not-ready": INBOX_SEND_COPY.platformNotReady,
+  "not-here": INBOX_SEND_COPY.commentNotYetHere,
+  closed: INBOX_SEND_COPY.privateReplyClosed,
+  taken: INBOX_SEND_COPY.privateReplyTaken,
+};
+
+/**
+ * A comment thread's one private reply, by a member (`memberId`) or an automation (null). The claim, the DM
+ * thread and the queued row are one transaction (inbox-instagram D3); only a member's pauses automatic replies.
+ */
+async function answerPrivately(input: {
+  orgId: string;
+  target: ReplyTarget;
+  dedupeKey: string;
+  memberId: string | null;
+  text: string;
+}): Promise<AutomaticPrivateReply> {
+  const { orgId, target, dedupeKey, memberId } = input;
+  const commentId = target.threadKey.replace(/^comment:/, "");
+  // A double tap (or a re-run) answers the first; the same key on another comment is not that reply.
+  const again = async () => {
+    const first = await outboxRepository.findByDedupe(orgId, dedupeKey);
+    return first && first.refersTo === commentId ? { outcome: "queued" as const, reply: { message: dto(first), conversationId: first.conversationId } } : null;
+  };
+  const earlier = await again();
+  if (earlier) return earlier;
+
+  if (!conversationSources.actions(target.platform, CONVERSATION_KIND.COMMENT).includes(CONVERSATION_ACTION.PRIVATE_REPLY)) {
+    return { outcome: "not-ready" };
+  }
+  // Until the top comment lands, the thread may be keyed on whoever replied first: no DM is filed under them.
+  const comment = await messageRepository.inThread(orgId, target.id, { platformMessageId: commentId });
+  if (!comment?.sentAt) return { outcome: "not-here" };
+  const closesAt = conversationSources.privateReplyClosesAt(target.platform, comment.sentAt);
+  if (!closesAt || closesAt.getTime() <= Date.now()) return { outcome: "closed" };
+
+  const id = randomUUID();
+  const bodySealed = await seal.seal({ orgId, table: "Message", rowId: id }, input.text);
+  const now = new Date();
+  const dmId = await prisma.$transaction(async (tx) => {
+    await conversationRepository.lockFeed(tx, orgId);
+    const dm = await conversationRepository.ensure(tx, {
+      orgId,
+      connectionId: target.connectionId,
+      platform: target.platform,
+      kind: CONVERSATION_KIND.DM,
+      threadKey: `dm:${target.personKey}`,
+      personKey: target.personKey,
+      personName: target.personName,
+      personHandle: target.personHandle,
+      personPhone: null,
+      postRef: null,
+      at: now,
+      accountRef: target.accountRef,
+    });
+    // Returned null, so nothing above commits: the DM thread made above rolls back with the refusal.
+    if (!(await conversationReplies.claimPrivateReply(tx, orgId, target.id, dm, now))) throw new PrivateReplyTaken();
+    const written = await messageRepository.insert(tx, [
+      {
+        id,
+        conversationId: dm,
+        orgId,
+        direction: MESSAGE_DIRECTION.OUT,
+        author: memberId ? MESSAGE_AUTHOR.MEMBER : MESSAGE_AUTHOR.AUTOMATIC,
+        memberId,
+        kind: INBOX_MESSAGE_KIND.TEXT,
+        label: null,
+        bodySealed,
+        attachmentRef: null,
+        refersTo: commentId,
+        platformMessageId: null,
+        dedupeKey,
+        state: MESSAGE_STATE.QUEUED,
+        sentAt: now,
+        sendAfter: null,
+      },
+    ]);
+    // The key is taken already (another reply's): the claim rolls back with it.
+    if (written.size === 0) throw new PrivateReplyTaken();
+    if (memberId) {
+      const paused = later(BOT_PAUSE_HOURS * 3600);
+      await conversationReplies.memberReplied(tx, orgId, target.id, paused);
+      await conversationReplies.memberReplied(tx, orgId, dm, paused);
+    } else {
+      await conversationRepository.touched(tx, [target.id, dm]);
+    }
+    await enqueue(tx, inboxSendSpec, { messageId: id, orgId });
+    return dm;
+  }).catch(async (error: unknown) => {
+    if (!(error instanceof PrivateReplyTaken)) throw error;
+    return null;
+  });
+  if (dmId) return { outcome: "queued", reply: { message: { id, state: MESSAGE_STATE.QUEUED, sendAfter: null }, conversationId: dmId } };
+  // A double tap racing the first: the first's reply stands.
+  return (await again()) ?? { outcome: "taken" };
+}
+
+/** Thrown inside the transaction so it rolls back; never leaves this module. */
+class PrivateReplyTaken extends Error {}
+
 export const inboxSendService = {
   /** A member's reply (R5): held seven seconds with Undo (Q16); a double tap with the same client id is one reply. */
   async send(orgId: string, memberId: string, conversationId: string, input: ReplyInput): Promise<SentReplyDTO> {
@@ -227,82 +341,35 @@ export const inboxSendService = {
     const target = await conversationReplies.target(orgId, conversationId);
     if (!target) throw new NotFoundError(INBOX_SEND_COPY.conversationNotFound);
     if (target.kind !== CONVERSATION_KIND.COMMENT) throw new ConflictError(INBOX_SEND_COPY.notAComment);
-    const commentId = target.threadKey.replace(/^comment:/, "");
-    const dedupeKey = `${orgId}:member:${input.clientId}`;
-    // A double tap answers the first; the same client id on another comment is not that reply.
-    const again = async () => {
-      const first = await outboxRepository.findByDedupe(orgId, dedupeKey);
-      return first && first.refersTo === commentId ? { message: dto(first), conversationId: first.conversationId } : null;
-    };
-    const earlier = await again();
-    if (earlier) return earlier;
+    const answer = await answerPrivately({ orgId, target, dedupeKey: `${orgId}:member:${input.clientId}`, memberId, text: input.text });
+    if (answer.outcome === "queued") return answer.reply;
+    throw new ConflictError(REFUSAL_COPY[answer.outcome]);
+  },
 
-    if (!conversationSources.actions(target.platform, CONVERSATION_KIND.COMMENT).includes(CONVERSATION_ACTION.PRIVATE_REPLY)) {
-      throw new ConflictError(INBOX_SEND_COPY.platformNotReady);
-    }
-    // Until the top comment lands, the thread may be keyed on whoever replied first: no DM is filed under them.
-    const comment = await messageRepository.inThread(orgId, conversationId, { platformMessageId: commentId });
-    if (!comment?.sentAt) throw new ConflictError(INBOX_SEND_COPY.commentNotYetHere);
-    const closesAt = conversationSources.privateReplyClosesAt(target.platform, comment.sentAt);
-    if (!closesAt || closesAt.getTime() <= Date.now()) throw new ConflictError(INBOX_SEND_COPY.privateReplyClosed);
+  /**
+   * A comment answered by one DM from an automation (comment-automations D4): the same one claim as a
+   * member's, unheld, pausing nothing. `key` is the caller's own idempotency key, so a re-run queues once.
+   * Answers a refusal rather than throwing: each is an outcome the caller records.
+   */
+  async privateReplyAutomatic(input: { orgId: string; platform: string; commentId: string; key: string; text: string }): Promise<AutomaticPrivateReply> {
+    const thread = await conversationReplies.commentThread(input.orgId, input.platform, input.commentId);
+    const target = thread ? await conversationReplies.target(input.orgId, thread.id) : null;
+    if (!target) return { outcome: "not-here" };
+    return await answerPrivately({ orgId: input.orgId, target, dedupeKey: `${input.orgId}:automatic:${input.key}`, memberId: null, text: input.text });
+  },
 
-    const id = randomUUID();
-    const bodySealed = await seal.seal({ orgId, table: "Message", rowId: id }, input.text);
-    const now = new Date();
+  /**
+   * A public reply under a comment from an automation (comment-automations R4): its words in the comment's
+   * own thread, once per `key`. False when the thread is not here or takes no reply now; the DM stands either way.
+   */
+  async publicReplyAutomatic(input: { orgId: string; platform: string; commentId: string; key: string; text: string }): Promise<boolean> {
+    const thread = await conversationReplies.commentThread(input.orgId, input.platform, input.commentId);
+    if (!thread) return false;
     try {
-      const dmId = await prisma.$transaction(async (tx) => {
-        await conversationRepository.lockFeed(tx, orgId);
-        const dm = await conversationRepository.ensure(tx, {
-          orgId,
-          connectionId: target.connectionId,
-          platform: target.platform,
-          kind: CONVERSATION_KIND.DM,
-          threadKey: `dm:${target.personKey}`,
-          personKey: target.personKey,
-          personName: target.personName,
-          personHandle: target.personHandle,
-          personPhone: null,
-          postRef: null,
-          at: now,
-          accountRef: target.accountRef,
-        });
-        // Thrown, so the DM thread made above rolls back with it.
-        if (!(await conversationReplies.claimPrivateReply(tx, orgId, target.id, dm, now))) throw new ConflictError(INBOX_SEND_COPY.privateReplyTaken);
-        const written = await messageRepository.insert(tx, [
-          {
-            id,
-            conversationId: dm,
-            orgId,
-            direction: MESSAGE_DIRECTION.OUT,
-            author: MESSAGE_AUTHOR.MEMBER,
-            memberId,
-            kind: INBOX_MESSAGE_KIND.TEXT,
-            label: null,
-            bodySealed,
-            attachmentRef: null,
-            refersTo: commentId,
-            platformMessageId: null,
-            dedupeKey,
-            state: MESSAGE_STATE.QUEUED,
-            sentAt: now,
-            sendAfter: null,
-          },
-        ]);
-        // The client id is taken already (another reply's): the claim rolls back with it.
-        if (written.size === 0) throw new ConflictError(INBOX_SEND_COPY.privateReplyTaken);
-        const paused = later(BOT_PAUSE_HOURS * 3600);
-        await conversationReplies.memberReplied(tx, orgId, target.id, paused);
-        await conversationReplies.memberReplied(tx, orgId, dm, paused);
-        await enqueue(tx, inboxSendSpec, { messageId: id, orgId });
-        return dm;
-      });
-      return { message: { id, state: MESSAGE_STATE.QUEUED, sendAfter: null }, conversationId: dmId };
+      await inboxSendService.sendAutomatic({ orgId: input.orgId, conversationId: thread.id, key: input.key, text: input.text });
+      return true;
     } catch (error) {
-      // A double tap racing the first: the first's reply stands.
-      if (error instanceof ConflictError) {
-        const first = await again();
-        if (first) return first;
-      }
+      if (error instanceof ConflictError || error instanceof NotFoundError) return false;
       throw error;
     }
   },
@@ -405,8 +472,9 @@ export const inboxSendService = {
         await step(orgId, messageId, (tx) => outboxRepository.unclaimUntried(tx, orgId, messageId, later(BUSY_RETRY_SECONDS)), true);
         return;
       case "not-sent":
-        if (NOT_SENT_RETRYABLE.has(result.error) && claimed.sendAttempts < MAX_AUTO_ATTEMPTS) {
-          const after = later(result.retryAfterSeconds ?? AUTO_RETRY_SECONDS);
+        const waits = waitsOutRateLimit(row, privateReplyTo, result.error);
+        if (NOT_SENT_RETRYABLE.has(result.error) && claimed.sendAttempts < (waits ? AUTOMATIC_RATE_LIMIT_ATTEMPTS : MAX_AUTO_ATTEMPTS)) {
+          const after = later(result.retryAfterSeconds ?? retryPause(waits, claimed.sendAttempts));
           await step(orgId, messageId, (tx) => outboxRepository.requeueNotSent(tx, orgId, messageId, result.error, after), true);
           return;
         }

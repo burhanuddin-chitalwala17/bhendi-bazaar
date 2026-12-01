@@ -113,6 +113,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   social: ["destinations"],
   // social-selling inbox-core: services and types only; its repositories and sinks stay inside.
   inbox: [],
+  // comment-automations: services and types only; its repositories and sinks stay inside.
+  automations: [],
   // whatsapp-sending D1: the send port and messaging settings, through the services and types only.
   campaigns: [],
 };

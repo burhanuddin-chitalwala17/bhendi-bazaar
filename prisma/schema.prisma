@@ -895,6 +895,7 @@ model Org {
   messagingSpend     MessagingSpend[]
   whatsAppSends      WhatsAppSend[]
   marketingTouches   MarketingTouch[]
+  commentRules       CommentRule[]
 
   @@index([email])
   @@index([isActive])
@@ -3714,6 +3715,8 @@ model PostDestination {
 
   /// A post goes to each destination once; also the `(postId)` index.
   @@unique([postId, kind])
+  /// A comment finds its post by the platform's id (comment-automations D4).
+  @@index([platformId])
 }
 
 /// A shop's messaging settings (social-selling/whatsapp-sending D6). No row reads as the defaults with
@@ -3852,4 +3855,56 @@ model MemberNotificationPrefs {
   updatedAt    DateTime @updatedAt
 
   @@id([orgId, userId])
+}
+
+/// A keyword and the DM it sends, for one post or (postId null) the shop's every other post
+/// (social-selling/comment-automations D1, Q1). One per post and one shop-wide per shop: partial unique
+/// indexes in the migration, which Prisma cannot declare.
+model CommentRule {
+  id              String   @id @default(cuid())
+  orgId           String
+  org             Org      @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  /// social's `Post.id`, by reference only (posting knows no automation, Q1); null is the shop-wide rule.
+  postId          String?
+  /// Letters and digits, 2 to 20, stored as the shop typed it; matched case-folded (Q3).
+  keyword         String
+  /// The DM's own words, up to 1,000 characters; each live product's lines follow it (Q4).
+  messageTemplate String
+  productIds      String[] @default([])
+  publicReply     Boolean  @default(false)
+  /// The public reply's words when rewritten, up to 300 characters; null is the default (Q4, decisions Q14).
+  publicReplyText String?
+  paused          Boolean  @default(false)
+  /// Bumped by every save; Pause and Resume carry the version they saw (D5).
+  version         Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  matches CommentMatch[]
+
+  @@index([orgId, postId])
+}
+
+/// One comment a rule answered or chose not to (D1, D4): the claim that makes one DM per comment, ever.
+model CommentMatch {
+  id        String      @id @default(cuid())
+  orgId     String
+  ruleId    String
+  rule      CommentRule @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  /// The platform's comment id: claimed once, whatever Meta redelivers (R5).
+  commentId String      @unique
+  personKey String
+  /// Our post when the comment is on one; null on a post made in the platform's own app (A3).
+  postId    String?
+  /// The platform's post the comment is under: one DM per person per post, ours or not, whichever rule sent it (Q6, decisions Q15).
+  mediaId   String
+  /// `COMMENT_MATCH_OUTCOME`: SENT, FAILED, TOO_LATE, REPEAT, NOTHING_TO_SEND.
+  outcome   String
+  /// Why it failed, in our words' code (`SOCIAL_ERROR` or inbox's refusal); never the comment's text.
+  reason    String?
+  /// The inbox message the DM became; set once inbox has queued it.
+  messageId String?
+  at        DateTime    @default(now())
+
+  @@index([ruleId, at(sort: Desc)])
 }

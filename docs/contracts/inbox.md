@@ -75,6 +75,14 @@ the person's DM thread, found by the key their message carried, and answers `nul
 Q19). `inboxRead.hasConversationWith(orgId, platform, { phoneE164, personKey })` answers whether the shop has any
 thread with that person.
 
+Comment-automations unit 1 adds two more. `inboxSendService.privateReplyAutomatic({ orgId, platform, commentId, key,
+text })` is a comment's one private reply from an automation (the same claim as a member's, unheld, pausing
+nothing), answering `AutomaticPrivateReply`: `{ outcome: "queued", reply: PrivateReplyDTO }` or `{ outcome }` one of
+`PrivateReplyRefusal` (`not-ready`, `not-here`, `closed`, `taken`). `publicReplyAutomatic({ orgId, platform, commentId,
+key, text })` answers under the comment and returns false when it cannot. An automatic private reply that meets the
+rate limit is retried up to `AUTOMATIC_RATE_LIMIT_ATTEMPTS` times, its pause doubling to
+`AUTOMATIC_RETRY_CAP_SECONDS`; every other reply keeps its one retry.
+
 ## Instagram's comment actions (inbox-instagram unit 2)
 
 `POST /api/org/{orgId}/inbox/conversations/{id}/actions` takes `conversationActionSchema`

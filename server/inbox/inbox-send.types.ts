@@ -14,6 +14,9 @@ export const BUSY_RETRY_SECONDS = 2;
 export const AUTO_RETRY_SECONDS = 5;
 /** First try plus the one automatic retry (Q9). */
 export const MAX_AUTO_ATTEMPTS = 2;
+/** An automatic reply's tries at the rate limit, its pause doubling to an hour: about eight hours in all (comment-automations R7). */
+export const AUTOMATIC_RATE_LIMIT_ATTEMPTS = 16;
+export const AUTOMATIC_RETRY_CAP_SECONDS = 3_600;
 
 /** A reply as the thread shows it right after Send, Undo or Try again. */
 export interface SentReplyDTO {
@@ -48,3 +51,9 @@ export interface PrivateReplyDTO {
   message: SentReplyDTO;
   conversationId: string;
 }
+
+/** Why a comment's one private reply could not be queued (comment-automations D4). */
+export type PrivateReplyRefusal = "not-ready" | "not-here" | "closed" | "taken";
+
+/** A private reply queued, or the reason it was not: an automation records either as an outcome. */
+export type AutomaticPrivateReply = { outcome: "queued"; reply: PrivateReplyDTO } | { outcome: PrivateReplyRefusal };
