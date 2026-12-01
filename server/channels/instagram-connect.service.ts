@@ -1,5 +1,7 @@
 import { encryptSecret } from "@server/shared/crypto";
 import { appUrl } from "@server/shared/app-url";
+import { enqueue } from "@server/shared/jobs/jobs.enqueue";
+import { connectionReadySpec } from "@server/shared/jobs/social-posts.job";
 import { prisma } from "@server/shared/prisma";
 import { uniqueViolationFields } from "@server/shared/constraint";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
@@ -98,6 +100,8 @@ export function instagramConnectService(login: InstagramLogin = instagramLogin()
             resourceId: id,
             metadata: { orgId, channel: CHANNEL, accountType: account.type },
           });
+          // Posts waiting for Instagram are offered to the shop with the connection (post-composer Q14).
+          await enqueue(tx, connectionReadySpec, { orgId, platform: CHANNEL });
         });
       } catch (error) {
         // Connects for one shop are serialised by `lockFor`, so only the one-shop-per-account index can refuse here.

@@ -1,5 +1,6 @@
 import { indiaWeekStart } from "@server/shared/india-time";
 import { worstDestination } from "./post-rules";
+import { postDestinationRepository } from "./post-destination.repository";
 import { postRepository, type PostListCursor, type PostListRow } from "./post.repository";
 import {
   POST_DESTINATION_STATE,
@@ -13,6 +14,7 @@ import {
   type PostState,
   type PostTab,
   type PostTabCounts,
+  type PostWaitingDTO,
 } from "./post.types";
 
 /** The Posts page's read model (post-composer D9; spec R8, R11): tabs by keyset, counts, weeks. */
@@ -59,6 +61,11 @@ function toRow(tab: PostTab, row: PostListRow): PostListRowDTO {
 }
 
 export const postsRead = {
+  /** "N posts waiting for Instagram" on the card, Home and the Saved tab (D5): per place, waiting and offered. */
+  async waiting(orgId: string): Promise<PostWaitingDTO[]> {
+    return await postDestinationRepository.waitingSummary(orgId);
+  },
+
   async page(orgId: string, tab: PostTab, cursor?: string | null): Promise<PostListPageDTO> {
     const rows = await postRepository.listTab(orgId, tab, decodeCursor(cursor), POST_LIST_PAGE_SIZE + 1);
     const page = rows.slice(0, POST_LIST_PAGE_SIZE);

@@ -35,6 +35,19 @@ at its time; not retried) or `failed` (our code and words, `temporary` retried t
 prepare(ScheduledPost) })`; schedule prepares every hook before its transaction (`{ orgId, postId, productIds,
 commentable }`) and runs the writes they answer inside it, so posting imports no automation ([automations.md](automations.md)).
 
+**Waiting and held** (unit 3; D5, D6, D8). `POST_DESTINATION_STATE` gains **`HELD_PRICE`** (the caption states a
+drafted price the product no longer has; every place showing the caption, not a story) and **`LATE`** (its due job ran
+more than 6 hours late); the post goes to `SAVED` while one holds or waits, and each hold emits one `post-held` event
+(facts `postId`, key `post-held:<postId>:price|late:<version>`). `POST /api/org/{orgId}/posts/release` takes
+`postReleaseSchema` (`destinationIds` 1–50 in `WAITING`, `HELD_PRICE` or `LATE`; `at` an IST minute or null for now;
+`asIs`, "Publish as is") and answers a **`PostReleaseResultDTO`** (`released`, `skipped`: post ids; a post changed
+since it was read is skipped). 400 on `destinationIds` while a waiting one's platform is still not connected, nothing
+moved; 409 when none of them is the shop's and releasable on a post under Saved. `POST …/posts/{id}/caption/price` on a post held for its
+price also releases it now with the rewritten caption. **`PostWaitingDTO`** (`postsRead.waiting`): per `kind`, `posts`
+waiting and how many are `offered` (their platform connected since). The shared job **`social.connection-ready`**
+(`server/shared/jobs/social-posts.job.ts`, `{ orgId, platform }`) is queued by the connect flows in the transaction
+that makes the connection healthy (Q14); `social.post-sweep` takes no payload.
+
 The Posts page reads **`PostListPageDTO`** (`rows` of `PostListRowDTO`: caption's first line, first picture, its
 `PostDestinationDTO`s, `worst`, `failed`, and `week` on Published; `nextCursor`) and **`PostTabCounts`** from
 `server/social/posts.read.ts` (D9).

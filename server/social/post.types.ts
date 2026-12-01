@@ -34,6 +34,10 @@ export const POST_DESTINATION_STATE = {
   SKIPPED: "SKIPPED",
   FAILED: "FAILED",
   CANCELLED: "CANCELLED",
+  /** Its caption states a price its product no longer has: held for the shop (D6, ai-images Q47). */
+  HELD_PRICE: "HELD_PRICE",
+  /** Its due job ran more than 6 hours late (the worker was down): held for the shop (D8). */
+  LATE: "LATE",
 } as const;
 export type PostDestinationState = (typeof POST_DESTINATION_STATE)[keyof typeof POST_DESTINATION_STATE];
 
@@ -58,6 +62,26 @@ export const POST_PUBLISH_ATTEMPTS_MAX = 4;
  * the longest a plug works on one destination (Instagram polls its container up to 5 minutes).
  */
 export const POST_CLAIM_LEASE_MS = 15 * 60_000;
+
+/** A post due more than this long ago is held for the shop instead of going out (D8), as campaigns do. */
+export const POST_LATE_AFTER_MS = 6 * 60 * 60_000;
+/**
+ * The sweep (Q17) asks again for a post this long past its time whose job never started, and for a destination
+ * QUEUED this long untouched: past the publish-within-two-minutes promise and past the retries' half hour.
+ */
+export const POST_SWEEP_GRACE_MS = 10 * 60_000;
+export const POST_RETRY_WINDOW_MS = 45 * 60_000;
+/** The sweep that follows each post's time, so a lost due job is asked again within minutes (Q17). */
+export const POST_SWEEP_AFTER_SECONDS = 15 * 60;
+
+/** States the shop releases with Post now or a time (D5, D6, D8). */
+export const RELEASABLE_STATES: readonly PostDestinationState[] = [
+  POST_DESTINATION_STATE.WAITING,
+  POST_DESTINATION_STATE.HELD_PRICE,
+  POST_DESTINATION_STATE.LATE,
+];
+/** Destinations released in one call (the Saved tab's SelectionBar). */
+export const POST_RELEASE_MAX = 50;
 
 /** A Status still Ready this long after its time reads "Not posted", still shareable (whatsapp-status-kit R6, Q4). */
 export const STATUS_MISSED_AFTER_MS = 24 * 60 * 60_000;
@@ -91,6 +115,19 @@ export interface PostDraftDTO {
   scheduledAt: string | null;
   /** "Draft saved · 4 min ago" (ux.md). */
   updatedAt: string;
+}
+
+/** Posts waiting for a place's connection (D5): `offered` once it connected, so the shop now chooses (Q13). */
+export interface PostWaitingDTO {
+  kind: PostDestinationKind;
+  posts: number;
+  offered: number;
+}
+
+/** What a release did: posts released, and posts left as they were (changed meanwhile, or not the shop's). */
+export interface PostReleaseResultDTO {
+  released: string[];
+  skipped: string[];
 }
 
 /** One destination as the Posts page and the post detail show it (R8). */
@@ -200,4 +237,6 @@ export const POST_COPY = {
   publishCrashed: "Something went wrong while posting. Trying again.",
   mediaMissing: "A picture in this post was deleted from your library.",
   statusNotReady: "This Status isn't waiting to be posted.",
+  notConnected: "Connect its account first, then post it.",
+  notReleasable: "This post isn't waiting for you anymore.",
 } as const;

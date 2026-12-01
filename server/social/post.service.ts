@@ -9,6 +9,7 @@ import type { PostDraftInput, PostDraftSaveInput, PostScheduleInput } from "@/li
 import { prepareAfterSchedule } from "./after-schedule";
 import { destinationPlug } from "./destinations";
 import { publishDueSpec } from "./post-publish.job";
+import { sweepAfter } from "./post-sweep";
 import { captionProblem, postShape, scheduleTimeProblem } from "./post-rules";
 import { postDestinationRepository } from "./post-destination.repository";
 import { postRepository, type PostContent, type PostRow } from "./post.repository";
@@ -69,6 +70,9 @@ const OPEN_DESTINATION: readonly PostDestinationState[] = [
   POST_DESTINATION_STATE.DRAFT,
   POST_DESTINATION_STATE.QUEUED,
   POST_DESTINATION_STATE.WAITING,
+  // Held before any claim (D6, D8): nothing tried, so still the shop's to edit or cancel.
+  POST_DESTINATION_STATE.HELD_PRICE,
+  POST_DESTINATION_STATE.LATE,
 ];
 
 async function assertNothingTried(postId: string, tx: Parameters<typeof postDestinationRepository.statesOf>[1]): Promise<void> {
@@ -203,7 +207,10 @@ export const postService = {
       if (!(await postRepository.scheduleIfVersion(orgId, id, input.version, contentOf(input), { state, scheduledAt: at }, tx))) return false;
       await assertNothingTried(id, tx);
       await postDestinationRepository.plan(id, plan, tx);
-      if (queued) await enqueue(tx, publishDueSpec, { postId: id, orgId, version: input.version + 1 }, { startAfter: at });
+      if (queued) {
+        await enqueue(tx, publishDueSpec, { postId: id, orgId, version: input.version + 1 }, { startAfter: at });
+        await sweepAfter(tx, id, at, now);
+      }
       for (const write of afterSchedule) await write(tx);
       return true;
     });

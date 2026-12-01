@@ -40,6 +40,8 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
 
   const SIX_PM = "2026-11-28T18:00";
   const BEFORE_SIX = new Date("2026-11-28T10:00:00.000Z");
+  // The due job's clock at the post's time: run later than 6 hours, it would hold the post instead (D8).
+  const AT_SIX = new Date("2026-11-28T12:30:00.000Z");
 
   async function draftOf(caption: string, destinations: Kind[], mediaIds = pictures) {
     const post = await postService.createDraft(fx.orgId, fx.userId, { caption: `${stamp} ${caption}`, mediaIds, productIds: [product], destinations });
@@ -145,7 +147,7 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
   it("at its time publishes the feed post with a link and hands the Status over as Ready (spec A2)", async () => {
     const post = await draftOf("six pm", ["IG_FEED", "WA_STATUS"]);
     await postService.schedule(fx.orgId, post.id, scheduleInput(post), BEFORE_SIX);
-    expect(await postPublishService.publishDue(post.id, 1)).toEqual({ stale: false, settled: 2 });
+    expect(await postPublishService.publishDue(post.id, 1, AT_SIX)).toEqual({ stale: false, settled: 2, held: 0 });
     const rows = await destinations(post.id);
     expect(rows.IG_FEED).toMatchObject({ state: "PUBLISHED", permalink: expect.stringContaining("instagram.test"), attempts: 1 });
     expect(rows.WA_STATUS.state).toBe("READY");
@@ -160,7 +162,7 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     feedAnswer = async () => ({ result: "failed", code: "IG_REFUSED", text: "Instagram refused this picture's size.", temporary: false });
     const post = await draftOf("refused", ["IG_FEED", "WA_STATUS"]);
     await postService.schedule(fx.orgId, post.id, scheduleInput(post), BEFORE_SIX);
-    await postPublishService.publishDue(post.id, 1);
+    await postPublishService.publishDue(post.id, 1, AT_SIX);
     const rows = await destinations(post.id);
     expect(rows.IG_FEED).toMatchObject({ state: "FAILED", errorText: "Instagram refused this picture's size.", attempts: 1 });
     expect(rows.WA_STATUS.state).toBe("READY");
@@ -177,10 +179,10 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     const post = await draftOf("busy", ["IG_FEED"]);
     await postService.schedule(fx.orgId, post.id, scheduleInput(post), BEFORE_SIX);
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      await expect(postPublishService.publishDue(post.id, 1)).rejects.toThrow(/try again/);
+      await expect(postPublishService.publishDue(post.id, 1, AT_SIX)).rejects.toThrow(/try again/);
       expect((await destinations(post.id)).IG_FEED).toMatchObject({ state: "QUEUED", attempts: attempt, errorText: "Instagram didn't answer." });
     }
-    await postPublishService.publishDue(post.id, 1);
+    await postPublishService.publishDue(post.id, 1, AT_SIX);
     expect((await destinations(post.id)).IG_FEED).toMatchObject({ state: "FAILED", attempts: 4 });
     expect(published).toHaveLength(4);
   });
@@ -192,9 +194,9 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     expect(edited).toMatchObject({ version: 2, caption: `${stamp} after edit`, scheduledAt: "2026-11-28T13:30:00.000Z" });
     expect((await dueJobs(post.id)).map((j) => j.version)).toEqual([1, 2]);
 
-    expect(await postPublishService.publishDue(post.id, 1)).toEqual({ stale: true, settled: 0 });
+    expect(await postPublishService.publishDue(post.id, 1, AT_SIX)).toEqual({ stale: true, settled: 0, held: 0 });
     expect(published).toHaveLength(0);
-    await postPublishService.publishDue(post.id, 2);
+    await postPublishService.publishDue(post.id, 2, AT_SIX);
     expect(published.map((d) => d.caption)).toEqual([`${stamp} after edit`]);
     // Published: an edit from the version it was scheduled at is refused, never re-queued.
     await expect(postService.schedule(fx.orgId, post.id, scheduleInput(edited), BEFORE_SIX)).rejects.toMatchObject({ status: 409 });
@@ -207,7 +209,7 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     expect(await postService.cancel(fx.orgId, fx.userId, post.id)).toMatchObject({ state: "CANCELLED" });
     expect(Object.values(await destinations(post.id)).map((d) => d.state)).toEqual(["CANCELLED", "CANCELLED"]);
     expect(await prisma.post.findUnique({ where: { id: post.id }, select: { cancelledById: true } })).toEqual({ cancelledById: fx.userId });
-    expect(await postPublishService.publishDue(post.id, 1)).toEqual({ stale: true, settled: 0 });
+    expect(await postPublishService.publishDue(post.id, 1, AT_SIX)).toEqual({ stale: true, settled: 0, held: 0 });
     expect(published).toHaveLength(0);
     expect((await postsRead.page(fx.orgId, "cancelled")).rows.some((r) => r.id === post.id)).toBe(true);
     const theirs = await draftOf("not theirs", ["IG_FEED"]);
@@ -223,7 +225,7 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     feedAnswer = () => new Promise((resolve) => (release = () => resolve({ result: "published", platformId: "x", permalink: null })));
     const post = await draftOf("locked", ["IG_FEED"]);
     const scheduled = await postService.schedule(fx.orgId, post.id, scheduleInput(post), BEFORE_SIX);
-    const running = postPublishService.publishDue(post.id, 1);
+    const running = postPublishService.publishDue(post.id, 1, AT_SIX);
     await expect.poll(() => published.length).toBe(1);
     await expect(postService.schedule(fx.orgId, post.id, scheduleInput(scheduled), BEFORE_SIX)).rejects.toMatchObject({ status: 409 });
     await expect(postService.cancel(fx.orgId, fx.userId, post.id)).rejects.toMatchObject({ status: 409 });
@@ -242,9 +244,9 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     const post = await draftOf("race", ["IG_FEED", "WA_STATUS"]);
     await postService.schedule(fx.orgId, post.id, scheduleInput(post), BEFORE_SIX);
     // The loser may find a claim still held and ask the queue to look again; it never publishes twice.
-    await Promise.allSettled([postPublishService.publishDue(post.id, 1), postPublishService.publishDue(post.id, 1)]);
+    await Promise.allSettled([postPublishService.publishDue(post.id, 1, AT_SIX), postPublishService.publishDue(post.id, 1, AT_SIX)]);
     expect(published.map((d) => d.kind).sort()).toEqual(["IG_FEED", "WA_STATUS"]);
-    await postPublishService.publishDue(post.id, 1);
+    await postPublishService.publishDue(post.id, 1, AT_SIX);
     expect(published).toHaveLength(2);
   });
 
@@ -273,7 +275,7 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     // Connected for Status only: Status goes, Instagram waits, and the post lands under Saved after.
     const mixed = await draftOf("half", ["IG_FEED", "WA_STATUS"]);
     expect(await postService.schedule(fx.orgId, mixed.id, scheduleInput(mixed), BEFORE_SIX)).toMatchObject({ state: "SCHEDULED" });
-    await postPublishService.publishDue(mixed.id, 1);
+    await postPublishService.publishDue(mixed.id, 1, AT_SIX);
     expect(Object.fromEntries(Object.entries(await destinations(mixed.id)).map(([k, d]) => [k, d.state]))).toEqual({ IG_FEED: "WAITING", WA_STATUS: "READY" });
     const after = await postService.get(fx.orgId, mixed.id);
     expect(after.state).toBe("SAVED");
@@ -286,7 +288,7 @@ describe.skipIf(!isDisposableDb)("post scheduling (local db)", () => {
     feedAnswer = async () => ({ result: "waiting" });
     const post = await draftOf("lost", ["IG_FEED"]);
     await postService.schedule(fx.orgId, post.id, scheduleInput(post), BEFORE_SIX);
-    await postPublishService.publishDue(post.id, 1);
+    await postPublishService.publishDue(post.id, 1, AT_SIX);
     expect((await destinations(post.id)).IG_FEED.state).toBe("WAITING");
     expect((await postService.get(fx.orgId, post.id)).state).toBe("SAVED");
     expect((await postsRead.page(fx.orgId, "saved")).rows.some((r) => r.id === post.id)).toBe(true);

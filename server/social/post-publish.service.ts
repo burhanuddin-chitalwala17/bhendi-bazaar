@@ -1,15 +1,22 @@
 import { notificationsService } from "@server/notifications/notifications.service";
 import { NOTIFICATION_AUDIENCE, NOTIFICATION_KIND } from "@server/notifications/notification.types";
+import { captionService } from "@server/content/caption.service";
+import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { prisma } from "@server/shared/prisma";
 import { destinationPlug, type PublishOutcome } from "./destinations";
 import { postDestinationRepository } from "./post-destination.repository";
+import { publishDueSpec } from "./post-publish.job";
 import { postRepository, type PostPublishRow } from "./post.repository";
 import {
   POST_CLAIM_LEASE_MS,
   POST_COPY,
+  POST_DESTINATION_KIND,
   POST_DESTINATION_STATE,
+  POST_LATE_AFTER_MS,
   POST_PUBLISH_ATTEMPTS_MAX,
+  POST_RETRY_WINDOW_MS,
   POST_STATE,
+  POST_SWEEP_GRACE_MS,
   type PostDestinationKind,
   type PostDestinationState,
   type PostState,
@@ -85,7 +92,7 @@ async function publishOne(post: PostPublishRow, destination: Destination, now: D
       return "settled";
     case "waiting":
       // Not connected at its time (Q13): waits for the shop, not a failure and not retried.
-      await postDestinationRepository.settle(destination.id, { state: POST_DESTINATION_STATE.WAITING });
+      await postDestinationRepository.settle(destination.id, { state: POST_DESTINATION_STATE.WAITING, offeredAt: null });
       return "settled";
     case "failed": {
       const again = outcome.temporary && attempt < POST_PUBLISH_ATTEMPTS_MAX;
@@ -99,27 +106,73 @@ async function publishOne(post: PostPublishRow, destination: Destination, now: D
   }
 }
 
-/** Where the post stands once its run ends: still going while a destination is, Saved while one waits. */
+/** Where the post stands once its run ends: still going while a destination is, Saved while one needs the shop. */
 function postStateAfter(states: readonly PostDestinationState[]): PostState {
   if (states.some((s) => s === POST_DESTINATION_STATE.QUEUED || s === POST_DESTINATION_STATE.CLAIMED)) return POST_STATE.PUBLISHING;
-  if (states.includes(POST_DESTINATION_STATE.WAITING)) return POST_STATE.SAVED;
+  if (states.some((s) => s === POST_DESTINATION_STATE.WAITING || s === POST_DESTINATION_STATE.HELD_PRICE || s === POST_DESTINATION_STATE.LATE)) {
+    return POST_STATE.SAVED;
+  }
   return POST_STATE.DONE;
+}
+
+/** "A post is held" (D6, D8), in the transaction that holds it; keyed by the hold, so a replay tells no one twice. */
+async function tellHeld(tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0], post: Pick<PostPublishRow, "id" | "orgId">, key: string): Promise<void> {
+  await notificationsService.emit(tx, {
+    kind: NOTIFICATION_KIND.POST_HELD,
+    orgId: post.orgId,
+    audience: NOTIFICATION_AUDIENCE.SHOP_MEMBERS,
+    facts: { postId: post.id },
+    eventKey: `post-held:${post.id}:${key}`,
+  });
+}
+
+/** Due hours ago (the worker was down): the shop decides, as campaigns do, rather than posting a day late (D8). */
+const isLate = (post: PostPublishRow, now: Date) =>
+  post.state === POST_STATE.SCHEDULED && post.scheduledAt !== null && now.getTime() - post.scheduledAt.getTime() > POST_LATE_AFTER_MS;
+
+/**
+ * The price hold (D6, ai-images Q47): a caption stating a drafted price its product no longer has holds every
+ * place that shows the caption (a story shows none) before any claim, unless the shop said "Publish as is" at
+ * this version. Answers how many were held.
+ */
+async function holdForPrice(post: PostPublishRow, version: number): Promise<number> {
+  if (post.priceAcceptedVersion === version) return 0;
+  const showsCaption = post.destinations.some((d) => d.state === POST_DESTINATION_STATE.QUEUED && d.kind !== POST_DESTINATION_KIND.IG_STORY);
+  if (!showsCaption || (await captionService.captionStillTrue(post.id, post.caption))) return 0;
+  return await prisma.$transaction(async (tx) => {
+    const held = await postDestinationRepository.holdQueued(post.id, POST_DESTINATION_STATE.HELD_PRICE, [POST_DESTINATION_KIND.IG_STORY], tx);
+    if (held > 0) await tellHeld(tx, post, `price:${version}`);
+    return held;
+  });
 }
 
 export const postPublishService = {
   /**
-   * The due job (D4): a stale version ends at once; otherwise each QUEUED destination, or one whose claim
-   * outlived its lease, is claimed and its plug publishes it, one claim per destination however many jobs
-   * run. A temporary failure goes back to QUEUED and the job throws for the queue's retry. Each plug takes
-   * its own platform lane (A-D9) inside `publish`.
+   * The due job (D4): a stale version ends at once; one due hours ago is held for the shop (D8); otherwise
+   * the price hold runs (D6), then each QUEUED destination, or one whose claim outlived its lease, is claimed
+   * and its plug publishes it, one claim per destination however many jobs run. A temporary failure goes
+   * back to QUEUED and the job throws for the queue's retry. Each plug takes its own platform lane (A-D9).
    */
-  async publishDue(postId: string, version: number, now: Date = new Date()): Promise<{ stale: boolean; settled: number }> {
-    if (!(await postRepository.startPublishing(postId, version))) return { stale: true, settled: 0 };
+  async publishDue(postId: string, version: number, now: Date = new Date()): Promise<{ stale: boolean; settled: number; held: number }> {
+    const due = await postRepository.findForPublishing(postId);
+    if (!due || due.version !== version) return { stale: true, settled: 0, held: 0 };
+    if (isLate(due, now)) {
+      const held = await prisma.$transaction(async (tx) => {
+        if (!(await postRepository.holdLate(postId, version, tx))) return 0;
+        const count = await postDestinationRepository.holdQueued(postId, POST_DESTINATION_STATE.LATE, [], tx);
+        await tellHeld(tx, due, `late:${version}`);
+        return count;
+      });
+      return { stale: false, settled: 0, held };
+    }
+    if (!(await postRepository.startPublishing(postId, version))) return { stale: true, settled: 0, held: 0 };
     const post = await postRepository.findForPublishing(postId);
-    if (!post) return { stale: true, settled: 0 };
+    if (!post) return { stale: true, settled: 0, held: 0 };
+    const held = await holdForPrice(post, version);
     let retry = false;
     let settled = 0;
-    for (const destination of post.destinations) {
+    const current = held > 0 ? await postRepository.findForPublishing(postId) : post;
+    for (const destination of current?.destinations ?? []) {
       if (destination.state !== POST_DESTINATION_STATE.QUEUED && destination.state !== POST_DESTINATION_STATE.CLAIMED) continue;
       const result = await publishOne(post, destination, now);
       if (result === "retry") retry = true;
@@ -127,6 +180,25 @@ export const postPublishService = {
     }
     await postRepository.settlePublishing(postId, version, postStateAfter(await postDestinationRepository.statesOf(postId)));
     if (retry) throw new PublishRetryLater(postId);
-    return { stale: false, settled };
+    return { stale: false, settled, held };
+  },
+
+  /**
+   * The post sweep (Q17, A-D10): asks again for each due post whose job was lost, and each publishing post
+   * a run left behind, at the version it holds. The job decides: on time it publishes, hours late it holds
+   * (D8), and a claim still live is left alone.
+   */
+  async sweep(now: Date = new Date()): Promise<{ asked: number }> {
+    const lost = await postRepository.lostDue(
+      new Date(now.getTime() - POST_SWEEP_GRACE_MS),
+      new Date(now.getTime() - POST_RETRY_WINDOW_MS),
+      new Date(now.getTime() - POST_CLAIM_LEASE_MS),
+      SWEEP_BATCH,
+    );
+    for (const post of lost) await enqueue(prisma, publishDueSpec, { postId: post.id, orgId: post.orgId, version: post.version });
+    return { asked: lost.length };
   },
 };
+
+/** Posts asked again per sweep; more wait for the next. */
+const SWEEP_BATCH = 200;

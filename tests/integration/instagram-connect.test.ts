@@ -102,6 +102,22 @@ describe.skipIf(!isDisposableDb)("Instagram connect (local db)", () => {
     for (const c of t.calls) expect(c.url).not.toContain("IGAA");
   });
 
+  it("a connect queues `connection ready` for the shop in its transaction; a refused one queues none (post-composer Q14)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const ready = async (org: string) =>
+      Number((await prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT count(*)::bigint AS n FROM pgboss.job WHERE data->>'type' = 'social.connection-ready'
+        AND data->'payload'->>'orgId' = ${org} AND data->'payload'->>'platform' = 'instagram'`)[0].n);
+    await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'social.connection-ready' AND data->'payload'->>'orgId' = ${orgId}`;
+    const ig = await service(happy());
+    await prisma.channelConnection.deleteMany({ where: { orgId, channel: "instagram" } });
+    expect(await ig.complete(await stateFor(orgId), { code: "CODE", declined: false })).toBe("connected");
+    expect(await ready(orgId)).toBe(1);
+    expect(await ig.complete(await stateFor(orgId), { code: null, declined: true })).not.toBe("connected");
+    expect(await ready(orgId)).toBe(1);
+    await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'social.connection-ready' AND data->'payload'->>'orgId' = ${orgId}`;
+  });
+
   it("A3: a personal account stores nothing and asks for no webhooks", async () => {
     const t = happy({ "/me?": { status: 200, body: { user_id: IG_ID, username: "me", account_type: "PERSONAL" } } });
     const ig = await service(t);

@@ -3678,6 +3678,8 @@ model Post {
   /// Who cancelled it: "Cancelled by Farida · 27 Nov" (ux.md, decisions Q18).
   cancelledById String?
   cancelledBy User?     @relation("PostCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  /// The version the shop said "Publish as is" at: that run skips the price hold; any later save moves past it (D6).
+  priceAcceptedVersion Int?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -3712,6 +3714,8 @@ model PostDestination {
   publishedAt DateTime?
   /// Who marked a Status as posted by hand (whatsapp-status-kit).
   markedById  String?
+  /// When its platform connected while it waited (D5, `connection ready`): the shop is now offered it (Q13).
+  offeredAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

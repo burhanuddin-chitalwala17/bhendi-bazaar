@@ -75,7 +75,7 @@ describe.skipIf(!isDisposableDb)("Status handoff (local db)", () => {
 
   it("at 6 pm the Status turns Ready for Status and the shop is told once, at once (spec A1, R2)", async () => {
     const postId = await dueStatus("six pm");
-    expect(await postPublishService.publishDue(postId, 1, SIX_PM_UTC)).toEqual({ stale: false, settled: 1 });
+    expect(await postPublishService.publishDue(postId, 1, SIX_PM_UTC)).toEqual({ stale: false, settled: 1, held: 0 });
     const { id, state } = await status(postId);
     expect(state).toBe("READY");
 

@@ -34,6 +34,9 @@ const PUBLISH_ROW = {
   id: true,
   orgId: true,
   version: true,
+  state: true,
+  scheduledAt: true,
+  priceAcceptedVersion: true,
   caption: true,
   mediaIds: true,
   productIds: true,
@@ -146,6 +149,77 @@ export const postRepository = {
 
   async settlePublishing(id: string, version: number, state: PostState, db: PostDb = prisma): Promise<void> {
     await db.post.updateMany({ where: { id, version, state: POST_STATE.PUBLISHING }, data: { state } });
+  },
+
+  /**
+   * The late hold (D8): a post still SCHEDULED at the version its job carries goes back to the shop under
+   * Saved instead of out, hours late. A second job finds it no longer SCHEDULED and does nothing.
+   */
+  async holdLate(id: string, version: number, db: PostDb = prisma): Promise<boolean> {
+    const { count } = await db.post.updateMany({ where: { id, version, state: POST_STATE.SCHEDULED }, data: { state: POST_STATE.SAVED } });
+    return count === 1;
+  },
+
+  /**
+   * The shop's Post now or a time for a post waiting under Saved (D5, D6, D8): only at the version read and
+   * only while Saved, so of two releases one lands; the version moves, so the job enqueued with it is the one
+   * that runs. "Publish as is" records the new version, which the price hold then passes (D6).
+   */
+  async releaseIfVersion(
+    orgId: string,
+    id: string,
+    version: number,
+    release: { scheduledAt: Date; priceAccepted: boolean; caption?: string },
+    db: PostDb = prisma,
+  ): Promise<boolean> {
+    const { count } = await db.post.updateMany({
+      where: { id, orgId, version, state: POST_STATE.SAVED },
+      data: {
+        state: POST_STATE.SCHEDULED,
+        scheduledAt: release.scheduledAt,
+        version: { increment: 1 },
+        priceAcceptedVersion: release.priceAccepted ? version + 1 : null,
+        ...(release.caption !== undefined ? { caption: release.caption } : {}),
+      },
+    });
+    return count === 1;
+  },
+
+  /**
+   * What the sweep asks again for (Q17): a post due before `dueBefore` whose job never started, and one
+   * publishing since before `queuedBefore` (past the retries' window) with a destination its run left behind
+   * (QUEUED, or a claim older than `claimedBefore`) or with nothing left to claim but never settled.
+   */
+  async lostDue(dueBefore: Date, queuedBefore: Date, claimedBefore: Date, take: number, db: PostDb = prisma) {
+    return await db.post.findMany({
+      where: {
+        OR: [
+          { state: POST_STATE.SCHEDULED, scheduledAt: { lte: dueBefore } },
+          // A run started before `queuedBefore` and not settled since: it left a destination behind, or died
+          // after a hold and before settling the post, so nothing else would move it on.
+          {
+            state: POST_STATE.PUBLISHING,
+            updatedAt: { lt: queuedBefore },
+            destinations: { none: { state: { in: [POST_DESTINATION_STATE.QUEUED, POST_DESTINATION_STATE.CLAIMED] } } },
+          },
+          {
+            state: POST_STATE.PUBLISHING,
+            updatedAt: { lt: queuedBefore },
+            destinations: {
+              some: {
+                OR: [
+                  { state: POST_DESTINATION_STATE.QUEUED, updatedAt: { lt: queuedBefore } },
+                  { state: POST_DESTINATION_STATE.CLAIMED, claimedAt: { lt: claimedBefore } },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
+      take,
+      select: { id: true, orgId: true, version: true },
+    });
   },
 
   async findForPublishing(id: string, db: PostDb = prisma): Promise<PostPublishRow | null> {

@@ -1,9 +1,15 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import { POST_DESTINATION_STATE, type PostDestinationKind, type PostDestinationState } from "./post.types";
+import { POST_DESTINATION_STATE, POST_STATE, RELEASABLE_STATES, type PostDestinationKind, type PostDestinationState } from "./post.types";
 
 /** States a destination may be re-planned or cancelled from: nothing has been tried yet (D3). */
-const OPEN = [POST_DESTINATION_STATE.DRAFT, POST_DESTINATION_STATE.QUEUED, POST_DESTINATION_STATE.WAITING];
+const OPEN = [
+  POST_DESTINATION_STATE.DRAFT,
+  POST_DESTINATION_STATE.QUEUED,
+  POST_DESTINATION_STATE.WAITING,
+  POST_DESTINATION_STATE.HELD_PRICE,
+  POST_DESTINATION_STATE.LATE,
+];
 
 /** The one way to reach `PostDestination` (ADR-0003). */
 
@@ -58,8 +64,90 @@ export const postDestinationRepository = {
       skipDuplicates: true,
     });
     for (const { kind, state } of plan) {
-      await db.postDestination.updateMany({ where: { postId, kind, state: { in: OPEN } }, data: { state } });
+      // Planned afresh: an offer belonged to the wait it ended (D5).
+      await db.postDestination.updateMany({ where: { postId, kind, state: { in: OPEN } }, data: { state, offeredAt: null } });
     }
+  },
+
+  /**
+   * The price hold and the late hold (D6, D8): the post's QUEUED destinations, but for `exceptKinds`, move
+   * to `to` before any is claimed, so nothing of them is published until the shop chooses.
+   */
+  async holdQueued(
+    postId: string,
+    to: typeof POST_DESTINATION_STATE.HELD_PRICE | typeof POST_DESTINATION_STATE.LATE,
+    exceptKinds: readonly PostDestinationKind[] = [],
+    db: DestinationDb = prisma,
+  ): Promise<number> {
+    const { count } = await db.postDestination.updateMany({
+      where: { postId, state: POST_DESTINATION_STATE.QUEUED, kind: { notIn: [...exceptKinds] } },
+      data: { state: to },
+    });
+    return count;
+  },
+
+  /** Which places the shop's not-yet-offered waiting destinations are for (D5). */
+  async waitingKinds(orgId: string, db: DestinationDb = prisma): Promise<PostDestinationKind[]> {
+    const rows = await db.postDestination.findMany({
+      where: { state: POST_DESTINATION_STATE.WAITING, offeredAt: null, post: { orgId, state: POST_STATE.SAVED } },
+      distinct: ["kind"],
+      select: { kind: true },
+    });
+    return rows.map((r) => r.kind as PostDestinationKind);
+  },
+
+  /** `connection ready` (D5): the shop's waiting destinations for these places are offered; conditional, so a replay offers none twice. */
+  async offerWaiting(orgId: string, kinds: readonly PostDestinationKind[], now: Date, db: DestinationDb = prisma): Promise<number> {
+    if (kinds.length === 0) return 0;
+    const { count } = await db.postDestination.updateMany({
+      // Only a post under Saved is the shop's to release; one still scheduled is edited instead (Q20).
+      where: { kind: { in: [...kinds] }, state: POST_DESTINATION_STATE.WAITING, offeredAt: null, post: { orgId, state: POST_STATE.SAVED } },
+      data: { offeredAt: now },
+    });
+    return count;
+  },
+
+  /** The shop's destinations among `ids` it may release, with their post's version; another shop's are never found. */
+  async releasable(orgId: string, ids: readonly string[], db: DestinationDb = prisma) {
+    return await db.postDestination.findMany({
+      where: { id: { in: [...ids] }, state: { in: [...RELEASABLE_STATES] }, post: { orgId, state: POST_STATE.SAVED } },
+      select: { id: true, postId: true, kind: true, state: true, post: { select: { version: true } } },
+    });
+  },
+
+  /** A post's destinations held for a price, for Update price (D6); none for another shop's post. */
+  async heldForPrice(orgId: string, postId: string, db: DestinationDb = prisma): Promise<string[]> {
+    const rows = await db.postDestination.findMany({ where: { postId, state: POST_DESTINATION_STATE.HELD_PRICE, post: { orgId } }, select: { id: true } });
+    return rows.map((r) => r.id);
+  },
+
+  /** The release itself, inside the post's (D5): back to QUEUED, its offer and any hold reason gone. */
+  async release(postId: string, ids: readonly string[], db: DestinationDb = prisma): Promise<number> {
+    const { count } = await db.postDestination.updateMany({
+      where: { postId, id: { in: [...ids] }, state: { in: [...RELEASABLE_STATES] } },
+      data: { state: POST_DESTINATION_STATE.QUEUED, offeredAt: null, errorCode: null, errorText: null },
+    });
+    return count;
+  },
+
+  /** The Saved tab's, the card's and Home's "N posts waiting" (D5): per place, waiting and offered. */
+  async waitingSummary(orgId: string, db: DestinationDb = prisma): Promise<Array<{ kind: PostDestinationKind; posts: number; offered: number }>> {
+    const where = { state: POST_DESTINATION_STATE.WAITING, post: { orgId } };
+    const [all, offered] = await Promise.all([
+      db.postDestination.groupBy({ by: ["kind"], where, _count: { _all: true } }),
+      db.postDestination.groupBy({ by: ["kind"], where: { ...where, offeredAt: { not: null } }, _count: { _all: true } }),
+    ]);
+    const offeredBy = new Map(offered.map((r) => [r.kind, r._count._all]));
+    return all.map((r) => ({ kind: r.kind as PostDestinationKind, posts: r._count._all, offered: offeredBy.get(r.kind) ?? 0 }));
+  },
+
+  /** Which of these posts still has a destination held for the shop (the bell's "A post is held"). */
+  async heldPosts(postIds: readonly string[], db: DestinationDb = prisma): Promise<Set<string>> {
+    const rows = await db.postDestination.findMany({
+      where: { postId: { in: [...postIds] }, state: { in: [POST_DESTINATION_STATE.HELD_PRICE, POST_DESTINATION_STATE.LATE] } },
+      select: { postId: true },
+    });
+    return new Set(rows.map((r) => r.postId));
   },
 
   async cancelOpen(postId: string, db: DestinationDb = prisma): Promise<void> {
@@ -103,6 +191,7 @@ export const postDestinationRepository = {
       errorCode?: string | null;
       errorText?: string | null;
       publishedAt?: Date | null;
+      offeredAt?: Date | null;
     },
     db: DestinationDb = prisma,
   ): Promise<boolean> {

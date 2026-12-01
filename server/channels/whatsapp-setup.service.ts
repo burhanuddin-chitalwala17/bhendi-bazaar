@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { decryptSecret, encryptSecret } from "@server/shared/crypto";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
+import { connectionReadySpec } from "@server/shared/jobs/social-posts.job";
 import { catalogueBeginSpec, submitStartersSpec } from "@server/shared/jobs/whatsapp-handoff.job";
 import { prisma } from "@server/shared/prisma";
 import { channelConnectionRepository } from "./channel-connection.repository";
@@ -10,7 +11,7 @@ import { socialPlan } from "./channel-plan";
 import { connectionHealth } from "./connection-health.service";
 import { MetaError, MetaShapeError } from "./providers/meta/errors";
 import { whatsappNumber, type WhatsAppNumber } from "./providers/meta/whatsapp-number";
-import { SOCIAL_ERROR } from "./social/types";
+import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 
 /**
  * Making a claimed WhatsApp number ready (connect-whatsapp D3, R6): each step re-runnable, its mark
@@ -102,6 +103,7 @@ export function whatsappSetupService(number: WhatsAppNumber = whatsappNumber()) 
           if (!(await channelConnectionRepository.endSetup(tx, id, now, health))) return false;
           await enqueue(tx, submitStartersSpec, { orgId, connectionId: id });
           await enqueue(tx, catalogueBeginSpec, { orgId, connectionId: id });
+          await enqueue(tx, connectionReadySpec, { orgId, platform: SOCIAL_PLATFORM.WHATSAPP });
           return true;
         });
         return connected ? "connected" : "gone";

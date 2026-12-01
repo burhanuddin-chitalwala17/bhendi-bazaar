@@ -131,6 +131,7 @@ folded "2 drafts" line atop Scheduled; cancelled posts as a folded "Cancelled" l
 | Failed | Failed | The reason in our words (instagram-publishing) | Publish now / Reconnect / Edit |
 | Ready for Status | Ready for Status | "Due now" | Share to Status (whatsapp-status-kit) |
 | Held: check price | Check price | "Your caption says ₹1,299; the product is now ₹1,199. Held until you choose." | Update price · Publish as is |
+| Held: late (added in build, unit 3; decisions Q21) | Held | "Was due Fri 28 Nov, 6:00 pm. We couldn't post it on time, so it waits for you." | Post now · Schedule |
 | Cancelled | Cancelled | "Cancelled by Farida · 27 Nov" | Duplicate |
 
 ## Copy deck

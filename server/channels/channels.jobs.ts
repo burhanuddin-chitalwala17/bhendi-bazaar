@@ -40,6 +40,7 @@ import { deletePersonSpec } from "./data-deletion.job";
 import { metaCallbacksService } from "./meta-callbacks.service";
 import "./channels.sinks";
 import { metaRetentionSpec, metaSweepSpec } from "./meta-upkeep.job";
+import { postSweepSpec } from "@server/shared/jobs/social-posts.job";
 import { metaUpkeepService } from "./meta-upkeep.service";
 import { instagramReconcileSpec } from "./instagram-reconcile.job";
 import { instagramReconcile } from "./instagram-reconcile.service";
@@ -116,6 +117,8 @@ export const channelsMaintainJob = registerJob({
     // one failing never stops the pass; shop data keys re-wrapped after a key-ring rotation (ADR-0089).
     await enqueue(prisma, metaRetentionSpec, {});
     await enqueue(prisma, metaSweepSpec, {});
+    // The daily post sweep (post-composer Q17), beside the one queued after each post's time.
+    await enqueue(prisma, postSweepSpec, {});
     // Social selling's other aged rows, the hub's among them (social-selling D15, notifications-core D7).
     await enqueue(prisma, socialRetentionSpec, {});
     const rewrap = await seal.rewrapStale().catch((error: unknown) => {

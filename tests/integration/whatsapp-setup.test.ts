@@ -65,6 +65,7 @@ describe.skipIf(!isDisposableDb)("WhatsApp setup and health (local db)", () => {
   afterEach(async () => {
     const { prisma } = await import("@server/shared/prisma");
     await prisma.channelConnection.deleteMany({ where: { orgId: { in: [orgId, otherOrgId] }, channel: "whatsapp" } });
+    await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'social.connection-ready' AND data->'payload'->>'orgId' IN (${orgId}, ${otherOrgId})`;
   });
 
   afterAll(() => vi.unstubAllEnvs());
@@ -97,6 +98,14 @@ describe.skipIf(!isDisposableDb)("WhatsApp setup and health (local db)", () => {
     return prisma.channelConnection.findUniqueOrThrow({ where: { id } });
   };
 
+  const readyJobs = async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const [{ n }] = await prisma.$queryRaw<Array<{ n: bigint }>>`
+      SELECT count(*)::bigint AS n FROM pgboss.job WHERE data->>'type' = 'social.connection-ready'
+      AND data->'payload'->>'orgId' = ${orgId} AND data->'payload'->>'platform' = 'whatsapp'`;
+    return Number(n);
+  };
+
   const jobs = async (type: string, connectionId: string) => {
     const { prisma } = await import("@server/shared/prisma");
     const [{ n }] = await prisma.$queryRaw<Array<{ n: bigint }>>`
@@ -123,9 +132,12 @@ describe.skipIf(!isDisposableDb)("WhatsApp setup and health (local db)", () => {
     expect(t.count("/register")).toBe(0);
     expect(await jobs("campaigns.submit-starters", id)).toBe(1);
     expect(await jobs("channels.catalogue-begin", id)).toBe(1);
+    // Posts waiting for WhatsApp are offered with the connection (post-composer Q14).
+    expect(await readyJobs()).toBe(1);
     // A twin job finds it Connected and does nothing.
     expect(await setup.run(id)).toBe("gone");
     expect(await jobs("campaigns.submit-starters", id)).toBe(1);
+    expect(await readyJobs()).toBe(1);
   });
 
   it("a crash after the contact sync resumes without subscribing or syncing again", async () => {
