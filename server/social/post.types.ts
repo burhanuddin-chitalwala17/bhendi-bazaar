@@ -115,6 +115,37 @@ export interface StatusHandoffStateDTO {
   dueAt: string | null;
 }
 
+/** The rendition surface a Status picture is made at, and read back by the handoff page (D2, Q11). */
+export const STATUS_SURFACE = "whatsappStatus" as const;
+
+/** What a Status hands WhatsApp: a 9:16 picture, or a video as stored (whatsapp-status-kit D2). */
+export const STATUS_FILE_KIND = { PICTURE: "picture", VIDEO: "video" } as const;
+export type StatusFileKind = (typeof STATUS_FILE_KIND)[keyof typeof STATUS_FILE_KIND];
+
+/** A Status still on its way to Ready: opened early, the handoff says it isn't ready yet. */
+export const STATUS_NOT_DUE_STATES: readonly PostDestinationState[] = [
+  POST_DESTINATION_STATE.WAITING,
+  POST_DESTINATION_STATE.QUEUED,
+  POST_DESTINATION_STATE.CLAIMED,
+];
+
+/** One file of a Status: `assetId` is the library item to download (the picture's 9:16 rendition, or the video). */
+export interface StatusFileDTO {
+  assetId: string;
+  kind: StatusFileKind;
+  /** A picture's own rendition, or a video's poster frame; null for a video with no poster yet. */
+  previewUrl: string | null;
+}
+
+/** The Status handoff page (whatsapp-status-kit D3); files only while it is Ready. */
+export interface StatusHandoffDTO {
+  status: StatusHandoffStateDTO;
+  caption: string;
+  files: StatusFileDTO[];
+  /** Every Status of the shop still Ready, earliest due first: the "1 of n" stepper (journey 2). */
+  readyPostIds: string[];
+}
+
 export const POST_TAB = {
   SAVED: "saved",
   SCHEDULED: "scheduled",

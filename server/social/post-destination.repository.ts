@@ -128,6 +128,16 @@ export const postDestinationRepository = {
     });
   },
 
+  /** The shop's posts whose Status is still Ready, earliest due first (the handoff's stepper). */
+  async readyStatusQueue(orgId: string, kind: PostDestinationKind): Promise<string[]> {
+    const rows = await prisma.postDestination.findMany({
+      where: { kind, state: POST_DESTINATION_STATE.READY, post: { orgId } },
+      orderBy: [{ post: { scheduledAt: "asc" } }, { postId: "asc" }],
+      select: { postId: true },
+    });
+    return rows.map((r) => r.postId);
+  },
+
   /** Which of these posts still has a Status waiting for the shop (the Needs you bell, notifications-core Q10). */
   async readyStatusPosts(postIds: readonly string[], kind: PostDestinationKind): Promise<Set<string>> {
     const rows = await prisma.postDestination.findMany({

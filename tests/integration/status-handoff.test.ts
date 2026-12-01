@@ -26,13 +26,14 @@ describe.skipIf(!isDisposableDb)("Status handoff (local db)", () => {
   const stamp = `status-${Date.now().toString(36)}`;
   const assets: string[] = [];
   const otherOrg = "another-shop";
+  const otherOrgIds: string[] = [];
 
   const BEFORE_SIX = new Date("2026-11-28T10:00:00.000Z");
   const SIX_PM_UTC = new Date("2026-11-28T12:30:00.000Z");
 
-  async function dueStatus(caption: string): Promise<string> {
+  async function dueStatus(caption: string, at = "2026-11-28T18:00"): Promise<string> {
     const post = await postService.createDraft(fx.orgId, fx.userId, { caption: `${stamp} ${caption}`, mediaIds: [assets[0]], productIds: [], destinations: ["WA_STATUS"] });
-    await postService.schedule(fx.orgId, post.id, { version: post.version, caption: post.caption, mediaIds: post.mediaIds, productIds: [], destinations: ["WA_STATUS"], at: "2026-11-28T18:00" }, BEFORE_SIX);
+    await postService.schedule(fx.orgId, post.id, { version: post.version, caption: post.caption, mediaIds: post.mediaIds, productIds: [], destinations: ["WA_STATUS"], at }, BEFORE_SIX);
     return post.id;
   }
 
@@ -67,6 +68,8 @@ describe.skipIf(!isDisposableDb)("Status handoff (local db)", () => {
     await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'social.publish-due' AND data->'payload'->>'postId' = ANY(${ids})`;
     await prisma.postDestination.deleteMany({ where: { postId: { in: ids } } });
     await prisma.post.deleteMany({ where: { id: { in: ids } } });
+    await prisma.org.deleteMany({ where: { id: { in: otherOrgIds } } });
+    await prisma.mediaAsset.deleteMany({ where: { derivedFromId: { in: assets } } });
     await prisma.mediaAsset.deleteMany({ where: { id: { in: assets } } });
   });
 
@@ -130,5 +133,51 @@ describe.skipIf(!isDisposableDb)("Status handoff (local db)", () => {
     await postPublishService.publishDue(postId, 1, SIX_PM_UTC);
     await expect(statusHandoffService.markPosted(otherOrg, fx.userId, postId)).rejects.toThrow(/not found/i);
     expect((await status(postId)).state).toBe("READY");
+  });
+
+  it("the handoff page gets the caption, the 9:16 picture to share and every Status still Ready, earliest due first (unit 2, D3)", async () => {
+    const later = await dueStatus("page later", "2026-11-28T18:00");
+    const earlier = await dueStatus("page earlier", "2026-11-28T17:00");
+    const rendition = await prisma.mediaAsset.create({
+      data: {
+        orgId: fx.orgId, kind: "IMAGE", ref: `https://media.test/${stamp}/status.jpg`, source: "UPLOAD", state: "READY",
+        derivedFromId: assets[0], transform: { surface: "whatsappStatus" },
+      },
+      select: { id: true },
+    });
+    // Earlier first: the order the stepper walks, whichever page was opened.
+    expect(await postPublishService.publishDue(later, 1, SIX_PM_UTC)).toMatchObject({ settled: 1 });
+    expect(await postPublishService.publishDue(earlier, 1, SIX_PM_UTC)).toMatchObject({ settled: 1 });
+
+    const page = await statusHandoffService.page(fx.orgId, later, SIX_PM_UTC);
+    expect(page.status).toMatchObject({ postId: later, state: "READY", missed: false });
+    expect(page.caption).toBe(`${stamp} page later`);
+    expect(page.files).toEqual([{ assetId: rendition.id, kind: "picture", previewUrl: `https://media.test/${stamp}/status.jpg` }]);
+    const ours = page.readyPostIds.filter((id) => id === later || id === earlier);
+    expect(ours).toEqual([earlier, later]);
+    // Another shop's Ready Status is never in this shop's stepper.
+    const theirs = await prisma.org.create({
+      data: { code: `ST-${stamp}`, handle: `st-${stamp}`, name: "Another shop", email: `st-${stamp}@example.invalid` },
+      select: { id: true },
+    });
+    otherOrgIds.push(theirs.id);
+    const foreign = await prisma.post.create({
+      data: {
+        orgId: theirs.id, createdById: fx.userId, caption: `${stamp} theirs`, state: "DONE", scheduledAt: SIX_PM_UTC,
+        destinations: { create: { kind: "WA_STATUS", state: "READY" } },
+      },
+      select: { id: true },
+    });
+    expect((await statusHandoffService.page(fx.orgId, later, SIX_PM_UTC)).readyPostIds).not.toContain(foreign.id);
+
+    // Posted: it leaves the stepper, and the page shows the result with nothing to share.
+    await statusHandoffService.markPosted(fx.orgId, fx.userId, earlier, SIX_PM_UTC);
+    const after = await statusHandoffService.page(fx.orgId, earlier, SIX_PM_UTC);
+    expect(after.status.state).toBe("PUBLISHED");
+    expect(after.files).toEqual([]);
+    expect(after.readyPostIds).not.toContain(earlier);
+    expect(after.readyPostIds).toContain(later);
+
+    await expect(statusHandoffService.page(otherOrg, later)).rejects.toThrow(/not found/i);
   });
 });

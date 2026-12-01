@@ -5,7 +5,7 @@ import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { renditionUrl } from "@server/content/renditions.service";
 import { NotFoundError } from "@server/shared/domain-error";
 import { registerDestinationPlug, type DestinationToPublish, type PostDestinationPlug, type PublishOutcome } from "./destinations";
-import { POST_COPY, POST_DESTINATION_KIND, POST_SHAPE } from "./post.types";
+import { POST_COPY, POST_DESTINATION_KIND, POST_SHAPE, STATUS_SURFACE } from "./post.types";
 
 /** A picked asset is gone or not ready at its time: the Status fails with a reason (post-composer D7). */
 export const STATUS_MEDIA_MISSING = "MEDIA_MISSING";
@@ -26,7 +26,7 @@ async function prepare(destination: DestinationToPublish): Promise<PublishOutcom
     }
     if (asset.state !== MediaAssetState.READY) return missing();
     // A video goes as its stored MP4, read by the handoff page; only a picture needs making (D2).
-    if (asset.kind !== MediaAssetKind.VIDEO) await renditionUrl(destination.orgId, asset.id, "whatsappStatus");
+    if (asset.kind !== MediaAssetKind.VIDEO) await renditionUrl(destination.orgId, asset.id, STATUS_SURFACE);
   }
   return { result: "ready" };
 }

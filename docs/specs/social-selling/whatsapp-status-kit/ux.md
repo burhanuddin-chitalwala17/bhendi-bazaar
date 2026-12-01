@@ -1,7 +1,7 @@
 # UX — social-selling/whatsapp-status-kit
 
 - **Status:** Signed off 2026-11-23
-- **Verified:** 2026-11-22
+- **Verified:** 2026-12-01
 - **Prototype:** [prototypes/post.html](../prototypes/post.html), section "Status, on time"
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux-patterns](../ux-patterns.md), [post-composer ux](../post-composer/ux.md), [notifications-core ux](../../notification-hub/notifications-core/ux.md)
 
@@ -42,6 +42,7 @@
 | Refused | Device can't share files: Download picture and Copy caption shown instead, with the QR | Download picture |
 | Stale | Over 24 h: "Not posted · was due <time>"; Share still works | Share · Mark as skipped |
 | Loading | Picture skeleton at 9:16 while the rendition is made | — |
+| Not due yet | Opened before its time: "This Status isn't ready yet" · "We'll email you when it's time to post it." (Q16, added 2026-12-01; awaiting the owner's re-sign) | Back to your shop |
 | Long content | Caption box scrolls after 6 lines; Copy caption always visible | — |
 | Many items | "1 of 3" stepper, Next | Next |
 | Phone / tablet / desktop | Phone: full page, buttons at the thumb. Desktop: sheet with the QR code first | — |

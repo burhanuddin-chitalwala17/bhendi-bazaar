@@ -1,6 +1,6 @@
 # Contracts — social
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-01
 - **Covers:** `server/social/*.types.ts`
 
 The social shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -43,3 +43,8 @@ The Status plug (`server/social/status-handoff.plug.ts`, D1) answers `ready`: th
 take no body and answer `{ status }`, a **`StatusHandoffStateDTO`** (`postId`, `state`, `missed`: Ready 24 hours past
 `dueAt`, `dueAt` ISO or null): `PUBLISHED` (marked by the caller, `publishedAt` now) or `SKIPPED`; the same again on a
 repeat, 409 when the Status is not Ready, 404 when the post is not the shop's or has no Status. Both need Social selling.
+The handoff page reads **`StatusHandoffDTO`** (`statusHandoffService.page`, D3): `status`, `caption`, `files` (while
+Ready: each a **`StatusFileDTO`**, `assetId` the library item to download (a picture's `whatsappStatus` rendition, or a
+video as stored), `kind` of **`STATUS_FILE_KIND`** `picture | video`, `previewUrl`), and `readyPostIds`, every Status of
+the shop still Ready, earliest due first. An item deleted from the library since the post's time is left out of
+`files`; a video's `previewUrl` is its poster, or null.

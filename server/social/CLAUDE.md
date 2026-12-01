@@ -1,6 +1,6 @@
 # CLAUDE.md — social domain
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-01
 - **Covers:** `server/social/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/social-selling/post-composer/](../../docs/specs/social-selling/post-composer/); every decision is in its `decisions.md`, and the architecture in [social-selling's trd.md](../../docs/specs/social-selling/trd.md).
@@ -30,7 +30,7 @@ A shop's posts: composed once from its library, its caption and the products it 
 | `post-rules.ts` | Pure rules: shape, caption limits, schedule window, worst destination |
 | `post.service.ts` | Drafts (create, get, autosave, duplicate), schedule and cancel |
 | `post-publish.job.ts`, `post-publish.service.ts` | `social.publish-due` (D4): claim, publish through the plug, retry, settle |
-| `status-handoff.plug.ts`, `status-handoff.service.ts` | The WhatsApp Status plug, and the shop's "I've posted it" and Mark as skipped, read and the bell's still-due check (whatsapp-status-kit) |
+| `status-handoff.plug.ts`, `status-handoff.service.ts` | The WhatsApp Status plug, and the shop's "I've posted it" and Mark as skipped, the handoff page's read (caption, 9:16 files, the shop's Ready queue) and the bell's still-due check (whatsapp-status-kit) |
 | `posts.read.ts` | The Posts page's tabs, counts and weeks (D9) |
 | `post-caption.service.ts` | A post's caption from content: write, price changes, Update price (ai-images/social-posts D3, D4) |
 | `social.jobs.ts` | Handlers; only the worker imports it |

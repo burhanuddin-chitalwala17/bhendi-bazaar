@@ -59,7 +59,10 @@ export interface PortalNavEntry {
   tabLabel?: string;
   /** A tab only while the shop holds this paid feature, in the slot of the tab it replaces (social-selling Q115). */
   tabIf?: { feature: TabFeature; replaces: PortalNavKey };
-  /** Further sections a tab counts as its own, so it stays marked on them. */
+  /**
+   * Further sections an entry counts as its own, so it stays marked on them: a tab's sections, or a section
+   * whose own item is not built yet.
+   */
   alsoActiveOn?: string[];
 }
 
@@ -75,7 +78,9 @@ export const PORTAL_NAV: readonly PortalNavEntry[] = [
   { key: "locations", label: PORTAL_NAV_COPY.locations.label, purpose: PORTAL_NAV_COPY.locations.purpose, icon: "location", target: { page: "locations" }, group: PORTAL_GROUP.SHOP },
   { key: "reviews", label: PORTAL_NAV_COPY.reviews.label, purpose: PORTAL_NAV_COPY.reviews.purpose, icon: "rating", target: { page: "reviews" }, group: PORTAL_GROUP.SHOP },
   { key: "promotions", label: PORTAL_NAV_COPY.promotions.label, purpose: PORTAL_NAV_COPY.promotions.purpose, icon: "offer", target: { page: "promotions" }, group: PORTAL_GROUP.GROW },
-  { key: "channels", label: PORTAL_NAV_COPY.channels.label, purpose: PORTAL_NAV_COPY.channels.purpose, icon: "connect", target: { page: "channels" }, group: PORTAL_GROUP.GROW },
+  { key: "channels", label: PORTAL_NAV_COPY.channels.label, purpose: PORTAL_NAV_COPY.channels.purpose, icon: "connect", target: { page: "channels" }, group: PORTAL_GROUP.GROW,
+    // The Status handoff (whatsapp-status-kit Q14) until post-composer U4 adds Posts after Channels (ux-patterns Q110).
+    alsoActiveOn: ["posts"] },
   { key: "bidding", label: PORTAL_NAV_COPY.bidding.label, purpose: PORTAL_NAV_COPY.bidding.purpose, icon: "auction", target: { page: "bidding" }, group: PORTAL_GROUP.GROW },
   { key: "earnings", label: PORTAL_NAV_COPY.earnings.label, purpose: PORTAL_NAV_COPY.earnings.purpose, icon: "payout", target: { page: "earnings" }, group: PORTAL_GROUP.MONEY, tab: true, tabLabel: PORTAL_NAV_COPY.earnings.tabLabel },
   { key: "details", label: PORTAL_NAV_COPY.details.label, purpose: PORTAL_NAV_COPY.details.purpose, icon: "id-card", target: { page: "shop/details" }, group: PORTAL_GROUP.SETTINGS },
@@ -127,7 +132,9 @@ export function activePortalEntry(orgId: string, pathname: string): PortalNavEnt
       bestLength = page.length;
     }
   }
-  return best;
+  if (best || !pathname.startsWith(`${base}/`)) return best;
+  const section = pathname.slice(base.length + 1).split("/")[0];
+  return PORTAL_NAV.find((entry) => entry.alsoActiveOn?.includes(section)) ?? null;
 }
 
 /** Which tab is lit: the page's own tab, the tab that claims its section, or More. */
