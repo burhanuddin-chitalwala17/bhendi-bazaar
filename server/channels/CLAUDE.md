@@ -1,6 +1,6 @@
 # CLAUDE.md — channels domain
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-02
 - **Covers:** `server/channels/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **channels** only. Requirements are in [docs/specs/marketplace-integration/](../../docs/specs/marketplace-integration/); every decision, with who made it, is in each spec's `decisions.md`.
@@ -78,6 +78,7 @@ Channels owns a shop's authorised connection to a marketplace, and to its own so
 | `meta-intake.service.ts`, `meta-event.repository.ts`, `meta-unrouted.repository.ts`, `meta-event.types.ts` | The webhook intake and the one writers of `MetaEvent` and `MetaUnroutedCount` (meta-foundation D3) |
 | `meta-drain.service.ts`, `meta-drain.job.ts`, `connection-lane.repository.ts` | The drain and its job spec (handler in `channels.jobs.ts`); the one writer of `ConnectionLane` and the `LANE` set (meta-foundation D4, D5) |
 | `meta-callbacks.service.ts`, `data-deletion.repository.ts`, `data-deletion.job.ts`, `channels.sinks.ts` | Deauthorize and data deletion, the one writer of `DataDeletionRequest`, the forget job's spec (handler in `channels.jobs.ts`); channels' own sinks: connection health from account updates (meta-foundation D6, D7), message access from any message in (connect-instagram D3), and Instagram's re-read started by a buyer's message (inbox-instagram D5) |
+| `whatsapp-port.service.ts`, `providers/meta/whatsapp-messages.ts` | `WhatsAppPort.sendTemplate` (whatsapp-sending D1, D2): a template from the shop's connected number under its `messages` lease, our row id as `biz_opaque_callback_data`, a platform's error answered as a `SendOutcome`. Only campaigns may import it (module-boundaries) |
 | `social-owners.service.ts`, `social-owners.repository.ts` | The shop behind each social connection and its own account ids, for other domains' sinks (inbox-core D2); a read, no token |
 | `conversation-source.service.ts`, `conversation-source.types.ts` | The `ConversationSource` port each platform's inbox implements, its registry, and the send the inbox calls: under the account's `messages` lease, a platform's error answered as a `SendOutcome` (inbox-core D7) |
 | `meta-upkeep.service.ts`, `meta-upkeep.job.ts` | The daily upkeep, queued by `maintain`: raw events past 30 days deleted in batches, drains and deletion requests a lost job left re-asked (meta-foundation D10, Q8) |

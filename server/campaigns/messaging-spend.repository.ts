@@ -35,4 +35,12 @@ export const messagingSpendRepository = {
       select: { reservedPaise: true, spentPaise: true },
     });
   },
+
+  /** The reservation released and what Meta charged added, in one statement (D2): integers only. */
+  async settle(tx: Prisma.TransactionClient, orgId: string, month: string, reservedPaise: number, actualPaise: number): Promise<void> {
+    await tx.$executeRaw`
+      UPDATE "MessagingSpend"
+      SET "reservedPaise" = GREATEST("reservedPaise" - ${reservedPaise}::int, 0), "spentPaise" = "spentPaise" + ${actualPaise}::int
+      WHERE "orgId" = ${orgId} AND "month" = ${month}`;
+  },
 };

@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@server/shared/prisma";
-import { WA_SEND_STATE, type WaSendState } from "./campaigns.types";
+import { WA_SEND_STATE, type WaFailReason, type WaSendState } from "./campaigns.types";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -15,6 +15,27 @@ const SELECT = {
   reason: true,
   estimatePaise: true,
 } as const;
+
+/** What the send job needs of a row it claimed. */
+const JOB = {
+  ...SELECT,
+  templateName: true,
+  language: true,
+  values: true,
+  attempts: true,
+  spendMonth: true,
+  settledAt: true,
+  updatedAt: true,
+} as const;
+export type WhatsAppSendJobRow = Prisma.WhatsAppSendGetPayload<{ select: typeof JOB }>;
+
+/** States a later status may move a row out of: a status never moves a row back (D2). */
+const BEFORE: Record<string, WaSendState[]> = {
+  [WA_SEND_STATE.SENT]: [WA_SEND_STATE.CLAIMED, WA_SEND_STATE.UNCERTAIN],
+  [WA_SEND_STATE.DELIVERED]: [WA_SEND_STATE.CLAIMED, WA_SEND_STATE.UNCERTAIN, WA_SEND_STATE.SENT],
+  [WA_SEND_STATE.READ]: [WA_SEND_STATE.CLAIMED, WA_SEND_STATE.UNCERTAIN, WA_SEND_STATE.SENT, WA_SEND_STATE.DELIVERED],
+  [WA_SEND_STATE.FAILED]: [WA_SEND_STATE.CLAIMED, WA_SEND_STATE.UNCERTAIN, WA_SEND_STATE.SENT],
+};
 
 export type WhatsAppSendRow = Prisma.WhatsAppSendGetPayload<{ select: typeof SELECT }>;
 
@@ -66,5 +87,62 @@ export const whatsAppSendRepository = {
   async release(tx: Prisma.TransactionClient, id: string, next: Admitted): Promise<boolean> {
     const { count } = await tx.whatsAppSend.updateMany({ where: { id, state: WA_SEND_STATE.HELD }, data: next });
     return count === 1;
+  },
+
+  async forJob(orgId: string, id: string, db: Db = prisma): Promise<WhatsAppSendJobRow | null> {
+    return db.whatsAppSend.findFirst({ where: { id, orgId }, select: JOB });
+  },
+
+  /** QUEUED → CLAIMED: the lock the send job holds while it calls Meta; false when another job took it. */
+  async claim(id: string, db: Db = prisma): Promise<boolean> {
+    const { count } = await db.whatsAppSend.updateMany({ where: { id, state: WA_SEND_STATE.QUEUED }, data: { state: WA_SEND_STATE.CLAIMED } });
+    return count === 1;
+  },
+
+  /** Meta took it. A status that raced ahead of this answer has already moved the row on, and is kept. */
+  async sent(id: string, platformMessageId: string, at: Date): Promise<void> {
+    await prisma.whatsAppSend.updateMany({ where: { id, state: WA_SEND_STATE.CLAIMED }, data: { state: WA_SEND_STATE.SENT, platformMessageId, sentAt: at } });
+    await prisma.whatsAppSend.updateMany({ where: { id, platformMessageId: null }, data: { platformMessageId } });
+  },
+
+  /** Nothing went, and it may be asked again: back to QUEUED with the attempt counted. */
+  async requeue(id: string, counted: boolean): Promise<void> {
+    await prisma.whatsAppSend.updateMany({
+      where: { id, state: WA_SEND_STATE.CLAIMED },
+      data: { state: WA_SEND_STATE.QUEUED, ...(counted ? { attempts: { increment: 1 } } : {}) },
+    });
+  },
+
+  /** Whether it left is unknown (ADR-0090): never sent again; a status, if one comes, settles it. */
+  async uncertain(id: string, at: Date): Promise<void> {
+    await prisma.whatsAppSend.updateMany({ where: { id, state: WA_SEND_STATE.CLAIMED }, data: { state: WA_SEND_STATE.UNCERTAIN, sentAt: at } });
+  },
+
+  /** Moves the row forward to `state`, never back; false when it was already there or past it. */
+  async advance(tx: Prisma.TransactionClient, id: string, state: WaSendState, extra: { failReason?: WaFailReason | null; platformMessageId?: string } = {}): Promise<boolean> {
+    const { count } = await tx.whatsAppSend.updateMany({
+      where: { id, state: { in: BEFORE[state] ?? [] } },
+      data: { state, ...(extra.failReason ? { failReason: extra.failReason } : {}) },
+    });
+    if (extra.platformMessageId) {
+      await tx.whatsAppSend.updateMany({ where: { id, platformMessageId: null }, data: { platformMessageId: extra.platformMessageId } });
+    }
+    return count === 1;
+  },
+
+  /** A claimed row that never left: FAILED with why. */
+  async fail(tx: Prisma.TransactionClient, id: string, failReason: WaFailReason): Promise<boolean> {
+    const { count } = await tx.whatsAppSend.updateMany({ where: { id, state: WA_SEND_STATE.CLAIMED }, data: { state: WA_SEND_STATE.FAILED, failReason } });
+    return count === 1;
+  },
+
+  /**
+   * Marks the row settled at `actualPaise`, once: the caller moves the month's spend only when this
+   * answers true, so a status handed twice is counted once (D2).
+   */
+  async settle(tx: Prisma.TransactionClient, id: string, actualPaise: number, at: Date): Promise<{ spendMonth: string | null; estimatePaise: number; orgId: string } | null> {
+    const { count } = await tx.whatsAppSend.updateMany({ where: { id, settledAt: null, spendMonth: { not: null } }, data: { actualPaise, settledAt: at } });
+    if (count !== 1) return null;
+    return tx.whatsAppSend.findUnique({ where: { id }, select: { spendMonth: true, estimatePaise: true, orgId: true } });
   },
 };

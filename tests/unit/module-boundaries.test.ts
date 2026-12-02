@@ -242,6 +242,24 @@ describe("a domain is reached through its declared public surface", () => {
   });
 });
 
+describe("a template goes to WhatsApp only through campaigns' door", () => {
+  // whatsapp-sending D1, Q20: every business-initiated message passes consent, how-often and spend first.
+  const portCallersOutsideCampaigns = (imports: Import[]) =>
+    imports.filter((i) => i.toDomain === "channels" && i.module.startsWith("whatsapp-port") && i.fromDomain !== "campaigns").map((i) => i.from);
+
+  it("only campaigns imports WhatsAppPort.sendTemplate", () => {
+    const imports = crossDomainImports();
+    expect(imports.some((i) => i.fromDomain === "campaigns" && i.module.startsWith("whatsapp-port")), "the scan finds campaigns' own import").toBe(true);
+    const others = portCallersOutsideCampaigns(imports);
+    expect(others, "Send through whatsAppSendService.deliverByWhatsApp instead:\n" + others.join("\n")).toEqual([]);
+  });
+
+  it("the rule names an inbox import of the port (the check can fail)", () => {
+    const inbox: Import = { from: "server/inbox/x.ts", fromDomain: "inbox", toDomain: "channels", module: "whatsapp-port.service", typeOnly: false };
+    expect(portCallersOutsideCampaigns([inbox])).toEqual(["server/inbox/x.ts"]);
+  });
+});
+
 describe("layers do not reach past each other", () => {
   const appFiles = sourceFiles(join(ROOT, "src/app"));
   const componentFiles = sourceFiles(join(ROOT, "src/components"));

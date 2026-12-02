@@ -5,6 +5,7 @@ import { CONSENT_CHANNEL, MAY_REASON, type MayReason } from "@server/audience/co
 import { recordAdminAction } from "@server/shared/audit/audit.service";
 import { isUniqueViolation } from "@server/shared/constraint";
 import { NotFoundError } from "@server/shared/domain-error";
+import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
 import {
   CAMPAIGNS_COPY,
@@ -30,6 +31,7 @@ import { istMonth, istWindowStarts, withinHowOften } from "./messaging-rules";
 import { messagingSettingsService } from "./messaging-settings.service";
 import { messagingSpendRepository } from "./messaging-spend.repository";
 import { categoryOf, estimatePaise } from "./rates";
+import { waSendSpec } from "./wa-send.job";
 import { whatsAppSendRepository, type Admitted, type WhatsAppSendRow } from "./whatsapp-send.repository";
 
 const SKIP_FOR_MAY: Record<MayReason, SkipReason> = {
@@ -118,6 +120,7 @@ export const whatsAppSendService = {
           idempotencyKey: input.idempotencyKey,
           ...admitted,
         });
+        if (row.state === WA_SEND_STATE.QUEUED) await enqueue(tx, waSendSpec, { orgId: row.orgId, sendId: row.id });
         return answerOf(row, tellShop);
       });
     } catch (error) {
@@ -149,6 +152,7 @@ export const whatsAppSendService = {
             const { tellShop: _ignored, ...next } = await admit(tx, { ...row, purpose: row.purpose as SendPurpose }, now);
             if (next.state === WA_SEND_STATE.HELD) throw new Rollback(true);
             if (!(await whatsAppSendRepository.release(tx, row.id, next))) throw new Rollback(false);
+            if (next.state === WA_SEND_STATE.QUEUED) await enqueue(tx, waSendSpec, { orgId: row.orgId, sendId: row.id });
             return next.state;
           });
           moved += 1;

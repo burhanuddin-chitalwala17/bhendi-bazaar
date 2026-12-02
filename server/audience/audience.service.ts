@@ -79,6 +79,11 @@ export const audienceService = {
     return (await contactRepository.orgOf(contactId, tx)) === orgId;
   },
 
+  /** Where WhatsApp reaches the shop's contact (whatsapp-sending D2); null when it is not the shop's. */
+  async whatsAppAddress(orgId: string, contactId: string): Promise<{ phoneE164: string | null; bsuid: string | null } | null> {
+    return contactRepository.whatsAppAddress(orgId, contactId);
+  },
+
   /**
    * The first offer's once-ever claim (D5, Q11), taken before the send: true only for the one caller
    * that set it, on the shop's own contact with no WhatsApp answer yet.

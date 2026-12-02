@@ -42,6 +42,23 @@ export const HELD_REASON = {
 export type HeldReason = (typeof HELD_REASON)[keyof typeof HELD_REASON];
 export const isHeldReason = (v: string | null): v is HeldReason => Object.values(HELD_REASON).some((r) => r === v);
 
+/** Why a queued send did not reach the buyer (D2): Meta's codes, in our words. */
+export const WA_FAIL_REASON = {
+  /** The number is not on WhatsApp. */
+  NOT_ON_WHATSAPP: "NOT_ON_WHATSAPP",
+  /** Meta chose not to deliver it (the buyer's marketing limit, or they stopped marketing from the business). */
+  NOT_DELIVERED: "NOT_DELIVERED",
+  /** Meta's send limits held it past every retry. */
+  LIMIT: "LIMIT",
+  /** The contact has no number and no WhatsApp id. */
+  NO_NUMBER: "NO_NUMBER",
+  /** The shop's WhatsApp is not connected. */
+  NOT_CONNECTED: "NOT_CONNECTED",
+  /** Meta refused it for any other reason. */
+  REFUSED: "REFUSED",
+} as const;
+export type WaFailReason = (typeof WA_FAIL_REASON)[keyof typeof WA_FAIL_REASON];
+
 export const SEND_OUTCOME = {
   SENT_QUEUED: "SENT_QUEUED",
   SKIPPED: "SKIPPED",

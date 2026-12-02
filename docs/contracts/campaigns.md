@@ -1,6 +1,6 @@
 # Contracts — campaigns
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-02
 - **Covers:** `server/campaigns/*.types.ts`
 
 The campaigns shapes other domains call. Rules, the error envelope and pagination are in
@@ -19,6 +19,9 @@ the limit. A repeated `idempotencyKey` for the shop answers the first call's out
 how-often rule only. **`whatsAppCounts(orgId, contactId)`** answers **`TouchCounts`** (`today`, `week`): marketing
 touches in the IST day and the IST week from Monday, across channels.
 **`sendHeld(orgId, actorId)`** answers **`SendHeldResult`** (`queued`, `skipped`, `stillHeld`).
+A queued send is taken to Meta by the worker (D2): its row moves on to SENT, DELIVERED, READ, FAILED with
+`failReason` one of `WA_FAIL_REASON` (NOT_ON_WHATSAPP, NOT_DELIVERED, LIMIT, NO_NUMBER, NOT_CONNECTED, REFUSED), or
+UNCERTAIN when Meta's answer was lost; its reservation settles once to what Meta charged (Q11, Q23, Q24).
 **`spendThisMonth(orgId)`** answers **`MonthSpendDTO`** (`month`, `spentPaise`, `reservedPaise`, `limitPaise`,
 `heldCount`).
 

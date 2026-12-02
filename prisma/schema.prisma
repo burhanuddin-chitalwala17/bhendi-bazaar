@@ -78,30 +78,29 @@ model MediaAsset {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  productMedia     ProductMedia[]
-  categoryHeroes   Category[]          @relation("CategoryHero")
-  profileLogos     OrgProfile[]        @relation("ProfileLogo")
-  profileHeroes    OrgProfile[]        @relation("ProfileHero")
-  profileOwners    OrgProfile[]        @relation("ProfileOwnerPhoto")
-  orgBanners       OrgBanner[]         @relation("OrgBannerImage")
-  storefrontSlots  OrgStorefrontSlot[] @relation("StorefrontSlotImage")
-  banners          Banner[]            @relation("BannerImage")
+  productMedia         ProductMedia[]
+  categoryHeroes       Category[]          @relation("CategoryHero")
+  profileLogos         OrgProfile[]        @relation("ProfileLogo")
+  profileHeroes        OrgProfile[]        @relation("ProfileHero")
+  profileOwners        OrgProfile[]        @relation("ProfileOwnerPhoto")
+  orgBanners           OrgBanner[]         @relation("OrgBannerImage")
+  storefrontSlots      OrgStorefrontSlot[] @relation("StorefrontSlotImage")
+  banners              Banner[]            @relation("BannerImage")
   /// The phone versions of the same three (image-slots trd D2): a use like the desktop picture.
   orgBannerPhones      OrgBanner[]         @relation("OrgBannerPhoneImage")
   storefrontSlotPhones OrgStorefrontSlot[] @relation("StorefrontSlotPhoneImage")
   bannerPhones         Banner[]            @relation("BannerPhoneImage")
   /// The enhancements asked of this photograph, and the one this photograph was accepted from (image-enhancement trd D1).
-  enhancementsFrom Enhancement[]       @relation("EnhancementSource")
-  enhancementOf    Enhancement[]       @relation("EnhancementResult")
+  enhancementsFrom     Enhancement[]       @relation("EnhancementSource")
+  enhancementOf        Enhancement[]       @relation("EnhancementResult")
+  /// What the shop says this image is for (ai-images/media-tags D1); several at once. Product is added
+  /// where a gallery links the image, Reference where it is chosen as one; "in use" stays derived.
+  tags                 MediaTag[]          @default([])
 
   @@index([orgId, state])
   @@index([orgId, contentHash])
   @@index([ref])
   @@index([derivedFromId])
-  /// What the shop says this image is for (ai-images/media-tags D1); several at once. Product is added
-  /// where a gallery links the image, Reference where it is chosen as one; "in use" stays derived.
-  tags          MediaTag[]      @default([])
-
   @@index([posterAssetId])
   @@index([tags], type: Gin)
 }
@@ -178,7 +177,7 @@ model Enhancement {
   generations   Generation[]
   /// A styled run's description in the shop's own words, and its reference pictures (improve-with-ai D1).
   brief         String?
-  referenceRefs String[]         @default([])
+  referenceRefs String[]      @default([])
   /// The shape a styled run was asked in (`1:1`, `4:5`, `9:16`, `4:3`); null is square (improve-with-ai Q42).
   aspect        String?
   /// A styled run's generation purpose (`listing`, `social`); null is listing (ai-images/social-posts D1).
@@ -187,8 +186,8 @@ model Enhancement {
   lettering     Json?
   /// The run a Regenerate came from (R9).
   previousId    String?
-  previous      Enhancement?     @relation("EnhancementRegenerate", fields: [previousId], references: [id], onDelete: Restrict)
-  regenerations Enhancement[]    @relation("EnhancementRegenerate")
+  previous      Enhancement?  @relation("EnhancementRegenerate", fields: [previousId], references: [id], onDelete: Restrict)
+  regenerations Enhancement[] @relation("EnhancementRegenerate")
 
   @@index([orgId, createdAt])
   @@index([orgId, state])
@@ -462,8 +461,8 @@ model Product {
   /// A timestamp rather than a status enum because there is no third lifecycle state
   /// to model, and "since when" is worth having for free. It is server-owned and
   /// never accepted from a request body (Invariant 4).
-  archivedAt      DateTime?
-  channelListings ChannelListing[]
+  archivedAt       DateTime?
+  channelListings  ChannelListing[]
   /// Each connected marketplace's listing as the shop means it (channel-listings D1).
   platformListings PlatformListing[]
 
@@ -475,13 +474,16 @@ model Product {
   /// Bumped by every person's save and compared on the next one, so a save from a stale form is
   /// refused rather than undoing someone else's (product-form D6, Q35). Not `updatedAt`: that moves
   /// on marketplace fills and archive, which nobody typed.
-  version        Int       @default(0)
+  version         Int                   @default(0)
   /// Who saved last and when, to word that refusal (D7). Restrict: a user is deactivated, never deleted.
-  lastEditedById String?
-  lastEditedBy   User?     @relation("ProductLastEditedBy", fields: [lastEditedById], references: [id], onDelete: Restrict)
-  lastEditedAt   DateTime?
+  lastEditedById  String?
+  lastEditedBy    User?                 @relation("ProductLastEditedBy", fields: [lastEditedById], references: [id], onDelete: Restrict)
+  lastEditedAt    DateTime?
   /// Set by a Bhendi Bazaar team save, cleared by the shop's next save (D7, Q14).
-  teamEditedAt   DateTime?
+  teamEditedAt    DateTime?
+  productValues   ProductValue[]
+  productValueSet ProductValueSet?
+  channelStates   ProductChannelState[]
 
   // A SKU is the org's own identifier; two orgs may legitimately use the same one.
   // It stays taken while the product is archived — a restore must find its own code
@@ -499,9 +501,6 @@ model Product {
   @@index([familyId])
   // The brand-level correction asks for one org's products of one brand.
   @@index([brandId])
-  productValues   ProductValue[]
-  productValueSet ProductValueSet?
-  channelStates   ProductChannelState[]
 }
 
 /// One item in a product's gallery — a photograph or an embedded video, in an order
@@ -991,7 +990,7 @@ model OrgProfile {
   openingHours             Json?
   storefrontHiddenSections Json?
   contentEditedByUserId    String?
-  contentEditedBy          User?   @relation("OrgStorefrontContentEditedBy", fields: [contentEditedByUserId], references: [id], onDelete: Restrict)
+  contentEditedBy          User?     @relation("OrgStorefrontContentEditedBy", fields: [contentEditedByUserId], references: [id], onDelete: Restrict)
   contentEditedAt          DateTime?
 
   createdAt DateTime @default(now())
@@ -1005,20 +1004,20 @@ model OrgProfile {
 /// to three photos, the collections' up to six categories. A row, not a Json list, so a photo's
 /// use stays a query over a referencing column (ADR-0058).
 model OrgStorefrontSlot {
-  id         String             @id @default(cuid())
-  orgId      String
-  org        Org                @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  kind       StorefrontSlotKind
-  position   Int
-  categoryId String?
-  category   Category?          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  assetId    String?
-  asset      MediaAsset?        @relation("StorefrontSlotImage", fields: [assetId], references: [id], onDelete: Restrict)
+  id           String             @id @default(cuid())
+  orgId        String
+  org          Org                @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind         StorefrontSlotKind
+  position     Int
+  categoryId   String?
+  category     Category?          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  assetId      String?
+  asset        MediaAsset?        @relation("StorefrontSlotImage", fields: [assetId], references: [id], onDelete: Restrict)
   /// The phone version and how each is framed (image-slots trd D2, D10).
   phoneAssetId String?
-  phoneAsset   MediaAsset?      @relation("StorefrontSlotPhoneImage", fields: [phoneAssetId], references: [id], onDelete: Restrict)
+  phoneAsset   MediaAsset?        @relation("StorefrontSlotPhoneImage", fields: [phoneAssetId], references: [id], onDelete: Restrict)
   imageFraming Json?
-  createdAt  DateTime           @default(now())
+  createdAt    DateTime           @default(now())
 
   @@unique([orgId, kind, position])
   @@index([categoryId])
@@ -1071,9 +1070,9 @@ model Brand {
   manufacturer     String?
   packerOrImporter String?
   countryOfOrigin  String?
-  isDefault        Boolean @default(false)
+  isDefault        Boolean      @default(false)
   /// Registered on Amazon; false lists its products as Generic (listing-model Q10, attributes D6).
-  amazonRegistered Boolean @default(true)
+  amazonRegistered Boolean      @default(true)
   parties          BrandParty[]
 
   retiredAt DateTime?
@@ -1559,13 +1558,13 @@ model OrgBanner {
   org   Org    @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
   /// Optional: a promotion can be the picture alone.
-  title        String?
-  description  String?
+  title             String?
+  description       String?
   /// Through the optimizer, like every other image (ADR-0026).
-  imageUrl     String?
-  imageAssetId String?
-  imageAsset   MediaAsset? @relation("OrgBannerImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
-  imageAlt     String?
+  imageUrl          String?
+  imageAssetId      String?
+  imageAsset        MediaAsset? @relation("OrgBannerImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
+  imageAlt          String?
   /// The phone version and how each is framed (image-slots trd D2): the URL beside its asset, framing
   /// parsed on read by `server/catalog/image-framing.ts`, never cast.
   phoneImageUrl     String?
@@ -2189,25 +2188,25 @@ enum RefundState {
 /// order's rows never pass what was captured. Money-bearing, so nothing cascades (ADR-0020), and
 /// `Order.paymentStatus` is never touched by it.
 model Refund {
-  id              String      @id @default(cuid())
-  orderId         String
-  order           Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  id               String      @id @default(cuid())
+  orderId          String
+  order            Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
   /// Null for a payment captured after its order was released (unmatched-payments D3).
-  shipmentId      String?     @unique
-  shipment        Shipment?   @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  shipmentId       String?     @unique
+  shipment         Shipment?   @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
   /// The payment refunded when it is not the order's own; unique, so a repeated capture records once.
-  gatewayPaymentId String?    @unique
-  amountPaise     Int
+  gatewayPaymentId String?     @unique
+  amountPaise      Int
   /// The parcel state that made it owed: one of REFUND_CAUSE (server/payments/refund.types.ts).
-  cause           String
-  state           RefundState @default(OWED)
+  cause            String
+  state            RefundState @default(OWED)
   /// The gateway's refund id once started (U6), and its refusal when it refused.
-  gatewayRefundId String?
-  failureReason   String?
-  requestedAt     DateTime?
-  startedAt       DateTime?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  gatewayRefundId  String?
+  failureReason    String?
+  requestedAt      DateTime?
+  startedAt        DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
   @@index([state, createdAt])
   @@index([orderId])
@@ -2216,30 +2215,30 @@ model Refund {
 /// The storefront's hero banners. Platform-owned shelf space: an org promoting its own
 /// products is what offers are for.
 model Banner {
-  id           String         @id @default(cuid())
+  id                String         @id @default(cuid())
   /// Optional like every other word on a banner: artwork that carries its own
   /// typography needs no headline laid over it.
-  title        String?
-  eyebrow      String?
-  description  String?
+  title             String?
+  eyebrow           String?
+  description       String?
   /// Blob URL. Null renders the brand gradient scene rather than a blank box.
-  imageUrl     String?
-  imageAssetId String?
-  imageAsset   MediaAsset?    @relation("BannerImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
-  imageAlt     String?
+  imageUrl          String?
+  imageAssetId      String?
+  imageAsset        MediaAsset?    @relation("BannerImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
+  imageAlt          String?
   /// The phone version and how each is framed (image-slots trd D2). The URL is kept beside the id so
   /// the cached home read never joins MediaAsset (ADR-0065).
   phoneImageUrl     String?
   phoneImageAssetId String?
-  phoneImageAsset   MediaAsset? @relation("BannerPhoneImage", fields: [phoneImageAssetId], references: [id], onDelete: Restrict)
+  phoneImageAsset   MediaAsset?    @relation("BannerPhoneImage", fields: [phoneImageAssetId], references: [id], onDelete: Restrict)
   imageFraming      Json?
   /// Server-owned. A create appends to the end; only the reorder route rewrites it.
-  order        Int            @default(0)
+  order             Int            @default(0)
   /// Taken down, not deleted — the copy and artwork survive for the next run.
-  isActive     Boolean        @default(true)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  actions      BannerAction[]
+  isActive          Boolean        @default(true)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  actions           BannerAction[]
 
   @@index([isActive, order])
 }
@@ -2465,7 +2464,7 @@ model ProductFamily {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  products Product[]
+  products         Product[]
   /// The family's own page on a marketplace, under which its members list (marketplace-publish D7).
   platformListings PlatformListing[]
 
@@ -2565,13 +2564,13 @@ model OrgChannel {
 /// has a feature only once the admin has switched it on. The home brand is never read (Q13).
 model OrgFeature {
   orgId       String
-  org         Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org         Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
   /// A `FEATURE` key. Not an enum, as `OrgChannel.channel`: a feature is declared in code.
   feature     String
-  enabled     Boolean   @default(false)
+  enabled     Boolean  @default(false)
   changedById String?
-  changedBy   User?     @relation(fields: [changedById], references: [id], onDelete: SetNull)
-  changedAt   DateTime  @default(now())
+  changedBy   User?    @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  changedAt   DateTime @default(now())
 
   @@id([orgId, feature])
   @@index([feature, enabled])
@@ -2642,16 +2641,16 @@ model ChannelConnection {
   externalPhoneId    String?
 
   /// The Instagram card's account line (connect-instagram R7): the @username and `INSTAGRAM_ACCOUNT` kind, refreshed by each check.
-  externalUsername    String?
-  externalAccountKind String?
+  externalUsername     String?
+  externalAccountKind  String?
   /// A social card's message access (connect-instagram D3): when the shop said it turned replies on,
   /// when the first message arrived, and when Meta last refused messages; a newer message clears that.
-  repliesAskedAt DateTime?
-  firstMessageAt DateTime?
-  messagesOffAt  DateTime?
+  repliesAskedAt       DateTime?
+  firstMessageAt       DateTime?
+  messagesOffAt        DateTime?
   /// The live WhatsApp sign-up attempt's nonce (connect-whatsapp D1): set when the pop-up opens,
   /// cleared when its result is spent, so a replayed result connects nothing.
-  signupNonce    String?
+  signupNonce          String?
   /// WhatsApp setup (connect-whatsapp D3): the last step done, `SETUP_STEP`, so a re-run resumes;
   /// when the Business app's one contact sync was started (never twice); a new number's PIN, sealed.
   setupCursor          String?
@@ -2660,12 +2659,12 @@ model ChannelConnection {
   /// The number's health as Meta last reported it (D5): `numberHealth` in channel-connection.types.
   healthJson           Json?
 
-  listings  ChannelListing[]
-  locations ChannelLocation[]
+  listings         ChannelListing[]
+  locations        ChannelLocation[]
   platformListings PlatformListing[]
-  metaEvents MetaEvent[]
-  lanes      ConnectionLane[]
-  conversations Conversation[]
+  metaEvents       MetaEvent[]
+  lanes            ConnectionLane[]
+  conversations    Conversation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2740,53 +2739,53 @@ model DataDeletionRequest {
 /// The list's indexes are partial and expression indexes in the migration: needs-you and unread
 /// counts, and the name prefix search.
 model Conversation {
-  id                String            @id @default(cuid())
-  orgId             String
-  org               Org               @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  connectionId      String
-  connection        ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  id                         String            @id @default(cuid())
+  orgId                      String
+  org                        Org               @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  connectionId               String
+  connection                 ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   /// `SOCIAL_PLATFORM`: instagram, whatsapp.
-  platform          String
+  platform                   String
   /// `CONVERSATION_KIND`: DM, COMMENT.
-  kind              String
+  kind                       String
   /// `dm:<personKey>` or `comment:<top comment id>`: unique per shop and platform (Q2).
-  threadKey         String
+  threadKey                  String
   /// The platform's id for the person, scoped to the shop; never a key across shops (ADR-0024).
-  personKey         String
-  personName        String?
-  personHandle      String?
+  personKey                  String
+  personName                 String?
+  personHandle               String?
   /// Contact data as the platform gives it (Q15), never an identity key.
-  personPhone       String?
+  personPhone                String?
   /// The post a comment thread is under.
-  postRef           String?
+  postRef                    String?
   /// Platform time of the newest message: threads sort by it, whatever order events arrived in.
-  lastMessageAt     DateTime
-  lastInboundAt     DateTime?
+  lastMessageAt              DateTime
+  lastInboundAt              DateTime?
   /// The newest message's text, cut short and sealed under the shop's key (A-D12).
-  lastPreviewSealed String?
+  lastPreviewSealed          String?
   /// `INBOX_MESSAGE_KIND` of the newest message, so a list row can say "Photo" without opening it.
-  lastMessageKind   String?
-  unread            Boolean           @default(false)
-  needsYou          Boolean           @default(false)
-  needsYouReason    String?
-  autoAnswered      Boolean           @default(false)
+  lastMessageKind            String?
+  unread                     Boolean           @default(false)
+  needsYou                   Boolean           @default(false)
+  needsYouReason             String?
+  autoAnswered               Boolean           @default(false)
   /// 0 for Needs you, 1 otherwise: one index serves "Needs you first".
-  sortRank          Int               @default(1)
-  botPausedUntil    DateTime?
+  sortRank                   Int               @default(1)
+  botPausedUntil             DateTime?
   /// The reply window as the source reports it (D3).
-  window            Json?
+  window                     Json?
   /// Taken afresh from its sequence on every write, a message's included: the change feed's cursor (A-D14).
-  changeSeq         BigInt            @default(autoincrement())
+  changeSeq                  BigInt            @default(autoincrement())
   /// The platform account the thread is with, so retention can tell a past account's threads (decisions Q20).
-  accountRef        String?
+  accountRef                 String?
   /// When this waiting spell's `conversation waiting` event went out; cleared once nothing waits (D5, Q19).
-  waitingEmittedAt  DateTime?
+  waitingEmittedAt           DateTime?
   /// When the shop's one private reply to this comment thread was claimed (inbox-instagram D3): the second is refused.
   privateReplySentAt         DateTime?
   /// The DM conversation that private reply went into ("Answered by DM").
   privateReplyConversationId String?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @updatedAt
 
   messages      Message[]
   supportGrants SupportGrant[]
@@ -2897,26 +2896,26 @@ model MetaUnroutedCount {
 /// One person known to one shop (social-selling/consent-core R1, D1). The same person at two shops is
 /// two contacts. Keyed by Meta's business-scoped id when Meta gives one, else by the E.164 number.
 model Contact {
-  id           String    @id @default(cuid())
-  orgId        String
-  org          Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  bsuid        String?
-  phoneE164    String?
-  name         String?
+  id                 String    @id @default(cuid())
+  orgId              String
+  org                Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bsuid              String?
+  phoneE164          String?
+  name               String?
   /// `NAME_SOURCE`: TYPED, SYNCED, PLATFORM. A synced name fills only an empty one (Q1).
-  nameSource   String?
-  email        String?
+  nameSource         String?
+  email              String?
   /// `CONTACT_LANGUAGE`: EN, HI.
-  language     String    @default("EN")
+  language           String    @default("EN")
   /// When the buyer's last HINDI or ENGLISH was sent: an older one handed again does not undo it (Q18).
-  languageSetAt DateTime?
+  languageSetAt      DateTime?
   /// `CONTACT_SOURCE`: how the shop came to know them.
-  source       String
+  source             String
   /// Claimed once by the first-offer job; set means never sent another (Q11).
-  firstOfferAt DateTime?
+  firstOfferAt       DateTime?
   /// Removed on the shop's phone but kept: it has consent history or a conversation (Q1).
   removedFromPhoneAt DateTime?
-  createdAt    DateTime  @default(now())
+  createdAt          DateTime  @default(now())
 
   consentEvents    ConsentEvent[]
   consents         Consent[]
@@ -3028,13 +3027,13 @@ model ChannelListing {
   leftOffReason String?
 
   /// The marketplace's last read of this listing's type, attributes and details (marketplace-facts D6).
-  attributes       Json?
-  attributesReadAt DateTime?
+  attributes        Json?
+  attributesReadAt  DateTime?
   /// When a fill was last queued for a listing never read (marketplace-facts Q36): queued once, and
   /// again only a week later if the read keeps failing, never every day.
   attributesTriedAt DateTime?
   /// Facts the owner chose to skip for now on this listing's card (marketplace-facts D6).
-  attributeSkips   String[]  @default([])
+  attributeSkips    String[]  @default([])
 
   /// "Not one item" on a suggested group (family-merge Q21): the suggestion stays away.
   familyHintDismissedAt DateTime?
@@ -3094,27 +3093,27 @@ model PlatformListing {
   channelListing   ChannelListing? @relation(fields: [channelListingId], references: [id], onDelete: SetNull)
 
   /// Only the fields changed for this marketplace, keyed by `LISTING_FIELD` (D2).
-  overrides Json     @default("{}")
+  overrides Json      @default("{}")
   /// The fields as last accepted by the marketplace (D3); null for a draft never sent.
   sent      Json?
   sentAt    DateTime?
   /// Compared and bumped by every save and publish (D4, marketplace-publish D3).
-  version   Int      @default(0)
+  version   Int       @default(0)
 
   /// `PUBLISH_STATE` (marketplace-publish Q4): what is in flight, never whether it is live.
-  publishState  String    @default("idle")
+  publishState String    @default("idle")
   /// The fields and values of the publish in flight, as reviewed.
-  pending       Json?
-  publishedAt   DateTime?
-  checkCount    Int       @default(0)
-  nextCheckAt   DateTime?
-  checkedAt     DateTime?
+  pending      Json?
+  publishedAt  DateTime?
+  checkCount   Int       @default(0)
+  nextCheckAt  DateTime?
+  checkedAt    DateTime?
   /// The marketplace's complaints, each with our field or none (marketplace-publish D9).
-  issues        Json?
+  issues       Json?
   /// What the marketplace shows when it differs from what was sent: title, main photo (Q14).
-  showing       Json?
+  showing      Json?
   /// Whether the marketplace said it is on sale at the last check; null until known.
-  live          Boolean?
+  live         Boolean?
 
   /// `CREATE_MODE` for a listing not yet on the marketplace: an offer on its page, or a new page.
   createMode       String?
@@ -3221,20 +3220,20 @@ model ChannelAttributeMap {
 /// A channel's own product type: what it accepts, read from the channel itself, never typed by hand
 /// (listing-model/channel-catalogue D1, Q11). Written only by `channel-catalogue.repository`.
 model ChannelType {
-  id      String  @id @default(cuid())
+  id            String    @id @default(cuid())
   /// A `CHANNEL` key.
-  channel String
+  channel       String
   /// The channel's own name for it: Amazon `TOTE_BAG`, Flipkart `bag`, a Google category id.
-  key     String
-  label   String
+  key           String
+  label         String
   /// The channel's JSON Schema for the type, where it publishes one (Amazon); validated against before a send.
   schema        Json?
   schemaVersion String?
   /// Where it was read from: `amazon-definitions-api`, `flipkart-template`, `google-spec`…
-  source  String
-  readAt  DateTime
+  source        String
+  readAt        DateTime
   /// The channel stopped offering it; kept so history and maps survive.
-  goneAt  DateTime?
+  goneAt        DateTime?
 
   fields  ChannelField[]
   changes ChannelTypeChange[]
@@ -3275,7 +3274,7 @@ model ChannelField {
   /// The units it accepts for a measure; null otherwise.
   allowedUnits  Json?
   /// Filled by the channel's adapter (identity, offer, compliance plumbing): never asked of the shop (Q5).
-  adapterFills  Boolean   @default(false)
+  adapterFills  Boolean     @default(false)
   readAt        DateTime
   goneAt        DateTime?
 
@@ -3310,17 +3309,17 @@ model ChannelAttributeFill {
 /// One ticket per fix, however many shops need it (setup-requests D2, D3, Q9). Keyed by what fixes
 /// it, never by who hit it. Written only by `server/requests/ticket.repository.ts`.
 model Ticket {
-  id      String @id @default(cuid())
+  id           String  @id @default(cuid())
   /// One of TICKET_TYPE: requirement (the admin enables it) or issue (a developer fixes it) (Q21).
-  type    String
+  type         String
   /// One of TICKET_KIND: which plug-in plans, applies and checks it (D4).
-  kind    String
+  kind         String
   /// The fingerprint: `{kind}:{channel}:{subject}`. Two shops at once raise one ticket (D3).
-  key     String @unique
+  key          String  @unique
   /// One of TICKET_STATUS: open, done, closed.
-  status  String
+  status       String
   /// The kind's own small description of what fixes it (channel, their type, fields). Never a shop's.
-  subject Json
+  subject      Json
   /// Why it closed: not_now or not_needed; null otherwise (Q11, Q13).
   closedReason String?
 
@@ -3662,28 +3661,28 @@ model OrgDataKey {
 /// A shop's post: one authored record with destinations (social-selling/post-composer D1). Its shape
 /// (image, carousel, reel, story) is derived from its media, never stored (spec R2).
 model Post {
-  id          String    @id @default(cuid())
-  orgId       String
-  org         Org       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  id                   String    @id @default(cuid())
+  orgId                String
+  org                  Org       @relation(fields: [orgId], references: [id], onDelete: Restrict)
   /// Bumped by every save; a save or a due job carrying an older one is refused (D3, A-D10).
-  version     Int       @default(0)
+  version              Int       @default(0)
   /// `POST_STATE`: DRAFT, SCHEDULED, SAVED, PUBLISHING, DONE, CANCELLED.
-  state       String    @default("DRAFT")
-  caption     String    @default("")
+  state                String    @default("DRAFT")
+  caption              String    @default("")
   /// The library assets in the order they are posted; references by id, never copies (D7).
-  mediaIds    String[]  @default([])
+  mediaIds             String[]  @default([])
   /// The products the post is about, at most 10 (spec R6, Q6).
-  productIds  String[]  @default([])
-  scheduledAt DateTime?
-  createdById String
-  createdBy   User      @relation("PostCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  productIds           String[]  @default([])
+  scheduledAt          DateTime?
+  createdById          String
+  createdBy            User      @relation("PostCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   /// Who cancelled it: "Cancelled by Farida · 27 Nov" (ux.md, decisions Q18).
-  cancelledById String?
-  cancelledBy User?     @relation("PostCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  cancelledById        String?
+  cancelledBy          User?     @relation("PostCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
   /// The version the shop said "Publish as is" at: that run skips the price hold; any later save moves past it (D6).
   priceAcceptedVersion Int?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   destinations PostDestination[]
   captionDraft CaptionDraft?
@@ -3763,31 +3762,40 @@ model MessagingSpend {
 
 /// Every business-initiated WhatsApp message, written by the port (D1) and claimed by the send job (D2).
 model WhatsAppSend {
-  id             String   @id @default(cuid())
-  orgId          String
-  org            Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  contactId      String
-  contact        Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  templateName   String
+  id                String    @id @default(cuid())
+  orgId             String
+  org               Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contactId         String
+  contact           Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  templateName      String
   /// `TEMPLATE_LANGUAGE`.
-  language       String
-  values         Json
+  language          String
+  values            Json
   /// `SEND_PURPOSE`.
-  purpose        String
-  sourceRef      String
-  idempotencyKey String
+  purpose           String
+  sourceRef         String
+  idempotencyKey    String
   /// `WA_SEND_STATE`; pinned by a CHECK in the migration.
-  state          String
+  state             String
   /// `SKIP_REASON` or `HELD_REASON`, by state.
-  reason         String?
+  reason            String?
   /// Paise reserved against `spendMonth`; 0 until the send is queued.
-  estimatePaise  Int      @default(0)
+  estimatePaise     Int       @default(0)
   /// Paise Meta charged, from the status webhook (D2).
-  actualPaise    Int?
+  actualPaise       Int?
   /// The IST month its reservation sits in.
-  spendMonth     String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  spendMonth        String?
+  /// WhatsApp's id for the message, once Meta took it (D2).
+  platformMessageId String?
+  /// Times the send job asked Meta and was told nothing went (rate limit, unavailable).
+  attempts          Int       @default(0)
+  /// `WA_FAIL_REASON` when FAILED.
+  failReason        String?
+  sentAt            DateTime?
+  /// When its reservation was settled to what Meta charged; set once (D2).
+  settledAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@unique([orgId, idempotencyKey])
   @@index([orgId, state, createdAt])

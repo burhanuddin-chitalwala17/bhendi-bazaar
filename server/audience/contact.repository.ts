@@ -40,6 +40,11 @@ export const contactRepository = {
     return { contact, state: state && isConsentState(state) ? state : null };
   },
 
+  /** Where WhatsApp reaches the shop's contact: its number, else its WhatsApp id; null when not the shop's. */
+  async whatsAppAddress(orgId: string, contactId: string, db: Db = prisma): Promise<{ phoneE164: string | null; bsuid: string | null } | null> {
+    return db.contact.findFirst({ where: { id: contactId, orgId }, select: { phoneE164: true, bsuid: true } });
+  },
+
   async orgOf(contactId: string, db: Db = prisma): Promise<string | null> {
     const row = await db.contact.findUnique({ where: { id: contactId }, select: { orgId: true } });
     return row?.orgId ?? null;

@@ -1,6 +1,6 @@
 # Contracts — channels
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-02
 - **Covers:** `server/channels/*.types.ts`
 
 The channels shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -292,3 +292,12 @@ only whether the request is done and by when (`DeletionStatus`: `done`, `doneBy`
 **`Forgetter`** (`server/shared/social-events/forget.ts`) is the one cross-domain port: a domain that
 holds what a platform user wrote or is registers `{ name, forget(platform, platformUserId) }` when
 the worker starts; `channels.delete-person` runs every one, and channels imports none of them.
+
+## WhatsApp template sends
+
+**`whatsAppPort.sendTemplate(orgId, message)`** (`server/channels/whatsapp-port.service.ts`; whatsapp-sending D1, D2)
+takes `to` (`{ phone }` in digits, or `{ bsuid }`), `name`, `language` (Meta's code, "en" or "hi"), `values` (named
+blanks, `{ name, text }`) and `callbackRef` (the caller's row id, echoed on every status), and answers a
+**`SendOutcome`** as the inbox's sends do: `sent` with `platformMessageId`, `busy` (the number's `messages` lane is
+held), `not-sent` with a `SOCIAL_ERROR` and `retryAfterSeconds`, or `uncertain`. Only campaigns may import it.
+

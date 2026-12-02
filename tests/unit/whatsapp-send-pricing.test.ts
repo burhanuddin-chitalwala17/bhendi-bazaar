@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { templateBody } from "@server/channels/providers/meta/whatsapp-messages";
+import { actualPaise, namedValues } from "@server/campaigns/whatsapp-delivery.service";
+import { WHATSAPP_RATES } from "@server/campaigns/rates";
+
+const RATE = WHATSAPP_RATES.paisePerMessage;
+
+describe("what a delivered WhatsApp message cost (whatsapp-sending Q11, Q23)", () => {
+  it("charges Meta's category, whatever the send was estimated as", () => {
+    expect(actualPaise({ category: "marketing", billable: true }, RATE.UTILITY)).toBe(RATE.MARKETING);
+    expect(actualPaise({ category: "utility", billable: true }, RATE.MARKETING)).toBe(RATE.UTILITY);
+  });
+  it("charges nothing for a service message or one Meta says is not billable", () => {
+    expect(actualPaise({ category: "service", billable: true }, 87)).toBe(0);
+    expect(actualPaise({ category: "marketing", billable: false }, 87)).toBe(0);
+  });
+  it("keeps the estimate when Meta names no category, or one with no rate", () => {
+    expect(actualPaise({ category: null, billable: null }, 87)).toBe(87);
+    expect(actualPaise({ category: "authentication", billable: true }, 12)).toBe(12);
+  });
+});
+
+describe("a template message's body (whatsapp-sending D2)", () => {
+  it("carries our row id for the status, and the blanks as named parameters", () => {
+    const body = templateBody({ to: { phone: "919800000000" }, name: "offer", language: "hi", values: namedValues({ PRODUCT: "Kurta", PRICE: 499 }), callbackRef: "row-1" });
+    expect(body).toMatchObject({ messaging_product: "whatsapp", to: "919800000000", type: "template", biz_opaque_callback_data: "row-1" });
+    expect(body.template).toEqual({
+      name: "offer",
+      language: { code: "hi" },
+      components: [{ type: "body", parameters: [{ type: "text", parameter_name: "product", text: "Kurta" }, { type: "text", parameter_name: "price", text: "499" }] }],
+    });
+  });
+  it("addresses a buyer known only by their WhatsApp id, and sends no components with no blanks", () => {
+    const body = templateBody({ to: { bsuid: "IN.123" }, name: "hello", language: "en", values: [], callbackRef: "row-2" });
+    expect(body).toMatchObject({ recipient: "IN.123" });
+    expect(body).not.toHaveProperty("to");
+    expect(body.template).toEqual({ name: "hello", language: { code: "en" } });
+  });
+});
