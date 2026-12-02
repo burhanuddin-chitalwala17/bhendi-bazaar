@@ -423,6 +423,12 @@ export const mediaAssetService = {
     return await mediaAssetRepository.findReadyImage(orgId, source);
   },
 
+  /** Ready library assets by id, as the library shows them: a post's strip and rows (post-composer U4). */
+  async readyInLibrary(orgId: string, ids: string[]): Promise<MediaAssetDto[]> {
+    const rows = ids.length ? await mediaAssetReadRepository.readyForOrg(orgId, [...new Set(ids)]) : [];
+    return rows.map(toMediaAssetDto);
+  },
+
   /** Ready library assets by id, with kind (post-composer D7). */
   async readyKindsInLibrary(orgId: string, ids: string[]): Promise<Map<string, MediaAssetKind>> {
     const rows = ids.length ? await mediaAssetRepository.readyKinds(orgId, [...new Set(ids)]) : [];

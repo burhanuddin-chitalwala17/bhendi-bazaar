@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import { POST_DESTINATION_STATE, POST_STATE, RELEASABLE_STATES, type PostDestinationKind, type PostDestinationState } from "./post.types";
+import { POST_DESTINATION_STATE, POST_STATE, RELEASABLE_STATES, REPUBLISHABLE_STATES, type PostDestinationKind, type PostDestinationState } from "./post.types";
 
 /** States a destination may be re-planned or cancelled from: nothing has been tried yet (D3). */
 const OPEN = [
@@ -107,10 +107,19 @@ export const postDestinationRepository = {
     return count;
   },
 
-  /** The shop's destinations among `ids` it may release, with their post's version; another shop's are never found. */
+  /**
+   * The shop's destinations among `ids` it may release, with their post's version; another shop's are never found.
+   * A failed one is released from a post that is done or saved (Publish now, Q22); the rest only from Saved.
+   */
   async releasable(orgId: string, ids: readonly string[], db: DestinationDb = prisma) {
     return await db.postDestination.findMany({
-      where: { id: { in: [...ids] }, state: { in: [...RELEASABLE_STATES] }, post: { orgId, state: POST_STATE.SAVED } },
+      where: {
+        id: { in: [...ids] },
+        OR: [
+          { state: { in: [...RELEASABLE_STATES] }, post: { orgId, state: POST_STATE.SAVED } },
+          { state: { in: [...REPUBLISHABLE_STATES] }, post: { orgId, state: { in: [POST_STATE.SAVED, POST_STATE.DONE] } } },
+        ],
+      },
       select: { id: true, postId: true, kind: true, state: true, post: { select: { version: true } } },
     });
   },
@@ -124,7 +133,7 @@ export const postDestinationRepository = {
   /** The release itself, inside the post's (D5): back to QUEUED, its offer and any hold reason gone. */
   async release(postId: string, ids: readonly string[], db: DestinationDb = prisma): Promise<number> {
     const { count } = await db.postDestination.updateMany({
-      where: { postId, id: { in: [...ids] }, state: { in: [...RELEASABLE_STATES] } },
+      where: { postId, id: { in: [...ids] }, state: { in: [...RELEASABLE_STATES, ...REPUBLISHABLE_STATES] } },
       data: { state: POST_DESTINATION_STATE.QUEUED, offeredAt: null, errorCode: null, errorText: null },
     });
     return count;

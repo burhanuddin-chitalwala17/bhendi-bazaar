@@ -56,7 +56,8 @@ export const postReleaseService = {
     const rows = await postDestinationRepository.releasable(orgId, input.destinationIds);
     if (rows.length === 0) throw new ConflictError(POST_COPY.notReleasable);
     for (const row of rows) {
-      if (row.state !== POST_DESTINATION_STATE.WAITING) continue;
+      // A failed place's platform may have gone too (Q22): its Publish now waits for Reconnect, as a waiting one does.
+      if (row.state !== POST_DESTINATION_STATE.WAITING && row.state !== POST_DESTINATION_STATE.FAILED) continue;
       const plug = destinationPlug(row.kind as PostDestinationKind);
       if (!plug || (await plug.connectionNeeded(orgId))) throw new DomainError(POST_COPY.notConnected, { field: "destinationIds" });
     }

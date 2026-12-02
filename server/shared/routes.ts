@@ -62,6 +62,12 @@ export const ROUTES = {
     orders: (orgId: Id) => `/org/${orgId}/orders`,
     order: (orgId: Id, orderId: Id) => `/org/${orgId}/orders/${orderId}`,
     channels: (orgId: Id) => `/org/${orgId}/channels`,
+    /** The Posts page, on a tab (post-composer ux.md); its "More" pages by `after`. */
+    posts: (orgId: Id, tab?: string, after?: string) =>
+      `/org/${orgId}/posts${tab ? `?tab=${tab}${after ? `&after=${encodeURIComponent(after)}` : ""}` : ""}`,
+    newPost: (orgId: Id) => `/org/${orgId}/posts/new`,
+    post: (orgId: Id, postId: Id) => `/org/${orgId}/posts/${postId}`,
+    editPost: (orgId: Id, postId: Id) => `/org/${orgId}/posts/${postId}/edit`,
     /** The Status handoff page (whatsapp-status-kit), where a Status-due email leads. */
     postStatus: (orgId: Id, postId: Id) => `/org/${orgId}/posts/${postId}/status`,
     requests: (orgId: Id) => `/org/${orgId}/requests`,

@@ -59,8 +59,8 @@ describe("PORTAL_NAV", () => {
     expect(activeTabKey(ORG, `/org/${ORG}/orders/x`)).toBe("orders");
     expect(activeTabKey(ORG, `/org/${ORG}/earnings`)).toBe("earnings");
     expect(activeTabKey(ORG, `/org/${ORG}/locations`)).toBe(MORE_TAB);
-    // A section with no item of its own yet is lit by the item that claims it (whatsapp-status-kit Q14).
-    expect(activePortalEntry(ORG, `/org/${ORG}/posts/x/status`)?.key).toBe("channels");
+    // The Status handoff sits under Posts, its own item since post-composer U4 (Q110).
+    expect(activePortalEntry(ORG, `/org/${ORG}/posts/x/status`)?.key).toBe("posts");
     expect(activeTabKey(ORG, `/org/${ORG}/channels/x/listings`)).toBe(MORE_TAB);
   });
 

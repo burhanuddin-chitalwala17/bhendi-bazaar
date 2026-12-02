@@ -78,6 +78,13 @@ const TABS: Record<PostTab, { where: Prisma.PostWhereInput; by: "scheduledAt" | 
   [POST_TAB.CANCELLED]: { where: { state: POST_STATE.CANCELLED }, by: "updatedAt", dir: "desc" },
 };
 
+const DETAIL_ROW = {
+  ...ROW,
+  cancelledBy: { select: { name: true } },
+  destinations: LIST_ROW.destinations,
+} as const satisfies Prisma.PostSelect;
+export type PostDetailRow = Prisma.PostGetPayload<{ select: typeof DETAIL_ROW }>;
+
 export interface PostListCursor {
   at: Date;
   id: string;
@@ -173,7 +180,8 @@ export const postRepository = {
     db: PostDb = prisma,
   ): Promise<boolean> {
     const { count } = await db.post.updateMany({
-      where: { id, orgId, version, state: POST_STATE.SAVED },
+      // A done post too, for a failed place's Publish now (Q22): the destinations read decide which ones move.
+      where: { id, orgId, version, state: { in: [POST_STATE.SAVED, POST_STATE.DONE] } },
       data: {
         state: POST_STATE.SCHEDULED,
         scheduledAt: release.scheduledAt,
@@ -220,6 +228,21 @@ export const postRepository = {
       take,
       select: { id: true, orgId: true, version: true },
     });
+  },
+
+  /** The post detail's read: its content, every destination's state, who cancelled it. */
+  async findDetail(orgId: string, id: string, db: PostDb = prisma): Promise<PostDetailRow | null> {
+    return await db.post.findFirst({ where: { id, orgId }, select: DETAIL_ROW });
+  },
+
+  /** Where the shop's last planned post went: the composer's first ticks (ux.md First use). */
+  async lastDestinationKinds(orgId: string, db: PostDb = prisma): Promise<string[]> {
+    const last = await db.post.findFirst({
+      where: { orgId, state: { not: POST_STATE.DRAFT } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { destinations: { select: { kind: true }, orderBy: { createdAt: "asc" } } },
+    });
+    return last?.destinations.map((d) => d.kind) ?? [];
   },
 
   async findForPublishing(id: string, db: PostDb = prisma): Promise<PostPublishRow | null> {

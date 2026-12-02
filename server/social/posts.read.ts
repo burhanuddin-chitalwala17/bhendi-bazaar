@@ -1,8 +1,19 @@
+import { MediaAssetKind } from "@prisma/client";
+import { mediaAssetService } from "@server/catalog/media-asset.service";
+import { productService } from "@server/catalog/product.service";
+import { NotFoundError } from "@server/shared/domain-error";
 import { indiaWeekStart } from "@server/shared/india-time";
+import { destinationPlug } from "./destinations";
 import { worstDestination } from "./post-rules";
 import { postDestinationRepository } from "./post-destination.repository";
 import { postRepository, type PostListCursor, type PostListRow } from "./post.repository";
 import {
+  POST_COPY,
+  POST_DESTINATION_KINDS,
+  POST_MEDIA_KIND,
+  type PostComposerContextDTO,
+  type PostDetailDTO,
+  type PostMediaDTO,
   POST_DESTINATION_STATE,
   POST_LIST_PAGE_SIZE,
   POST_TAB,
@@ -35,8 +46,7 @@ function decodeCursor(cursor: string | null | undefined): PostListCursor | null 
   }
 }
 
-function toRow(tab: PostTab, row: PostListRow): PostListRowDTO {
-  const destinations = row.destinations.map((d) => ({
+const toDestination = (d: PostListRow["destinations"][number]) => ({
     id: d.id,
     kind: d.kind as PostDestinationKind,
     state: d.state as PostDestinationState,
@@ -45,7 +55,10 @@ function toRow(tab: PostTab, row: PostListRow): PostListRowDTO {
     errorText: d.errorText,
     attempts: d.attempts,
     publishedAt: d.publishedAt?.toISOString() ?? null,
-  }));
+});
+
+function toRow(tab: PostTab, row: PostListRow): PostListRowDTO {
+  const destinations = row.destinations.map(toDestination);
   return {
     id: row.id,
     state: row.state as PostState,
@@ -58,6 +71,18 @@ function toRow(tab: PostTab, row: PostListRow): PostListRowDTO {
     worst: worstDestination(destinations.map((d) => d.state)),
     failed: destinations.filter((d) => d.state === POST_DESTINATION_STATE.FAILED).length,
   };
+}
+
+/** Each id in order; one no longer ready in the library is `missing`, so the composer can say so (ux.md Stale). */
+async function mediaOf(orgId: string, ids: readonly string[]): Promise<PostMediaDTO[]> {
+  const assets = new Map((await mediaAssetService.readyInLibrary(orgId, [...ids])).map((a) => [a.id, a]));
+  return ids.map((id) => {
+    const asset = assets.get(id);
+    if (!asset) return { id, kind: POST_MEDIA_KIND.OTHER, src: null, missing: true };
+    if (asset.kind === MediaAssetKind.IMAGE) return { id, kind: POST_MEDIA_KIND.IMAGE, src: asset.ref, missing: false };
+    if (asset.kind === MediaAssetKind.VIDEO) return { id, kind: POST_MEDIA_KIND.VIDEO, src: asset.poster, missing: false };
+    return { id, kind: POST_MEDIA_KIND.OTHER, src: null, missing: false };
+  });
 }
 
 export const postsRead = {
@@ -79,5 +104,52 @@ export const postsRead = {
   async counts(orgId: string): Promise<PostTabCounts> {
     const counts = await Promise.all(POST_TABS.map((tab) => postRepository.countTab(orgId, tab)));
     return Object.fromEntries(POST_TABS.map((tab, i) => [tab, counts[i]])) as PostTabCounts;
+  },
+
+  /** The rows' first pictures, by id (ux.md Posts page "Success"). */
+  async media(orgId: string, ids: readonly string[]): Promise<PostMediaDTO[]> {
+    return await mediaOf(orgId, ids);
+  },
+
+  /** The post detail and the composer's edit: content, each destination's state, its pictures and products. */
+  async detail(orgId: string, id: string): Promise<PostDetailDTO> {
+    const row = await postRepository.findDetail(orgId, id);
+    if (!row) throw new NotFoundError(POST_COPY.notFound);
+    const [media, names] = await Promise.all([mediaOf(orgId, row.mediaIds), productService.namesByIds(row.productIds)]);
+    return {
+      post: {
+        id: row.id,
+        version: row.version,
+        state: row.state as PostState,
+        caption: row.caption,
+        mediaIds: row.mediaIds,
+        productIds: row.productIds,
+        destinations: row.destinations.map((d) => d.kind as PostDestinationKind),
+        scheduledAt: row.scheduledAt?.toISOString() ?? null,
+        updatedAt: row.updatedAt.toISOString(),
+      },
+      destinations: row.destinations.map(toDestination),
+      media,
+      products: row.productIds.flatMap((p) => (names.has(p) ? [{ id: p, name: names.get(p)! }] : [])),
+      cancelledBy: row.cancelledBy?.name ?? null,
+    };
+  },
+
+  /**
+   * Each place connected or not, as its plug answers (Q13), and the last post's places (ux.md First use). The
+   * caller imports the plug modules, so social names no platform.
+   */
+  async composerContext(orgId: string): Promise<PostComposerContextDTO> {
+    const [needed, last] = await Promise.all([
+      Promise.all(POST_DESTINATION_KINDS.map(async (kind) => {
+        const plug = destinationPlug(kind);
+        return plug ? !(await plug.connectionNeeded(orgId)) : false;
+      })),
+      postRepository.lastDestinationKinds(orgId),
+    ]);
+    return {
+      connected: Object.fromEntries(POST_DESTINATION_KINDS.map((kind, i) => [kind, needed[i]])) as PostComposerContextDTO["connected"],
+      lastDestinations: last.filter((k): k is PostDestinationKind => (POST_DESTINATION_KINDS as readonly string[]).includes(k)),
+    };
   },
 };

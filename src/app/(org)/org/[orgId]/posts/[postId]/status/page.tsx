@@ -44,7 +44,7 @@ export default async function StatusHandoffPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-6">
-      <PageHeader help="channels" title={C.title} description={C.description} />
+      <PageHeader help="posts" title={C.title} description={C.description} />
       {state === POST_DESTINATION_STATE.READY || settled ? (
         <StatusHandoff
           orgId={scope.orgId}

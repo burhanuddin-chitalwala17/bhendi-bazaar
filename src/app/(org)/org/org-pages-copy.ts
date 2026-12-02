@@ -24,4 +24,8 @@ export const ORG_PAGE_TITLES = {
   inboxThread: "Conversation",
   inboxSettings: "Inbox settings",
   postStatus: "Post to your Status",
+  posts: "Posts",
+  newPost: "New post",
+  editPost: "Edit post",
+  post: "Post",
 } as const;

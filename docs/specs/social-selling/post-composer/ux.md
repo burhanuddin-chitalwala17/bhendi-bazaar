@@ -1,7 +1,7 @@
 # UX — social-selling/post-composer
 
 - **Status:** Signed off 2026-11-23
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-02
 - **Prototype:** [prototypes/post.html](../prototypes/post.html), sections "Posts page", "Compose", "Schedule", "After it goes"
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux-patterns](../ux-patterns.md), [instagram-publishing ux](../instagram-publishing/ux.md), [whatsapp-status-kit ux](../whatsapp-status-kit/ux.md), [ai-images/social-posts ux](../../ai-images/social-posts/ux.md), [comment-automations ux](../comment-automations/ux.md)
 
@@ -127,7 +127,7 @@ folded "2 drafts" line atop Scheduled; cancelled posts as a folded "Cancelled" l
 | Scheduled | Scheduled | "Fri 28 Nov, 6:00 pm" | Edit · Cancel post |
 | Publishing | Publishing (spinner) | "Posting to Instagram…" | — |
 | Published | Published | "Posted Fri 28 Nov, 6:01 pm" | View on Instagram |
-| Retrying | Publishing | "Instagram didn't answer. Trying again in 10 min (2 of 3)." | Publish now |
+| Retrying | Publishing | "Instagram didn't answer. Trying again soon (2 of 3)." (build, unit 4; decisions Q23: no next-try minute, no Publish now) | — |
 | Failed | Failed | The reason in our words (instagram-publishing) | Publish now / Reconnect / Edit |
 | Ready for Status | Ready for Status | "Due now" | Share to Status (whatsapp-status-kit) |
 | Held: check price | Check price | "Your caption says ₹1,299; the product is now ₹1,199. Held until you choose." | Update price · Publish as is |
@@ -151,6 +151,10 @@ folded "2 drafts" line atop Scheduled; cancelled posts as a folded "Cancelled" l
   shape the place refuses), "This post isn't scheduled, so there's nothing to cancel.", and on a crash mid-publish
   "Something went wrong while posting. Trying again."
 - Cancel sheet "Cancel this post?" · "It won't be published. You can duplicate it later." · "Cancel post" · "Keep it".
+- Added in build, unit 4 (decisions Q24, Q25): Saved tab empty "Nothing waiting."; "Week of <day>" past last week;
+  "Up to 10 products."; "Pick a time." when none is picked; the time sheet "Pick a time" · "Any minute up to 60 days
+  ahead, in India time." · "Use this time"; "Connect Instagram"; the composer is a full page at every width with its
+  preview beside it from `lg:`; the post detail shows Duplicate and Cancel post as buttons beside Edit.
 
 ## Sign-off
 Signed off by the owner on 2026-11-23, after the senior UX review ([ux-review](../ux-review.md)) and the final cross-feature check.

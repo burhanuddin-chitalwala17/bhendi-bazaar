@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
-import type { PostDraftDTO, StatusHandoffStateDTO } from "@server/social/post.types";
-import type { PostDraftInput, PostDraftSaveInput, PostScheduleInput } from "@/lib/validation/schemas/post.schema";
+import type { PostDraftDTO, PostReleaseResultDTO, StatusHandoffStateDTO } from "@server/social/post.types";
+import type { PostDraftInput, PostDraftSaveInput, PostReleaseInput, PostScheduleInput } from "@/lib/validation/schemas/post.schema";
 
 /** The composer's calls (post-composer D3); autosave carries the version, and a 409 re-reads with `get`. */
 export const postsApiClient = {
@@ -21,6 +21,10 @@ export const postsApiClient = {
   },
   duplicate(orgId: string, id: string) {
     return apiRequest<{ post: PostDraftDTO }>(`/api/org/${orgId}/posts/${id}/duplicate`, { method: "POST" });
+  },
+  /** Post now or a time for waiting, held, late or failed places (D5, D6, D8, Q22). */
+  release(orgId: string, body: PostReleaseInput) {
+    return apiRequest<PostReleaseResultDTO>(`/api/org/${orgId}/posts/release`, { method: "POST", body });
   },
   /** The Status handoff's "I've posted it" and Mark as skipped (whatsapp-status-kit D4). */
   markStatusPosted(orgId: string, id: string) {

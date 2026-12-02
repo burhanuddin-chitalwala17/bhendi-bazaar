@@ -122,6 +122,11 @@ export class MediaAssetReadRepository {
     return await prisma.mediaAsset.findFirst({ where: { id, orgId }, select: LIBRARY_SELECT });
   }
 
+  /** The org's ready rows among `ids`, as the library shows them (post-composer: a post's pictures). */
+  async readyForOrg(orgId: string, ids: string[]): Promise<MediaAssetRow[]> {
+    return await prisma.mediaAsset.findMany({ where: { id: { in: ids }, orgId, state: MediaAssetState.READY }, select: LIBRARY_SELECT });
+  }
+
   /** The org's confirmed rows among `ids`, enough to sort a bulk action's outcome (bulk-actions D3, D4). */
   async findManyForOrg(orgId: string, ids: string[]) {
     return await prisma.mediaAsset.findMany({

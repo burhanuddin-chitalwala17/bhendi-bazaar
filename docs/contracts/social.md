@@ -1,6 +1,6 @@
 # Contracts — social
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-02
 - **Covers:** `server/social/*.types.ts`
 
 The social shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -51,6 +51,13 @@ that makes the connection healthy (Q14); `social.post-sweep` takes no payload.
 The Posts page reads **`PostListPageDTO`** (`rows` of `PostListRowDTO`: caption's first line, first picture, its
 `PostDestinationDTO`s, `worst`, `failed`, and `week` on Published; `nextCursor`) and **`PostTabCounts`** from
 `server/social/posts.read.ts` (D9).
+
+**Posts page and composer** (unit 4; Q22). `REPUBLISHABLE_STATES` (`FAILED`): the release route also takes a failed
+destination on a post that is `DONE` or `SAVED` (Publish now, one more try; the post's other places keep their state),
+refused with 400 while its platform is not connected, like a waiting one. Server pages read **`PostDetailDTO`**
+(`postsRead.detail`: `post` as a `PostDraftDTO`, its `destinations`, `media` as **`PostMediaDTO`** — `id`, `kind`, `src`
+(picture or poster), `missing` once it left the library — `products` `{ id, name }`, `cancelledBy`) and
+**`PostComposerContextDTO`** (`connected` per kind as its plug answers, `lastDestinations`). No new route.
 
 ## social-selling/whatsapp-status-kit
 

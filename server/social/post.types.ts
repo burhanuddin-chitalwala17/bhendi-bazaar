@@ -80,6 +80,11 @@ export const RELEASABLE_STATES: readonly PostDestinationState[] = [
   POST_DESTINATION_STATE.HELD_PRICE,
   POST_DESTINATION_STATE.LATE,
 ];
+/**
+ * A failed destination's Publish now (spec A3, decisions Q22): one more try through the same release, on a post
+ * whose other places keep what they did.
+ */
+export const REPUBLISHABLE_STATES: readonly PostDestinationState[] = [POST_DESTINATION_STATE.FAILED];
 /** Destinations released in one call (the Saved tab's SelectionBar). */
 export const POST_RELEASE_MAX = 50;
 
@@ -181,6 +186,31 @@ export interface StatusHandoffDTO {
   files: StatusFileDTO[];
   /** Every Status of the shop still Ready, earliest due first: the "1 of n" stepper (journey 2). */
   readyPostIds: string[];
+}
+
+/** A picked library item as the composer and the Posts page show it; `missing` once it left the library (D7). */
+export interface PostMediaDTO {
+  id: string;
+  kind: PostMediaKind;
+  /** The picture, or a video's poster; null for a video with no poster yet, or a missing item. */
+  src: string | null;
+  missing: boolean;
+}
+
+/** The post detail and the composer's edit (ux.md "A destination on the post detail"). */
+export interface PostDetailDTO {
+  post: PostDraftDTO;
+  destinations: PostDestinationDTO[];
+  media: PostMediaDTO[];
+  products: Array<{ id: string; name: string }>;
+  /** "Cancelled by Farida · 27 Nov" (Q18). */
+  cancelledBy: string | null;
+}
+
+/** What the composer needs to know of the shop: each place connected or not (Q13), and its last post's places (ux.md First use). */
+export interface PostComposerContextDTO {
+  connected: Record<PostDestinationKind, boolean>;
+  lastDestinations: PostDestinationKind[];
 }
 
 export const POST_TAB = {

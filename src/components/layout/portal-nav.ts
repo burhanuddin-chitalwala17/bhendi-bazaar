@@ -38,7 +38,7 @@ export type PortalNavTarget =
 /** Every navigation key, closed so a page's "?" (help=…) cannot name one that does not exist. */
 export type PortalNavKey =
   | "home" | "orders" | "inbox" | "products" | "shop" | "listing" | "library" | "storefront" | "locations"
-  | "reviews" | "promotions" | "channels" | "bidding" | "earnings" | "details" | "requests" | "help";
+  | "reviews" | "promotions" | "channels" | "posts" | "bidding" | "earnings" | "details" | "requests" | "help";
 
 /** The paid features a tab can depend on, as the shop's plan answers them (`FeatureAccessDTO`'s keys). */
 type TabFeature = "socialSelling";
@@ -78,9 +78,9 @@ export const PORTAL_NAV: readonly PortalNavEntry[] = [
   { key: "locations", label: PORTAL_NAV_COPY.locations.label, purpose: PORTAL_NAV_COPY.locations.purpose, icon: "location", target: { page: "locations" }, group: PORTAL_GROUP.SHOP },
   { key: "reviews", label: PORTAL_NAV_COPY.reviews.label, purpose: PORTAL_NAV_COPY.reviews.purpose, icon: "rating", target: { page: "reviews" }, group: PORTAL_GROUP.SHOP },
   { key: "promotions", label: PORTAL_NAV_COPY.promotions.label, purpose: PORTAL_NAV_COPY.promotions.purpose, icon: "offer", target: { page: "promotions" }, group: PORTAL_GROUP.GROW },
-  { key: "channels", label: PORTAL_NAV_COPY.channels.label, purpose: PORTAL_NAV_COPY.channels.purpose, icon: "connect", target: { page: "channels" }, group: PORTAL_GROUP.GROW,
-    // The Status handoff (whatsapp-status-kit Q14) until post-composer U4 adds Posts after Channels (ux-patterns Q110).
-    alsoActiveOn: ["posts"] },
+  { key: "channels", label: PORTAL_NAV_COPY.channels.label, purpose: PORTAL_NAV_COPY.channels.purpose, icon: "connect", target: { page: "channels" }, group: PORTAL_GROUP.GROW },
+  // Its own item after Channels (social-selling Q110; post-composer R1).
+  { key: "posts", label: PORTAL_NAV_COPY.posts.label, purpose: PORTAL_NAV_COPY.posts.purpose, icon: "schedule", target: { page: "posts" }, group: PORTAL_GROUP.GROW },
   { key: "bidding", label: PORTAL_NAV_COPY.bidding.label, purpose: PORTAL_NAV_COPY.bidding.purpose, icon: "auction", target: { page: "bidding" }, group: PORTAL_GROUP.GROW },
   { key: "earnings", label: PORTAL_NAV_COPY.earnings.label, purpose: PORTAL_NAV_COPY.earnings.purpose, icon: "payout", target: { page: "earnings" }, group: PORTAL_GROUP.MONEY, tab: true, tabLabel: PORTAL_NAV_COPY.earnings.tabLabel },
   { key: "details", label: PORTAL_NAV_COPY.details.label, purpose: PORTAL_NAV_COPY.details.purpose, icon: "id-card", target: { page: "shop/details" }, group: PORTAL_GROUP.SETTINGS },
