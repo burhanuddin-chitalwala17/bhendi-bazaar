@@ -6,6 +6,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { approveTemplate, dropTemplates } from "../helpers/whatsapp-templates";
 
 describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
@@ -37,7 +38,7 @@ describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
     port.deliverByWhatsApp({
       orgId: shop,
       contactId,
-      template: { name: "offer", language: C.TEMPLATE_LANGUAGE.EN },
+      template: { name: purpose === "UTILITY" ? "order_update" : "offer", language: C.TEMPLATE_LANGUAGE.EN },
       values: { PRODUCT: "Kurta" },
       purpose: C.SEND_PURPOSE[purpose],
       sourceRef: `test:${stamp}`,
@@ -64,11 +65,14 @@ describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
     A = await import("@server/audience/consent.types");
     ({ WHATSAPP_RATES: rates } = await import("@server/campaigns/rates"));
     ({ orgId: shop, otherOrgId: other, userId: actor } = await ensureFixtures());
+    await approveTemplate(prisma, shop, "offer");
+    await approveTemplate(prisma, shop, "order_update", "EN", "UTILITY");
   });
 
   beforeEach(reset);
 
   afterAll(async () => {
+    await dropTemplates(prisma, shop, ["offer", "order_update"]);
     await reset();
     await prisma.adminLog.deleteMany({ where: { resourceId: { in: [shop, other] }, action: { startsWith: "MESSAGING_" } } });
     await prisma.adminLog.deleteMany({ where: { resourceId: { in: [shop, other] }, action: "WHATSAPP_HELD_SENT" } });
@@ -212,7 +216,7 @@ describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
   it("moves a held row only while it is still held, so a second release is a no-op (D4)", async () => {
     const { whatsAppSendRepository: repo } = await import("@server/campaigns/whatsapp-send.repository");
     const { sendId } = await send(await contact());
-    const next = { state: C.WA_SEND_STATE.QUEUED, reason: null, estimatePaise: MARKETING(), spendMonth: "2026-11" };
+    const next = { state: C.WA_SEND_STATE.QUEUED, reason: null, estimatePaise: MARKETING(), spendMonth: "2026-11", language: C.TEMPLATE_LANGUAGE.EN };
     expect(await prisma.$transaction((tx) => repo.release(tx, sendId, next))).toBe(true);
     expect(await prisma.$transaction((tx) => repo.release(tx, sendId, next))).toBe(false);
   });

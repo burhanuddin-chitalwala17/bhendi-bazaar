@@ -6,6 +6,7 @@ import { connectionLaneRepository, LANE } from "./connection-lane.repository";
 import type { SendOutcome } from "./conversation-source.types";
 import { MetaError } from "./providers/meta/errors";
 import { whatsappMessages, type TemplateMessage } from "./providers/meta/whatsapp-messages";
+import { whatsappTemplatesApi, type MetaTemplate, type TemplateDefinition } from "./providers/meta/whatsapp-templates";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 
 /**
@@ -18,10 +19,53 @@ import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 const LEASE_SECONDS = 30;
 
 export type TemplateSend = Omit<TemplateMessage, "language"> & { language: string };
+export type { MetaTemplate, TemplateDefinition };
 
-export function createWhatsAppPort(deps: { messages?: ReturnType<typeof whatsappMessages> } = {}) {
+/** What became of a template submission (whatsapp-sending D5). A lost answer may have made it: the daily look adopts it by name. */
+export type TemplateCreateOutcome =
+  | { outcome: "created"; metaId: string; status: string | null; category: string | null }
+  | { outcome: "refused"; error: string }
+  | { outcome: "uncertain" }
+  | { outcome: "not-connected" };
+
+export function createWhatsAppPort(deps: { messages?: ReturnType<typeof whatsappMessages>; templates?: ReturnType<typeof whatsappTemplatesApi> } = {}) {
   const messages = deps.messages ?? whatsappMessages();
+  const templates = deps.templates ?? whatsappTemplatesApi();
+
+  /** The connected number's business account and token; null when the shop's WhatsApp is not connected. */
+  async function account(orgId: string): Promise<{ token: string; businessId: string } | null> {
+    const connection = await channelConnectionRepository.find(orgId, SOCIAL_PLATFORM.WHATSAPP);
+    if (!connection || connection.state !== CONNECTION_STATE.CONNECTED || !connection.externalBusinessId) return null;
+    const secrets = await channelConnectionRepository.secretsById(connection.id);
+    return secrets?.accessToken ? { token: decryptSecret(secrets.accessToken), businessId: connection.externalBusinessId } : null;
+  }
+
   return {
+    async createTemplate(orgId: string, template: TemplateDefinition): Promise<TemplateCreateOutcome> {
+      const shop = await account(orgId);
+      if (!shop) return { outcome: "not-connected" };
+      try {
+        return { outcome: "created", ...(await templates.create(shop.token, shop.businessId, template)) };
+      } catch (error) {
+        if (!(error instanceof MetaError) || error.code === SOCIAL_ERROR.UNCERTAIN) return { outcome: "uncertain" };
+        return { outcome: "refused", error: error.code };
+      }
+    },
+
+    /** Every template on the shop's account; null when not connected. Meta's errors are thrown. */
+    async listTemplates(orgId: string): Promise<{ templates: MetaTemplate[]; complete: boolean } | null> {
+      const shop = await account(orgId);
+      return shop ? templates.list(shop.token, shop.businessId) : null;
+    },
+
+    /** False when not connected; Meta's errors are thrown, and the daily look deletes it again. */
+    async deleteTemplate(orgId: string, metaId: string, name: string): Promise<boolean> {
+      const shop = await account(orgId);
+      if (!shop) return false;
+      await templates.remove(shop.token, shop.businessId, metaId, name);
+      return true;
+    },
+
     /** Never throws a platform's error: it answers an outcome, as the inbox's sends do. */
     async sendTemplate(orgId: string, message: TemplateSend): Promise<SendOutcome> {
       const connection = await channelConnectionRepository.find(orgId, SOCIAL_PLATFORM.WHATSAPP);
@@ -55,10 +99,21 @@ export type WhatsAppPort = ReturnType<typeof createWhatsAppPort>;
 
 let current: WhatsAppPort | null = null;
 
+const notFaked = (): never => {
+  throw new Error("whatsAppPort: method not faked");
+};
+const NOT_FAKED: WhatsAppPort = { sendTemplate: notFaked, createTemplate: notFaked, listTemplates: notFaked, deleteTemplate: notFaked };
+
 /** The port campaigns sends through; a test swaps in one over a fake Graph client. */
+const port = () => (current ??= createWhatsAppPort());
+
 export const whatsAppPort = {
-  sendTemplate: (orgId: string, message: TemplateSend) => (current ??= createWhatsAppPort()).sendTemplate(orgId, message),
-  use(port: WhatsAppPort | null): void {
-    current = port;
+  sendTemplate: (orgId: string, message: TemplateSend) => port().sendTemplate(orgId, message),
+  createTemplate: (orgId: string, template: TemplateDefinition) => port().createTemplate(orgId, template),
+  listTemplates: (orgId: string) => port().listTemplates(orgId),
+  deleteTemplate: (orgId: string, metaId: string, name: string) => port().deleteTemplate(orgId, metaId, name),
+  /** A test's fake; a method it leaves out throws rather than reach Meta. */
+  use(port: Partial<WhatsAppPort> | null): void {
+    current = port ? { ...NOT_FAKED, ...port } : null;
   },
 };

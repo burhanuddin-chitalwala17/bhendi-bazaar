@@ -11,7 +11,7 @@ import { whatsappSetup } from "./whatsapp-setup.service";
 import { whatsappSetupSpec } from "./whatsapp-setup.job";
 import { whatsappCatalogue } from "./whatsapp-catalogue/catalogue-sync.service";
 import { catalogueSyncSpec } from "./whatsapp-catalogue/catalogue-sync.job";
-import { catalogueBeginSpec } from "@server/shared/jobs/whatsapp-handoff.job";
+import { catalogueBeginSpec, submitStartersSpec } from "@server/shared/jobs/whatsapp-handoff.job";
 import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelImportService } from "./channel-import.service";
@@ -133,6 +133,18 @@ export const channelsMaintainJob = registerJob({
         return 0;
       });
     if (asked > 0) console.log(`[jobs] channels.maintain ${jobId}: catalogue begun again for ${asked}`);
+    // Each connected number's templates looked at once a day: statuses, missing starters (whatsapp-sending Q28).
+    const looked = await connectionPassesRepository
+      .liveSocial(SOCIAL_PLATFORM.WHATSAPP)
+      .then(async (rows) => {
+        for (const row of rows) await enqueue(prisma, submitStartersSpec, { orgId: row.orgId, connectionId: row.id });
+        return rows.length;
+      })
+      .catch((error: unknown) => {
+        console.error(`[channels] template look failed: ${error instanceof Error ? error.name : "error"}`);
+        return 0;
+      });
+    if (looked > 0) console.log(`[jobs] channels.maintain ${jobId}: templates looked at for ${looked}`);
     // Stock sync's daily check, and a restart of the order check if its chain stopped (inventory-sync Q23).
     await enqueue(prisma, checkStockSpec, {});
     await enqueueLater(prisma, checkOrdersSpec, {}, { afterSeconds: 0, onePerSeconds: ORDERS_CHECK_EVERY_SECONDS });

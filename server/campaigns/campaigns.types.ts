@@ -29,6 +29,8 @@ export const SKIP_REASON = {
   NO_CHANNEL: "NO_CHANNEL",
   /** Past the shop's how-often rule: skipped and counted, never queued (parent Q40). */
   HOW_OFTEN: "HOW_OFTEN",
+  /** The shop has no approved template of that name in the buyer's language or English (Q7, Q27). */
+  NO_TEMPLATE: "NO_TEMPLATE",
   /** Held at the spending limit, then withdrawn because the message went by email instead (hub-marketing D1, Q3). */
   FELL_TO_EMAIL: "FELL_TO_EMAIL",
 } as const;
@@ -79,6 +81,75 @@ export const MESSAGE_CATEGORY = {
   UTILITY: "UTILITY",
 } as const;
 export type MessageCategory = (typeof MESSAGE_CATEGORY)[keyof typeof MESSAGE_CATEGORY];
+
+/** A template's state in ux.md's words (Q7). SUBMITTING: ours, not yet answered by Meta. */
+export const TEMPLATE_STATUS = {
+  SUBMITTING: "SUBMITTING",
+  IN_REVIEW: "IN_REVIEW",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+  PAUSED: "PAUSED",
+  DISABLED: "DISABLED",
+} as const;
+export type TemplateStatus = (typeof TEMPLATE_STATUS)[keyof typeof TEMPLATE_STATUS];
+
+/** The closed list of blanks a template may hold (Q5); each is Meta's named parameter in lower case (Q22). */
+export const TEMPLATE_BLANK = {
+  CUSTOMER_NAME: "CUSTOMER_NAME",
+  SHOP_NAME: "SHOP_NAME",
+  PRODUCT: "PRODUCT",
+  PRICE: "PRICE",
+  PRODUCT_LINK: "PRODUCT_LINK",
+} as const;
+export type TemplateBlank = (typeof TEMPLATE_BLANK)[keyof typeof TEMPLATE_BLANK];
+
+/** Our starter set (R5, parent Q37). */
+export const STARTER_KEY = {
+  NEW_ARRIVALS: "new_arrivals",
+  OFFER: "offer",
+  BACK_IN_STOCK: "back_in_stock",
+  ORDER_UPDATE: "order_update",
+  ABANDONED_CART: "abandoned_cart",
+  AUCTION: "auction",
+  FIRST_OFFER: "first_offer",
+} as const;
+export type StarterKey = (typeof STARTER_KEY)[keyof typeof STARTER_KEY];
+
+export type TemplateButton = { kind: "QUICK_REPLY"; text: string } | { kind: "URL"; text: string; url: string };
+
+/** A template in our words. Blanks are written `{{CUSTOMER_NAME}}` in the body. */
+export interface TemplateContent {
+  header: string | null;
+  body: string;
+  /** Marketing templates always end with the STOP line, set by us, never the shop (Q5). */
+  footer: string | null;
+  buttons: TemplateButton[];
+}
+
+/** One template as the Messaging page lists it (R6): Meta's verdict and the price of a send. */
+export interface TemplateDTO {
+  id: string;
+  name: string;
+  language: TemplateLanguage;
+  category: MessageCategory;
+  status: TemplateStatus;
+  rejectionReason: string | null;
+  pricePaise: number;
+  starterKey: StarterKey | null;
+  content: TemplateContent;
+  archived: boolean;
+}
+
+/** A shop's own template, as the editor submits it (Q5). */
+export interface NewTemplateInput {
+  /** The shop's name for it; made into Meta's name. */
+  title: string;
+  language: TemplateLanguage;
+  category: MessageCategory;
+  header: string | null;
+  body: string;
+  buttons: TemplateButton[];
+}
 
 /** A channel a marketing touch went out on; the how-often rule counts both (parent Q40). */
 export const TOUCH_CHANNEL = {
@@ -169,4 +240,17 @@ export const CAMPAIGNS_COPY = {
   howOftenRange: "Pick between 1 and 7 a week, and no more a day than a week.",
   advancedRange: "That value is out of range.",
   contactNotFound: "Contact not found",
+  templateNotFound: "Template not found",
+  templateTooLong: "A message can be at most 1,024 characters.",
+  templateBlankAtEdge: "WhatsApp doesn't allow a blank at the start or end",
+  templateTooManyBlanks: "Use at most 3 blanks.",
+  templateUnknownBlank: "That blank isn't one we can fill.",
+  templateTooManyButtons: "Use at most 3 buttons.",
+  templateHeader: "A heading can be at most 60 characters, with no blanks.",
+  templateButton: "A button's words can be at most 25 characters, and a link must start with https://.",
+  templateEmpty: "Write the message first.",
+  templateBadTitle: "Give the template a name with letters or numbers.",
+  templateExists: "You already have a template with that name in this language.",
+  templateNotConnected: "Connect WhatsApp to submit templates.",
+  templateRefused: "WhatsApp refused this template. Change it and try again.",
 } as const;

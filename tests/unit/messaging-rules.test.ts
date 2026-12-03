@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DomainError } from "@server/shared/domain-error";
-import { MESSAGE_CATEGORY, SEND_PURPOSE } from "@server/campaigns/campaigns.types";
+import { MESSAGE_CATEGORY } from "@server/campaigns/campaigns.types";
 import {
   assertAdvanced,
   assertHours,
@@ -13,7 +13,7 @@ import {
   istWindowStarts,
   withinHowOften,
 } from "@server/campaigns/messaging-rules";
-import { categoryOf, estimatePaise, WHATSAPP_RATES } from "@server/campaigns/rates";
+import { estimatePaise, WHATSAPP_RATES } from "@server/campaigns/rates";
 
 describe("IST windows", () => {
   it("counts a month in India time: 31 Oct 19:00 UTC is already November", () => {
@@ -54,10 +54,8 @@ describe("rates (D3, Q10)", () => {
     expect(WHATSAPP_RATES.source).not.toBe("");
   });
 
-  it("estimates rate × count, and prices a utility send as utility", () => {
+  it("estimates rate × count", () => {
     expect(estimatePaise(MESSAGE_CATEGORY.MARKETING, 3)).toBe(WHATSAPP_RATES.paisePerMessage.MARKETING * 3);
-    expect(categoryOf(SEND_PURPOSE.UTILITY)).toBe(MESSAGE_CATEGORY.UTILITY);
-    expect(categoryOf(SEND_PURPOSE.MARKETING)).toBe(MESSAGE_CATEGORY.MARKETING);
   });
 });
 

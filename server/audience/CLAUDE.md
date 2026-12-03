@@ -45,7 +45,7 @@ current-state projection) and `StopMarker` (what a deletion request leaves), and
 | `consent.types.ts` | The closed sets, `MayAnswer`, the DTOs |
 | `consent-rules.ts` | `answerMay`, `nextConsent`: the pure rules |
 | `audience-view.service.ts`, `audience-view.types.ts` | The Customers page's reads: figures, chips, the masked rows, a contact, the phone's contacts line, and Show, audited in its own transaction (audience R1, R6, R7) |
-| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `whatsAppAddress`, `storeButtonText`, `storeButton`, `claimFirstOffer`, `recordBackInStockRequest`, `forgetRequests`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
+| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `languageOf`, `whatsAppAddress`, `storeButtonText`, `storeButton`, `claimFirstOffer`, `recordBackInStockRequest`, `forgetRequests`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
 | `first-offer.ts` | The first offer's button payloads |
 | `consent-keywords.ts` | `readKeyword` and the confirming replies' words, in English and Hindi |
 | `audience-intake.service.ts` | Keyword messages and phone-book changes into contacts and consent |

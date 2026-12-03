@@ -38,6 +38,7 @@ export interface ConnectionRow {
   channel: string;
   state: string;
   externalAccountId: string | null;
+  externalBusinessId: string | null;
   /** A WhatsApp connection's phone number id (connect-whatsapp Q10). */
   externalPhoneId: string | null;
   authorizedAt: Date | null;
@@ -88,6 +89,7 @@ const ROW = {
   channel: true,
   state: true,
   externalAccountId: true,
+  externalBusinessId: true,
   externalPhoneId: true,
   authorizedAt: true,
   connectedAt: true,

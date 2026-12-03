@@ -29,6 +29,8 @@ const WHATSAPP_SKIP: Record<SkipReason, PlugOutcome> = {
   [SKIP_REASON.FELL_TO_EMAIL]: skip(MARKETING_SKIP.SPEND_LIMIT, DELIVERY_CHANNEL.EMAIL),
   // Over the rule on WhatsApp is over it on email too: one budget across both (D2).
   [SKIP_REASON.HOW_OFTEN]: skip(MARKETING_SKIP.OVER_LIMIT),
+  // No approved template to say it in: email can still carry it.
+  [SKIP_REASON.NO_TEMPLATE]: skip(MARKETING_SKIP.NO_CHANNEL, DELIVERY_CHANNEL.EMAIL),
 };
 const HELD_SKIP: Record<HeldReason, MarketingSkip> = {
   [HELD_REASON.LIMIT]: MARKETING_SKIP.SPEND_LIMIT,
@@ -40,6 +42,7 @@ const EMAIL_SKIP: Record<SkipReason, PlugOutcome> = {
   [SKIP_REASON.NO_CHANNEL]: skip(MARKETING_SKIP.NO_CHANNEL),
   [SKIP_REASON.FELL_TO_EMAIL]: skip(MARKETING_SKIP.SPEND_LIMIT),
   [SKIP_REASON.HOW_OFTEN]: skip(MARKETING_SKIP.OVER_LIMIT),
+  [SKIP_REASON.NO_TEMPLATE]: skip(MARKETING_SKIP.NO_CHANNEL),
 };
 
 const renderMarketing = (event: MarketingEvent, contactId: string) =>

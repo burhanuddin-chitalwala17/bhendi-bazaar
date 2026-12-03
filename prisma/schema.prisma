@@ -894,6 +894,7 @@ model Org {
   messagingSettings  MessagingSettings?
   messagingSpend     MessagingSpend[]
   whatsAppSends      WhatsAppSend[]
+  whatsAppTemplates  WhatsAppTemplate[]
   marketingTouches   MarketingTouch[]
   commentRules       CommentRule[]
   autoReplySettings  AutoReplySettings?
@@ -3926,6 +3927,37 @@ model WhatsAppSend {
 
   @@unique([orgId, idempotencyKey])
   @@index([orgId, state, createdAt])
+}
+
+/// A shop's WhatsApp message template, mirrored from its account on Meta (whatsapp-sending D5, Q5, Q7).
+/// The row's status is its submission too: a template is sent to Meta once per (shop, name, language).
+model WhatsAppTemplate {
+  id              String    @id @default(cuid())
+  orgId           String
+  org             Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// Meta's name: lower-case letters, digits and underscores. Starters are `bb_<starter key>`.
+  name            String
+  /// `TEMPLATE_LANGUAGE`.
+  language        String
+  /// `MESSAGE_CATEGORY` as Meta last said: what a send is priced and capped as (Q14).
+  category        String
+  /// Header, body, footer and buttons in our words (`TemplateContent`).
+  content         Json
+  /// `STARTER_KEY` for one of our starters, else null.
+  starterKey      String?
+  metaId          String?
+  /// `TEMPLATE_STATUS`; pinned by a CHECK in the migration.
+  status          String
+  /// Meta's reason for a rejection, cut to 300 characters.
+  rejectionReason String?
+  createdById     String?
+  submittedAt     DateTime?
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([orgId, name, language])
+  @@index([orgId, status])
 }
 
 /// One marketing message a buyer got from a shop, on any channel; the how-often rule counts these (A-D13).

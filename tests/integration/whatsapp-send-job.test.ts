@@ -6,6 +6,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { approveTemplate, dropTemplates } from "../helpers/whatsapp-templates";
 
 describe.skipIf(!isDisposableDb)("whatsapp send job and statuses (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
@@ -43,7 +44,7 @@ describe.skipIf(!isDisposableDb)("whatsapp send job and statuses (local db)", ()
     const a = await port.deliverByWhatsApp({
       orgId: shop,
       contactId: await contact(),
-      template: { name: "offer", language: C.TEMPLATE_LANGUAGE.HI },
+      template: { name: purpose === "UTILITY" ? "order_update" : "offer", language: C.TEMPLATE_LANGUAGE.HI },
       values: { PRODUCT: "Kurta", PRICE: "₹499" },
       purpose: C.SEND_PURPOSE[purpose],
       sourceRef: `test:${stamp}`,
@@ -95,6 +96,8 @@ describe.skipIf(!isDisposableDb)("whatsapp send job and statuses (local db)", ()
     A = await import("@server/audience/consent.types");
     ({ WHATSAPP_RATES: rates } = await import("@server/campaigns/rates"));
     ({ orgId: shop, otherOrgId: other, userId: actor } = await ensureFixtures());
+    await approveTemplate(prisma, shop, "offer", "HI");
+    await approveTemplate(prisma, shop, "order_update", "HI", "UTILITY");
     const { encryptSecret } = await import("@server/shared/crypto");
     await prisma.channelConnection.deleteMany({ where: { orgId: { in: [shop, other] }, channel: "whatsapp" } });
     const make = (orgId: string, phoneId: string) =>
@@ -118,6 +121,7 @@ describe.skipIf(!isDisposableDb)("whatsapp send job and statuses (local db)", ()
   });
 
   afterAll(async () => {
+    await dropTemplates(prisma, shop, ["offer", "order_update"]);
     channelsPort?.whatsAppPort.use(null);
     await reset();
     await prisma.connectionLane.deleteMany({ where: { connectionId: { in: [connectionId, otherConnectionId] } } });

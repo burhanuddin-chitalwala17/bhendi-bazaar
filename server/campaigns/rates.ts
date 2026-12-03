@@ -1,4 +1,4 @@
-import { MESSAGE_CATEGORY, SEND_PURPOSE, type MessageCategory, type SendPurpose } from "./campaigns.types";
+import { MESSAGE_CATEGORY, type MessageCategory } from "./campaigns.types";
 
 /**
  * What Meta charges per delivered template message in India, in whole paise (whatsapp-sending D3,
@@ -13,11 +13,6 @@ export const WHATSAPP_RATES = {
     [MESSAGE_CATEGORY.UTILITY]: 12, // ₹0.1150
   } satisfies Record<MessageCategory, number>,
 } as const;
-
-/** Until templates carry Meta's category (U3), a send is priced by what its caller says it is. */
-export function categoryOf(purpose: SendPurpose): MessageCategory {
-  return purpose === SEND_PURPOSE.UTILITY ? MESSAGE_CATEGORY.UTILITY : MESSAGE_CATEGORY.MARKETING;
-}
 
 /** The estimate the review shows as "about": rate × count, integers only. */
 export function estimatePaise(category: MessageCategory, count = 1): number {

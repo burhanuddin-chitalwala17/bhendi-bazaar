@@ -220,7 +220,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   },
   "campaigns.submit-starters": {
     feature: FEATURE.SOCIAL_SELLING,
-    how: "Queued only by a WhatsApp setup that has just checked Social selling and turned the number Connected (connect-whatsapp D3).",
+    how: "Queued by a WhatsApp setup that has just checked Social selling and turned the number Connected (connect-whatsapp D3), and by the daily pass for a number still Connected (whatsapp-sending Q28).",
   },
   "audience.checkout-opt-in": {
     core: "A buyer's own consent from the checkout box (audience Q8), recorded whatever the shop's plan: sending is what Social selling gates, at the send.",

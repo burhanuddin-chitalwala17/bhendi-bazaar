@@ -113,6 +113,11 @@ export const audienceService = {
     return org ? { digits, text: this.storeButtonText(org.code) } : null;
   },
 
+  /** The contact's language (`CONTACT_LANGUAGE`), or null when it is not the shop's. */
+  async languageOf(orgId: string, contactId: string, db?: Prisma.TransactionClient): Promise<string | null> {
+    return contactRepository.languageOf(orgId, contactId, db);
+  },
+
     /** Where WhatsApp reaches the shop's contact (whatsapp-sending D2); null when it is not the shop's. */
   async whatsAppAddress(orgId: string, contactId: string): Promise<{ phoneE164: string | null; bsuid: string | null } | null> {
     return contactRepository.whatsAppAddress(orgId, contactId);

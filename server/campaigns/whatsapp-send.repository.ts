@@ -11,6 +11,8 @@ const SELECT = {
   contactId: true,
   purpose: true,
   sourceRef: true,
+  templateName: true,
+  language: true,
   state: true,
   reason: true,
   estimatePaise: true,
@@ -19,8 +21,6 @@ const SELECT = {
 /** What the send job needs of a row it claimed. */
 const JOB = {
   ...SELECT,
-  templateName: true,
-  language: true,
   values: true,
   attempts: true,
   spendMonth: true,
@@ -45,6 +45,8 @@ export interface Admitted {
   reason: string | null;
   estimatePaise: number;
   spendMonth: string | null;
+  /** The language of the approved template it goes in (R7). */
+  language: string;
 }
 
 /** The one way to reach `WhatsAppSend` (ADR-0003). */
@@ -59,7 +61,6 @@ export const whatsAppSendRepository = {
       orgId: string;
       contactId: string;
       templateName: string;
-      language: string;
       values: Prisma.InputJsonObject;
       purpose: string;
       sourceRef: string;

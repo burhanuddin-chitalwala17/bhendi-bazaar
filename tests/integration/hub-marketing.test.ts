@@ -6,6 +6,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { approveTemplate, dropTemplates } from "../helpers/whatsapp-templates";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -108,6 +109,7 @@ describe.skipIf(!isDisposableDb)("hub marketing: WhatsApp, else email, inside th
     A = await import("@server/audience/consent.types");
     C = await import("@server/campaigns/campaigns.types");
     ({ orgId: shop, userId: actor } = await ensureFixtures());
+    await approveTemplate(prisma, shop, "price_drop");
     restoreWords = messages.use(N.MARKETING_KIND.PRICE_DROPPED, async ({ facts }) =>
       saying
         ? {
@@ -130,6 +132,7 @@ describe.skipIf(!isDisposableDb)("hub marketing: WhatsApp, else email, inside th
   });
 
   afterAll(async () => {
+    await dropTemplates(prisma, shop, ["price_drop"]);
     vi.restoreAllMocks();
     restoreWords();
     await reset();

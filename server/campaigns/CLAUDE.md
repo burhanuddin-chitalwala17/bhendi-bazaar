@@ -1,6 +1,6 @@
 # CLAUDE.md — campaigns domain
 
-- **Verified:** 2026-12-03
+- **Verified:** 2026-12-04
 - **Covers:** `server/campaigns/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in
@@ -12,7 +12,7 @@ how-often rule and its spending limit, and answers sent, skipped or held. It als
 settings and what each message costs.
 
 ## Boundaries
-**Owns:** `MessagingSettings`, `MessagingSpend`, `WhatsAppSend`, `MarketingTouch`. **Does not own:** contacts or
+**Owns:** `MessagingSettings`, `MessagingSpend`, `WhatsAppSend`, `MarketingTouch`, `WhatsAppTemplate`. **Does not own:** contacts or
 consent (audience, asked through `audienceService.may` inside the send's transaction), the WhatsApp connection
 (channels).
 
@@ -31,6 +31,11 @@ consent (audience, asked through `audienceService.may` inside the send's transac
   tried again; a lost answer is UNCERTAIN and never re-sent (ADR-0090).
 - **Spend settles once, from Meta's status** (Q11): the row's `settledAt` is claimed first, then the month's reservation
   is released and the actual added in one statement. A status never moves a row back.
+- **A send goes in an approved template, priced as Meta categorised it** (R7, Q14): the buyer's language, else
+  English; none is skipped `NO_TEMPLATE`, nothing reserved.
+- **A template is submitted from its row** (D5): the unique (shop, name, language) is the idempotency, Meta is called
+  outside any transaction, a lost answer stays SUBMITTING until the daily look finds it at Meta or asks again an hour
+  on. Hindi starters go only once `HINDI_REVIEWED_ON` is set (Q26).
 
 ## Structure
 | Path | Holds |
@@ -41,7 +46,10 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `whatsapp-send.service.ts` | `deliverByWhatsApp`, `whatsAppCounts`, `sendHeld`, `withdrawHeld`, `spendThisMonth` |
 | `marketing-email.service.ts` | `admit`: a marketing email's consent and its touch under the same how-often rule (hub-marketing D2) |
 | `whatsapp-delivery.service.ts`, `wa-send.job.ts` | The send job's step for one row, Meta's statuses matched by our row id, and settlement (D2) |
-| `campaigns.jobs.ts` | The worker's registrations: the send job and the `message-status` sink |
+| `campaigns.jobs.ts` | The worker's registrations: the send job, `campaigns.submit-starters`, the `message-status` and `template-status` sinks |
+| `templates.ts` | What a template may be (Q5), Meta's shape with named blanks (Q22), Meta's words in ours, and the starter set: pure |
+| `whatsapp-template.service.ts` | `list`, `create`, `archive`, `reconcile` (starters and the daily look), `statuses`, `approvedFor` |
+| `whatsapp-template.repository.ts` | The one writer of `WhatsAppTemplate` |
 | `messaging-settings.service.ts` | `get`, `limitSet`, `hoursFor`, `setLimit`, `setHours`, `setAdvanced` |
 | `messaging-settings.repository.ts` | The one writer of `MessagingSettings` |
 | `messaging-spend.repository.ts` | The one writer of `MessagingSpend` |

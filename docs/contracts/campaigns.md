@@ -1,6 +1,6 @@
 # Contracts — campaigns
 
-- **Verified:** 2026-12-02
+- **Verified:** 2026-12-04
 - **Covers:** `server/campaigns/*.types.ts`
 
 The campaigns shapes other domains call. Rules, the error envelope and pagination are in
@@ -13,10 +13,12 @@ The WhatsApp send port (`server/campaigns/campaigns.types.ts`, D1, Q12).
 `template`: `{ name, language }` with `language` one of `TEMPLATE_LANGUAGE`, `values`: the template's blanks as a
 JSON object, `purpose`: one of `SEND_PURPOSE` (MARKETING, UTILITY), `sourceRef`, `idempotencyKey`) and answers
 **`DeliverAnswer`**: `{ outcome: SENT_QUEUED, sendId, estimatePaise }`, `{ outcome: SKIPPED, sendId, reason }` with
-`reason` one of `SKIP_REASON` (NOT_OPTED_IN, STOPPED, NO_CHANNEL, HOW_OFTEN, FELL_TO_EMAIL), or `{ outcome: HELD, sendId, reason,
+`reason` one of `SKIP_REASON` (NOT_OPTED_IN, STOPPED, NO_CHANNEL, HOW_OFTEN, NO_TEMPLATE, FELL_TO_EMAIL), or `{ outcome: HELD, sendId, reason,
 tellShop }` with `reason` one of `HELD_REASON` (LIMIT, LIMIT_NOT_SET); `tellShop` is true on the month's first hold at
 the limit. A repeated `idempotencyKey` for the shop answers the first call's outcome. A UTILITY send skips the
-how-often rule only. **`whatsAppCounts(orgId, contactId)`** answers **`TouchCounts`** (`today`, `week`): marketing
+how-often rule only. The send goes in the shop's approved, unarchived template of that `name`: the buyer's language,
+else `template.language`, else English (R7); none is SKIPPED `NO_TEMPLATE`. It is priced and reserved at that
+template's `category` as Meta last said, not at `purpose` (Q14). **`whatsAppCounts(orgId, contactId)`** answers **`TouchCounts`** (`today`, `week`): marketing
 touches in the IST day and the IST week from Monday, across channels.
 **`sendHeld(orgId, actorId)`** answers **`SendHeldResult`** (`queued`, `skipped`, `stillHeld`).
 **`withdrawHeld(orgId, sendId)`** moves a held send to SKIPPED `FELL_TO_EMAIL` when its message went by email instead,
@@ -38,3 +40,12 @@ answered the limit step; **`hoursFor(orgId)`** answers **`ShopHours`**: each of 
 ("HH:MM", IST) or null for closed. **`setLimit`** (paise, at least `MIN_LIMIT_PAISE`, or null for No limit),
 **`setHours`** and **`setAdvanced`** take `(orgId, actorId, value)`, refuse with a 400 naming the field, audit the
 change, and answer the settings.
+
+Templates (D5, Q5, Q7). **`whatsAppTemplateService.list(orgId)`** answers **`TemplateDTO[]`** (`id`, `name`, `language`,
+`category`: one of `MESSAGE_CATEGORY`, `status`: one of `TEMPLATE_STATUS` (SUBMITTING, IN_REVIEW, APPROVED, REJECTED,
+PAUSED, DISABLED), `rejectionReason` (≤300 characters), `pricePaise`, `starterKey`: one of `STARTER_KEY` or null,
+`content`: **`TemplateContent`** (`header`, `body` with blanks as `{{CUSTOMER_NAME}}` from `TEMPLATE_BLANK`, `footer`,
+`buttons`), `archived`). **`create(orgId, actorId, NewTemplateInput)`** (`title`, `language`, `category`, `header`,
+`body`, `buttons`) refuses with a 400 in ux.md's words, or a 409 for a name already used in that language, audits, and
+answers the template, In review once Meta took it. **`archive(orgId, actorId, id)`** archives it and deletes it at
+Meta. Starters are submitted by the `campaigns.submit-starters` job, queued at connect and daily per connected number.

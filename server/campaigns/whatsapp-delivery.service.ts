@@ -7,9 +7,10 @@ import { whatsAppPort } from "@server/channels/whatsapp-port.service";
 import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
 import { MESSAGE_STATUS, PRICING_CATEGORY, type FactOf, type PricingCategory } from "@server/shared/social-events/facts";
-import { MESSAGE_CATEGORY, TEMPLATE_LANGUAGE, WA_FAIL_REASON, WA_SEND_STATE, type WaFailReason, type WaSendState } from "./campaigns.types";
+import { MESSAGE_CATEGORY, WA_FAIL_REASON, type TemplateLanguage, WA_SEND_STATE, type WaFailReason, type WaSendState } from "./campaigns.types";
 import { messagingSpendRepository } from "./messaging-spend.repository";
 import { WHATSAPP_RATES } from "./rates";
+import { LANGUAGE_CODE } from "./templates";
 import { waSendSpec } from "./wa-send.job";
 import { whatsAppSendRepository, type WhatsAppSendJobRow } from "./whatsapp-send.repository";
 
@@ -27,7 +28,6 @@ const RETRY_SECONDS = 60;
 /** A send whose answer was lost and that no status settled by then counts at its estimate (Q24). */
 export const UNCERTAIN_SETTLE_HOURS = 48;
 
-const LANGUAGE_CODE: Record<string, string> = { [TEMPLATE_LANGUAGE.EN]: "en", [TEMPLATE_LANGUAGE.HI]: "hi" };
 
 /** Meta's error codes on a failed status, in our words (D2). */
 const FAIL_FOR_CODE: Record<number, WaFailReason> = {
@@ -101,7 +101,7 @@ async function send(row: WhatsAppSendJobRow, now: Date): Promise<void> {
   const outcome = await whatsAppPort.sendTemplate(row.orgId, {
     to,
     name: row.templateName,
-    language: LANGUAGE_CODE[row.language] ?? "en",
+    language: LANGUAGE_CODE[row.language as TemplateLanguage] ?? "en",
     values: namedValues(row.values),
     callbackRef: row.id,
   });

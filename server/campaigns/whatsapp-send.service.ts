@@ -30,46 +30,53 @@ import { marketingTouchRepository } from "./marketing-touch.repository";
 import { istMonth, istWindowStarts, SKIP_FOR_MAY, withinHowOften } from "./messaging-rules";
 import { messagingSettingsService } from "./messaging-settings.service";
 import { messagingSpendRepository } from "./messaging-spend.repository";
-import { categoryOf, estimatePaise } from "./rates";
+import { estimatePaise } from "./rates";
 import { waSendSpec } from "./wa-send.job";
+import { whatsAppTemplateService } from "./whatsapp-template.service";
 import { whatsAppSendRepository, type Admitted, type WhatsAppSendRow } from "./whatsapp-send.repository";
 
 type Admission = Admitted & { tellShop: boolean };
 
-const skipped = (reason: SkipReason): Admission => ({ state: WA_SEND_STATE.SKIPPED, reason, estimatePaise: 0, spendMonth: null, tellShop: false });
-const held = (reason: HeldReason, tellShop = false): Admission => ({ state: WA_SEND_STATE.HELD, reason, estimatePaise: 0, spendMonth: null, tellShop });
+const skipped = (reason: SkipReason, language: string): Admission => ({ state: WA_SEND_STATE.SKIPPED, reason, estimatePaise: 0, spendMonth: null, language, tellShop: false });
+const held = (reason: HeldReason, language: string, tellShop = false): Admission => ({ state: WA_SEND_STATE.HELD, reason, estimatePaise: 0, spendMonth: null, language, tellShop });
 
 /**
- * D1's checks, in one transaction: consent, then the how-often rule for marketing under the buyer's
- * lock, then the spend reservation. Only a queued marketing send writes a touch.
+ * D1's checks, in one transaction: consent, then the shop's approved template in the buyer's language
+ * (R7), then the how-often rule for marketing under the buyer's lock, then the spend reservation at the
+ * template's category (Q14). Only a queued marketing send writes a touch.
  */
 async function admit(
   tx: Prisma.TransactionClient,
-  send: { orgId: string; contactId: string; purpose: SendPurpose; sourceRef: string },
+  send: { orgId: string; contactId: string; purpose: SendPurpose; sourceRef: string; templateName: string; language: string },
   now: Date,
 ): Promise<Admission> {
   const may = await audienceService.may(send.orgId, send.contactId, CONSENT_CHANNEL.WHATSAPP, tx);
-  if (!may.yes) return skipped(SKIP_FOR_MAY[may.reason]);
+  if (!may.yes) return skipped(SKIP_FOR_MAY[may.reason], send.language);
+
+  const buyer = await audienceService.languageOf(send.orgId, send.contactId, tx);
+  const template = await whatsAppTemplateService.approvedFor(send.orgId, send.templateName, [buyer, send.language], tx);
+  if (!template) return skipped(SKIP_REASON.NO_TEMPLATE, send.language);
+  const { language } = template;
 
   const settings = await messagingSettingsService.get(send.orgId, tx);
   const marketing = send.purpose === SEND_PURPOSE.MARKETING;
   if (marketing) {
     await marketingTouchRepository.lock(tx, send.orgId, send.contactId);
     const counts = await marketingTouchRepository.counts(send.orgId, send.contactId, istWindowStarts(now), tx);
-    if (!withinHowOften(counts, settings)) return skipped(SKIP_REASON.HOW_OFTEN);
+    if (!withinHowOften(counts, settings)) return skipped(SKIP_REASON.HOW_OFTEN, language);
   }
 
-  if (!settings.limitSet) return held(HELD_REASON.LIMIT_NOT_SET);
+  if (!settings.limitSet) return held(HELD_REASON.LIMIT_NOT_SET, language);
   const month = istMonth(now);
-  const cost = estimatePaise(categoryOf(send.purpose));
+  const cost = estimatePaise(template.category);
   if (!(await messagingSpendRepository.reserve(tx, send.orgId, month, cost, settings.limitPaise))) {
-    return held(HELD_REASON.LIMIT, await messagingSpendRepository.claimLimitNotice(tx, send.orgId, month));
+    return held(HELD_REASON.LIMIT, language, await messagingSpendRepository.claimLimitNotice(tx, send.orgId, month));
   }
 
   if (marketing) {
     await marketingTouchRepository.record(tx, { orgId: send.orgId, contactId: send.contactId, channel: TOUCH_CHANNEL.WHATSAPP, sourceRef: send.sourceRef, at: now });
   }
-  return { state: WA_SEND_STATE.QUEUED, reason: null, estimatePaise: cost, spendMonth: month, tellShop: false };
+  return { state: WA_SEND_STATE.QUEUED, reason: null, estimatePaise: cost, spendMonth: month, language, tellShop: false };
 }
 
 function answerOf(row: WhatsAppSendRow, tellShop = false): DeliverAnswer {
@@ -102,12 +109,11 @@ export const whatsAppSendService = {
     try {
       return await prisma.$transaction(async (tx) => {
         if (!(await audienceService.isShopContact(input.orgId, input.contactId, tx))) throw new NotFoundError(CAMPAIGNS_COPY.contactNotFound);
-        const { tellShop, ...admitted } = await admit(tx, input, now);
+        const { tellShop, ...admitted } = await admit(tx, { ...input, templateName: input.template.name, language: input.template.language }, now);
         const row = await whatsAppSendRepository.create(tx, {
           orgId: input.orgId,
           contactId: input.contactId,
           templateName: input.template.name,
-          language: input.template.language,
           values: input.values,
           purpose: input.purpose,
           sourceRef: input.sourceRef,
