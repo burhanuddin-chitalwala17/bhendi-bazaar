@@ -34,15 +34,29 @@ export const messagingSettingsRepository = {
     return db.messagingSettings.findUnique({ where: { orgId }, select: SELECT });
   },
 
-  /** Every change bumps `version`, which the settings page carries. */
-  async apply(orgId: string, change: Change, tx: Prisma.TransactionClient): Promise<MessagingSettingsRow> {
+  /**
+   * Every change bumps `version`, which the settings page carries. With `expected`, a compare-and-set
+   * (Q21): false when the row moved on since the form read it; version 0 is "no row yet".
+   */
+  async apply(orgId: string, change: Change, tx: Prisma.TransactionClient, expected?: number): Promise<MessagingSettingsRow | false> {
     const fields = "hours" in change ? { hours: change.hours as unknown as Prisma.InputJsonObject } : change;
-    return tx.messagingSettings.upsert({
-      where: { orgId },
-      create: { hours: DEFAULT_HOURS as unknown as Prisma.InputJsonObject, ...fields, orgId },
-      update: { ...fields, version: { increment: 1 } },
-      select: SELECT,
+    if (expected === undefined) {
+      return tx.messagingSettings.upsert({
+        where: { orgId },
+        create: { hours: DEFAULT_HOURS as unknown as Prisma.InputJsonObject, ...fields, orgId },
+        update: { ...fields, version: { increment: 1 } },
+        select: SELECT,
+      });
+    }
+    const { count } = await tx.messagingSettings.updateMany({ where: { orgId, version: expected }, data: { ...fields, version: { increment: 1 } } });
+    if (count === 1) return (await this.find(orgId, tx))!;
+    if (expected !== 0) return false;
+    // No row yet: the first writer creates it; a racing second hits the primary key, read as stale by the caller.
+    const created = await tx.messagingSettings.createMany({
+      data: [{ hours: DEFAULT_HOURS as unknown as Prisma.InputJsonObject, ...fields, orgId, version: 1 }],
+      skipDuplicates: true,
     });
+    return created.count === 1 ? (await this.find(orgId, tx))! : false;
   },
 
   /** One switch merged into the stored set in one statement, so two switches saved together both stick (demand-alerts D4). */

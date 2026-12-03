@@ -4,6 +4,7 @@ import {
   CAMPAIGNS_COPY,
   SKIP_REASON,
   type SkipReason,
+  MAX_LIMIT_PAISE,
   MIN_LIMIT_PAISE,
   WEEKDAYS,
   type MessagingAdvanced,
@@ -65,8 +66,8 @@ export const DEFAULT_ADVANCED: MessagingAdvanced = {
 /** A limit is an amount of at least ₹100, or null for "No limit" (ux.md: Refused). */
 export function assertLimit(limitPaise: number | null): void {
   if (limitPaise === null) return;
-  if (!Number.isSafeInteger(limitPaise) || limitPaise < MIN_LIMIT_PAISE) {
-    throw new DomainError(CAMPAIGNS_COPY.limitTooLow, { field: "limitPaise" });
+  if (!Number.isSafeInteger(limitPaise) || limitPaise < MIN_LIMIT_PAISE || limitPaise > MAX_LIMIT_PAISE) {
+    throw new DomainError(limitPaise > MAX_LIMIT_PAISE ? CAMPAIGNS_COPY.limitTooHigh : CAMPAIGNS_COPY.limitTooLow, { field: "limitPaise" });
   }
 }
 

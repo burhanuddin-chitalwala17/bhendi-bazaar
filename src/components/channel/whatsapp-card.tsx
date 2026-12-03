@@ -63,7 +63,11 @@ export function WhatsAppCard({ orgId, card }: { orgId: string; card: WhatsAppCar
         ? linkTo(ROUTES.org.channelListings(orgId, SOCIAL_PLATFORM.WHATSAPP))
         : row.step === WHATSAPP_STEP.AUTO_REPLIES
           ? linkTo(ROUTES.org.inboxSettings(orgId))
-          : undefined,
+          : row.step === WHATSAPP_STEP.SPENDING_LIMIT
+            ? linkTo(ROUTES.org.messaging(orgId, { limit: true }))
+            : row.step === WHATSAPP_STEP.TEMPLATES
+              ? linkTo(ROUTES.org.messageTemplates(orgId))
+              : undefined,
   }));
   const quality = card.quality ? (WHATSAPP.quality[card.quality] ?? null) : null;
   const health = WHATSAPP.health(quality, card.paymentSet === true);

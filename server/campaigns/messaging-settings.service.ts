@@ -1,8 +1,9 @@
 import type { Prisma } from "@prisma/client";
 
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
+import { ConflictError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
-import { BUYER_ALERT, WEEKDAYS, type AlertSwitches, type BuyerAlert, type DayHours, type MessagingAdvanced, type MessagingSettingsDTO, type ShopHours } from "./campaigns.types";
+import { BUYER_ALERT, CAMPAIGNS_COPY, WEEKDAYS, type AlertSwitches, type BuyerAlert, type DayHours, type MessagingAdvanced, type MessagingSettingsDTO, type ShopHours } from "./campaigns.types";
 import { assertAdvanced, assertHours, assertLimit, DEFAULT_ADVANCED, DEFAULT_HOURS, nextOpening } from "./messaging-rules";
 import { messagingSettingsRepository, type MessagingSettingsRow } from "./messaging-settings.repository";
 
@@ -42,15 +43,17 @@ function toDto(row: MessagingSettingsRow | null): MessagingSettingsDTO {
   };
 }
 
-/** Each change and its audit entry commit together (D7, R9). */
+/** Each change and its audit entry commit together (D7, R9); a form's save carries the version it read (Q21). */
 async function change(
   orgId: string,
   actorId: string,
   action: string,
   apply: Parameters<typeof messagingSettingsRepository.apply>[1],
+  expectedVersion?: number,
 ): Promise<MessagingSettingsDTO> {
   return prisma.$transaction(async (tx) => {
-    const row = await messagingSettingsRepository.apply(orgId, apply, tx);
+    const row = await messagingSettingsRepository.apply(orgId, apply, tx, expectedVersion);
+    if (row === false) throw new ConflictError(CAMPAIGNS_COPY.settingsStale);
     await recordAdminActionIn(tx, { adminId: actorId, action, resource: RESOURCE, resourceId: orgId, metadata: { ...apply } });
     return toDto(row);
   });
@@ -73,17 +76,17 @@ export const messagingSettingsService = {
   },
 
   /** An amount of at least ₹100, or null for "No limit". Held sends wait for Send held (ux.md journey 3). */
-  async setLimit(orgId: string, actorId: string, limitPaise: number | null): Promise<MessagingSettingsDTO> {
+  async setLimit(orgId: string, actorId: string, limitPaise: number | null, expectedVersion?: number): Promise<MessagingSettingsDTO> {
     assertLimit(limitPaise);
-    return change(orgId, actorId, "MESSAGING_LIMIT_SET", { limitPaise, limitSetAt: new Date() });
+    return change(orgId, actorId, "MESSAGING_LIMIT_SET", { limitPaise, limitSetAt: new Date() }, expectedVersion);
   },
 
-  async setHours(orgId: string, actorId: string, hours: ShopHours): Promise<MessagingSettingsDTO> {
+  async setHours(orgId: string, actorId: string, hours: ShopHours, expectedVersion?: number): Promise<MessagingSettingsDTO> {
     assertHours(hours);
     const whitelisted = Object.fromEntries(
       WEEKDAYS.map((day) => [day, hours[day] && { open: hours[day].open, close: hours[day].close }]),
     ) as ShopHours;
-    return change(orgId, actorId, "MESSAGING_HOURS_SET", { hours: whitelisted });
+    return change(orgId, actorId, "MESSAGING_HOURS_SET", { hours: whitelisted }, expectedVersion);
   },
 
   /** "Order updates on WhatsApp" (order-updates R1, D2): with it off, buyers hear by email as before. */
@@ -105,9 +108,9 @@ export const messagingSettingsService = {
     });
   },
 
-  async setAdvanced(orgId: string, actorId: string, advanced: MessagingAdvanced): Promise<MessagingSettingsDTO> {
+  async setAdvanced(orgId: string, actorId: string, advanced: MessagingAdvanced, expectedVersion?: number): Promise<MessagingSettingsDTO> {
     assertAdvanced(advanced);
     const { howOftenDay, howOftenWeek, greetingDelaySeconds, botPauseHours, alertsPerProductPerDay } = advanced;
-    return change(orgId, actorId, "MESSAGING_ADVANCED_SET", { howOftenDay, howOftenWeek, greetingDelaySeconds, botPauseHours, alertsPerProductPerDay });
+    return change(orgId, actorId, "MESSAGING_ADVANCED_SET", { howOftenDay, howOftenWeek, greetingDelaySeconds, botPauseHours, alertsPerProductPerDay }, expectedVersion);
   },
 };

@@ -100,6 +100,12 @@ export const whatsAppSendRepository = {
     return db.whatsAppSend.count({ where: { orgId, state: WA_SEND_STATE.HELD } });
   },
 
+  /** Held rows counted by purpose: a held row reserves nothing, so its price is estimated from this. */
+  async heldByPurpose(orgId: string): Promise<Array<{ purpose: string; count: number }>> {
+    const groups = await prisma.whatsAppSend.groupBy({ by: ["purpose"], where: { orgId, state: WA_SEND_STATE.HELD }, _count: { _all: true } });
+    return groups.map((g) => ({ purpose: g.purpose, count: g._count._all }));
+  },
+
   /** Moves a held row on; false when another release took it first. */
   async release(tx: Prisma.TransactionClient, id: string, next: Admitted): Promise<boolean> {
     const { count } = await tx.whatsAppSend.updateMany({ where: { id, state: WA_SEND_STATE.HELD }, data: next });

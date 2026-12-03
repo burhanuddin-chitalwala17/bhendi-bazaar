@@ -51,6 +51,8 @@ const STEP_LABEL: Record<SocialPlatform, Record<string, string>> = {
 function stepHref(orgId: string, step: string): string {
   if (step === CHECKLIST_STEP.FIRST_POST) return ROUTES.org.newPost(orgId);
   if (step === WHATSAPP_STEP.AUTO_REPLIES) return ROUTES.org.inboxSettings(orgId);
+  if (step === WHATSAPP_STEP.SPENDING_LIMIT) return ROUTES.org.messaging(orgId, { limit: true });
+  if (step === WHATSAPP_STEP.TEMPLATES) return ROUTES.org.messageTemplates(orgId);
   return ROUTES.org.channels(orgId);
 }
 

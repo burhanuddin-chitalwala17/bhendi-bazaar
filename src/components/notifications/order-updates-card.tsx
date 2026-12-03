@@ -35,7 +35,7 @@ export function OrderUpdatesCard({ orgId, initial }: { orgId: string; initial: O
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-small text-warning">{COPY.atLimit}</p>
               <Button asChild variant="outline" size="sm" className="min-h-11">
-                <Link href={ROUTES.org.channels(orgId)}>{COPY.raiseLimit}</Link>
+                <Link href={ROUTES.org.messaging(orgId, { limit: true })}>{COPY.raiseLimit}</Link>
               </Button>
             </div>
           )}

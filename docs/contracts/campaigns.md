@@ -38,8 +38,11 @@ Messaging settings (D4, D6). **`messagingSettingsService.get(orgId)`** answers *
 `greetingDelaySeconds`, `botPauseHours`, `alertsPerProductPerDay`). **`limitSet(orgId)`** answers whether the shop
 answered the limit step; **`hoursFor(orgId)`** answers **`ShopHours`**: each of `WEEKDAYS` to `{ open, close }`
 ("HH:MM", IST) or null for closed. **`setLimit`** (paise, at least `MIN_LIMIT_PAISE`, or null for No limit),
-**`setHours`** and **`setAdvanced`** take `(orgId, actorId, value)`, refuse with a 400 naming the field, audit the
-change, and answer the settings. **`setOrderUpdates(orgId, actorId, on)`** sets the Order updates switch (order-updates R1).
+**`setHours`** and **`setAdvanced`** take `(orgId, actorId, value, expectedVersion?)`, refuse with a 400 naming the field, audit the
+change, and answer the settings; given `expectedVersion`, a save from a form that read an older version is refused with a 409 (Q21).
+The limit is at most `MAX_LIMIT_PAISE`. **`messagingPageService.page(orgId)`** answers **`MessagingPageDTO`** (settings, `spend`,
+`spendState`: `SPEND_STATE`, `marketingLeft`, `heldPaise`, `connected`, `rating`: `NUMBER_RATING` or null, `approvedTemplates`, `defaults`) for
+Shop details → Messaging (R8). **`setOrderUpdates(orgId, actorId, on)`** sets the Order updates switch (order-updates R1).
 **`setAlert(orgId, actorId, alert, on)`** sets one of `BUYER_ALERT` (`priceDrop`, `backInStock`, `cartLeft`, `auctions`),
 merged in one statement; an alert never set is off (demand-alerts R1, D4). **`nextOpening(hours, now)`** (`messaging-rules.ts`)
 answers `now` inside the hours, else the next opening, or null when no day has hours.

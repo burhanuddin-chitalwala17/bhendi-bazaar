@@ -289,11 +289,44 @@ export interface MonthSpendDTO {
   heldCount: number;
 }
 
+/** The Messaging page's spend card (ux.md state matrix): unanswered, no limit, under, near (80%), at the limit. */
+export const SPEND_STATE = {
+  FIRST_USE: "FIRST_USE",
+  NO_LIMIT: "NO_LIMIT",
+  OK: "OK",
+  NEAR: "NEAR",
+  AT_LIMIT: "AT_LIMIT",
+} as const;
+export type SpendState = (typeof SPEND_STATE)[keyof typeof SPEND_STATE];
+
+/** Meta's quality rating for the number, in ux.md's words (Q13); unknown shows nothing. */
+export const NUMBER_RATING = { HIGH: "HIGH", MEDIUM: "MEDIUM", LOW: "LOW" } as const;
+export type NumberRating = (typeof NUMBER_RATING)[keyof typeof NUMBER_RATING];
+
+/** Shop details → Messaging (R8, ux.md "State matrix — Messaging settings"). */
+export interface MessagingPageDTO {
+  settings: MessagingSettingsDTO;
+  spend: MonthSpendDTO;
+  spendState: SpendState;
+  /** Marketing messages still affordable this month at the rate table's price; null with no limit. */
+  marketingLeft: number | null;
+  /** Held sends, priced at their estimates: what Send held would reserve. */
+  heldPaise: number;
+  connected: boolean;
+  rating: NumberRating | null;
+  approvedTemplates: number;
+  defaults: MessagingAdvanced;
+}
+
 /** The lowest limit a shop may set (ux.md: Refused). */
 export const MIN_LIMIT_PAISE = 10_000;
+/** ₹99,99,999: far above any shop's month, and well inside a Postgres `Int`. */
+export const MAX_LIMIT_PAISE = 999_999_900;
 
 export const CAMPAIGNS_COPY = {
   limitTooLow: "The lowest limit is ₹100.",
+  limitTooHigh: "The highest limit is ₹99,99,999.",
+  limitPick: "Pick an amount or No limit.",
   closesBeforeOpening: "Closing time must be after opening time.",
   badTime: "Use a time like 10:00.",
   howOftenRange: "Pick between 1 and 7 a week, and no more a day than a week.",
@@ -313,4 +346,5 @@ export const CAMPAIGNS_COPY = {
   templateNotConnected: "Connect WhatsApp to submit templates.",
   orderUpdatesNotConnected: "Connect WhatsApp to send order updates there.",
   templateRefused: "WhatsApp refused this template. Change it and try again.",
+  settingsStale: "These settings changed since you opened them. Reload to see the latest.",
 } as const;
