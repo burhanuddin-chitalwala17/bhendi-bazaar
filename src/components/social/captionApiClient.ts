@@ -8,8 +8,8 @@ export const captionApiClient = {
   write(orgId: string, postId: string, body: CaptionWriteInput) {
     return apiRequest<{ draft: CaptionDraftDto }>(`/api/org/${orgId}/posts/${postId}/caption`, { method: "POST", body });
   },
-  priceChanges(orgId: string, postId: string) {
-    return apiRequest<{ changes: CaptionPriceChangeDto[] }>(`/api/org/${orgId}/posts/${postId}/caption/price`);
+  priceChanges(orgId: string, postId: string, signal?: AbortSignal) {
+    return apiRequest<{ changes: CaptionPriceChangeDto[] }>(`/api/org/${orgId}/posts/${postId}/caption/price`, { signal });
   },
   updatePrice(orgId: string, postId: string) {
     return apiRequest<{ post: PostDraftDTO; changes: CaptionPriceChangeDto[] }>(`/api/org/${orgId}/posts/${postId}/caption/price`, {

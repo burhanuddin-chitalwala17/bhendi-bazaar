@@ -113,5 +113,12 @@ export function usePostDraft(orgId: string, initial: PostDetailDTO | null, first
   flushRef.current = flush;
   useEffect(() => () => void flushRef.current().catch(() => undefined), []);
 
-  return { content, update, post, saving, flush, autosaves };
+  /** A caption the server rewrote and saved (Update price): taken as the stored version, not as an edit to save again. */
+  const adopt = useCallback((saved: PostDraftDTO) => {
+    setPost(saved);
+    latest.current = { ...latest.current, post: saved };
+    setContent((c) => ({ ...c, caption: saved.caption }));
+  }, []);
+
+  return { content, update, post, saving, flush, autosaves, adopt };
 }

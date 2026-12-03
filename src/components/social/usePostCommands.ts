@@ -6,7 +6,7 @@ import { useMutation } from "@/hooks/core/useMutation";
 import { ROUTES } from "@server/shared/routes";
 import { captionApiClient } from "./captionApiClient";
 import { postsApiClient } from "./postsApiClient";
-import { POST_DETAIL_COPY } from "./social-copy";
+import { CAPTION_WRITER_COPY, POST_DETAIL_COPY } from "./social-copy";
 
 /**
  * A post's own commands from its detail (journeys 5, 6; D6): cancel keeps it as cancelled, duplicate opens the new
@@ -25,5 +25,10 @@ export function usePostCommands(orgId: string, postId: string) {
     successMessage: POST_DETAIL_COPY.posted,
     onSuccess: () => router.refresh(),
   });
-  return { cancel, duplicate, updatePrice };
+  // A post not yet held: the number is swapped and saved, nothing is released (ai-images/social-posts journey 5).
+  const updateCaption = useMutation(() => captionApiClient.updatePrice(orgId, postId), {
+    successMessage: CAPTION_WRITER_COPY.updated,
+    onSuccess: () => router.refresh(),
+  });
+  return { cancel, duplicate, updatePrice, updateCaption };
 }

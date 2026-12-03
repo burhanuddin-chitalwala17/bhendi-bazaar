@@ -5,13 +5,13 @@ import { requireOrgMember } from "@/lib/org-auth";
 import { PageHeader } from "@/components/shared/page-shell";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { PostDestinationBadge } from "@/components/social/post-destination-badge";
-import { PostDestinationActions, PostMenu } from "@/components/social/post-detail-actions";
+import { PostDestinationActions, PostMenu, PostPriceNote } from "@/components/social/post-detail-actions";
 import { destinationLine, isEditable } from "@/components/social/post-view";
 import { DESTINATION_COPY, PLACE_COPY, POST_DETAIL_COPY } from "@/components/social/social-copy";
 import { postsDAL } from "@/data-access-layer/org/posts.dal";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
 import { statusMissed } from "@server/social/post-rules";
-import { POST_STATE } from "@server/social/post.types";
+import { POST_DESTINATION_STATE, POST_STATE } from "@server/social/post.types";
 import { NotFoundError } from "@server/shared/domain-error";
 import { ROUTES } from "@server/shared/routes";
 
@@ -35,6 +35,8 @@ export default async function PostPage({ params }: { params: Promise<{ orgId: st
   const editable = isEditable(post, detail.destinations);
   const first = detail.media[0];
   const priceLine = price ? DESTINATION_COPY.priceLine(price.was, price.now) : null;
+  // A held place carries its own Update price and Publish as is; the note is for a post still to go out.
+  const held = detail.destinations.some((d) => d.state === POST_DESTINATION_STATE.HELD_PRICE);
 
   return (
     <div className="space-y-6">
@@ -55,6 +57,7 @@ export default async function PostPage({ params }: { params: Promise<{ orgId: st
             </div>
           )}
           <p className="whitespace-pre-line text-body">{post.caption || POST_DETAIL_COPY.noCaption}</p>
+          {price && !held && <PostPriceNote orgId={scope.orgId} postId={post.id} price={price} editable={editable} />}
           {detail.products.length > 0 && (
             <p className="text-small text-muted-foreground">
               {POST_DETAIL_COPY.products}: {detail.products.map((p) => p.name).join(", ")}
@@ -87,6 +90,7 @@ export default async function PostPage({ params }: { params: Promise<{ orgId: st
                   destination={d}
                   connected={context.connected[d.kind]}
                   postState={post.state}
+                  price={price}
                 />
               </li>
             ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import NextImage from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionBar } from "@/components/shared/action-bar";
 import { TaskDialog } from "@/components/shared/overlays/task-dialog";
@@ -34,6 +35,8 @@ import { PostProductsField } from "./post-products-field";
 import { PostWhenPicker, type WhenValue } from "./post-when-picker";
 import { captionCounter, firstPlaces, fromMinute, indiaMinute, savedAgo, shapeLine, waitingPlatforms, whenWords } from "./post-view";
 import { COMPOSER_COPY, PLACE_COPY } from "./social-copy";
+import { CaptionWriter } from "./caption-writer";
+import { CaptionPriceNote, PostPictureMaker } from "./post-ai-tools";
 import { usePostDraft, type PostProduct } from "./usePostDraft";
 import { COMPOSER_FIELDS, RETRYABLE, usePostSchedule, type ComposerField } from "./usePostSchedule";
 
@@ -78,6 +81,8 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
   const [refs, setRefs] = useState<ReadonlyMap<string, string>>(new Map());
   const [now, setNow] = useState(() => new Date());
   const captionId = useId();
+  const captionBox = useRef<HTMLTextAreaElement>(null);
+  const [writing, setWriting] = useState(false);
   const { content, update } = draft;
   // A picture's ref is its src; a video's is known once picked here, so the picker ticks what the post holds.
   const taken = new Set(
@@ -135,6 +140,15 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
     }
     setRefs((current) => new Map(current).set(asset.id, asset.ref));
     update((c) => ({ ...c, media: [...c.media, mediaOf(asset)] }));
+  }
+  /** A drafted caption is editable at once, with the cursor at its end (ux.md Success). */
+  function captionWritten(caption: string) {
+    update((c) => ({ ...c, caption }));
+    requestAnimationFrame(() => {
+      const box = captionBox.current;
+      box?.focus();
+      box?.setSelectionRange(caption.length, caption.length);
+    });
   }
   const unpick = (asset: MediaAssetDto) => update((c) => ({ ...c, media: c.media.filter((m) => m.id !== asset.id) }));
   const move = (index: number, by: -1 | 1) =>
@@ -210,10 +224,18 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
           )}
           {content.media.some((m) => m.missing) && <p className="text-small text-destructive">{COMPOSER_COPY.missing}</p>}
           {shapeLine(content.media) && <p className="text-small text-muted-foreground">{shapeLine(content.media)}</p>}
-          <Button type="button" variant="outline" onClick={() => setPicking(true)}>
-            <Icon name="add-photo" className="mr-1" />
-            {COMPOSER_COPY.addPictures}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => setPicking(true)}>
+              <Icon name="add-photo" className="mr-1" />
+              {COMPOSER_COPY.addPictures}
+            </Button>
+            <PostPictureMaker
+              orgId={orgId}
+              flush={draft.flush}
+              full={content.media.length >= POST_MEDIA_MAX}
+              onMade={(made) => update((c) => (c.media.some((m) => m.id === made.id) ? c : { ...c, media: [...c.media, made] }))}
+            />
+          </div>
           <MediaLibraryPicker
             orgId={orgId}
             open={picking}
@@ -269,7 +291,18 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
               <Label htmlFor={captionId} className="text-title">
                 {COMPOSER_COPY.caption}
               </Label>
+              <CaptionWriter
+                orgId={orgId}
+                flush={draft.flush}
+                hasProducts={content.products.length > 0}
+                caption={content.caption}
+                onCaption={captionWritten}
+                onWriting={setWriting}
+              />
+              {writing && <Skeleton className="h-24 w-full" />}
               <Textarea
+                ref={captionBox}
+                hidden={writing}
                 id={captionId}
                 value={content.caption}
                 onChange={(event) => update((c) => ({ ...c, caption: event.target.value }))}
@@ -279,6 +312,7 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
                 aria-invalid={problem("caption") ? true : undefined}
                 aria-describedby={problem("caption") ? `${captionId}-error` : undefined}
               />
+              <CaptionPriceNote orgId={orgId} postId={initial?.post.id ?? null} caption={content.caption} flush={draft.flush} adopt={draft.adopt} />
               {captionCounter(content.caption) && <p className="text-caption tabular-nums text-muted-foreground">{captionCounter(content.caption)}</p>}
               {problem("caption") && (
                 <p id={`${captionId}-error`} className="text-small text-destructive">

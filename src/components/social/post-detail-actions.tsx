@@ -8,11 +8,12 @@ import { Icon } from "@/components/ui/icon";
 import { HANDOFF_WIDE, HandoffSheet } from "@/components/shared/overlays/handoff-sheet";
 import { POST_DESTINATION_STATE, POST_STATE, type PostDestinationDTO, type PostState } from "@server/social/post.types";
 import { ROUTES } from "@server/shared/routes";
-import { PostReleaseControls } from "./post-release-controls";
+import { CAPTION_COPY } from "@server/content/caption.types";
+import { PostReleaseControls, PostScheduleSheet } from "./post-release-controls";
 import { isRetrying, republishableFrom } from "./post-view";
-import { DESTINATION_COPY, PLACE_COPY, POST_DETAIL_COPY, POSTS_COPY } from "./social-copy";
+import { CAPTION_WRITER_COPY, DESTINATION_COPY, PLACE_COPY, POST_DETAIL_COPY, POSTS_COPY } from "./social-copy";
 import { usePostCommands } from "./usePostCommands";
-import { usePostRelease } from "./usePostRelease";
+import { keyOf, usePostRelease } from "./usePostRelease";
 
 interface DestinationActionsProps {
   orgId: string;
@@ -21,10 +22,13 @@ interface DestinationActionsProps {
   connected: boolean;
   /** Waiting places are released only from Saved, a failed one from a done or saved post (Q20, Q22). */
   postState: PostState;
+  /** The caption's stale price, for the Publish as is sheet (ai-images/social-posts journey 5). */
+  price: { was: string; now: string } | null;
 }
 
 /** One place's action on the post detail (ux.md "A destination on the post detail"). */
-export function PostDestinationActions({ orgId, postId, destination: d, connected, postState }: DestinationActionsProps) {
+export function PostDestinationActions({ orgId, postId, destination: d, connected, postState, price }: DestinationActionsProps) {
+  const [confirming, setConfirming] = useState(false);
   const saved = postState === POST_STATE.SAVED;
   const { release, pendingKey } = usePostRelease(orgId);
   const { updatePrice } = usePostCommands(orgId, postId);
@@ -58,7 +62,38 @@ export function PostDestinationActions({ orgId, postId, destination: d, connecte
           <Button size="sm" pending={updatePrice.isLoading} onClick={() => void updatePrice.mutate().catch(() => undefined)}>
             {POST_DETAIL_COPY.updatePrice}
           </Button>
-          <PostReleaseControls ids={ids} release={release} pendingKey={pendingKey} nowLabel={POST_DETAIL_COPY.publishAsIs} asIs scheduleLabel={POST_DETAIL_COPY.schedule} />
+          {price ? (
+            <HandoffSheet
+              open={confirming}
+              onOpenChange={setConfirming}
+              wide={HANDOFF_WIDE.POPOVER}
+              title={CAPTION_WRITER_COPY.publishAsIsTitle(price.was, price.now)}
+              closeLabel={CAPTION_WRITER_COPY.notNow}
+              trigger={
+                <Button size="sm" variant="outline">
+                  {CAPTION_WRITER_COPY.publishAsIs}
+                </Button>
+              }
+            >
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="outline"
+                  pending={pendingKey === keyOf({ ids, at: null, asIs: true })}
+                  onClick={() => void release({ ids, at: null, asIs: true }).then((ok) => ok && setConfirming(false))}
+                >
+                  {CAPTION_WRITER_COPY.publishAsIs}
+                </Button>
+                <Button pending={updatePrice.isLoading} onClick={() => void updatePrice.mutate().then(() => setConfirming(false)).catch(() => undefined)}>
+                  {CAPTION_WRITER_COPY.updatePrice}
+                </Button>
+              </div>
+            </HandoffSheet>
+          ) : null}
+          {price ? (
+            <PostScheduleSheet ids={ids} release={release} pendingKey={pendingKey} label={POST_DETAIL_COPY.schedule} asIs />
+          ) : (
+            <PostReleaseControls ids={ids} release={release} pendingKey={pendingKey} nowLabel={POST_DETAIL_COPY.publishAsIs} asIs scheduleLabel={POST_DETAIL_COPY.schedule} />
+          )}
         </div>
       );
     case POST_DESTINATION_STATE.PUBLISHED:
@@ -131,6 +166,32 @@ export function PostMenu({ orgId, postId, editable, cancellable }: { orgId: stri
             </Button>
           </div>
         </HandoffSheet>
+      )}
+    </div>
+  );
+}
+
+/** The note a post still to go out shows when its caption's price changed (ai-images/social-posts journey 5, Q52). */
+export function PostPriceNote({ orgId, postId, price, editable }: { orgId: string; postId: string; price: { was: string; now: string; rewritable: boolean }; editable: boolean }) {
+  const { updateCaption } = usePostCommands(orgId, postId);
+  return (
+    <div className="space-y-2 rounded-field bg-warning/10 p-3 text-small">
+      <p>{CAPTION_WRITER_COPY.priceNote(price.was, price.now)}</p>
+      {price.rewritable ? (
+        <Button size="sm" pending={updateCaption.isLoading} onClick={() => void updateCaption.mutate().catch(() => undefined)}>
+          {CAPTION_WRITER_COPY.updatePrice}
+        </Button>
+      ) : (
+        <>
+          <p className="font-semibold">{CAPTION_COPY.writeAgain}</p>
+          {editable && (
+            <Button asChild size="sm" variant="outline">
+              <Link href={ROUTES.org.editPost(orgId, postId)} prefetch={false}>
+                {POST_DETAIL_COPY.edit}
+              </Link>
+            </Button>
+          )}
+        </>
       )}
     </div>
   );

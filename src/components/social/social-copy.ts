@@ -180,6 +180,28 @@ export const COMPOSER_COPY = {
   posted: "Posted.",
   scheduledFor: (when: string) => `Scheduled for ${when}.`,
   pickedTime: (when: string) => when,
+  makePicture: "Make a picture",
+  couldNotOpen: "Couldn't open that just now. Try again.",
+} as const;
+
+/** Write a caption and the price-changed note (ai-images/social-posts ux.md journeys 4, 5; copy deck). */
+export const CAPTION_WRITER_COPY = {
+  write: "Write a caption",
+  writing: "Writing…",
+  writeAgain: "Write again",
+  languages: "Caption language",
+  language: { en: "English", hi: "Hindi", both: "Both" },
+  failed: "Couldn't write a caption. Try again.",
+  replaceTitle: "Replace your caption?",
+  replace: "Replace",
+  addBelow: "Add below",
+  keepCaption: "Keep my caption",
+  notNow: "Not now",
+  priceNote: (was: string, now: string) => `The price in your caption is ${was}; it's now ${now}.`,
+  updatePrice: "Update price",
+  updated: "Caption updated.",
+  publishAsIsTitle: (was: string, now: string) => `Publish with ${was} in the caption? The product is now ${now}.`,
+  publishAsIs: "Publish as is",
 } as const;
 
 /** The post detail (ux.md "Post detail", "Cancel sheet"). */

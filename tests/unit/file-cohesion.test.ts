@@ -41,6 +41,13 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "src/components/social/post-ai-tools.tsx": {
+    domains: ["content", "social", "subscriptions"],
+    why:
+      "Make a picture is Improve with AI's window (content) opened from a post (social) and locked behind Image " +
+      "enhancement (subscriptions), as every Improve entry is (ai-images/social-posts Q56). Each is one import of that " +
+      "domain's component or constant; the state stays in the hooks beside it.",
+  },
   "server/notifications/still-open.registry.ts": {
     domains: ["channels", "inbox", "social"],
     why:

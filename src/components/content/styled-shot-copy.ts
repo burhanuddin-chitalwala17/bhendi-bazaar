@@ -65,4 +65,13 @@ export const STYLED_SHOT_COPY = {
   photoReplaced: "Photo replaced",
   couldNotStart: "The picture could not be asked for just now. Nothing was charged.",
   couldNotCheck: "We lost track of this picture. If it was made, it is in your library.",
+  /** Opened from the post composer (ai-images/social-posts ux.md journeys 1, 2). */
+  social: {
+    examples: ["Worn on a Mumbai street, festive", "Flat lay with marigolds", "On a café table, morning light"],
+    addWords: "Add words",
+    yourWords: "Your words",
+    yourWordsLabel: "Your words on the picture",
+    checkingWords: "Checking the words on your picture…",
+    needsPicture: "Add a picture to follow first",
+  },
 } as const;
