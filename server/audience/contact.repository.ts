@@ -144,6 +144,12 @@ export const contactRepository = {
     return db.contact.findFirst({ where: { id: contactId, orgId }, select: { phoneE164: true, bsuid: true } });
   },
 
+  /** The names of the shop's own contacts among these ids; another shop's are absent. */
+  async names(orgId: string, contactIds: string[]): Promise<Map<string, string | null>> {
+    const rows = await prisma.contact.findMany({ where: { orgId, id: { in: contactIds } }, select: { id: true, name: true } });
+    return new Map(rows.map((r) => [r.id, r.name]));
+  },
+
   /** Where email reaches the shop's contact; null when it has none or is not the shop's. */
   async emailAddress(orgId: string, contactId: string, db: Db = prisma): Promise<string | null> {
     const row = await db.contact.findFirst({ where: { id: contactId, orgId }, select: { email: true } });

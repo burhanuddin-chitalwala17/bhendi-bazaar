@@ -71,7 +71,7 @@ whatsapp-campaigns D2, read again at every call; each send still asks `may`. **`
 **`ListReach`** `{ mayReceive (those ids), notOptedIn, stopped }` for the campaign review (whatsapp-campaigns R2, Q5);
 a filter list's rest is always 0. A filter reads checkout's
 **`shopBuyersService.keys(orgId, { categoryIds?, since? })`** and wishlist's **`saverKeys(orgId)`** (identity's
-**`profileService.reachOf(userIds)`**): `{ phones (E.164), emails (lower-cased) }`, nothing else (Q29).
+**`profileService.reachOf(userIds)`**): `{ phones (E.164), emails (lower-cased) }`, nothing else (Q29). **`audienceService.namesOf(orgId, contactIds)`** answers a `Map` of the shop's own contacts to their name (or null), for a campaign's customer-name blank.
 
 **Files** (unit 4; `contact-import.types.ts`, `contactImportService` in `contact-import.service.ts`; D3, Q15, Q30).
 `POST /api/org/[orgId]/audience/imports/preview` and `…/imports` take a multipart `file` (.csv/.xlsx, read by catalog's

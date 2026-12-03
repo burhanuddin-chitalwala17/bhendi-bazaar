@@ -77,3 +77,13 @@ qualify than `count`, when not connected or the limit step is unanswered. `CAMPA
 STOPPED, DONE, LATE, CANCELLED; `RECIPIENT_STATE`: PENDING, SENT, SKIPPED, FAILED, NOT_SENT. Routes `POST
 /api/org/[orgId]/campaigns`, `PATCH …/campaigns/[id]`, `POST …/[id]/review`, `…/[id]/send`, `…/[id]/schedule`
 (`src/lib/validation/schemas/campaign.schema.ts`).
+
+The run (unit 2, D4, Q3, Q13, Q21): `campaigns.run` claims recipients PENDING → SENT, 20 at a time, under the campaign's
+row lock, never past `confirmedCount` (SENT and held count), then asks `deliverByWhatsApp` (purpose MARKETING, `sourceRef`
+`campaign:<id>`, `idempotencyKey` `campaign:<id>:<contactId>`); a skip or hold is SKIPPED with the port's reason and
+send id. Those left once the count is reached are NOT_SENT `CONFIRMED_REACHED`; a stop or cancel marks them NOT_SENT
+`STOPPED` or `CANCELLED` (`NOT_SENT_REASON`); a claim a crash left unanswered becomes what its send was, or NOT_SENT.
+`whatsAppSendService.earlier(orgId, idempotencyKey)` answers an earlier call's `DeliverAnswer` or null, writing nothing. A scheduled run more than six hours past its minute turns LATE.
+`campaignService.stop(orgId, id, actorId)` (SENDING only), `cancel` (DRAFT, SCHEDULED, LATE) and `sendLate` (LATE →
+SENDING, a new run) answer `CampaignDTO`, 409 otherwise. Routes `POST …/[id]/stop`, `…/[id]/cancel`, `…/[id]/resume`,
+no body.

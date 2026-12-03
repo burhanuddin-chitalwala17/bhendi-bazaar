@@ -11,6 +11,7 @@ import {
   EDITABLE_STATES,
   MAX_CAMPAIGN_PRODUCTS,
   MAX_RECIPIENTS,
+  NOT_SENT_REASON,
   type CampaignConfirmInput,
   type CampaignDraftInput,
   type CampaignDTO,
@@ -118,6 +119,35 @@ export const campaignService = {
       });
       if (!moved) throw new ConflictError(CAMPAIGN_COPY.changed);
       await enqueue(tx, campaignRunSpec, { orgId, campaignId: id, version: input.version + 1 }, scheduledAt ? { startAfter: scheduledAt } : {});
+    });
+    return dto(await found(orgId, id));
+  },
+
+  /** Stop while sending (R5, A3): those not yet sent are marked NOT_SENT and never charged. */
+  async stop(orgId: string, id: string, actorId: string): Promise<CampaignDTO> {
+    await found(orgId, id);
+    if (!(await campaignRepository.end(orgId, id, [CAMPAIGN_STATE.SENDING], CAMPAIGN_STATE.STOPPED, NOT_SENT_REASON.STOPPED, actorId))) {
+      throw new ConflictError(CAMPAIGN_COPY.notSending);
+    }
+    return dto(await found(orgId, id));
+  },
+
+  /** Cancel before it starts, or when it waits late (Q13); its queued run then finds it ended. */
+  async cancel(orgId: string, id: string, actorId: string): Promise<CampaignDTO> {
+    await found(orgId, id);
+    const from = [CAMPAIGN_STATE.DRAFT, CAMPAIGN_STATE.SCHEDULED, CAMPAIGN_STATE.LATE];
+    if (!(await campaignRepository.end(orgId, id, from, CAMPAIGN_STATE.CANCELLED, NOT_SENT_REASON.CANCELLED, actorId))) {
+      throw new ConflictError(CAMPAIGN_COPY.notCancellable);
+    }
+    return dto(await found(orgId, id));
+  },
+
+  /** Send now on a late campaign (ux.md journey 6): each send re-checks consent and how often, to no more than confirmed (Q3). */
+  async sendLate(orgId: string, id: string, actorId: string): Promise<CampaignDTO> {
+    const campaign = await found(orgId, id);
+    await prisma.$transaction(async (tx) => {
+      if (!(await campaignRepository.resumeLate(tx, orgId, id, campaign.version, actorId))) throw new ConflictError(CAMPAIGN_COPY.notLate);
+      await enqueue(tx, campaignRunSpec, { orgId, campaignId: id, version: campaign.version });
     });
     return dto(await found(orgId, id));
   },

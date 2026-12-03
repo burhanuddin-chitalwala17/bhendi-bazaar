@@ -138,6 +138,11 @@ export const audienceService = {
     return contactRepository.whatsAppAddress(orgId, contactId);
   },
 
+  /** What each of the shop's contacts is called, for a send's customer-name blank (whatsapp-campaigns Q5). */
+  async namesOf(orgId: string, contactIds: string[]): Promise<Map<string, string | null>> {
+    return contactRepository.names(orgId, contactIds);
+  },
+
   /** The shop's contact for an order's buyer, by the email the order event names (order-updates D3); null when none. */
   async contactByEmail(orgId: string, email: string): Promise<{ id: string; name: string | null } | null> {
     return contactRepository.byEmail(orgId, email);

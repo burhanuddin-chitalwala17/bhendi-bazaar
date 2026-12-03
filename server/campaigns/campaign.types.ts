@@ -24,6 +24,23 @@ export const RECIPIENT_STATE = {
 } as const;
 export type RecipientState = (typeof RECIPIENT_STATE)[keyof typeof RECIPIENT_STATE];
 
+/** Why a confirmed person was not sent to (D4, A3); never charged. */
+export const NOT_SENT_REASON = {
+  STOPPED: "STOPPED",
+  CANCELLED: "CANCELLED",
+  /** As many as the shop confirmed were sent before them (Q3). */
+  CONFIRMED_REACHED: "CONFIRMED_REACHED",
+} as const;
+export type NotSentReason = (typeof NOT_SENT_REASON)[keyof typeof NOT_SENT_REASON];
+
+export const RECIPIENT_FAIL_REASON = {
+  /** The contact is no longer the shop's. */
+  NOT_A_CONTACT: "NOT_A_CONTACT",
+} as const;
+
+/** A campaign due this long ago waits for the shop instead of going (Q13). */
+export const LATE_AFTER_MS = 6 * 3_600_000;
+
 /** A multi-product message carries at most this many (R1, Q1). */
 export const MAX_CAMPAIGN_PRODUCTS = 30;
 /** One snapshot statement's ceiling (D3). */
@@ -99,4 +116,9 @@ export const CAMPAIGN_COPY = {
   countChanged: "More people qualify than you reviewed. Review it again.",
   notEditable: "This campaign has started and can't be changed.",
   tooMany: "A campaign can go to at most 100,000 people.",
+  notSending: "This campaign isn't sending.",
+  notCancellable: "This campaign has started. Stop it instead.",
+  notLate: "This campaign isn't waiting to be sent.",
+  /** A customer with no name on file is greeted so: "Hi there!" (whatsapp-campaigns Q21). */
+  customerNameFallback: "there",
 } as const;

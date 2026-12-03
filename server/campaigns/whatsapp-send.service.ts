@@ -134,6 +134,12 @@ export const whatsAppSendService = {
     }
   },
 
+  /** The answer an earlier call with this key got, or null when none was made; writes nothing. */
+  async earlier(orgId: string, idempotencyKey: string): Promise<DeliverAnswer | null> {
+    const row = await whatsAppSendRepository.byKey(orgId, idempotencyKey);
+    return row ? answerOf(row) : null;
+  },
+
   /**
    * Withdraws a held send whose message went by email instead, so Send held never repeats it (hub-marketing D1, Q3).
    * False when a release moved it first.

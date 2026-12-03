@@ -2,7 +2,7 @@ import { apiRequest } from "@/lib/api-client";
 import type { CampaignDraftBody } from "@/lib/validation/schemas/campaign.schema";
 import type { CampaignDTO, CampaignReviewDTO } from "@server/campaigns/campaign.types";
 
-/** The campaign editor's calls (whatsapp-campaigns R1–R3): save the draft, review it, send or schedule what was reviewed. */
+/** The campaign editor's calls (whatsapp-campaigns R1–R3, R5): save the draft, review it, send or schedule what was reviewed, stop, cancel, send a late one. */
 export const campaignsApiClient = {
   create(orgId: string, body: CampaignDraftBody) {
     return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns`, { method: "POST", body });
@@ -19,5 +19,15 @@ export const campaignsApiClient = {
   },
   schedule(orgId: string, id: string, body: { version: number; count: number }) {
     return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns/${id}/schedule`, { method: "POST", body });
+  },
+  stop(orgId: string, id: string) {
+    return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns/${id}/stop`, { method: "POST" });
+  },
+  cancel(orgId: string, id: string) {
+    return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns/${id}/cancel`, { method: "POST" });
+  },
+  /** Send now on a late campaign (ux.md journey 6). */
+  resume(orgId: string, id: string) {
+    return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns/${id}/resume`, { method: "POST" });
   },
 };

@@ -39,6 +39,10 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 - **A campaign is confirmed once, at the version and count the shop reviewed** (whatsapp-campaigns D3, Q3): the state
   change, the recipient snapshot and the run job commit in one transaction; more qualifying than the button showed is
   refused, and the run never sends to more than `confirmedCount`.
+- **A campaign's run claims before it sends** (whatsapp-campaigns D4, Q21): recipients PENDING → SENT, 20 at a time,
+  under the campaign's row lock and never past `confirmedCount`, then `deliverByWhatsApp` with a key per (campaign,
+  contact), so a crash resumes from the rows and repeats no one. Stop and cancel turn PENDING to NOT_SENT in their own
+  transaction: only a batch already claimed goes after them.
 
 ## Structure
 | Path | Holds |
@@ -49,7 +53,7 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `whatsapp-send.service.ts` | `deliverByWhatsApp`, `whatsAppCounts`, `sendHeld`, `withdrawHeld`, `spendThisMonth` |
 | `marketing-email.service.ts` | `admit`: a marketing email's consent and its touch under the same how-often rule (hub-marketing D2) |
 | `whatsapp-delivery.service.ts`, `wa-send.job.ts` | The send job's step for one row, Meta's statuses matched by our row id, and settlement (D2) |
-| `campaigns.jobs.ts` | The worker's registrations: the send job, `campaigns.submit-starters`, the `message-status` and `template-status` sinks |
+| `campaigns.jobs.ts` | The worker's registrations: the send job, the campaign run, `campaigns.submit-starters`, the `message-status` and `template-status` sinks |
 | `templates.ts` | What a template may be (Q5), Meta's shape with named blanks (Q22), Meta's words in ours, and the starter set: pure |
 | `whatsapp-template.service.ts` | `list`, `create`, `archive`, `reconcile` (starters and the daily look), `statuses`, `approvedFor` |
 | `whatsapp-template.repository.ts` | The one writer of `WhatsAppTemplate` |
@@ -60,7 +64,7 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `whatsapp-send.repository.ts` | The one writer of `WhatsAppSend` |
 | `marketing-touch.repository.ts` | The one writer of `MarketingTouch` |
 | `campaign.types.ts` | A campaign's states, its draft, review and words (whatsapp-campaigns D1) |
-| `campaign.service.ts` | `list`, `get`, `create`, `edit`, `review`, `confirm`: a draft to a snapshot and its run job (D2, D3) |
+| `campaign.service.ts` | `list`, `get`, `create`, `edit`, `review`, `confirm`, `stop`, `cancel`, `sendLate`: a draft to a snapshot and its run job (D2, D3, Q13) |
 | `campaign-review.service.ts` | `evaluate`: the list read now, skips by reason, the estimate against the month (D2, Q5) |
-| `campaign-run.job.ts` | `campaigns.run`'s spec; its handler is whatsapp-campaigns unit 2 |
+| `campaign-run.job.ts`, `campaign-run.service.ts` | `campaigns.run`'s spec and its run: late, claim, send, finish (D4) |
 | `campaign.repository.ts` | The one writer of `Campaign` and `CampaignRecipient` |
