@@ -1,6 +1,6 @@
 # Contracts — audience
 
-- **Verified:** 2026-12-03
+- **Verified:** 2026-12-04
 - **Covers:** `server/audience/*.types.ts`
 
 The audience shapes other domains call. Rules, the error envelope and pagination are in
@@ -57,3 +57,16 @@ that shop and for `PLATFORM_SENDER` on WhatsApp (when the phone is valid) and em
 `CHECKOUT_BOX`, evidence `{ orderId, version }`; a STOP recorded since `tickedAt` is left standing, and a repeat changes nothing. A YES carrying the shop's
 code (**`audienceService.storeButtonText(code)`**; **`storeButton(orgId)`** answers the connected number's `wa.me`
 digits and that text, or null), as the store page's "Get offers on WhatsApp" pre-fills it (Q10), is recorded with source `STORE_BUTTON`.
+
+**Lists** (unit 3; `server/audience/contact-list.types.ts`, `contactListService` in `contact-list.service.ts`; D4,
+Q17, Q21). A **`ContactList`** is `FILTER` (a **`ListFilter`**: `categoryIds` bought from, `wishlisted`,
+`orderedWithinDays`, combined with AND) or `PICKED` (its `ContactListMember`s, the shop's own contacts only, at most
+`MAX_PICKED` per call). Every count and read is of members **opted in on WhatsApp now** (Q17).
+**`lists(orgId)`** answers **`ContactListDTO[]`** (`optedIn`; `picked`, null for a filter list). **`countFilter`**,
+**`createFilter`**, **`createPicked(orgId, name, ListSelection)`** and **`addToList`** (404 for another shop's or a
+filter list) back `POST /api/org/[orgId]/audience/lists`, `…/lists/count` and `…/lists/[id]/members`
+(`src/lib/validation/schemas/audience-list.schema.ts`); a **`ListSelection`** is `contactIds` or the page's
+`chip`/`q`, resolved on the server. **`listMembersMayReceive(orgId, listId)`** answers the contact ids for
+whatsapp-campaigns D2, read again at every call; each send still asks `may`. A filter reads checkout's
+**`shopBuyersService.keys(orgId, { categoryIds?, since? })`** and wishlist's **`saverKeys(orgId)`** (identity's
+**`profileService.reachOf(userIds)`**): `{ phones (E.164), emails (lower-cased) }`, nothing else (Q29).

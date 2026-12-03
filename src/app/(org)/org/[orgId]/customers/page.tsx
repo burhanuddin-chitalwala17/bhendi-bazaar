@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/shared/states/ErrorState";
 import { PlanBanner } from "@/components/subscriptions/plan-banner";
 import { Input } from "@/components/ui/input";
 import { ContactList } from "@/components/audience/contact-list";
+import { CustomersTabs } from "@/components/audience/customers-tabs";
 import { AUDIENCE_COPY } from "@/components/audience/audience-copy";
 import { audienceDAL } from "@/data-access-layer/org/audience.dal";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
@@ -23,7 +24,7 @@ const positive = (raw: string | undefined) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** Customers → Audience (social-selling/audience ux.md journey 1, R1, R6, R7). Lists and Campaigns come in later units. */
+/** Customers → Audience (social-selling/audience ux.md journey 1, R1, R6, R7). Lists has its own route; Campaigns comes later. */
 export default async function CustomersPage({ params, searchParams }: { params: Promise<{ orgId: string }>; searchParams: SearchParams }) {
   const { orgId } = await params;
   const scope = await requireOrgMember(orgId);
@@ -34,7 +35,12 @@ export default async function CustomersPage({ params, searchParams }: { params: 
   const size = positive(one(raw.size));
   const pageSize = size && (PAGE_SIZE_OPTIONS as readonly number[]).includes(size) ? size : AUDIENCE_PAGE_SIZE;
 
-  const header = <PageHeader help="customers" title={AUDIENCE_COPY.title} />;
+  const header = (
+    <>
+      <PageHeader help="customers" title={AUDIENCE_COPY.title} />
+      <CustomersTabs orgId={scope.orgId} current="audience" />
+    </>
+  );
 
   // Without Social selling the screen stays, under its lock (ux-patterns §8).
   if (!scope.features.socialSelling) {
@@ -57,7 +63,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
     );
   }
 
-  const { figures, phoneContacts, page } = view;
+  const { figures, phoneContacts, page, pickedLists } = view;
   const empty = q
     ? { title: AUDIENCE_COPY.chips[chip], description: AUDIENCE_COPY.emptySearch }
     : { title: AUDIENCE_COPY.chips[chip], description: chip === AUDIENCE_CHIP.OPTED_IN ? AUDIENCE_COPY.emptyOptedIn : AUDIENCE_COPY.emptyChip };
@@ -83,7 +89,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
             current={chip}
             tabs={Object.values(AUDIENCE_CHIP).map((key) => ({ key, label: AUDIENCE_COPY.chips[key], href: ROUTES.org.customers(scope.orgId, { chip: key === AUDIENCE_CHIP.ALL ? undefined : key, q }) }))}
           />
-          <ContactList key={`${chip}:${q ?? ""}`} orgId={scope.orgId} chip={chip} q={q} page={page} empty={empty} />
+          <ContactList key={`${chip}:${q ?? ""}`} orgId={scope.orgId} chip={chip} q={q} page={page} empty={empty} pickedLists={pickedLists} />
         </>
       )}
     </div>

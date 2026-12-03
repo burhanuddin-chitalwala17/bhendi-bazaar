@@ -887,6 +887,7 @@ model Org {
   channelConnections ChannelConnection[]
   ticketNeeds        TicketNeed[]
   contacts           Contact[]
+  contactLists       ContactList[]
   posts              Post[]
   conversations      Conversation[]
   checkoutLinks      CheckoutLink[]
@@ -2926,6 +2927,7 @@ model Contact {
   consents         Consent[]
   whatsAppSends    WhatsAppSend[]
   marketingTouches MarketingTouch[]
+  listMemberships  ContactListMember[]
 
   // Also (orgId, lower(name)) in the migration, for the Audience page's search.
   @@unique([orgId, bsuid])
@@ -2972,6 +2974,39 @@ model Consent {
 
   @@id([contactId, sender, channel])
   @@index([sender, channel, state])
+}
+
+/// A shop's named list (audience D4, Q17, Q21): a saved filter counted live, or the contacts it picked.
+/// Never a copy of who may be messaged: only opted-in members are counted or sent to, at use.
+model ContactList {
+  id        String   @id @default(cuid())
+  orgId     String
+  org       Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name      String
+  /// `CONTACT_LIST_KIND`: FILTER, PICKED.
+  kind      String
+  /// `ListFilter` for a FILTER list; null for a PICKED one.
+  filter    Json?
+  /// Bumped on every change to who is in it, so a campaign can tell its list moved.
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members ContactListMember[]
+
+  @@index([orgId, createdAt])
+}
+
+/// Who a PICKED list holds (audience Q21). A contact deleted goes with its memberships.
+model ContactListMember {
+  listId    String
+  list      ContactList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  contactId String
+  contact   Contact     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  addedAt   DateTime    @default(now())
+
+  @@id([listId, contactId])
+  @@index([contactId])
 }
 
 /// What a deletion request leaves (consent-core D6, Q10): that this phone stopped this sender on this

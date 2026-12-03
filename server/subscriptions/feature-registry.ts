@@ -28,6 +28,9 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/brands": { core: FREE },
 
   "POST /api/org/[orgId]/audience/contacts/[id]/number": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/audience/lists": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/audience/lists/count": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/audience/lists/[id]/members": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/inbox/conversations/[id]/support-share": { feature: FEATURE.SOCIAL_SELLING },
   "DELETE /api/org/[orgId]/inbox/conversations/[id]/support-share": { core: "Stopping a share is the shop's privacy, whatever the plan (inbox-core R14)." },
   "GET /api/org/[orgId]/inbox/privacy": { core: "Who has opened a shop's chats is its to see whatever the plan (inbox-core R14)." },

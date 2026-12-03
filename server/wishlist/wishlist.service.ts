@@ -2,6 +2,7 @@ import { wishlistRepository } from "@server/wishlist/wishlist.repository";
 import type { WishlistProduct } from "@server/wishlist/wishlist.types";
 import { NotFoundError } from "@server/shared/domain-error";
 import { productService } from "@server/catalog/product.service";
+import { profileService } from "@server/identity/profile.service";
 
 /**
  * Wishlist service — saving a product, forgetting one, and reading the set back.
@@ -33,6 +34,11 @@ export class WishlistService {
    */
   async listSavedProductIds(orgId?: string): Promise<string[]> {
     return await wishlistRepository.listSavedProductIds(orgId);
+  }
+
+  /** The numbers and emails of accounts that saved any of the shop's products (audience "Wishlisted", Q17). */
+  async saverKeys(orgId: string): Promise<{ phones: string[]; emails: string[] }> {
+    return profileService.reachOf(await wishlistRepository.userIdsSavingFromOrg(orgId));
   }
 
   /**

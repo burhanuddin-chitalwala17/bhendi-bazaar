@@ -19,7 +19,7 @@ import {
 type Db = Prisma.TransactionClient | typeof prisma;
 
 /** A shop's contacts under one chip and search (audience R1): its own consents only, as sender. */
-function audienceWhere(orgId: string, chip: AudienceChip, q?: string): Prisma.ContactWhereInput {
+export function audienceWhere(orgId: string, chip: AudienceChip, q?: string): Prisma.ContactWhereInput {
   const mine = { sender: orgId };
   const where: Prisma.ContactWhereInput[] = [{ orgId }];
   if (chip === AUDIENCE_CHIP.OPTED_IN) where.push({ consents: { some: { ...mine, state: CONSENT_STATE.OPTED_IN } } });
@@ -69,6 +69,16 @@ export const contactRepository = {
   /** How many of the shop's contacts it may message on one channel (audience R1). */
   async countOptedIn(orgId: string, channel: ConsentChannel): Promise<number> {
     return prisma.contact.count({ where: { orgId, consents: { some: { sender: orgId, channel, state: CONSENT_STATE.OPTED_IN } } } });
+  },
+
+  /** A list's members under its conditions (D4): how many, and who, for its count and for campaigns. */
+  async countWhere(where: Prisma.ContactWhereInput): Promise<number> {
+    return prisma.contact.count({ where });
+  },
+
+  async idsWhere(where: Prisma.ContactWhereInput, take?: number): Promise<string[]> {
+    const rows = await prisma.contact.findMany({ where, select: { id: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take });
+    return rows.map((r) => r.id);
   },
 
   async countFor(orgId: string): Promise<number> {

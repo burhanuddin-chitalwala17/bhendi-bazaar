@@ -8,6 +8,7 @@ export const AUDIENCE_COPY = {
   title: "Customers",
   tabsLabel: "Customers",
   tabAudience: "Audience",
+  tabLists: "Lists",
   figures: (whatsapp: number, email: number) => `${formatCount(whatsapp)} can get offers on WhatsApp · ${formatCount(email)} by email`,
   chipsLabel: "Show",
   chips: {
@@ -82,3 +83,39 @@ const HISTORY_SOURCE: Record<ConsentSource, (change: "OPT_IN" | "STOP") => strin
 
 export const historySource = (source: ConsentSource, change: "OPT_IN" | "STOP") => HISTORY_SOURCE[source](change);
 export const historyChange = (change: "OPT_IN" | "STOP") => (change === "STOP" ? CONSENT_WORD.STOPPED : CONSENT_WORD.OPTED_IN);
+
+/** Lists (ux.md journey 4, copy deck; Q29-Q31 for the words building added). */
+export const LISTS_COPY = {
+  newList: "New list",
+  newFromThese: "New list from these",
+  addToList: "Add to list",
+  saveList: "Save list",
+  saving: "Saving…",
+  cancel: "Cancel",
+  name: "Name",
+  namePlaceholder: "Eid buyers",
+  boughtFrom: "Bought from",
+  anyCategory: "Any category",
+  wishlisted: "Wishlisted",
+  orderedWithin: "Ordered in the last",
+  anyTime: "Any time",
+  days: (n: number) => `${formatCount(n)} days`,
+  orderedInLast: (n: number) => `Ordered in the last ${formatCount(n)} days`,
+  optedIn: (n: number) => `${formatCount(n)} opted in`,
+  optedInOf: (optedIn: number, picked: number) => `${formatCount(optedIn)} opted in of ${formatCount(picked)}`,
+  optedInColumn: "Opted in",
+  counting: "Counting…",
+  countFailed: "We couldn't count this list.",
+  onlyOptedIn: "Only people opted in on WhatsApp are counted or sent to.",
+  everyoneOptedIn: "Everyone opted in on WhatsApp",
+  picked: (n: number) => `Picked · ${formatCount(n)}`,
+  selected: "selected",
+  selectAll: (n: number) => `Select all ${formatCount(n)}`,
+  pickList: "Add to which list?",
+  noPickedLists: "No picked lists yet. Use New list from these.",
+  empty: "No lists yet.",
+  emptyHint: "Make one by filter here, or tick people on Audience.",
+  listsLabel: "Lists",
+  loadError: "We couldn't load your lists.",
+  saveFailed: "We couldn't save the list. Try again.",
+} as const;

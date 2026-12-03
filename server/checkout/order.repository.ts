@@ -179,6 +179,24 @@ export class OrderRepository {
   }
 
   /**
+   * The delivery snapshots of paid orders carrying the shop's products, optionally in some categories
+   * and since a time (audience Q17). Read as `countPaidForOrg` counts: neither expired nor cancelled.
+   */
+  async buyerAddressesForOrg(orgId: string, criteria: { categoryIds?: string[]; since?: Date }): Promise<unknown[]> {
+    const product = criteria.categoryIds?.length ? { orgId, categoryId: { in: criteria.categoryIds } } : { orgId };
+    const rows = await prisma.order.findMany({
+      where: {
+        paymentStatus: PAYMENT_STATUS.PAID,
+        status: { notIn: [ORDER_STATUS.EXPIRED, ORDER_STATUS.CANCELLED] },
+        ...(criteria.since ? { paidAt: { gte: criteria.since } } : {}),
+        items: { some: { product } },
+      },
+      select: { address: true },
+    });
+    return rows.map((row) => row.address);
+  }
+
+  /**
    * Find order by ID
    */
   async findById(orderId: string) {

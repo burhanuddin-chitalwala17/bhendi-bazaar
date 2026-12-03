@@ -112,6 +112,7 @@ export const ROUTES = {
       }).toString();
       return `/org/${orgId}/customers${query ? `?${query}` : ""}`;
     },
+    customerLists: (orgId: Id) => `/org/${orgId}/customers/lists`,
     customerContact: (orgId: Id, contactId: Id, allHistory = false) => `/org/${orgId}/customers/contacts/${contactId}${allHistory ? "?history=all" : ""}`,
     inboxThread: (orgId: Id, conversationId: Id) => `/org/${orgId}/inbox/${conversationId}`,
     /** The Inbox's settings; `tab` "auto-replies" opens Auto-replies (enquiry-autoreplies ux). */

@@ -1,19 +1,28 @@
 import { audienceView } from "@server/audience/audience-view.service";
 import type { AudienceFiguresDTO, ContactDetailDTO, ContactPageDTO, ContactPageQuery, PhoneContactsDTO } from "@server/audience/audience-view.types";
+import { contactListService } from "@server/audience/contact-list.service";
+import type { ContactListDTO } from "@server/audience/contact-list.types";
+import { categoryService } from "@server/catalog/category.service";
 import { isDomainError } from "@server/shared/domain-error";
 
 export interface AudienceOverview {
   figures: AudienceFiguresDTO;
   phoneContacts: PhoneContactsDTO | null;
   page: ContactPageDTO;
+  pickedLists: { id: string; name: string }[];
 }
 
 /** What the Customers pages read (social-selling/audience unit 1). A failed read is the page's ErrorState. */
 export const audienceDAL = {
   async overview(orgId: string, query: ContactPageQuery): Promise<AudienceOverview | null> {
     try {
-      const [figures, phoneContacts, page] = await Promise.all([audienceView.figures(orgId), audienceView.phoneContacts(orgId), audienceView.page(orgId, query)]);
-      return { figures, phoneContacts, page };
+      const [figures, phoneContacts, page, picked] = await Promise.all([
+        audienceView.figures(orgId),
+        audienceView.phoneContacts(orgId),
+        audienceView.page(orgId, query),
+        contactListService.pickedLists(orgId),
+      ]);
+      return { figures, phoneContacts, page, pickedLists: picked };
     } catch (error) {
       console.error("[Audience] read failed:", error instanceof Error ? error.name : error);
       return null;
@@ -27,6 +36,17 @@ export const audienceDAL = {
     } catch (error) {
       if (isDomainError(error)) return null;
       throw error;
+    }
+  },
+
+  /** The Lists tab (audience R5); null when the read failed. */
+  async lists(orgId: string): Promise<{ lists: ContactListDTO[]; categories: { id: string; name: string }[] } | null> {
+    try {
+      const [lists, categories] = await Promise.all([contactListService.lists(orgId), categoryService.listForPicker()]);
+      return { lists, categories };
+    } catch (error) {
+      console.error("[Audience] lists read failed:", error instanceof Error ? error.name : error);
+      return null;
     }
   },
 };

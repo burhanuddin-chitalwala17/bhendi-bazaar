@@ -26,6 +26,12 @@ export class ProfileRepository {
     return user?.email ?? null;
   }
 
+  /** Accounts' login email and mobile, for matching them to a shop's contacts (audience Q17). */
+  async findReachByIds(userIds: string[]): Promise<{ email: string | null; mobile: string | null }[]> {
+    if (userIds.length === 0) return [];
+    return prisma.user.findMany({ where: { id: { in: userIds } }, select: { email: true, mobile: true } });
+  }
+
   /**
    * Get user profile by user ID
    * Creates a profile if it doesn't exist
