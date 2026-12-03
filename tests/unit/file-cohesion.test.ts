@@ -76,6 +76,13 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "campaigns' Messaging settings hold how long a member's reply pauses automatic replies (enquiry-autoreplies Q5, Q7), " +
       "read once per send.",
   },
+  "server/automations/product-answer.service.ts": {
+    domains: ["bidding", "cart", "catalog", "inbox", "promotions", "social"],
+    why:
+      "A product answer is the card the TRD names (product-answers D1, D3): social says which post a story or share is, " +
+      "catalog which products and sizes are sold, promotions prices them (ADR-0018), bidding says which are held (ADR-0023), " +
+      "cart makes the Buy link and inbox remembers what the chat is about. Each is one public read or command.",
+  },
   "server/automations/auto-reply.service.ts": {
     domains: ["campaigns", "catalog", "channels", "inbox", "subscriptions"],
     why:

@@ -2790,6 +2790,8 @@ model Conversation {
   privateReplySentAt         DateTime?
   /// The DM conversation that private reply went into ("Answered by DM").
   privateReplyConversationId String?
+  /// The product(s) this chat is about, last reference wins, with its source (product-answers D1): `ProductContext` in inbox.types.ts.
+  productContext             Json?
   createdAt                  DateTime          @default(now())
   updatedAt                  DateTime          @updatedAt
 

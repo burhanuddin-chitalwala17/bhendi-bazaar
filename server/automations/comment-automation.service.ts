@@ -4,6 +4,7 @@ import { productService } from "@server/catalog/product.service";
 import { conversationSources } from "@server/channels/conversation-source.service";
 import { socialOwners } from "@server/channels/social-owners.service";
 import { inboxSendService } from "@server/inbox/inbox-send.service";
+import { PRODUCT_CONTEXT_SOURCE } from "@server/inbox/inbox.types";
 import type { PrivateReplyRefusal } from "@server/inbox/inbox-send.types";
 import { postService } from "@server/social/post.service";
 import { appUrl } from "@server/shared/app-url";
@@ -16,6 +17,7 @@ import { COMMENT_MATCH_OUTCOME, COMMENT_MATCH_REASON, type DmProduct } from "./a
 import { commentMatchRepository } from "./comment-match.repository";
 import { commentRuleRepository, type CommentRuleRow } from "./comment-rule.repository";
 import { composeCommentDm, matchesKeyword } from "./comment-rules";
+import { productAnswers } from "./product-answer.service";
 
 /** Comment-to-DM (social-selling/comment-automations D4; R3–R8): a keyword comment is claimed once and answered by one private reply through the inbox. */
 
@@ -110,6 +112,9 @@ async function sendFor(orgId: string, comment: Comment, rule: CommentRuleRow, ma
   switch (reply.outcome) {
     case "queued":
       await commentMatchRepository.sent(orgId, matchId, reply.reply.message.id);
+      // The DM is now about the rule's products, so "price?" there is answered (product-answers D1).
+      const inView = await productAnswers.liveProducts(orgId, rule.productIds);
+      if (inView.length > 0) await productAnswers.remember(orgId, reply.reply.conversationId, { productIds: inView, source: PRODUCT_CONTEXT_SOURCE.COMMENT_DM });
       break;
     case "closed":
       return void (await commentMatchRepository.settle(orgId, matchId, COMMENT_MATCH_OUTCOME.TOO_LATE, null));

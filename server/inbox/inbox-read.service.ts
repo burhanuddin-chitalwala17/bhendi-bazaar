@@ -6,7 +6,7 @@ import { conversationCare, conversationReplies, conversationRepository, type Con
 import { automaticContext, automaticCounts, messageRepository, outboxRepository, type MessageRow } from "./message.repository";
 import { socialOwners } from "@server/channels/social-owners.service";
 import { FACT_PLATFORMS } from "@server/shared/social-events/facts";
-import { automaticKey, CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, messageKey, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
+import { automaticKey, CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, messageKey, productContext, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 import {
   CHANGES_PAGE,
   INBOX_PAGE,
@@ -170,8 +170,10 @@ export const inboxRead = {
   async forAutomaticReply(orgId: string, platform: InboxPlatform, messageId: string, since: Date): Promise<AutomaticReplyContext | null> {
     const row = await automaticContext.of(orgId, messageKey(orgId, platform, messageId), since);
     if (!row) return null;
-    const { kind, ...rest } = row;
-    return { ...rest, isDm: kind === CONVERSATION_KIND.DM };
+    const { kind, productContext: stored, ...rest } = row;
+    // A stored shape that no longer reads is no context: a product is never assumed (product-answers Q1).
+    const parsed = productContext.safeParse(stored);
+    return { ...rest, isDm: kind === CONVERSATION_KIND.DM, productContext: parsed.success ? parsed.data : null };
   },
 
   /** Whether the shop has a thread with this person on the platform: a phone contact with one is kept (consent-core Q1). */

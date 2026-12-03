@@ -1,7 +1,7 @@
 import type { ConversationAction, InboxTabNote } from "@server/channels/conversation-source.types";
 import type { FactPlatform } from "@server/shared/social-events/facts";
 import { REPLY_WINDOW } from "@server/channels/conversation-source.types";
-import type { ConversationKind, InboxMessageKind, MessageAuthor, MessageDirection, MessageState } from "./inbox.types";
+import type { ConversationKind, InboxMessageKind, MessageAuthor, MessageDirection, MessageState, ProductContext } from "./inbox.types";
 
 /** What the inbox's screens read (inbox-core unit 2: D4, D8, D11). Bodies arrive opened; a sealed column never leaves. */
 
@@ -162,6 +162,8 @@ export interface AutomaticReplyContext {
   personName: string | null;
   /** Automatic replies in this chat since the hour asked about. */
   automaticSince: number;
+  /** What the chat is about, as last set (product-answers D1); null when nothing concrete named a product. */
+  productContext: ProductContext | null;
 }
 
 /**

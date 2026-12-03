@@ -1,6 +1,6 @@
 # CLAUDE.md — automations domain
 
-- **Verified:** 2026-12-03
+- **Verified:** 2026-12-04
 - **Covers:** `server/automations/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in
@@ -51,6 +51,10 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 - **Starter questions are read when their job runs** (enquiry Q11): every save enqueues `automations.starter-questions`,
   which sets what the settings say now, so a retried older run never overwrites a newer save. Off, or no Social selling, clears them.
 - **Try it sends nothing** (D8): `tryIt` runs `decide` as if replies were on and renders the replies; no row, no job.
+- **A product is answered only when something concrete named it** (product-answers D1, Q1): a catalogue item, our own
+  product link, the story or shared post it answers, or the comment-to-DM it came from, kept on the chat (last one wins).
+  Exactly one product in view; never a guess. The card is read at send time: price through promotions' resolver
+  (ADR-0018), an auction's hold first (ADR-0023), the family's sizes in stock; a product no longer sold goes to a person.
 - **A send the inbox refuses is dropped, not retried** (`ConflictError`: the window shut, no source yet).
 
 ## Structure
@@ -66,5 +70,6 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 | `auto-replies.types.ts`, `auto-reply-rules.ts` | Automatic replies' closed sets and shapes; pure matching and `decide` (enquiry D2, D5) |
 | `auto-reply-answers.ts` | Pure: answers from the shop's live settings, shop hours in IST, the greeting, away and handover lines (D3, D4, D6) |
 | `auto-reply.service.ts`, `auto-reply.job.ts` | Their settings (view, versioned save, the tab, the timing chips), the inbound-message sink's decision and sends, Try it, and the delayed greeting's and starter questions' jobs |
+| `product-answers.ts`, `product-answer.service.ts` | Product answers: pure intent, link and card words; the reference a message carries and the card read live (product-answers D1–D3) |
 | `auto-reply-settings.repository.ts`, `auto-reply-pending.repository.ts` | The one writers of `AutoReplySettings` and `AutoReplyPending` |
 | `automations.sinks.ts`, `automations.jobs.ts` | The sinks, the greeting and starter-questions jobs and the forgetter, registered when the worker imports `automations.jobs.ts` |

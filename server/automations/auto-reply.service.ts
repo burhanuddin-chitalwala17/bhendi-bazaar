@@ -35,6 +35,8 @@ import {
 } from "./auto-reply-answers";
 import { autoReplyGreetSpec, starterQuestionsSpec, type AutoReplyGreetPayload } from "./auto-reply.job";
 import { autoReplyPendingRepository } from "./auto-reply-pending.repository";
+import { productAnswers } from "./product-answer.service";
+import { asksAboutProduct } from "./product-answers";
 import { decide, DEFAULT_KEYWORDS } from "./auto-reply-rules";
 import { autoReplySettingsRepository, type AutoReplySettingsRow } from "./auto-reply-settings.repository";
 import {
@@ -109,6 +111,7 @@ async function sourcesOf(orgId: string): Promise<AnswerSources> {
 const GREET = "greet";
 const ANSWER = "answer";
 const HANDOVER = "handover";
+const PRODUCT = "product";
 const WEEK = 7 * 24 * HOUR;
 const STARTER_PUSH_ATTEMPTS = 3;
 const [INSTAGRAM, WHATSAPP] = FACT_PLATFORMS;
@@ -143,6 +146,15 @@ async function act(orgId: string, fact: Inbound, decided: Decided, now: Date): P
       const question = settings.questions.find((q) => q.id === decision.question);
       const text = question && answerFor(question, sources);
       if (text) await sendOrDrop({ orgId, conversationId, key: key(ANSWER), text });
+      return;
+    }
+    case AUTO_DECISION.PRODUCT: {
+      // A drain handing the message again after its answer went makes no second checkout link.
+      if (await inboxRead.hasAutomaticReply(orgId, key(PRODUCT))) return;
+      const text = await productAnswers.answer(orgId, decision.productId, key(PRODUCT));
+      // A product no longer sold has nothing true to say: a person answers (product-answers R6).
+      if (!text) return await act(orgId, fact, { ...decided, decision: { kind: AUTO_DECISION.HANDOVER, reason: HANDOVER_REASON.UNMATCHED } }, now);
+      await sendOrDrop({ orgId, conversationId, key: key(PRODUCT), text });
       return;
     }
     case AUTO_DECISION.HANDOVER: {
@@ -293,6 +305,10 @@ export const autoReplyService = {
     // The inbox's sink runs first (A-D7): a message it did not store will never appear.
     if (!context) throw new PermanentFactError("enquiry-autoreplies: the message is not in the inbox");
     const sources = await sourcesOf(orgId);
+    // What this message names replaces what the chat was about (product-answers D1); one product only is answered, never a guess among several (Q1).
+    const reference = await productAnswers.referenceOf(orgId, fact);
+    if (reference) await productAnswers.remember(orgId, context.conversationId, reference, now);
+    const inView = reference?.productIds ?? context.productContext?.productIds ?? [];
     const decision = decide({
       message: { text: fact.text, buttonPayload: fact.buttonPayload },
       conversation: {
@@ -302,6 +318,7 @@ export const autoReplyService = {
       },
       // A question the shop's settings cannot answer is never offered (R4, D4).
       settings: { enabled: settings.enabled, greetingOn: settings.greetingOn, offered: offeredQuestions(settings.questions, sources) },
+      product: { asked: asksAboutProduct(fact.text), productId: inView.length === 1 ? inView[0] : null },
       now,
     });
     return { conversationId: context.conversationId, decision, personName: context.personName, settings, sources };

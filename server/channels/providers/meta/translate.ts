@@ -334,6 +334,7 @@ const INSTAGRAM_ATTACHMENTS: Record<string, MessageKind> = {
   audio: MESSAGE_KIND.AUDIO,
   file: MESSAGE_KIND.DOCUMENT,
   share: MESSAGE_KIND.SHARE,
+  ig_post: MESSAGE_KIND.SHARE,
   ig_reel: MESSAGE_KIND.SHARE,
   reel: MESSAGE_KIND.SHARE,
   story_mention: MESSAGE_KIND.STORY_MENTION,
@@ -366,7 +367,8 @@ function instagramBody(message: Obj, referral: string | null): Body {
   });
   return body(kind, {
     ...shared,
-    storyRef: kind === MESSAGE_KIND.STORY_MENTION ? files[0]?.ref ?? null : null,
+    // A shared post names its media id where Meta gives one, so an answer can find the post's products (product-answers D1).
+    storyRef: kind === MESSAGE_KIND.STORY_MENTION ? files[0]?.ref ?? null : kind === MESSAGE_KIND.SHARE ? str(obj(attachments[0].payload)?.ig_post_media_id) : null,
     attachments: files,
     unsupportedLabel: kind === MESSAGE_KIND.UNSUPPORTED ? UNSHOWABLE_ON_INSTAGRAM : null,
   });

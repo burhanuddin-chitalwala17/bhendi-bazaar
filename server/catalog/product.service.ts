@@ -19,6 +19,26 @@ import {
 } from "@server/promotions/price-context";
 import { DomainError } from "@server/shared/domain-error";
 
+/** One product as an automatic answer reads it (product-answers D3): price is the list price in paise; offers are promotions'. */
+export interface AnswerProductFacts {
+  id: string;
+  orgId: string;
+  name: string;
+  slug: string;
+  price: number;
+  categoryId: string;
+  thumbnail: string;
+  onSale: boolean;
+  onHand: number;
+  /** Its answer on the family's axis ("M", "Indigo"), or null. */
+  label: string | null;
+}
+
+export interface AnswerProduct extends AnswerProductFacts {
+  /** Its family's unarchived members, itself included; empty when it has no family. */
+  members: AnswerProductFacts[];
+}
+
 export class ProductService {
   /**
    * Get all products with optional filtering
@@ -309,6 +329,40 @@ export class ProductService {
     return productIds.flatMap((id) => {
       const row = rows.get(id);
       return row ? [{ id, name: row.name, slug: row.slug, archived: row.archivedAt !== null }] : [];
+    });
+  }
+
+  /** A shop's own products by the slugs in a link a buyer sent (product-answers D1); unknown slugs are dropped. */
+  async idsBySlug(orgId: string, slugs: readonly string[]): Promise<Map<string, string>> {
+    return new Map((await productMessageRepository.idsBySlug(orgId, slugs)).map((r) => [r.slug, r.id]));
+  }
+
+  /** The asked products as an answer card reads them, each with its family's members (product-answers D3); another shop's are never read. */
+  async forAnswer(orgId: string, productIds: readonly string[]): Promise<AnswerProduct[]> {
+    const { products, members, facts } = await productMessageRepository.forAnswer(orgId, productIds);
+    type Row = (typeof products)[number];
+    const toFacts = (row: Row): AnswerProductFacts => {
+      const axis = row.family?.variantAxis[0];
+      const label = axis ? facts.get(row.id)?.facts[axis] : undefined;
+      return {
+        id: row.id,
+        orgId: row.orgId,
+        name: row.name,
+        slug: row.slug,
+        price: row.price,
+        categoryId: row.categoryId,
+        thumbnail: row.thumbnail,
+        onSale: row.archivedAt === null && row.org.isActive && !row.org.isBlocked,
+        onHand: row.stockLocations.reduce((sum, s) => sum + s.quantity, 0),
+        label: typeof label === "string" && label.trim() ? label.trim() : Array.isArray(label) && label.length ? label.map(String).join("/") : null,
+      };
+    };
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return productIds.flatMap((id) => {
+      const row = byId.get(id);
+      if (!row) return [];
+      const family = row.familyId ? members.filter((m) => m.familyId === row.familyId).map(toFacts) : [];
+      return [{ ...toFacts(row), members: family }];
     });
   }
 

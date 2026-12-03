@@ -1,6 +1,6 @@
 # Contracts — automations
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-04
 - **Covers:** `server/automations/*.types.ts`
 
 The automations shapes other domains read. Rules, the error envelope and pagination are in
@@ -91,3 +91,7 @@ enqueues **`automations.starter-questions`** (`{ orgId }`), whose run reads the 
 `conversationSources.setStarterQuestions` (Q11). Routes: `GET`/`PATCH /api/org/[orgId]/inbox/auto-replies`,
 `PATCH …/auto-replies/timing`, `POST …/auto-replies/try`, all behind Social selling.
 
+
+Product-answers unit 1 adds **`AUTO_DECISION.PRODUCT`** (`{ kind, productId }`) to `AutoDecision`, chosen by `decide` after
+the common questions and before the greeting, only when the message asks about price, stock or size and exactly one
+product is in view; and `PRODUCT_STATE` (in stock, out of stock, auction). Nothing crosses the browser yet.

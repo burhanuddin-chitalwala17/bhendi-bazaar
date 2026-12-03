@@ -19,7 +19,17 @@ export const AUTO_DECISION = {
   ANSWER: "ANSWER",
   HANDOVER: "HANDOVER",
   QUIET: "QUIET",
+  /** A price, stock or size question about the one product the chat is about (product-answers D3). */
+  PRODUCT: "PRODUCT",
 } as const;
+
+/** What a product answer says of stock (product-answers D3, ADR-0023): an auction's hold before anything else. */
+export const PRODUCT_STATE = {
+  IN_STOCK: "in_stock",
+  OUT_OF_STOCK: "out_of_stock",
+  AUCTION: "auction",
+} as const;
+export type ProductState = (typeof PRODUCT_STATE)[keyof typeof PRODUCT_STATE];
 
 export const HANDOVER_REASON = {
   /** The buyer tapped "Talk to the shop" (R6). */
@@ -48,6 +58,7 @@ export type AutoDecision =
   | { kind: typeof AUTO_DECISION.GREET }
   | { kind: typeof AUTO_DECISION.ANSWER; question: QuestionId }
   | { kind: typeof AUTO_DECISION.HANDOVER; reason: HandoverReason }
+  | { kind: typeof AUTO_DECISION.PRODUCT; productId: string }
   | { kind: typeof AUTO_DECISION.QUIET; reason: QuietReason };
 
 /** The greeting's two languages (Q1, Q10). */

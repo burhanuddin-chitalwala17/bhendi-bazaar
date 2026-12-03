@@ -1,6 +1,6 @@
 # Contracts — inbox
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-04
 - **Covers:** `server/inbox/*.types.ts`
 
 The inbox's shapes that cross a domain or the browser/server boundary (social-selling/inbox-core). Rules, the
@@ -148,3 +148,9 @@ and `closesAt`; a free reply goes only in `FREE_REPLY_WINDOWS`. `OutgoingMessage
 titles cut to 20). An optional **`setStarterQuestions(connectionId, items)`** sets the profile's questions (Instagram's
 ice breakers, 4); `conversationSources.setStarterQuestions(orgId, items)` calls it for each connected platform that has
 it, throwing only a busy or down platform for the job to retry.
+
+Product-answers unit 1 adds **`inboxContext.setProductContext(orgId, conversationId, { productIds, source })`**
+(`inbox-context.service.ts`): what a DM is about, last one wins, written as **`ProductContext`** (`inbox.types.ts`:
+`{ productIds, source, at }`, `source` one of `PRODUCT_CONTEXT_SOURCE`: catalogue item, product link, story reply,
+shared post, comment DM). False when the chat is not this shop's DM. `AutomaticReplyContext` gains `productContext`
+(null when nothing concrete named a product, or a stored shape no longer reads).

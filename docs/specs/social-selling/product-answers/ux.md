@@ -11,8 +11,8 @@
 
 ## Journeys
 1. **Price on a story (A1).** Buyer replies "price?" to the kurta story → within seconds the
-   automatic bubble: "Cotton kurta, indigo · ₹899 (was ₹1,199) · In stock: S, M, L" with the photo,
-   **Buy now** and **See details** → buyer taps Buy now, picks M on the size step → checkout with
+   automatic bubble: "Cotton kurta, indigo · ₹899 (was ₹1,199) · In stock: S, M, L",
+   then the Buy now and See details links (Q4) → buyer taps Buy now, picks M on the size step → checkout with
    that kurta in M (checkout-links).
 2. **Which one? (A4).** "Price?" with nothing in view → "Which one do you mean?" with three product
    buttons from recent posts → tap → the card.
@@ -42,7 +42,7 @@
 | Phone / tablet / desktop | One line that scrolls sideways on a phone; inline from `md:` | — |
 
 ## Copy deck
-- Card "<name> · ₹<price> (was ₹<list>) · In stock: <sizes>"; buttons "Buy now", "See details".
+- Card "<name> · ₹<price> (was ₹<list>) · In stock: <sizes>"; then the links "Buy now: <url>", "See details: <url>", one a line, no photo ([Q4](decisions.md), 2026-12-03).
 - "Which one do you mean?"; "Out of stock right now", "Tell me when it's back", "We'll message you when it's back."
 - "This piece is in an auction right now and not for sale.", "See auction".
 - Strip "Yesterday · <n> product questions · <n> answered · <n> need you".

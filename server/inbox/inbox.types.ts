@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /** The inbox's closed sets (social-selling inbox-core D1). Stored as strings; compared only by these constants. */
 
 export const CONVERSATION_KIND = {
@@ -91,3 +93,23 @@ export type NeedsYouReason = (typeof NEEDS_YOU_REASON)[keyof typeof NEEDS_YOU_RE
 export const automaticKey = (orgId: string, key: string) => `${orgId}:automatic:${key}`;
 
 export const messageKey = (orgId: string, platform: string, messageId: string) => `${orgId}:${platform}:${messageId}`;
+
+/** What tied a chat to products (product-answers D1, Q1): only something concrete, never a guess. */
+export const PRODUCT_CONTEXT_SOURCE = {
+  CATALOGUE_ITEM: "catalogue_item",
+  PRODUCT_LINK: "product_link",
+  STORY_REPLY: "story_reply",
+  SHARED_POST: "shared_post",
+  COMMENT_DM: "comment_dm",
+} as const;
+export type ProductContextSource = (typeof PRODUCT_CONTEXT_SOURCE)[keyof typeof PRODUCT_CONTEXT_SOURCE];
+
+export const PRODUCT_CONTEXT_MAX = 20;
+
+/** `Conversation.productContext`: the shop's product ids in the order the source named them. */
+export const productContext = z.object({
+  productIds: z.array(z.string().min(1)).min(1).max(PRODUCT_CONTEXT_MAX),
+  source: z.enum(Object.values(PRODUCT_CONTEXT_SOURCE) as [ProductContextSource, ...ProductContextSource[]]),
+  at: z.string().datetime(),
+});
+export type ProductContext = z.infer<typeof productContext>;

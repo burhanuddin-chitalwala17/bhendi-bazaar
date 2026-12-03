@@ -26,8 +26,8 @@ up to three likely products; with a question the product's facts cannot answer, 
 - **D2 — Intent (R2).** An `intentPrice`, `intentStock` and `intentSize` keyword set in English,
   Hindi and Hinglish ("price", "kitna", "rate", "available", "size", "L hai?"), same normaliser.
 - **D3 — Answer (R3, R4).** Built at send time: effective price and list price (ADR-0018), stock
-  answer including an auction hold (ADR-0023), sizes in stock from the family; buttons Buy now
-  (cart's checkout link, source AUTOMATIC) and See details. A family product's Buy opens the size
+  answer including an auction hold (ADR-0023), sizes in stock from the family; Buy now
+  (cart's checkout link, source AUTOMATIC) and See details as links under the card (Q4, 2026-12-03). A family product's Buy opens the size
   step of checkout-links.
 - **D4 — No reference (R2).** Up to three products ranked by recency in the shop's posts and token
   overlap with the message; sent as reply buttons; the tap sets the context and answers.

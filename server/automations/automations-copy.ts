@@ -36,4 +36,11 @@ export const AUTOMATIONS_COPY = {
   /** Button labels under the greeting and on Instagram's profile (D7, ux.md copy deck); WhatsApp's cap is 20 characters. */
   questions: { COD: "Cash on delivery", RETURNS: "Returns", DELIVERY: "Delivery", WHERE: "Where we are", HOW_TO_ORDER: "How to order" },
   talkToShop: "Talk to the shop",
+  /** A product's card (product-answers ux.md copy deck); links follow it, one a line. */
+  productPriceWas: "{price} (was {list})",
+  productInStockSizes: "In stock: {sizes}",
+  productInStock: "In stock",
+  productOutOfStock: "Out of stock right now",
+  productAuction: "This piece is in an auction right now and not for sale.",
+  seeAuction: "See auction",
 } as const;

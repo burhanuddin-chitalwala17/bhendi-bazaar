@@ -306,6 +306,12 @@ export const conversationCare = {
     return await prisma.conversation.findMany({ where: { id: { in: [...ids] } }, select: { id: true, needsYou: true, unread: true } });
   },
 
+  /** What the chat is about, last reference wins (product-answers D1); a DM of this shop only. */
+  async setProductContext(tx: Tx, orgId: string, id: string, context: Prisma.InputJsonObject): Promise<boolean> {
+    const { count } = await tx.conversation.updateMany({ where: { id, orgId, kind: CONVERSATION_KIND.DM }, data: { productContext: context } });
+    return count === 1;
+  },
+
   /** The shop a thread belongs to, so a writer can take that shop's feed lock first (decisions Q23). */
   async orgOf(id: string): Promise<string | null> {
     return (await prisma.conversation.findUnique({ where: { id }, select: { orgId: true } }))?.orgId ?? null;

@@ -73,6 +73,8 @@ export interface DecideInput {
     /** Only the questions switched on and with an answer to give (R4): the rest are never offered. */
     offered: ReadonlyArray<{ id: QuestionId; keywords: readonly string[] }>;
   };
+  /** A price, stock or size question (D2) and the one product the chat is about; absent where product answers do not run (Try it). */
+  product?: { asked: boolean; productId: string | null };
   now: Date;
 }
 
@@ -80,10 +82,10 @@ const quiet = (reason: QuietReason): AutoDecision => ({ kind: AUTO_DECISION.QUIE
 
 /**
  * What to do with a buyer's message (D2). Quiet first (off, a comment thread, a member's pause, the loop
- * limit); then what the buyer asked for (a button, then words); then the greeting on a first message; else
+ * limit); then what the buyer asked for (a button, then words, then a product in view); then the greeting on a first message; else
  * the shop's, once.
  */
-export function decide({ message, conversation, settings, now }: DecideInput): AutoDecision {
+export function decide({ message, conversation, settings, product, now }: DecideInput): AutoDecision {
   if (!settings.enabled) return quiet(QUIET_REASON.OFF);
   if (!conversation.isDm) return quiet(QUIET_REASON.NOT_A_DM);
   if (conversation.botPausedUntil && conversation.botPausedUntil > now) return quiet(QUIET_REASON.PAUSED);
@@ -95,6 +97,8 @@ export function decide({ message, conversation, settings, now }: DecideInput): A
   const offered = new Set(settings.offered.map((q) => q.id));
   const asked = button && !button.talk && offered.has(button.question) ? button.question : matchQuestion(message.text, settings.offered);
   if (asked) return { kind: AUTO_DECISION.ANSWER, question: asked };
+  // Only a product something concrete named (product-answers Q1): with none, nothing is guessed.
+  if (product?.asked && product.productId) return { kind: AUTO_DECISION.PRODUCT, productId: product.productId };
 
   if (conversation.firstFromPerson && settings.greetingOn) return { kind: AUTO_DECISION.GREET };
   if (conversation.greetingPending) return quiet(QUIET_REASON.GREETING_PENDING);

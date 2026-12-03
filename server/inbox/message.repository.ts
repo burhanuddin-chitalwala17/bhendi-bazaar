@@ -170,6 +170,7 @@ export interface AutomaticContextRow {
   personName: string | null;
   firstFromPerson: boolean;
   automaticSince: number;
+  productContext: Prisma.JsonValue;
 }
 
 /** Automatic replies sent since a time, by the last part of their caller's key (enquiry-autoreplies ux: Success). */
@@ -197,7 +198,7 @@ export const automaticContext = {
   async of(orgId: string, dedupeKey: string, since: Date): Promise<AutomaticContextRow | null> {
     const row = await prisma.message.findFirst({
       where: { orgId, dedupeKey },
-      select: { id: true, sentAt: true, platformMessageId: true, conversation: { select: { id: true, kind: true, botPausedUntil: true, needsYou: true, personName: true } } },
+      select: { id: true, sentAt: true, platformMessageId: true, conversation: { select: { id: true, kind: true, botPausedUntil: true, needsYou: true, personName: true, productContext: true } } },
     });
     if (!row?.sentAt) return null;
     const { conversation } = row;
@@ -220,6 +221,7 @@ export const automaticContext = {
       botPausedUntil: conversation.botPausedUntil,
       needsYou: conversation.needsYou,
       personName: conversation.personName,
+      productContext: conversation.productContext,
       firstFromPerson: earlier === 0,
       automaticSince: automatic,
     };

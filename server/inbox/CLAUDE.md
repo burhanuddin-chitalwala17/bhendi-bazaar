@@ -1,6 +1,6 @@
 # CLAUDE.md — inbox domain
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-04
 - **Covers:** `server/inbox/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/social-selling/inbox-core/](../../docs/specs/social-selling/inbox-core/); every decision is in its `decisions.md`.
@@ -38,6 +38,7 @@ A shop's conversations on its social platforms, and every message in them: what 
 | `inbox-read.service.ts`, `inbox-view.types.ts` | What members read: list, search, thread with its reply box's state, read state, counts, the change feed (unit 2), the tabs and a message's file (unit 5) |
 | `conversation.repository.ts` | The one writer of `Conversation` (`conversationCare`: Needs you, waiting, retention) |
 | `inbox-waiting.service.ts` | Needs you, the waiting sweep and its still-open check |
+| `inbox-context.service.ts` | What a DM is about (`productContext`, product-answers D1), set by automations, read back with `forAutomaticReply` |
 | `inbox-privacy.service.ts`, `inbox-privacy.types.ts` | Support shares, support's one open, the shop's open log |
 | `inbox-retention.service.ts` | Retention and a person's deletion |
 | `inbox-care.job.ts` | The sweep's and retention's job specs and their wake-ups |

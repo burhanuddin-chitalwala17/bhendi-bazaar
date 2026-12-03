@@ -145,6 +145,13 @@ describe("Instagram into facts", () => {
     expect(fact).toMatchObject({ kind: FACT_KIND.INBOUND_MESSAGE, messageKind: MESSAGE_KIND.BUTTON, buttonPayload: "Q_DELIVERY" });
   });
 
+  it("a shared post names its media id, so its products can be found (product-answers D1)", () => {
+    const [post] = translateEvent(instagram("messaging.message", { sender: { id: "P1" }, message: { mid: "m5", attachments: [{ type: "ig_post", payload: { ig_post_media_id: "MEDIA9", url: "https://p" } }] } }));
+    expect(post).toMatchObject({ messageKind: MESSAGE_KIND.SHARE, storyRef: "MEDIA9" });
+    const [bare] = translateEvent(instagram("messaging.message", { sender: { id: "P1" }, message: { mid: "m6", attachments: [{ type: "share", payload: { url: "https://p" } }] } }));
+    expect(bare).toMatchObject({ messageKind: MESSAGE_KIND.SHARE, storyRef: null });
+  });
+
   it("a story reply carries the story's picture, so the thread shows what was answered (inbox-instagram A1, D1)", () => {
     const [story] = translateEvent(instagram("messaging.message", { sender: { id: "P1" }, message: { mid: "m2", text: "this?", reply_to: { story: { id: "S1", url: "https://story" } } } }));
     expect(story).toMatchObject({ storyRef: "S1", attachments: [{ ref: "https://story" }] });
