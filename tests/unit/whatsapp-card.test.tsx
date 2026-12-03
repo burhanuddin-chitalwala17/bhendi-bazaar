@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { channelsApiClient } from "@/components/channel/channelsApiClient";
 import { WHATSAPP, WHATSAPP_RESULT_NOTE } from "@/components/channel/channel-copy";
+import { WHATSAPP_SETTLE } from "@/components/channel/settle-copy";
 import { WhatsAppCard } from "@/components/channel/whatsapp-card";
 import { WhatsAppResultNote } from "@/components/channel/connect-result-note";
 import { ChannelCardList } from "@/components/channel/channel-card-list";
@@ -102,6 +103,16 @@ describe("the WhatsApp checklist (R14)", () => {
   });
 });
 
+describe("the WhatsApp card's Catalogue step (whatsapp-catalogue-import R9, Journey 1, 4)", () => {
+  it("carries the settle only while connected; Done ticks Catalogue", () => {
+    expect(whatsappCard(row({ settleState: "OPEN" }), true, NO_FACTS, NOW, 36)?.settle).toEqual({ state: "OPEN", toSettle: 36 });
+    expect(card({ state: "NEEDS_RECONNECT", settleState: "OPEN" }).settle).toBeNull();
+    const ticked = card({ settleState: "DONE" }).checklist!;
+    expect(ticked.find((s) => s.step === "catalogue")?.state).toBe(STEP_STATE.DONE);
+    expect(card({ settleState: "UNREADABLE" }).checklist!.find((s) => s.step === "catalogue")?.state).not.toBe(STEP_STATE.DONE);
+  });
+});
+
 const dto = (over: Partial<WhatsAppCardDTO> = {}): WhatsAppCardDTO => ({ ...card(), ...over });
 
 describe("the WhatsApp card reads as ux.md wrote it", () => {
@@ -156,6 +167,25 @@ describe("the WhatsApp card reads as ux.md wrote it", () => {
       "Auto-replies",
     ]);
     expect(screen.getByRole("link", { name: "Auto-replies" }).getAttribute("href")).toBe("/org/o1/inbox/settings");
+  });
+
+  it("Catalogue to settle: the count, opening the WhatsApp Listings page; settled: all in your catalogue (ux Card step texts)", () => {
+    const { unmount } = render(<WhatsAppCard orgId="o1" card={whatsappCard(row({ settleState: "OPEN" }), true, NO_FACTS, NOW, 36)!} />);
+    expect(screen.getByRole("link", { name: WHATSAPP_SETTLE.cardToSettle(36) }).getAttribute("href")).toBe("/org/o1/channels/whatsapp/listings");
+    unmount();
+    render(<WhatsAppCard orgId="o1" card={card({ settleState: "DONE" })} />);
+    expect(screen.getByText(WHATSAPP_SETTLE.cardAllIn)).toBeTruthy();
+  });
+
+  it("Can't read the catalogue: the plain line, Use the bulk sheet and Skip (spec A6)", async () => {
+    const skip = vi.spyOn(channelsApiClient, "settleWhatsAppSkip").mockResolvedValue({ result: { started: true } });
+    render(<WhatsAppCard orgId="o1" card={card({ settleState: "UNREADABLE" })} />);
+    expect(screen.getByText(WHATSAPP_SETTLE.unreadable)).toBeTruthy();
+    expect(screen.getByRole("link", { name: WHATSAPP_SETTLE.useBulkSheet }).getAttribute("href")).toBe("/org/o1/products/bulk");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: WHATSAPP_SETTLE.skip })));
+    expect(skip).toHaveBeenCalledWith("o1");
+    expect(refresh).toHaveBeenCalled();
+    skip.mockRestore();
   });
 
   it("Setup done: the health line, who connected it, and Disconnect", () => {

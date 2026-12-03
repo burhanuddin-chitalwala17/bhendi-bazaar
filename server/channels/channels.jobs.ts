@@ -233,7 +233,7 @@ export const catalogueSyncJob = registerJob({
 export const catalogueReplaceJob = registerJob({
   ...catalogueReplaceSpec,
   handler: async ({ jobId, payload }) => {
-    const outcome = await whatsappCatalogue.handOver(payload.connectionId);
+    const outcome = await whatsappCatalogue.handOver(payload.connectionId, new Date(), payload.skipped === true);
     console.log(`[jobs] channels.catalogue-replace ${jobId}: ${JSON.stringify({ connection: payload.connectionId, ...outcome })}`);
   },
 });

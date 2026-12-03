@@ -340,3 +340,9 @@ Since whatsapp-catalogue-import unit 2, **`ChannelListingsPageDTO`** gains `sett
 handed over the catalogue items WhatsApp took and refused. `POST /api/org/[orgId]/channels/whatsapp/settle/done`
 (Social selling) answers `{ result: { started } }`: `started` false when the settle was already handed over or never
 opened, so a second tap does nothing.
+
+Since whatsapp-catalogue-import unit 3, **`WhatsAppCardDTO`** gains `settle` (null unless connected): `{ state, toSettle }`,
+`state` from `SETTLE_STATE` or null and `toSettle` the items still to settle while `OPEN` (else 0); the checklist's
+Catalogue step ticks at `DONE`. `POST /api/org/[orgId]/channels/whatsapp/settle/skip` (Social selling) answers
+`{ result: { started } }`: Skip on an `UNREADABLE` catalogue hands over our products alone; `started` false from any
+other state, so a second tap does nothing.

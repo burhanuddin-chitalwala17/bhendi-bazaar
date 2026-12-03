@@ -54,6 +54,11 @@ export const WHATSAPP_SETTLE = {
   handedOver: "Your WhatsApp catalogue now shows your products.",
   partial: (sent: number, refused: number) =>
     `WhatsApp didn't take every change. ${sent} updated; ${refused} will be tried again in a few minutes.`,
+  cardToSettle: (n: number) => `Catalogue · ${n} ${n === 1 ? "item" : "items"} to settle`,
+  cardAllIn: "Catalogue · all in your catalogue",
+  unreadable: "We couldn't read your WhatsApp catalogue",
+  useBulkSheet: "Use the bulk sheet",
+  skip: "Skip",
 } as const;
 
 export const LISTINGS_SETTLE = {

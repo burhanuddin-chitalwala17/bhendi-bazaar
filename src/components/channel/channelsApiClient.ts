@@ -88,6 +88,10 @@ export const channelsApiClient = {
   settleWhatsAppDone(orgId: string) {
     return apiRequest<{ result: { started: boolean } }>(`/api/org/${orgId}/channels/whatsapp/settle/done`, { method: "POST" });
   },
+  /** Skip on the card when the WhatsApp catalogue could not be read (whatsapp-catalogue-import D6). */
+  settleWhatsAppSkip(orgId: string) {
+    return apiRequest<{ result: { started: boolean } }>(`/api/org/${orgId}/channels/whatsapp/settle/skip`, { method: "POST" });
+  },
 
   /** Undo a link; no later read links it again by itself (channel-import Q5). */
   unlinkListing(orgId: string, channel: Channel | SocialPlatform, id: string) {

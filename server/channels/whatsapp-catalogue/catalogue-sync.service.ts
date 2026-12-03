@@ -358,11 +358,13 @@ export function whatsappCatalogueService(
 
     /**
      * `channels.catalogue-replace`, whatsapp-catalogue-import's Done (import D4, Q2). Ended without a sync (plan
-     * lapsed, number lost): the settle reopens, so Done can be tapped again rather than read "Updating" for ever.
+     * lapsed, number lost): the settle reopens, so Done can be tapped again rather than read "Updating" for ever;
+     * a Skip's reopens unreadable, where Skip was (import D6).
      */
-    async handOver(connectionId: string, now = new Date()): Promise<SyncOutcome> {
+    async handOver(connectionId: string, now = new Date(), skipped = false): Promise<SyncOutcome> {
       const outcome = await handOver(connectionId, now);
-      if (outcome.kind !== "synced") await channelConnectionRepository.moveSettle(connectionId, SETTLE_STATE.PUSHING, SETTLE_STATE.OPEN);
+      const reopen = skipped ? SETTLE_STATE.UNREADABLE : SETTLE_STATE.OPEN;
+      if (outcome.kind !== "synced") await channelConnectionRepository.moveSettle(connectionId, SETTLE_STATE.PUSHING, reopen);
       return outcome;
     },
 

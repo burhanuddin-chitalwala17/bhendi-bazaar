@@ -300,6 +300,9 @@ export const channelImportService = {
       if (error instanceof MarketplaceRequestError) {
         // Not retried: the same request is refused the same way. The step and status go to the job log.
         await channelConnectionRepository.stopRead(connectionId, READ_ERROR.NOT_ALLOWED, at);
+        // A first read Meta refuses ends the step unreadable: the card offers the bulk sheet or Skip (import D6).
+        const refused = error.status === 403 || error.status === 404;
+        if (whatsapp && refused) await channelConnectionRepository.moveSettle(connectionId, null, SETTLE_STATE.UNREADABLE);
         return { claimed: true as const, stopped: READ_ERROR.NOT_ALLOWED, step: error.step, status: error.status };
       }
       if (error instanceof MarketplaceUnavailableError) {
@@ -315,7 +318,11 @@ export const channelImportService = {
     const gone = await channelListingRepository.markGone(connectionId, startedAt, at);
     await channelConnectionRepository.finishRead(connectionId, seen, at);
     if (whatsapp) {
-      await channelConnectionRepository.moveSettle(connectionId, null, seen > 0 ? SETTLE_STATE.OPEN : SETTLE_STATE.DONE);
+      const settle = seen > 0 ? SETTLE_STATE.OPEN : SETTLE_STATE.DONE;
+      // Read again that reads an unreadable catalogue decides it as a first read would (import Q12).
+      if (!(await channelConnectionRepository.moveSettle(connectionId, null, settle))) {
+        await channelConnectionRepository.moveSettle(connectionId, SETTLE_STATE.UNREADABLE, settle);
+      }
       return { claimed: true as const, channel, seen, linked, gone };
     }
     // Locations ride along with each read (inventory-sync Q15); a failure here never fails the read.

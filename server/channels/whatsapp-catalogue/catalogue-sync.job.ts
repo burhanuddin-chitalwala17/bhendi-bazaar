@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { JobSpec } from "@server/shared/jobs/jobs.types";
 
-const payload = z.object({ orgId: z.string(), connectionId: z.string() });
+/** `skipped`: a replace from Skip on an unreadable catalogue, which reopens unreadable (import D6). */
+const payload = z.object({ orgId: z.string(), connectionId: z.string(), skipped: z.boolean().optional() });
 export type CatalogueSyncPayload = z.infer<typeof payload>;
 
 /** One shop's WhatsApp catalogue brought in step (whatsapp-catalogue D4); handled in channels.jobs.ts. */

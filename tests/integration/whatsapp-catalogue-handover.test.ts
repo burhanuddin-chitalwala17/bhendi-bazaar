@@ -178,6 +178,53 @@ describe.skipIf(!isDisposableDb)("WhatsApp catalogue Done hand-over (local db)",
     }
   });
 
+  it("Skip on an unreadable catalogue claims it once and asks Social selling first (spec A6, D6)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { whatsappSettle } = await import("@server/channels/whatsapp-catalogue/settle-done.service");
+    // An open settle is Done's, never Skip's.
+    expect(await whatsappSettle.skip(orgId)).toEqual({ started: false });
+    await prisma.channelConnection.update({ where: { id: connectionId }, data: { settleState: "UNREADABLE" } });
+    await prisma.orgFeature.updateMany({ where: { orgId, feature: "social_selling" }, data: { enabled: false } });
+    try {
+      const { FeatureLockedError } = await import("@server/shared/domain-error");
+      await expect(whatsappSettle.skip(orgId)).rejects.toThrow(FeatureLockedError);
+    } finally {
+      await prisma.orgFeature.updateMany({ where: { orgId, feature: "social_selling" }, data: { enabled: true } });
+    }
+    expect(await whatsappSettle.skip(orgId)).toEqual({ started: true });
+    expect(await whatsappSettle.skip(orgId)).toEqual({ started: false });
+    expect(await settleState()).toBe("PUSHING");
+    expect(await replaceJobs()).toBe(1);
+    // The job knows it came from Skip, so a hand-over that cannot run reopens unreadable.
+    const jobs = await prisma.$queryRaw<Array<{ skipped: boolean | null }>>`SELECT (data->'payload'->>'skipped')::boolean AS skipped FROM pgboss.job WHERE data->>'type' = 'channels.catalogue-replace' AND data->'payload'->>'connectionId' = ${connectionId}`;
+    expect(jobs).toEqual([{ skipped: true }]);
+  });
+
+  it("Skip pushes our products only and ends DONE; one that cannot run goes back to unreadable, not to an empty settle (spec R9, D6)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const ours = await aProduct();
+    await prisma.channelConnection.update({ where: { id: connectionId }, data: { settleState: "UNREADABLE" } });
+    const t = meta();
+    const catalogue = await settling(t);
+    const { whatsappSettle } = await import("@server/channels/whatsapp-catalogue/settle-done.service");
+
+    await whatsappSettle.skip(orgId);
+    await prisma.orgFeature.updateMany({ where: { orgId, feature: "social_selling" }, data: { enabled: false } });
+    try {
+      expect(await catalogue.handOver(connectionId, new Date(), true)).toEqual({ kind: "locked" });
+      expect(await settleState()).toBe("UNREADABLE");
+    } finally {
+      await prisma.orgFeature.updateMany({ where: { orgId, feature: "social_selling" }, data: { enabled: true } });
+    }
+
+    await whatsappSettle.skip(orgId);
+    expect(await catalogue.handOver(connectionId, new Date(), true)).toMatchObject({ kind: "synced" });
+    expect(t.batches()).toHaveLength(1);
+    expect(t.batches()[0].map((r) => [r.method, r.data.id])).toEqual([["UPDATE", ours]]);
+    expect(await prisma.whatsAppCatalogue.findUnique({ where: { connectionId }, select: { state: true } })).toEqual({ state: "LIVE" });
+    expect(await settleState()).toBe("DONE");
+  });
+
   it("one batch: matched items under their own WhatsApp ids as our products, left-off items deleted, unsettled ones untouched (spec A2, A4, A5)", async () => {
     const matched = await aProduct();
     const ours = await aProduct();

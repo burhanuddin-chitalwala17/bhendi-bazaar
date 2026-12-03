@@ -123,6 +123,29 @@ describe.skipIf(!isDisposableDb)("WhatsApp catalogue read (local db)", () => {
     expect((await prisma.channelConnection.findUniqueOrThrow({ where: { id } })).settleState).toBe("DONE");
   });
 
+  it("a catalogue Meta refuses to show ends the step UNREADABLE, and the card says so (spec A6, R9, D6)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { channelImportService } = await import("@server/channels/channel-import.service");
+    const { channelConnectionService } = await import("@server/channels/channel-connection.service");
+    const id = await connected();
+    vi.stubGlobal("fetch", async () => json({ status: 403, body: { error: { code: 10 } } }));
+    expect(await channelImportService.runRead(id)).toMatchObject({ stopped: "not_allowed" });
+    expect(await prisma.channelConnection.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: "CONNECTED", settleState: "UNREADABLE" });
+    expect((await channelConnectionService.overview(orgId)).whatsapp?.settle).toEqual({ state: "UNREADABLE", toSettle: 0 });
+  });
+
+  it("Read again that reads an unreadable catalogue opens the settle with its items on the card (Q12)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { channelImportService } = await import("@server/channels/channel-import.service");
+    const { channelConnectionService } = await import("@server/channels/channel-connection.service");
+    const id = await connected();
+    await prisma.channelConnection.update({ where: { id }, data: { settleState: "UNREADABLE" } });
+    vi.stubGlobal("fetch", catalogue(3));
+    await channelImportService.runRead(id);
+    expect((await prisma.channelConnection.findUniqueOrThrow({ where: { id } })).settleState).toBe("OPEN");
+    expect((await channelConnectionService.overview(orgId)).whatsapp?.settle).toEqual({ state: "OPEN", toSettle: 2 });
+  });
+
   it("a revoked token turns the number Needs reconnecting and stops the read", async () => {
     const { prisma } = await import("@server/shared/prisma");
     const { channelImportService } = await import("@server/channels/channel-import.service");

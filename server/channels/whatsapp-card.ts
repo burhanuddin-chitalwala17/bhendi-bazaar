@@ -3,7 +3,9 @@ import {
   CARD_STATE,
   CONNECTION_ERROR,
   CONNECTION_STATE,
+  SETTLE_STATE,
   numberHealth,
+  type SettleState,
   type ConnectionError,
   type NumberHealthDTO,
   type WhatsAppCardDTO,
@@ -39,6 +41,7 @@ export function whatsappCard(
   open: boolean,
   facts: WhatsAppCardFacts,
   now: Date,
+  toSettle = 0,
 ): WhatsAppCardDTO | null {
   const live = row !== undefined && row.state !== CONNECTION_STATE.DISCONNECTED && row.state !== CONNECTION_STATE.SETUP_FAILED;
   if (!live && !open) return null;
@@ -67,7 +70,15 @@ export function whatsappCard(
     reason: row?.state === CONNECTION_STATE.NEEDS_RECONNECT ? ((row.lastErrorCode as ConnectionError | null) ?? null) : null,
     setupFailed: row?.state === CONNECTION_STATE.SETUP_FAILED && row.lastErrorCode === CONNECTION_ERROR.SETUP_FAILED,
     checklist: connected
-      ? whatsappChecklist({ connected, limitSet: facts.limitSet, catalogueDone: false, templatesApproved: false, autoRepliesOn: facts.autoRepliesOn })
+      ? whatsappChecklist({
+          connected,
+          limitSet: facts.limitSet,
+          // Settled and handed over (import U2 seam); whatsapp-catalogue's own counts may refine it (Q32).
+          catalogueDone: row.settleState === SETTLE_STATE.DONE,
+          templatesApproved: false,
+          autoRepliesOn: facts.autoRepliesOn,
+        })
       : null,
+    settle: connected ? { state: (row.settleState as SettleState | null) ?? null, toSettle } : null,
   };
 }

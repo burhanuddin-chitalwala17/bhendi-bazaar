@@ -224,6 +224,8 @@ export interface WhatsAppCardDTO {
   setupFailed: boolean;
   /** Null unless connected (R14). */
   checklist: ChecklistStepDTO<WhatsAppStep>[] | null;
+  /** The catalogue step's settle (whatsapp-catalogue-import R9, Journey 1); null unless connected. */
+  settle: { state: SettleState | null; toSettle: number } | null;
 }
 
 /** What the WhatsApp checklist reads from other domains, gathered by the page (Q32). */
