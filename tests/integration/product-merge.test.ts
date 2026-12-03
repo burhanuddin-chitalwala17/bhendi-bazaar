@@ -28,7 +28,7 @@ const fake = vi.hoisted(() => {
   return { state, provider, mediaImport };
 });
 
-vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider }));
+vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider, sourceFor: () => fake.provider }));
 vi.mock("@server/catalog/media-import.service", () => ({ mediaImportService: fake.mediaImport }));
 
 describe.skipIf(!isDisposableDb)("settling marketplace listings (local db)", () => {

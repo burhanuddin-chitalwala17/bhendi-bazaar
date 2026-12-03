@@ -80,17 +80,17 @@ export const channelsApiClient = {
   },
 
   /** "Read again": queue a read of every listing (channel-import R2). */
-  readListings(orgId: string, channel: Channel) {
+  readListings(orgId: string, channel: Channel | SocialPlatform) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/read`, { method: "POST" });
   },
 
   /** Undo a link; no later read links it again by itself (channel-import Q5). */
-  unlinkListing(orgId: string, channel: Channel, id: string) {
+  unlinkListing(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/unlink`, { method: "POST" });
   },
 
   /** Restore the SKU match the owner removed (channel-import Q16). */
-  linkBackListing(orgId: string, channel: Channel, id: string) {
+  linkBackListing(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest<{ listing: ChannelListingDTO }>(
       `/api/org/${orgId}/channels/${channel}/listings/${id}/link-back`,
       { method: "POST" },
@@ -111,7 +111,7 @@ export const channelsApiClient = {
   },
 
   /** "Not one item" on a suggested group (family-merge Q21). */
-  dismissGroup(orgId: string, channel: Channel, listingIds: string[]) {
+  dismissGroup(orgId: string, channel: Channel | SocialPlatform, listingIds: string[]) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/dismiss-group`, { method: "POST", body: { listingIds } });
   },
 
@@ -126,12 +126,12 @@ export const channelsApiClient = {
   },
 
   /** Leave a listing off Bhendi Bazaar (product-merge Q9). */
-  leaveOffListing(orgId: string, channel: Channel, id: string, reason?: LeftOffReason) {
+  leaveOffListing(orgId: string, channel: Channel | SocialPlatform, id: string, reason?: LeftOffReason) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/leave-off`, { method: "POST", body: reason ? { reason } : {} });
   },
 
   /** Back to the to-do (product-merge Q9). */
-  bringBackListing(orgId: string, channel: Channel, id: string) {
+  bringBackListing(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/bring-back`, { method: "POST" });
   },
 
@@ -150,7 +150,7 @@ export const channelsApiClient = {
   },
 
   /** Copy a listing's photos onto its product again (product-merge Q21). */
-  retryListingPhotos(orgId: string, channel: Channel, id: string) {
+  retryListingPhotos(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/photos/retry`, { method: "POST" });
   },
 

@@ -19,8 +19,9 @@ import { ListingDetailsPanel } from "@/components/channel/listing-details-panel"
 import { ReadAgainButton } from "@/components/channel/read-again-button";
 import { ReadProgressRefresher } from "@/components/channel/read-progress-refresher";
 import { LISTINGS } from "@/components/channel/listing-copy";
-import { LISTINGS_SETTLE } from "@/components/channel/settle-copy";
-import { READ_ERROR, READ_STATE } from "@server/channels/channel-connection.types";
+import { LISTINGS_SETTLE, WHATSAPP_SETTLE } from "@/components/channel/settle-copy";
+import { READ_ERROR, READ_STATE, isMarketplaceChannel } from "@server/channels/channel-connection.types";
+import { SOCIAL_PLATFORM } from "@server/channels/social/types";
 import { CHANNEL } from "@server/shared/channels";
 import { PageHeader } from "@/components/shared/page-shell";
 import { ROUTES } from "@server/shared/routes";
@@ -55,12 +56,14 @@ export default async function ChannelListingsPage({
   const picking = tab === "notLinked" && search.pick === "1";
   // Linked listings the marketplace complains of (marketplace-publish Q23).
   const showProblems = tab === "linked" && search.fix === "1";
+  // A WhatsApp catalogue has no stock sync or publish of its own (whatsapp-catalogue-import Q5).
+  const marketplace = isMarketplaceChannel(channel);
   const [data, org, stock, waiting] = await Promise.all([channelListingsDAL.page(scope.orgId, channel, {
     tab: showLeftOff ? "leftOff" : showProblems ? "problems" : tab,
     search: q,
     pages,
     listingId: search.listing ?? null,
-  }), orgsDAL.getOrgSummary(scope.orgId), channelStockDAL.section(scope.orgId, channel), platformListingDAL.waitingCount(scope.orgId, channel)]);
+  }), orgsDAL.getOrgSummary(scope.orgId), marketplace ? channelStockDAL.section(scope.orgId, channel) : null, marketplace ? platformListingDAL.waitingCount(scope.orgId, channel) : 0]);
   if (!data) notFound();
   const { page, detail } = data;
   const { label, read } = page;
@@ -96,10 +99,14 @@ export default async function ChannelListingsPage({
         : null;
   const showRows = !refused && !empty && !firstRead;
   const canRead = page.connected && !refused;
+  const whatsapp = page.channel === SOCIAL_PLATFORM.WHATSAPP;
+  const readFailed = whatsapp && read.state === READ_STATE.STOPPED && !refused;
 
   return (
     <div className="space-y-4">
-      {!scope.features.channels && <PlanBanner feature={FEATURE.CHANNELS} />}
+      {!(whatsapp ? scope.features.socialSelling : scope.features.channels) && (
+        <PlanBanner feature={whatsapp ? FEATURE.SOCIAL_SELLING : FEATURE.CHANNELS} />
+      )}
       {waiting > 0 && (
         <div className="flex flex-col gap-2 rounded-card bg-info/10 p-3 text-sm md:flex-row md:items-center md:justify-between">
           <p className="font-semibold">{PUBLISH.bar(waiting)}</p>
@@ -111,7 +118,7 @@ export default async function ChannelListingsPage({
         </div>
       )}
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <PageHeader help="channels" title={LISTINGS.title(label)} />
+        <PageHeader help="channels" title={whatsapp ? WHATSAPP_SETTLE.title : LISTINGS.title(label)} />
         {canRead && !running && <ReadAgainButton orgId={scope.orgId} channel={page.channel} />}
         {!canRead && (
           <Button asChild variant="outline" className="min-h-10 w-full md:w-auto">
@@ -121,6 +128,10 @@ export default async function ChannelListingsPage({
       </div>
 
       <ReadProgressRefresher orgId={scope.orgId} channel={page.channel} label={label} read={read} hasRows={rowsSoFar > 0} running={running} />
+
+      {whatsapp && <p className="text-sm text-muted-foreground">{WHATSAPP_SETTLE.intro}</p>}
+      {whatsapp && firstRead && <p className="text-sm text-muted-foreground" aria-live="polite">{WHATSAPP_SETTLE.firstRead(read.done ?? 0)}</p>}
+      {readFailed && <p className="rounded-card bg-warning/10 p-3 text-sm">{WHATSAPP_SETTLE.readFailed}</p>}
 
       {empty && <p className="rounded-card border bg-card p-4 text-sm text-muted-foreground">{LISTINGS.empty(label)}</p>}
 
@@ -171,6 +182,7 @@ export default async function ChannelListingsPage({
           <div className="flex flex-col gap-1 text-xs text-muted-foreground">
             <p>{LISTINGS.lastReported(label)}</p>
             {page.channel === CHANNEL.FLIPKART && <p>{LISTINGS.flipkartUngrouped}</p>}
+            {whatsapp && Object.keys(page.groups).length > 0 && <p>{WHATSAPP_SETTLE.groupHint}</p>}
           </div>
 
           {/* Listings that look like one item, and picking them by hand (family-merge D6). */}

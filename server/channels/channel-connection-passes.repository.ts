@@ -10,6 +10,17 @@ import { SOCIAL_PLATFORM, type SocialPlatform } from "./social/types";
  * Every write stays in `channel-connection.repository.ts`, the table's one writer (Invariant 5).
  */
 export const connectionPassesRepository = {
+  /** What one order check needs of its connection, in one read (inventory-sync D4). */
+  async forOrders(id: string): Promise<OrdersCheckRow | null> {
+    return await prisma.channelConnection.findUnique({
+      where: { id },
+      select: {
+        id: true, orgId: true, channel: true, state: true, externalAccountId: true, stockSync: true,
+        stockSyncChangedAt: true, ordersCursor: true, accessToken: true, accessTokenExpiresAt: true,
+      },
+    });
+  },
+
   /** Several connections with their sealed tokens, in one read: a batched check's half of `forOrders`. */
   async withTokens(ids: readonly string[]): Promise<OrdersCheckRow[]> {
     if (ids.length === 0) return [];
@@ -98,7 +109,7 @@ export const connectionPassesRepository = {
   async forRead(id: string) {
     return await prisma.channelConnection.findUnique({
       where: { id },
-      select: { id: true, orgId: true, channel: true, state: true, externalAccountId: true, readStartedAt: true },
+      select: { id: true, orgId: true, channel: true, state: true, externalAccountId: true, externalBusinessId: true, readStartedAt: true },
     });
   },
 

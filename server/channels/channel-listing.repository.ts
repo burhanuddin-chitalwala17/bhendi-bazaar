@@ -4,7 +4,7 @@ import { prisma } from "@server/shared/prisma";
 
 import { uniqueViolationFields } from "@server/shared/constraint";
 
-import { CONNECTION_STATE, isMarketplaceChannel, LINK_SOURCE, LISTING_STATUS, type LeftOffReason, type MarketplaceChannel } from "./channel-connection.types";
+import { CONNECTION_STATE, isMarketplaceChannel, LINK_SOURCE, LISTING_STATUS, type LeftOffReason, type ListingSource, type MarketplaceChannel } from "./channel-connection.types";
 import type { ListingAttributes } from "./providers/listing-read";
 import { STOCK_SYNC } from "./channel-stock.types";
 
@@ -94,7 +94,7 @@ export const channelListingRepository = {
    * rows (D9). Only the marketplace's facts are updated; links are left to the link commands.
    */
   async upsertSeen(
-    connection: { id: string; orgId: string; channel: MarketplaceChannel },
+    connection: { id: string; orgId: string; channel: ListingSource },
     rows: readonly ReadListing[],
     seenAt: Date,
   ): Promise<void> {
@@ -259,7 +259,7 @@ export const channelListingRepository = {
         parentTitle: true,
         variationAxis: true,
         product: { select: { name: true } },
-        connection: { select: { externalAccountId: true, state: true } },
+        connection: { select: { externalAccountId: true, externalBusinessId: true, state: true } },
       },
     });
   },

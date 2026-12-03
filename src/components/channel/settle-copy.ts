@@ -32,6 +32,16 @@ export const SETTLE_TOAST = {
   failed: "Couldn't do that. Try again.",
 } as const;
 
+/** The Listings page given a WhatsApp catalogue as its source (whatsapp-catalogue-import ux.md). */
+export const WHATSAPP_SETTLE = {
+  title: "Settle your WhatsApp catalogue",
+  intro:
+    "These are the items in your WhatsApp catalogue now. Match each to a product, add it as new, or leave it off. Nothing changes in WhatsApp until you tap Done.",
+  firstRead: (done: number) => (done > 0 ? `Reading your WhatsApp catalogue… ${done}` : "Reading your WhatsApp catalogue…"),
+  readFailed: "Couldn't read your WhatsApp catalogue. Try again.",
+  groupHint: "These were one item with options on WhatsApp. After settling, make them one family from Products.",
+} as const;
+
 export const LISTINGS_SETTLE = {
   showLeftOff: (n: number) => `Show left off (${n})`,
   leftOffByYou: "Left off by you",

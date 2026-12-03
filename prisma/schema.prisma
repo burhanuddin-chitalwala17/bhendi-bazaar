@@ -2664,6 +2664,8 @@ model ChannelConnection {
   registeredPinSealed  String?
   /// The number's health as Meta last reported it (D5): `numberHealth` in channel-connection.types.
   healthJson           Json?
+  /// Settling the number's existing WhatsApp catalogue (whatsapp-catalogue-import D1, D4): `SETTLE_STATE`.
+  settleState          String?
 
   listings         ChannelListing[]
   locations        ChannelLocation[]

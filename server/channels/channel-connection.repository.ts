@@ -7,6 +7,7 @@ import {
   READ_ERROR,
   READ_STALL_MS,
   READ_STATE,
+  SETTLE_STATE,
   MARKETPLACE_CHANNELS,
   type ConnectionChannel,
   type ConnectionError,
@@ -520,17 +521,6 @@ export const channelConnectionRepository = {
       WHERE c."id" = v.id AND c."ordersCursor" IS NOT DISTINCT FROM v.prior AND c."stockSync" = ${STOCK_SYNC.ON}`;
   },
 
-  /** What one order check needs of its connection, in one read (inventory-sync D4). */
-  async forOrders(id: string): Promise<OrdersCheckRow | null> {
-    return await prisma.channelConnection.findUnique({
-      where: { id },
-      select: {
-        id: true, orgId: true, channel: true, state: true, externalAccountId: true, stockSync: true,
-        stockSyncChangedAt: true, ordersCursor: true, accessToken: true, accessTokenExpiresAt: true,
-      },
-    });
-  },
-
   /** The last problem a send met, or null once one goes (D7). */
   async setStockProblem(db: Pick<typeof prisma, "channelConnection">, id: string, problem: StockProblem | null): Promise<void> {
     await db.channelConnection.updateMany({ where: { id, stockProblem: problem === null ? { not: null } : { not: problem } }, data: { stockProblem: problem } });
@@ -603,6 +593,11 @@ export const channelConnectionRepository = {
       where: { id, readState: READ_STATE.RUNNING },
       data: { readState: READ_STATE.DONE, readDone: done, readTotal: done, readFinishedAt: now, readTouchedAt: now },
     });
+  },
+
+  /** Only from null: a later read never reopens a settle (whatsapp-catalogue-import Q6). */
+  async markSettleFound(id: string, any: boolean): Promise<void> {
+    await prisma.channelConnection.updateMany({ where: { id, settleState: null }, data: { settleState: any ? SETTLE_STATE.OPEN : SETTLE_STATE.DONE } });
   },
 
   async stopRead(id: string, error: ReadError, now: Date): Promise<void> {

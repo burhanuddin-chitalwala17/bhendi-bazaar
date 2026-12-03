@@ -16,6 +16,7 @@ const ENH = { feature: FEATURE.IMAGE_ENHANCEMENT } as const;
 const FREE = "Part of running a shop on Bhendi Bazaar, which stays free (feature-access Q2).";
 const STOREFRONT_BUILD = "Building the storefront stays free so it is ready when switched on (Q18); only showing it is locked.";
 const SCREEN_READ = "A read that draws a channel screen; screens open and show what is there, only actions lock (Q20).";
+const SOURCE = "Acts on a marketplace's listings (Channels) or a WhatsApp catalogue's (Social selling); the service asserts the source's plan (whatsapp-catalogue-import Q7).";
 const SERVICE = "Mixes free and paid actions; the paid one refuses in its service (D5, D7).";
 
 export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
@@ -90,17 +91,17 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
     core: "Disconnecting is always allowed: a lock never traps a shop's marketplace credential.",
   },
   "POST /api/org/[orgId]/channels/[channel]/families/[familyId]": CH,
-  "POST /api/org/[orgId]/channels/[channel]/listings/[id]/bring-back": CH,
+  "POST /api/org/[orgId]/channels/[channel]/listings/[id]/bring-back": { core: SOURCE },
   "POST /api/org/[orgId]/channels/[channel]/listings/[id]/facts": CH,
-  "POST /api/org/[orgId]/channels/[channel]/listings/[id]/leave-off": CH,
+  "POST /api/org/[orgId]/channels/[channel]/listings/[id]/leave-off": { core: SOURCE },
   "POST /api/org/[orgId]/channels/[channel]/listings/[id]/link-back": CH,
-  "POST /api/org/[orgId]/channels/[channel]/listings/[id]/photos/retry": CH,
+  "POST /api/org/[orgId]/channels/[channel]/listings/[id]/photos/retry": { core: SOURCE },
   "POST /api/org/[orgId]/channels/[channel]/listings/[id]/request": {
     core: "Refused by platformListingService.complaint (D5); this route already reaches channels and requests.",
   },
   "POST /api/org/[orgId]/channels/[channel]/listings/[id]/unlink": CH,
   "POST /api/org/[orgId]/channels/[channel]/listings/dismiss-group": CH,
-  "POST /api/org/[orgId]/channels/[channel]/listings/read": CH,
+  "POST /api/org/[orgId]/channels/[channel]/listings/read": { core: SOURCE },
   "GET /api/org/[orgId]/channels/[channel]/listings/read": { core: SCREEN_READ },
   "PUT /api/org/[orgId]/channels/[channel]/locations": CH,
   "POST /api/org/[orgId]/channels/[channel]/publish": CH,
@@ -112,7 +113,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
     core: "Turns Google or Meta on or off. Off is always allowed; on refuses in the handler from the scope (Q4, D7).",
   },
   "GET /api/org/[orgId]/channels/settle/products": { core: SCREEN_READ },
-  "POST /api/org/[orgId]/channels/settle": CH,
+  "POST /api/org/[orgId]/channels/settle": { core: SOURCE },
 
   "POST /api/org/[orgId]/enhancements/[id]/accept": { core: "A proposal already made is the shop's (Q32)." },
   "POST /api/org/[orgId]/enhancements/[id]/discard": { core: "A proposal already made is the shop's (Q32)." },

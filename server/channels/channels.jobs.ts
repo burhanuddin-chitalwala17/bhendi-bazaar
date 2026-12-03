@@ -26,6 +26,7 @@ import { checkListingsSpec, enqueueListingCheck, publishListingSpec } from "./li
 import { checkListingProblemsSpec } from "./listing-problems.job";
 import { channelCatalogueReader } from "./channel-catalogue.service";
 import { MARKETPLACE_CHANNELS } from "./channel-connection.types";
+import { SOCIAL_PLATFORM } from "./social/types";
 import { CHANNEL, CHANNELS } from "@server/shared/channels";
 import { requestsDailySpec } from "@server/shared/jobs/listing-complaints.job";
 import { listingProblemsService } from "./listing-problems.service";
@@ -63,8 +64,17 @@ async function lockedSkip(type: string, jobId: string, orgId: string): Promise<b
 export const listingReadJob = registerJob({
   ...listingReadSpec,
   handler: async ({ jobId, payload }) => {
-    if (await lockedSkip("channels.read-listings", jobId, payload.orgId)) return;
+    // A WhatsApp catalogue read is Social selling's, not Channels' (whatsapp-catalogue-import D1).
+    const source = await channelImportService.mayRead(payload.connectionId);
+    if (!source || !source.allowed) {
+      console.log(`[jobs] channels.read-listings ${jobId}: skipped, ${source ? "plan is off" : "no connection"} for ${payload.orgId}`);
+      return;
+    }
     const outcome = await channelImportService.runRead(payload.connectionId);
+    if (source.channel === SOCIAL_PLATFORM.WHATSAPP) {
+      console.log(`[jobs] channels.read-listings ${jobId}: ${JSON.stringify({ connection: payload.connectionId, ...outcome })}`);
+      return;
+    }
     // A listing linked by its SKU fills its product once, like one settled by hand (marketplace-facts Q36).
     await channelFactsService.fillUnread(payload.connectionId).catch((error: unknown) => {
       console.error(`[channels] facts fill not queued for ${payload.connectionId}: ${error instanceof Error ? error.name : "error"}`);
@@ -173,7 +183,11 @@ export const whatsappSetupJob = registerJob({
 export const listingPhotosJob = registerJob({
   ...listingPhotosSpec,
   handler: async ({ jobId, payload }) => {
-    if (await lockedSkip("channels.copy-listing-photos", jobId, payload.orgId)) return;
+    // A WhatsApp item's photos are Social selling's to copy (whatsapp-catalogue-import Q7).
+    if (!(await channelImportService.mayActOnListing(payload.orgId, payload.listingId))) {
+      console.log(`[jobs] channels.copy-listing-photos ${jobId}: skipped, plan is off for ${payload.orgId}`);
+      return;
+    }
     const outcome = await channelSettleService.copyPhotos(payload);
     console.log(`[jobs] channels.copy-listing-photos ${jobId}: ${JSON.stringify({ listing: payload.listingId, ...outcome })}`);
   },

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { CHANNEL, type Channel } from "@server/shared/channels";
+import { CHANNEL, CHANNEL_LABELS, type Channel } from "@server/shared/channels";
 import type { StockSyncState } from "./channel-stock.types";
-import type { SocialPlatform } from "./social/types";
+import { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS, type SocialPlatform } from "./social/types";
 import type { SettleFactsDTO, SettleTypeDTO } from "./channel-facts.types";
 import type { ChecklistStepDTO, WhatsAppStep } from "./social/checklist";
 
@@ -19,6 +19,27 @@ export const isMarketplaceChannel = (value: string): value is MarketplaceChannel
 
 // Re-exported so a read model outside channels names the platforms through the public surface.
 export { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS, type SocialPlatform } from "./social/types";
+/**
+ * Whose listings the Listings and Settle pages show: a marketplace's, or a WhatsApp number's existing
+ * catalogue, settled once (whatsapp-catalogue-import D1, Q5).
+ */
+export const LISTING_SOURCES = [...MARKETPLACE_CHANNELS, SOCIAL_PLATFORM.WHATSAPP] as const;
+export type ListingSource = (typeof LISTING_SOURCES)[number];
+
+export const isListingSource = (value: string): value is ListingSource => (LISTING_SOURCES as readonly string[]).includes(value);
+
+export const LISTING_SOURCE_LABELS: Record<ListingSource, string> = {
+  [CHANNEL.AMAZON]: CHANNEL_LABELS[CHANNEL.AMAZON],
+  [CHANNEL.FLIPKART]: CHANNEL_LABELS[CHANNEL.FLIPKART],
+  [SOCIAL_PLATFORM.WHATSAPP]: SOCIAL_PLATFORM_LABELS[SOCIAL_PLATFORM.WHATSAPP],
+};
+
+/**
+ * Settling a WhatsApp number's existing catalogue (whatsapp-catalogue-import D1, D4): OPEN once a read
+ * found items; DONE once handed over, or when the read found none, so there is nothing to settle (Q6).
+ */
+export const SETTLE_STATE = { OPEN: "OPEN", PUSHING: "PUSHING", DONE: "DONE", UNREADABLE: "UNREADABLE" } as const;
+export type SettleState = (typeof SETTLE_STATE)[keyof typeof SETTLE_STATE];
 
 /** What a `ChannelConnection` may be to: a marketplace, or a social platform (ADR-0068). */
 export type ConnectionChannel = MarketplaceChannel | SocialPlatform;
@@ -335,7 +356,7 @@ export interface ChannelListingDetailDTO {
 
 /** One marketplace's listings for the Listings page. */
 export interface ChannelListingsPageDTO {
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   label: string;
   connected: boolean;
   read: ChannelReadDTO;
@@ -392,7 +413,7 @@ export interface ProductMarketplaceLinkDTO {
 /** One listing as the Settle page shows it, read live from its marketplace (product-merge D1, D2). */
 export interface SettleSideDTO {
   listingId: string;
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   label: string;
   sku: string;
   externalId: string | null;

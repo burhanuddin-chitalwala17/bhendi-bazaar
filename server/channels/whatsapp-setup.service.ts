@@ -3,6 +3,7 @@ import { decryptSecret, encryptSecret } from "@server/shared/crypto";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { connectionReadySpec } from "@server/shared/jobs/social-posts.job";
 import { catalogueBeginSpec, submitStartersSpec } from "@server/shared/jobs/whatsapp-handoff.job";
+import { listingReadSpec } from "./listing-read.job";
 import { prisma } from "@server/shared/prisma";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { connectionPassesRepository } from "./channel-connection-passes.repository";
@@ -103,6 +104,8 @@ export function whatsappSetupService(number: WhatsAppNumber = whatsappNumber()) 
           if (!(await channelConnectionRepository.endSetup(tx, id, now, health))) return false;
           await enqueue(tx, submitStartersSpec, { orgId, connectionId: id });
           await enqueue(tx, catalogueBeginSpec, { orgId, connectionId: id });
+          // The number's existing catalogue is read for settling (whatsapp-catalogue-import D1, R1).
+          await enqueue(tx, listingReadSpec, { orgId, connectionId: id });
           await enqueue(tx, connectionReadySpec, { orgId, platform: SOCIAL_PLATFORM.WHATSAPP });
           return true;
         });
