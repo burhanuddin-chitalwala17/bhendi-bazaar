@@ -35,10 +35,14 @@ export const ORDER_UPDATE_FALLBACK_SECONDS = 15 * 60;
 
 /**
  * What a shop tells a buyer to sell (hub-marketing D1). The recipient is the shop's audience contact; the hub
- * tries WhatsApp, then email, inside the shop's how-often rule. demand-alerts adds the other alerts here.
+ * tries WhatsApp, then email, inside the shop's how-often rule. The four demand alerts (demand-alerts R2–R5).
  */
 export const MARKETING_KIND = {
   PRICE_DROPPED: "price-dropped",
+  BACK_IN_STOCK: "back-in-stock",
+  CART_LEFT: "cart-left",
+  AUCTION_OUTBID: "auction-outbid",
+  AUCTION_ENDING_SOON: "auction-ending-soon",
 } as const;
 export type MarketingKind = (typeof MARKETING_KIND)[keyof typeof MARKETING_KIND];
 export const isMarketingKind = (kind: string): kind is MarketingKind => (Object.values(MARKETING_KIND) as string[]).includes(kind);

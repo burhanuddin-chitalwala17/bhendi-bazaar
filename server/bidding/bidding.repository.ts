@@ -248,6 +248,14 @@ export class BiddingRepository {
    * Returns null when the new bid is the first, or when the previous leader left no
    * email, which the caller treats as nobody to tell rather than as a failure.
    */
+  /** The event's facts an alert needs, with what `biddingPhase` reads. */
+  async alertFacts(id: string, db: Db = prisma) {
+    return db.biddingEvent.findUnique({
+      where: { id },
+      select: { orgId: true, productId: true, status: true, startAt: true, endAt: true, highestBidPaise: true },
+    });
+  }
+
   async leaderBefore(
     eventId: string,
     newBidId: string,

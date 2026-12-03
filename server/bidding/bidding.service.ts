@@ -11,6 +11,8 @@
  * outside the database (bidding D5).
  */
 
+import { enqueue } from "@server/shared/jobs/jobs.enqueue";
+import { ENDING_SOON_BEFORE_MS, endingSoonSpec, outbidSpec } from "@server/shared/jobs/demand-alerts.job";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@server/shared/prisma";
 import { catalogueDirty, catalogueDirtyAt } from "@server/shared/jobs/catalogue-dirty.job";
@@ -130,7 +132,7 @@ export class BiddingService {
         await catalogueDirty(tx, [orgId]);
         await catalogueDirtyAt(tx, orgId, input.startAt);
         await catalogueDirtyAt(tx, orgId, input.endAt);
-        return await biddingRepository.create(
+        const created = await biddingRepository.create(
           {
             orgId,
             productId: input.productId,
@@ -147,6 +149,10 @@ export class BiddingService {
           },
           tx
         );
+        // Not a schedule anything rests on (ADR-0023): the alert re-reads the event when it runs (demand-alerts D1).
+        const due = new Date(input.endAt.getTime() - ENDING_SOON_BEFORE_MS);
+        if (due > new Date()) await enqueue(tx, endingSoonSpec, { eventId: created.id, endAt: input.endAt.toISOString() }, { startAfter: due });
+        return created;
       });
     } catch (error) {
       // The partial unique index is what actually arbitrates two simultaneous
@@ -265,6 +271,9 @@ export class BiddingService {
         { eventId: row.id, amountPaise, bidder: params.bidder },
         tx
       );
+      // Only a bid that took someone's lead tells anyone (demand-alerts D1).
+      const outbid = row.highestBidPaise !== null ? await biddingRepository.leaderBefore(row.id, bid.id, tx) : null;
+      if (outbid) await enqueue(tx, outbidSpec, { eventId: row.id, bidId: bid.id, outbidBidId: outbid.id });
       return bid.id;
     });
 
@@ -280,6 +289,24 @@ export class BiddingService {
 
     void this.notifyOutbid(row.id, bidId, params.slug);
     return await this.publicView(params.slug);
+  }
+
+  /**
+   * What demand-alerts reads of an auction: its shop, product, close, whether it still takes bids, and who bid. The
+   * bidders' reach leaves bidding only to be matched to the shop's own contacts (bidding R16 holds: no view shows it).
+   */
+  async alertFacts(eventId: string, now = new Date()) {
+    const event = await biddingRepository.alertFacts(eventId);
+    if (!event) return null;
+    const ladder = await biddingRepository.ladder(eventId);
+    return {
+      orgId: event.orgId,
+      productId: event.productId,
+      endAt: event.endAt,
+      live: biddingPhase(event, now) === "LIVE",
+      highestBidPaise: event.highestBidPaise,
+      bids: ladder.map((b) => ({ id: b.id, amountPaise: b.amountPaise, phone: b.bidderPhone, email: b.bidderEmail })),
+    };
   }
 
   /**

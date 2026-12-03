@@ -10,7 +10,7 @@ notification-hub/notifications-core D1). It crosses domains on the server, not t
 **An event** — `notificationsService.emit(tx, input)`, parsed by `emitInput`. `kind` is one of
 `NOTIFICATION_KIND`, for a parcel notice `NOTICE_KIND`, or for a buyer's order `ORDER_EVENT_KIND` (`order-receipt`,
 `order-confirmed`; always `BUYER`, facts `{ orderId }`; order-updates D1, Q6, Q7), or for a message meant to sell
-`MARKETING_KIND` (`price-dropped`; always `BUYER`, `recipientRef` the shop's audience contact id; hub-marketing D1); `audience` is `SHOP_MEMBERS` (every member of
+`MARKETING_KIND` (`price-dropped`, `back-in-stock`, `cart-left`, `auction-outbid`, `auction-ending-soon`; always `BUYER`, `recipientRef` the shop's audience contact id; hub-marketing D1); `audience` is `SHOP_MEMBERS` (every member of
 `orgId`) or one named recipient in `recipientRef`: `BUYER`, `SHOP_INBOX` or `STAFF_INBOX`; `eventKey` is unique per
 real happening, so emitting it again is the same event and tells nobody twice; `facts` maps a short name to an id
 or key (no spaces, at most 64 characters), never a message body. A parcel notice's facts are instead its
@@ -46,3 +46,17 @@ items). `title` is worded and `href` is our own screen (`kind-view.ts`); the bro
 
 **A member's switches** — `PUT /api/org/[orgId]/notifications/prefs` takes `notificationPrefsSchema`
 (`{ morningEmail: boolean }`, strict) and answers `NotificationPrefsDTO`. No row means the morning email is on.
+
+**Demand alerts' triggers** (notification-hub/demand-alerts D1) — shared job specs in `server/shared/jobs/demand-alerts.job.ts`,
+enqueued on the emitter's transaction, handled in `notifications.jobs.ts`:
+`alerts.price-cut { cuts: [{ productId, fromPaise, toPaise }] }` (catalog: a form save or bulk edit lowering a list price),
+`alerts.offer-started { promotionId, startsAt }` (promotions: an automatic offer saved, due at its start),
+`alerts.restocked { productIds }` (catalog's stock repository: none to some), `alerts.cart-left { cartId, version }`
+(cart: due an hour after a change with lines), `alerts.outbid { eventId, bidId }` and `alerts.ending-soon { eventId, endAt }`
+(bidding: a bid over a standing one; an hour before the close). Facts per kind: `price-dropped { productId, fromPaise, toPaise }`,
+`back-in-stock { productId }`, `cart-left { cartId }`, `auction-outbid { eventId, bidId }`, `auction-ending-soon { eventId }`.
+Each recipient's event key is `<trigger key>:<contactId>`.
+
+**Public reads it added elsewhere** — `audienceService.contactsReached`, `audienceService.backInStockAskers`,
+`wishlistService.saverKeysOf`, `productService.alertFacts`, `promotionService.effectivePrices`, `promotionService.liveOffer`,
+`cartService.leftFacts`, `biddingService.alertFacts`, `stockService.totalsOf`.

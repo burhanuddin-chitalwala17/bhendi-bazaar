@@ -91,8 +91,9 @@ export const productBulkService = {
   async setStock(actor: BulkActor, rows: readonly BulkStockRow[]): Promise<BulkActionResultDTO> {
     const scope = scopeOf(actor);
     const verdicts = await prisma.$transaction(async (tx) => {
+      const before = await stockService.totalsOf([...new Set(rows.map((row) => row.productId))], tx);
       const result = await stockService.setCountedMany(tx, scope.orgId, scope.excludeArchived, rows);
-      await stockService.changedMany(result.filter((row) => row.written).map((row) => row.productId), tx);
+      await stockService.changedMany(result.filter((row) => row.written).map((row) => row.productId), tx, before);
       return result;
     });
     const key = (row: { productId: string; orgAddressId: string }) => `${row.productId}:${row.orgAddressId}`;

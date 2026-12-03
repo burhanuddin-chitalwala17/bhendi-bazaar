@@ -7,6 +7,7 @@ import type { Prisma } from "@prisma/client";
 
 import { adminProductsRepository } from "@server/catalog/product.repository";
 import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/product.read.repository";
+import { alertFacts } from "@server/catalog/product-alert.read.repository";
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { productPhotoRepository } from "@server/catalog/product-photo.read.repository";
 import { productMessageRepository } from "@server/catalog/product-message.read.repository";
@@ -43,6 +44,11 @@ export interface AnswerProduct extends AnswerProductFacts {
 }
 
 export class ProductService {
+  /** Price, shop, category and units on hand of live products, for demand-alerts (D1). */
+  async alertFacts(productIds: readonly string[]) {
+    return await alertFacts(prisma, productIds);
+  }
+
   /**
    * Get all products with optional filtering
    */

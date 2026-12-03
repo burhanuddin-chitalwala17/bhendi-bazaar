@@ -60,6 +60,18 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "Reads the shop's file with catalog's bulk `parseSheet` (the one hardened sheet reader, bulk-catalog-upload Q1) and hands audience " +
       "plain rows; subscriptions is the route's Social selling lock. Audience itself imports no catalog code (audience D3).",
   },
+  "server/notifications/audience-rules.ts": {
+    domains: ["audience", "bidding", "identity", "wishlist"],
+    why:
+      "demand-alerts D2: each audience rule names people through the domain that knows them (wishlist's savers, " +
+      "identity's account reach, bidding's bidders) and audience matches them to the shop's opted-in contacts. One public read each.",
+  },
+  "server/notifications/demand-alerts.service.ts": {
+    domains: ["bidding", "cart", "catalog", "promotions", "wishlist"],
+    why:
+      "demand-alerts D1: each trigger re-reads its fact from its owner when it runs (a product's price and stock, an offer, " +
+      "a cart, an auction) and prices through the one resolver (ADR-0018). One public read each; emitters import nothing.",
+  },
   "src/components/social/post-ai-tools.tsx": {
     domains: ["content", "social", "subscriptions"],
     why:

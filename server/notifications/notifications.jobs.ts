@@ -7,6 +7,8 @@ import { notificationsService } from "@server/notifications/notifications.servic
 import { digestSpec } from "@server/notifications/digest.job";
 import { registerStillOpenChecks } from "@server/notifications/still-open.registry";
 import { socialRetentionSpec } from "@server/shared/jobs/social-retention.job";
+import { cartLeftSpec, endingSoonSpec, offerStartedSpec, outbidSpec, priceCutSpec, restockedSpec } from "@server/shared/jobs/demand-alerts.job";
+import { demandAlertsService, fanOutSpec } from "@server/notifications/demand-alerts.service";
 
 /**
  * The notice to a shop's old address (org-profile D7, Q25). Idempotent on the job id: the
@@ -55,3 +57,15 @@ export const socialRetentionJob = registerJob({
     console.log(`[jobs] social.retention ${jobId}: ${JSON.stringify({ notificationEvents: events })}`);
   },
 });
+
+/**
+ * Demand alerts' triggers (demand-alerts D1) and their fan-out (D2). Each is idempotent on the happening: a trigger's
+ * event keys come from its job id or its facts, so a redelivered job writes no event twice.
+ */
+export const priceCutJob = registerJob({ ...priceCutSpec, handler: async ({ jobId, payload }) => void (await demandAlertsService.priceCut(jobId, payload.cuts)) });
+export const offerStartedJob = registerJob({ ...offerStartedSpec, handler: async ({ payload }) => void (await demandAlertsService.offerStarted(payload.promotionId, payload.startsAt)) });
+export const restockedJob = registerJob({ ...restockedSpec, handler: async ({ jobId, payload }) => void (await demandAlertsService.restocked(jobId, payload.productIds)) });
+export const cartLeftJob = registerJob({ ...cartLeftSpec, handler: async ({ payload }) => void (await demandAlertsService.cartLeft(payload.cartId, payload.version)) });
+export const outbidJob = registerJob({ ...outbidSpec, handler: async ({ payload }) => void (await demandAlertsService.outbid(payload.eventId, payload.bidId, payload.outbidBidId)) });
+export const endingSoonJob = registerJob({ ...endingSoonSpec, handler: async ({ payload }) => void (await demandAlertsService.endingSoon(payload.eventId, payload.endAt)) });
+export const fanOutJob = registerJob({ ...fanOutSpec, handler: async ({ payload }) => void (await demandAlertsService.fanOutPage(payload)) });

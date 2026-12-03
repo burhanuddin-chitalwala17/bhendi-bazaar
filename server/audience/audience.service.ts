@@ -62,6 +62,16 @@ export const audienceService = {
     return await backInStockRepository.record({ ...request, consentEvidence: { messageId: evidence.messageId, at: evidence.at.toISOString() } });
   },
 
+  /** The shop's opted-in contacts these numbers and emails name, a page at a time (demand-alerts D2). */
+  async contactsReached(orgId: string, keys: { phones: string[]; emails: string[] }, afterId: string | null, take: number): Promise<string[]> {
+    return await contactRepository.idsReachedPage(orgId, keys, afterId, take);
+  },
+
+  /** Who asked "Tell me when it's back" for this product, a page at a time (demand-alerts D2). */
+  async backInStockAskers(orgId: string, productId: string, afterId: string | null, take: number) {
+    return await backInStockRepository.askersPage(orgId, productId, afterId, take);
+  },
+
   /** A person Meta asked us to forget: their back-in-stock requests in every shop (meta-foundation R7). */
   async forgetRequests(platform: string, personKey: string): Promise<number> {
     return await backInStockRepository.forgetPerson(platform, personKey);

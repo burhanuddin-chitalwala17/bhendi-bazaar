@@ -77,6 +77,11 @@ export class CartService {
     }
   }
 
+  /** Whose cart, at which version, holding which shops' products: demand-alerts' "left an hour" check (D1). */
+  async leftFacts(cartId: string) {
+    return cartRepository.leftFacts(cartId);
+  }
+
   async clearCart(userId: string): Promise<void> {
     await cartRepository.clear(userId);
   }

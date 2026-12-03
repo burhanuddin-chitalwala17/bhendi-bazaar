@@ -45,6 +45,12 @@ how-often rule is skipped on both. The email asks `marketingEmailService.admit`,
 `MarketingTouch` under the same lock. A WhatsApp accepted and never delivered was counted, so no email follows. The
 words come from the kind's owner, in `marketing-messages.ts`, rendered at each send.
 
+**A demand alert starts where its fact changes** (notification-hub/demand-alerts D1, D2, Q11–Q13). Catalog, promotions,
+cart and bidding enqueue the shared specs in `server/shared/jobs/demand-alerts.job.ts`; `demand-alerts.service.ts` re-reads
+the fact, prices through `promotionService.effectivePrices` (ADR-0018), and queues `alerts.fan-out` per (kind, shop). A page
+is 500 contacts an `AUDIENCE_RULE` (`audience-rules.ts`) reaches, opted in on WhatsApp or email, each one event keyed
+`<trigger key>:<contactId>`; a full page queues the next. A kind with no words fans out to nobody.
+
 **Every marketing email carries a way out** (hub-marketing D3, Q4). `sendMarketingEmail` adds RFC 8058's headers and
 the footer from `unsubscribeService.linksFor`; the signed token (`unsubscribe-token.ts`) names sender and contact and
 never expires. A one-click POST or opening the page records a STOP for that sender's email only; Undo is honoured

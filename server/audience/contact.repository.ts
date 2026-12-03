@@ -96,6 +96,26 @@ export const contactRepository = {
     return row?.phoneE164 ?? null;
   },
 
+  /**
+   * The shop's contacts a person's number or email names, opted in to the shop on WhatsApp or email, a page at a
+   * time by id (demand-alerts D2). Emails are matched case-blind, as a list's are.
+   */
+  async idsReachedPage(orgId: string, keys: { phones: string[]; emails: string[] }, afterId: string | null, take: number, db: Db = prisma): Promise<string[]> {
+    if (keys.phones.length === 0 && keys.emails.length === 0) return [];
+    const rows = await db.contact.findMany({
+      where: {
+        orgId,
+        ...(afterId ? { id: { gt: afterId } } : {}),
+        OR: [{ phoneE164: { in: keys.phones } }, { email: { in: keys.emails, mode: "insensitive" } }],
+        consents: { some: { sender: orgId, channel: { in: [CONSENT_CHANNEL.WHATSAPP, CONSENT_CHANNEL.EMAIL] }, state: CONSENT_STATE.OPTED_IN } },
+      },
+      select: { id: true },
+      orderBy: { id: "asc" },
+      take,
+    });
+    return rows.map((r) => r.id);
+  },
+
   /** `may`'s one indexed read: the contact's reach and its consent for (sender, channel) (D2). */
   async reachWithConsent(
     contactId: string,

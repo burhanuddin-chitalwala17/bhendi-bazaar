@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { enqueue } from "@server/shared/jobs/jobs.enqueue";
+import { CART_LEFT_AFTER_MS, cartLeftSpec } from "@server/shared/jobs/demand-alerts.job";
 import { prisma } from "@server/shared/prisma";
 import type {
   CartItem,
@@ -208,13 +210,15 @@ export class CartRepository {
 
       const cart = await tx.cart.findUniqueOrThrow({
         where: { userId },
-        select: { id: true },
+        select: { id: true, version: true },
       });
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       if (rows.length > 0) {
         await tx.cartItem.createMany({
           data: rows.map((row) => ({ ...row, cartId: cart.id })),
         });
+        // Checked an hour after the last change; any later change or clear moves the version past it (demand-alerts D1).
+        await enqueue(tx, cartLeftSpec, { cartId: cart.id, version: cart.version }, { startAfter: new Date(Date.now() + CART_LEFT_AFTER_MS) });
       }
     });
 
@@ -281,6 +285,16 @@ export class CartRepository {
     return new Map(
       products.map((p) => [p.id, p.familyId ? members.filter((m) => m.familyId === p.familyId).map((m) => m.id) : [p.id]]),
     );
+  }
+
+  /** A cart as demand-alerts reads it an hour on: whose, which version, and which shops' products it holds. */
+  async leftFacts(cartId: string): Promise<{ userId: string; version: number; orgIds: string[] } | null> {
+    const cart = await prisma.cart.findUnique({
+      where: { id: cartId },
+      select: { userId: true, version: true, items: { select: { product: { select: { orgId: true } } } } },
+    });
+    if (!cart) return null;
+    return { userId: cart.userId, version: cart.version, orgIds: [...new Set(cart.items.map((i) => i.product.orgId))] };
   }
 
   /** Empty the cart, bumping the version so other tabs learn about it. */
