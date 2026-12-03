@@ -137,6 +137,17 @@ thread that takes none. The row is `kind: TEMPLATE`, `QUEUED` until Meta's statu
 `errorCode`. Try again on it answers 409: a template is chosen again. A status's `callbackRef` now also matches a
 template row by campaigns' send id.
 
+## The order card and files (inbox-whatsapp unit 3)
+
+`GET /api/org/{orgId}/inbox/messages/{id}/order` answers `{ card: OrderCardDTO }` (`server/inbox/inbox-order.types.ts`)
+for an inbound `CART` message in the shop's DM: `lines` (`OrderCardLineDTO`: `productId` or null for an item that maps
+to none of ours, `name`, `thumbnail`, `quantity`, `unitPaise` today or null, `state` `in_stock` · `out_of_stock` ·
+`gone`), `totalPaise` and `inStock` (the in-stock lines only), `windowOpen`, `linkSentAt` (ISO, the newest link) and
+`order` (`{ id, code }` once a link became one). Computed on every read; the cart's own prices never reach us. `POST`
+takes `{ clientId }` (`orderLinkSchema`) and answers 201 `{ message: SentReplyDTO }`: a checkout link of the in-stock
+lines, sent as the member's held reply; 409 outside free replies, 422 when nothing is in stock, 404 for any message
+that is not this shop's cart. `GET …/messages/{id}/media` now serves WhatsApp's files too.
+
 ## Comment-to-DM's activity (comment-automations unit 2)
 
 `inboxRead.commentAnswers(orgId, entries)` takes `{ commentId, messageId | null }[]` and answers a `Map` of
@@ -159,7 +170,9 @@ and `closesAt`; a free reply goes only in `FREE_REPLY_WINDOWS`. `OutgoingMessage
 **`ReplyButton`**s `{ payload, title }`; each source draws them within its own limits (Instagram: quick replies, 13,
 titles cut to 20). An optional **`setStarterQuestions(connectionId, items)`** sets the profile's questions (Instagram's
 ice breakers, 4); `conversationSources.setStarterQuestions(orgId, items)` calls it for each connected platform that has
-it, throwing only a busy or down platform for the job to retry.
+it, throwing only a busy or down platform for the job to retry. An optional **`catalogueProducts(connectionId, retailerIds)`**
+(inbox-whatsapp D4) maps a cart's item ids to our product ids; `conversationSources.catalogueProducts(orgId, platform,
+connectionId, retailerIds)` answers an empty `Map` for a platform without it or a connection not the shop's.
 
 Product-answers unit 1 adds **`inboxContext.setProductContext(orgId, conversationId, { productIds, source })`**
 (`inbox-context.service.ts`): what a DM is about, last one wins, written as **`ProductContext`** (`inbox.types.ts`:

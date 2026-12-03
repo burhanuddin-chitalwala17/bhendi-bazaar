@@ -121,6 +121,17 @@ export const conversationSources = {
   },
 
   /**
+   * Our product behind each item of a buyer's cart (inbox-whatsapp D4), read from what we sent the platform's
+   * catalogue: only for the shop's own connection, connected or not, so an old thread's card still reads.
+   */
+  async catalogueProducts(orgId: string, platform: string, connectionId: string, retailerIds: readonly string[]): Promise<Map<string, string>> {
+    const source = sources.get(platform);
+    const connection = await channelConnectionRepository.byId(connectionId);
+    if (!source?.catalogueProducts || connection?.orgId !== orgId) return new Map();
+    return await source.catalogueProducts(connectionId, retailerIds);
+  },
+
+  /**
    * The shop's starter questions on every connected platform that shows them (enquiry-autoreplies D7): replaced
    * whole, empty clears them. Idempotent, so no lease. A platform that is busy or down throws for the job to retry;
    * any other refusal is logged and left, since the next save sets the list again.

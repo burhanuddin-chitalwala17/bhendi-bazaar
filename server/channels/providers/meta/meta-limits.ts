@@ -39,6 +39,13 @@ export const META_LIMITS = {
     source: "developers.facebook.com WhatsApp Business Platform › Conversations › Customer service windows",
     checked: "2026-12-04",
   },
+  /** The largest file a WhatsApp message carries (documents; pictures, audio and video are smaller). */
+  whatsappMediaMaxBytes: {
+    value: 100 * 1024 * 1024,
+    unit: "bytes",
+    source: "developers.facebook.com WhatsApp Cloud API › Media › Supported media types",
+    checked: "2026-12-04",
+  },
   /** Reply buttons on one WhatsApp interactive message, and characters in each title. */
   whatsappReplyButtons: {
     value: 3,

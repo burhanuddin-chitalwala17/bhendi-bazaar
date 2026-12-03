@@ -4,6 +4,7 @@ import { PAYMENT_STATUS } from "@server/checkout/order.types";
 import {
   createCheckoutLinkInput,
   type CheckoutLinkItem,
+  type CheckoutLinkSent,
   type CheckoutLinkSource,
   type OrderLinkMark,
 } from "@server/cart/checkout-link.types";
@@ -38,6 +39,24 @@ export class CheckoutLinkRepository {
       select: { id: true, token: true, expiresAt: true, org: { select: { handle: true } } },
     });
     return { id: link.id, token: link.token, expiresAt: link.expiresAt, orgHandle: link.org.handle };
+  }
+
+  /** Per source: the newest link's time and the order any of its links became (inbox-whatsapp D4). */
+  async sentFor(orgId: string, source: CheckoutLinkSource, sourceRefs: readonly string[]): Promise<CheckoutLinkSent[]> {
+    if (sourceRefs.length === 0) return [];
+    const links = await prisma.checkoutLink.findMany({
+      where: { orgId, source, sourceRef: { in: [...sourceRefs] } },
+      select: { sourceRef: true, createdAt: true, order: { select: { id: true, code: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+    const sent = new Map<string, CheckoutLinkSent>();
+    for (const link of links) {
+      if (!link.sourceRef) continue;
+      const seen = sent.get(link.sourceRef);
+      if (!seen) sent.set(link.sourceRef, { sourceRef: link.sourceRef, sentAt: link.createdAt, order: link.order });
+      else if (!seen.order && link.order) seen.order = link.order;
+    }
+    return [...sent.values()];
   }
 
   /** The link only when the token and the shop agree: either edited finds nothing (D2). */

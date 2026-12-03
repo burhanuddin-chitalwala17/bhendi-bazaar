@@ -40,3 +40,7 @@ export const conversationActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("send_template") }).merge(templateReplySchema),
 ]);
 export type ConversationActionInput = z.infer<typeof conversationActionSchema>;
+
+/** Send checkout link from an order card (inbox-whatsapp D4): the items and prices are the server's, never the body's. */
+export const orderLinkSchema = z.object({ clientId: z.string().uuid() });
+export type OrderLinkInput = z.infer<typeof orderLinkSchema>;

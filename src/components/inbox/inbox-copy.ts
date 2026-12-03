@@ -193,3 +193,25 @@ export const SHARE_COPY = {
   stop: "Stop sharing",
   stopped: "Sharing stopped",
 } as const;
+
+/** The order card (inbox-whatsapp ux.md "Order card", journey 2). */
+export const ORDER_CARD_COPY = {
+  loading: "Reading the cart…",
+  unreadable: "This cart can't be read right now.",
+  inStock: "In stock",
+  outOfStock: "Out of stock · left out",
+  gone: "No longer sold · left out",
+  unknownItem: "An item",
+  quantity: (n: number) => `× ${formatCount(n)}`,
+  total: (n: number) => `for ${formatCount(n)} ${n === 1 ? "item" : "items"}`,
+  pricesToday: "Prices are as on your shop today.",
+  nothingInStock: "Nothing in this cart is in stock now.",
+  send: "Send checkout link",
+  sendAgain: "Send again",
+  sending: "Sending…",
+  sent: (time: string) => `Link sent · ${time}`,
+  ordered: (code: string) => `Ordered · ${code}`,
+  windowShut: "Free replies ended. Send the link inside a template.",
+  notSent: "Not sent · WhatsApp didn't answer.",
+  tryAgain: "Try again",
+} as const;

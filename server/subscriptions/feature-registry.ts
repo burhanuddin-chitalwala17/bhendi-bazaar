@@ -78,6 +78,8 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "GET /api/org/[orgId]/inbox/counts": { feature: FEATURE.SOCIAL_SELLING },
   "GET /api/org/[orgId]/inbox/changes": { feature: FEATURE.SOCIAL_SELLING },
   "GET /api/org/[orgId]/inbox/messages/[id]/media": { feature: FEATURE.SOCIAL_SELLING },
+  "GET /api/org/[orgId]/inbox/messages/[id]/order": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/inbox/messages/[id]/order": { feature: FEATURE.SOCIAL_SELLING },
 
   "GET /api/org/[orgId]/channels/[channel]/connect": CH,
   "GET /api/org/[orgId]/channels/instagram/connect": { feature: FEATURE.SOCIAL_SELLING },

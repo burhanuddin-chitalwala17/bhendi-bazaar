@@ -8,6 +8,10 @@ import {
   type CheckoutLinkItem,
   type CheckoutLinkNote,
   type CheckoutLinkNotesRequest,
+  CHECKOUT_LINE_STATE,
+  type CheckoutLinkPreviewLine,
+  type CheckoutLinkSent,
+  type CheckoutLinkSource,
   type CheckoutLinkResolution,
   type CreateCheckoutLinkInput,
   type CreatedCheckoutLink,
@@ -158,6 +162,32 @@ export class CheckoutLinkService {
         return { linkId: link.id, shopName: link.shopName, shopHandle: link.shopHandle, leftOut, priceChanges };
       }),
     );
+  }
+
+  /**
+   * What a link of these items would hold now (inbox-whatsapp D4): each priced today, and whether it would
+   * be added. An unknown product is left out of the answer, so its caller names it no longer sold.
+   */
+  async preview(orgId: string, items: ReadonlyArray<{ productId: string; quantity: number }>, now: Date = new Date()): Promise<CheckoutLinkPreviewLine[]> {
+    const [preview, locked] = await Promise.all([
+      cartRepository.previewLines(items),
+      lockedAmong(items.map((item) => item.productId), now),
+    ]);
+    return preview.map((p) => ({
+      productId: p.line.productId,
+      productName: p.line.productName,
+      thumbnail: p.line.thumbnail,
+      quantity: p.line.quantity,
+      unitPaise: todaysPrice(p),
+      state: !p.onSale || p.line.org.id !== orgId
+        ? CHECKOUT_LINE_STATE.GONE
+        : addable(p, locked, orgId) ? CHECKOUT_LINE_STATE.IN_STOCK : CHECKOUT_LINE_STATE.OUT_OF_STOCK,
+    }));
+  }
+
+  /** For each source this shop made links for: when the newest went, and the order one became (D5). */
+  async sentFor(orgId: string, source: CheckoutLinkSource, sourceRefs: readonly string[]): Promise<CheckoutLinkSent[]> {
+    return await checkoutLinkRepository.sentFor(orgId, source, sourceRefs);
   }
 
   /** The order these links' lines became, recorded in the order's own transaction (D5). */

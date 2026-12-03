@@ -1,4 +1,5 @@
 import { decryptSecret } from "@server/shared/crypto";
+import { OUTBOUND_TIMEOUT_MS } from "@server/shared/deadline";
 import { channelConnectionRepository } from "../channel-connection.repository";
 import { CONNECTION_STATE } from "../channel-connection.types";
 import {
@@ -11,14 +12,27 @@ import {
   type WindowInput,
 } from "../conversation-source.types";
 import { MetaError } from "../providers/meta/errors";
+import { cappedBody } from "../providers/meta/media-download";
 import { META_LIMITS } from "../providers/meta/meta-limits";
 import { whatsappMessages, type ChatMessage } from "../providers/meta/whatsapp-messages";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "../social/types";
+import { catalogueRepository } from "../whatsapp-catalogue/catalogue.repository";
 
 /** WhatsApp's half of the inbox (inbox-whatsapp D2, D3): free replies inside the window, read ticks, a template after it. */
 
 const FREE_MS = META_LIMITS.whatsappServiceWindowHours.value * 3_600_000;
 const DM_ACTIONS: readonly ConversationAction[] = [CONVERSATION_ACTION.SEND_TEMPLATE];
+const MEDIA_MAX_BYTES = META_LIMITS.whatsappMediaMaxBytes.value;
+
+/** Meta's file address: https on its own download host only, since the number's token goes with the request. */
+export function allowedWhatsAppMedia(ref: string): URL | null {
+  try {
+    const url = new URL(ref);
+    return url.protocol === "https:" && (url.hostname === "fbsbx.com" || url.hostname.endsWith(".fbsbx.com")) ? url : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Free for 24 hours after the buyer's last message; after it, or before any, only an approved template (spec R3). */
 export function whatsappWindow(input: WindowInput): ReplyWindow {
@@ -52,10 +66,18 @@ async function liveAccount(connectionId: string): Promise<{ token: string; phone
 }
 
 export function whatsappConversationSource(
-  deps: { messages?: ReturnType<typeof whatsappMessages>; accountFor?: (connectionId: string) => Promise<{ token: string; phoneId: string } | null> } = {},
+  deps: {
+    messages?: ReturnType<typeof whatsappMessages>;
+    accountFor?: (connectionId: string) => Promise<{ token: string; phoneId: string } | null>;
+    fetchFile?: (url: URL, init: RequestInit) => Promise<Response>;
+    productsFor?: (connectionId: string, retailerIds: readonly string[]) => Promise<Map<string, string>>;
+  } = {},
 ): ConversationSource {
   const messages = deps.messages ?? whatsappMessages();
   const accountFor = deps.accountFor ?? liveAccount;
+  const fetchFile =
+    deps.fetchFile ?? ((url: URL, init: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS.transfer) }));
+  const productsFor = deps.productsFor ?? ((connectionId, retailerIds) => catalogueRepository.productsFor(connectionId, retailerIds));
 
   /** No token or number is a lost connection: nothing was called. */
   async function account(connectionId: string, step: string) {
@@ -83,10 +105,26 @@ export function whatsappConversationSource(
     // Meta shows "typing…" only alongside a read of a named message, which this call does not carry.
     async typing() {},
 
-    // A message's file is downloaded and kept in unit 3 (D5); until then it is not fetched.
-    async fetchMedia() {
-      throw new MetaError(SOCIAL_ERROR.REFUSED, "wa.fetch-media");
+    /**
+     * A message's file by its media id (D5, Q14): Meta answers an address good for minutes, so it is asked
+     * afresh on every open and the bytes pass through us; the browser never sees Meta's address.
+     */
+    async fetchMedia(connectionId, attachmentRef) {
+      const { token } = await account(connectionId, "wa.fetch-media");
+      const media = await messages.media(token, attachmentRef);
+      const url = allowedWhatsAppMedia(media.url);
+      if (!url || (media.size ?? 0) > MEDIA_MAX_BYTES) throw new MetaError(SOCIAL_ERROR.REFUSED, "wa.fetch-media");
+      let response: Response;
+      try {
+        response = await fetchFile(url, { cache: "no-store", redirect: "error", headers: { Authorization: `Bearer ${token}` } });
+      } catch {
+        throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.fetch-media");
+      }
+      if (!response.ok) throw new MetaError(response.status >= 500 ? SOCIAL_ERROR.UNAVAILABLE : SOCIAL_ERROR.REFUSED, "wa.fetch-media");
+      return { bytes: await cappedBody(response, MEDIA_MAX_BYTES, "wa.fetch-media"), mimeType: media.mimeType ?? response.headers.get("content-type") };
     },
+
+    catalogueProducts: (connectionId, retailerIds) => productsFor(connectionId, retailerIds),
 
     actions: (kind) => (kind === "DM" ? DM_ACTIONS : []),
   };

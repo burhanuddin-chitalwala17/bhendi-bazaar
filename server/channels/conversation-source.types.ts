@@ -102,6 +102,8 @@ export interface ConversationSource {
   setCommentHidden?(connectionId: string, commentId: string, hidden: boolean): Promise<void>;
   /** When a private reply to a comment made at `commentAt` stops being allowed; a platform that declares the action has it. */
   privateReplyClosesAt?(commentAt: Date): Date;
+  /** Our product behind each id a buyer's cart names (inbox-whatsapp D4); a platform with carts has it. */
+  catalogueProducts?(connectionId: string, retailerIds: readonly string[]): Promise<Map<string, string>>;
   /** Questions shown before a person's first message (Instagram's ice breakers, enquiry-autoreplies D7); empty clears them. */
   setStarterQuestions?(connectionId: string, items: readonly ReplyButton[]): Promise<void>;
 }

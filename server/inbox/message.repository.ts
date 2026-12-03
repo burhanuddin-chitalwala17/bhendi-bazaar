@@ -250,6 +250,7 @@ export const sharedThread = {
 export interface SendRow {
   id: string;
   orgId: string;
+  direction: string;
   conversationId: string;
   author: string;
   kind: string;
@@ -276,6 +277,7 @@ export interface SendRow {
 const SEND_SELECT = {
   id: true,
   orgId: true,
+  direction: true,
   conversationId: true,
   author: true,
   kind: true,

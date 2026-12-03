@@ -108,3 +108,26 @@ export interface OrderLinkMark {
   /** The product on that line: one the link holds, or a size of one it lets the buyer pick. */
   productId: string;
 }
+
+/** Whether a link would add an item now. `gone`: not this shop's, archived or withdrawn; `out_of_stock`: short, or held by an auction. */
+export const CHECKOUT_LINE_STATE = { IN_STOCK: "in_stock", OUT_OF_STOCK: "out_of_stock", GONE: "gone" } as const;
+export type CheckoutLineState = (typeof CHECKOUT_LINE_STATE)[keyof typeof CHECKOUT_LINE_STATE];
+
+/** One item of a chat's cart as a link would hold it now (inbox-whatsapp D4): priced today, never by the cart. */
+export interface CheckoutLinkPreviewLine {
+  productId: string;
+  productName: string;
+  thumbnail: string;
+  quantity: number;
+  /** Today's price for one, from the resolver (ADR-0002, ADR-0018). */
+  unitPaise: number;
+  /** Anything but in stock is left out of a link. */
+  state: CheckoutLineState;
+}
+
+/** The newest link made for one source (Q3), and the order any link for it became (D5). */
+export interface CheckoutLinkSent {
+  sourceRef: string;
+  sentAt: Date;
+  order: { id: string; code: string } | null;
+}

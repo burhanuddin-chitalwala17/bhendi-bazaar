@@ -2,7 +2,8 @@ import { apiRequest } from "@/lib/api-client";
 import type { HiddenCommentDTO } from "@server/inbox/inbox-actions.types";
 import type { ChatTemplateDTO } from "@server/campaigns/campaigns.types";
 import type { PrivateReplyDTO, SentReplyDTO, TemplateReplyDTO, UndoneReplyDTO } from "@server/inbox/inbox-send.types";
-import type { PrivateReplyInput, ReplyInput, TemplateReplyInput } from "@/lib/validation/schemas/inbox-reply.schema";
+import type { OrderLinkInput, PrivateReplyInput, ReplyInput, TemplateReplyInput } from "@/lib/validation/schemas/inbox-reply.schema";
+import type { OrderCardDTO } from "@server/inbox/inbox-order.types";
 
 /** The reply box's calls (inbox-core D6): send holds 7 s, Undo takes it back, Try again re-queues a failed one. */
 export const replyApiClient = {
@@ -38,5 +39,15 @@ export const replyApiClient = {
   },
   retry(orgId: string, messageId: string) {
     return apiRequest<{ message: SentReplyDTO }>(`/api/org/${orgId}/inbox/messages/${messageId}/retry`, { method: "POST" });
+  },
+};
+
+/** A cart's order card and its one action, Send checkout link (inbox-whatsapp D4). */
+export const orderCardApiClient = {
+  card(orgId: string, messageId: string, signal?: AbortSignal) {
+    return apiRequest<{ card: OrderCardDTO }>(`/api/org/${orgId}/inbox/messages/${messageId}/order`, { signal });
+  },
+  sendLink(orgId: string, messageId: string, body: OrderLinkInput) {
+    return apiRequest<{ message: SentReplyDTO }>(`/api/org/${orgId}/inbox/messages/${messageId}/order`, { method: "POST", body });
   },
 };

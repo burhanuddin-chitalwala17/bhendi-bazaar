@@ -67,6 +67,7 @@ export function chatBody(message: ChatMessage): Record<string, unknown> {
 }
 
 const DONE = z.object({ success: z.boolean() }).passthrough();
+const MEDIA = z.object({ url: z.string().url(), mime_type: z.string().optional(), file_size: z.coerce.number().optional() }).passthrough();
 
 export function whatsappMessages(graph: GraphClient = createGraphClient()) {
   return {
@@ -78,6 +79,12 @@ export function whatsappMessages(graph: GraphClient = createGraphClient()) {
       const id = data.messages[0]?.id;
       if (!id) throw new MetaShapeError("wa.send-message");
       return { platformMessageId: id };
+    },
+
+    /** Where a message's file is for the next five minutes (inbox-whatsapp D5): Meta's address, fetched with the token. */
+    async media(token: string, mediaId: string): Promise<{ url: string; mimeType: string | null; size: number | null }> {
+      const { data } = await graph.call({ host: "facebook", method: "GET", path: `/${encodeURIComponent(mediaId)}`, step: "wa.media", token }, MEDIA);
+      return { url: data.url, mimeType: data.mime_type ?? null, size: data.file_size ?? null };
     },
 
     /** Blue ticks on the buyer's message, and "typing…" with it when asked (Meta ties the indicator to a read). */

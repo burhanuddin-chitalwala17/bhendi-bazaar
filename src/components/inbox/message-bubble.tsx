@@ -12,6 +12,7 @@ import { KIND_NAME, PLATFORM_NAME, RETRYABLE_ERRORS, THREAD_COPY, notSentReason 
 import { inboxApiClient } from "./inboxApiClient";
 import { useHoldCountdown } from "./useHoldCountdown";
 import { VoiceNote } from "./voice-note";
+import { OrderCard } from "./order-card";
 import { APP_URL } from "./inbox-format";
 
 /** A message folds past this many lines (ux "Long content"). */
@@ -42,6 +43,7 @@ function Body({ orgId, platform, message, app }: { orgId: string; platform: Inbo
       </a>
     );
   }
+  if (kind === INBOX_MESSAGE_KIND.CART && message.direction === MESSAGE_DIRECTION.IN) return <OrderCard orgId={orgId} messageId={message.id} />;
   if (kind === INBOX_MESSAGE_KIND.AUDIO && message.hasAttachment) return <VoiceNote src={inboxApiClient.mediaUrl(orgId, message.id)} />;
   if (kind === INBOX_MESSAGE_KIND.LOCATION) {
     const { place, latitude, longitude } = message.location ?? { place: null, latitude: null, longitude: null };

@@ -99,6 +99,16 @@ export const catalogueRepository = {
     });
   },
 
+  /** Our product behind each retailer id a buyer's cart names (inbox-whatsapp D4); an unsettled listing is none. */
+  async productsFor(connectionId: string, retailerIds: readonly string[]): Promise<Map<string, string>> {
+    if (retailerIds.length === 0) return new Map();
+    const rows = await prisma.catalogueItem.findMany({
+      where: { connectionId, retailerId: { in: [...retailerIds] }, NOT: { productId: { startsWith: "listing:" } } },
+      select: { productId: true, retailerId: true },
+    });
+    return new Map(rows.map((row) => [row.retailerId, row.productId]));
+  },
+
   /** Every item's state and why it is left out, for the bulk page's groups (bulk-publish D4). */
   async states(connectionId: string) {
     return await prisma.catalogueItem.findMany({ where: { connectionId }, select: { productId: true, state: true, op: true, reasonCode: true } });
