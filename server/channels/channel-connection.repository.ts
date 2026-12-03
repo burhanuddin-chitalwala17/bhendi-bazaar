@@ -7,7 +7,7 @@ import {
   READ_ERROR,
   READ_STALL_MS,
   READ_STATE,
-  SETTLE_STATE,
+  type SettleState,
   MARKETPLACE_CHANNELS,
   type ConnectionChannel,
   type ConnectionError,
@@ -68,6 +68,7 @@ export interface ConnectionRow {
   messagesOffAt: Date | null;
   /** WhatsApp's number health (connect-whatsapp D5), unparsed: read it with `numberHealth`. */
   healthJson: unknown;
+  settleState: string | null;
   connectedBy: { name: string | null; email: string | null } | null;
   disconnectedBy: { name: string | null; email: string | null } | null;
 }
@@ -115,6 +116,7 @@ const ROW = {
   firstMessageAt: true,
   messagesOffAt: true,
   healthJson: true,
+  settleState: true,
   ...PEOPLE,
 } as const;
 
@@ -597,9 +599,9 @@ export const channelConnectionRepository = {
     });
   },
 
-  /** Only from null: a later read never reopens a settle (whatsapp-catalogue-import Q6). */
-  async markSettleFound(id: string, any: boolean): Promise<void> {
-    await prisma.channelConnection.updateMany({ where: { id, settleState: null }, data: { settleState: any ? SETTLE_STATE.OPEN : SETTLE_STATE.DONE } });
+  /** Only from the state seen (whatsapp-catalogue-import Q6, D4). */
+  async moveSettle(id: string, from: SettleState | null, to: SettleState, db: ConnectionDb = prisma): Promise<boolean> {
+    return (await db.channelConnection.updateMany({ where: { id, settleState: from }, data: { settleState: to } })).count === 1;
   },
 
   async stopRead(id: string, error: ReadError, now: Date): Promise<void> {

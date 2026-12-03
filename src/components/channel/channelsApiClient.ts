@@ -84,6 +84,11 @@ export const channelsApiClient = {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/read`, { method: "POST" });
   },
 
+  /** Done on the WhatsApp Listings page: the settled catalogue handed over once (whatsapp-catalogue-import D4). */
+  settleWhatsAppDone(orgId: string) {
+    return apiRequest<{ result: { started: boolean } }>(`/api/org/${orgId}/channels/whatsapp/settle/done`, { method: "POST" });
+  },
+
   /** Undo a link; no later read links it again by itself (channel-import Q5). */
   unlinkListing(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/unlink`, { method: "POST" });

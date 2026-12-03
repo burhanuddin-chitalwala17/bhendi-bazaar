@@ -11,3 +11,11 @@ export const catalogueSyncSpec: JobSpec<CatalogueSyncPayload> = {
   group: (p) => p.orgId,
   retry: { limit: 8, delaySeconds: 60 },
 };
+
+/** whatsapp-catalogue-import's Done handed over: the settled catalogue replaced by our products (import D4). */
+export const catalogueReplaceSpec: JobSpec<CatalogueSyncPayload> = {
+  type: "channels.catalogue-replace",
+  schema: payload,
+  group: (p) => p.orgId,
+  retry: { limit: 8, delaySeconds: 60 },
+};

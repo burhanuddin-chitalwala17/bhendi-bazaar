@@ -373,6 +373,8 @@ export interface ChannelListingsPageDTO {
   firstFamily: boolean;
   /** Listings that look like one item, where the marketplace does not group them (family-merge Q5). */
   sameItem: Array<{ listingIds: string[]; titles: string[] }>;
+  /** WhatsApp only: where the settle is, and once handed over what WhatsApp took and refused (whatsapp-catalogue-import D4). */
+  settle: { state: SettleState | null; sent: number; refused: number } | null;
 }
 
 export const GROUP_STATE = { SETTLE: "settle", MAKE: "make", ADD: "add", FAMILY: "family" } as const;

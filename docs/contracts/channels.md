@@ -319,3 +319,9 @@ shop under `account`) answers `{ places: IgPlaceDTO[] }` (`server/channels/insta
 `where`), empty for a query under two letters. **`InstagramFieldsDTO`** (`aspect`, `userTags`, `collaborators`,
 `locationId`, `locationName`) is the composer's copy of the Instagram plug's fields; a story's refuses collaborators
 and a location.
+
+Since whatsapp-catalogue-import unit 2, **`ChannelListingsPageDTO`** gains `settle` (WhatsApp only, else null):
+`{ state, sent, refused }`, `state` from `SETTLE_STATE` (`OPEN`, `PUSHING`, `DONE`, `UNREADABLE`) or null, and once
+handed over the catalogue items WhatsApp took and refused. `POST /api/org/[orgId]/channels/whatsapp/settle/done`
+(Social selling) answers `{ result: { started } }`: `started` false when the settle was already handed over or never
+opened, so a second tap does nothing.

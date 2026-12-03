@@ -10,7 +10,7 @@ import { whatsappConnection } from "./whatsapp-connection.service";
 import { whatsappSetup } from "./whatsapp-setup.service";
 import { whatsappSetupSpec } from "./whatsapp-setup.job";
 import { whatsappCatalogue } from "./whatsapp-catalogue/catalogue-sync.service";
-import { catalogueSyncSpec } from "./whatsapp-catalogue/catalogue-sync.job";
+import { catalogueReplaceSpec, catalogueSyncSpec } from "./whatsapp-catalogue/catalogue-sync.job";
 import { catalogueBeginSpec, submitStartersSpec } from "@server/shared/jobs/whatsapp-handoff.job";
 import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionService } from "./channel-connection.service";
@@ -219,6 +219,15 @@ export const catalogueSyncJob = registerJob({
   handler: async ({ jobId, payload }) => {
     const outcome = await whatsappCatalogue.sync(payload.connectionId);
     console.log(`[jobs] channels.catalogue-sync ${jobId}: ${JSON.stringify({ connection: payload.connectionId, ...outcome })}`);
+  },
+});
+
+/** whatsapp-catalogue-import's Done: the settled catalogue replaced by our products (import D4). A busy number or a batch still with Meta throws, so the queue tries again. */
+export const catalogueReplaceJob = registerJob({
+  ...catalogueReplaceSpec,
+  handler: async ({ jobId, payload }) => {
+    const outcome = await whatsappCatalogue.handOver(payload.connectionId);
+    console.log(`[jobs] channels.catalogue-replace ${jobId}: ${JSON.stringify({ connection: payload.connectionId, ...outcome })}`);
   },
 });
 

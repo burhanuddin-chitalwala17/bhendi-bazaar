@@ -17,10 +17,11 @@ import { GROUP } from "@/components/channel/family-copy";
 import { orgsDAL } from "@/data-access-layer/admin/orgs.dal";
 import { ListingDetailsPanel } from "@/components/channel/listing-details-panel";
 import { ReadAgainButton } from "@/components/channel/read-again-button";
+import { WhatsAppDone } from "@/components/channel/whatsapp-done";
 import { ReadProgressRefresher } from "@/components/channel/read-progress-refresher";
 import { LISTINGS } from "@/components/channel/listing-copy";
 import { LISTINGS_SETTLE, WHATSAPP_SETTLE } from "@/components/channel/settle-copy";
-import { READ_ERROR, READ_STATE, isMarketplaceChannel } from "@server/channels/channel-connection.types";
+import { READ_ERROR, READ_STATE, SETTLE_STATE, isMarketplaceChannel } from "@server/channels/channel-connection.types";
 import { SOCIAL_PLATFORM } from "@server/channels/social/types";
 import { CHANNEL } from "@server/shared/channels";
 import { PageHeader } from "@/components/shared/page-shell";
@@ -132,6 +133,10 @@ export default async function ChannelListingsPage({
       {whatsapp && <p className="text-sm text-muted-foreground">{WHATSAPP_SETTLE.intro}</p>}
       {whatsapp && firstRead && <p className="text-sm text-muted-foreground" aria-live="polite">{WHATSAPP_SETTLE.firstRead(read.done ?? 0)}</p>}
       {readFailed && <p className="rounded-card bg-warning/10 p-3 text-sm">{WHATSAPP_SETTLE.readFailed}</p>}
+      {page.settle?.state === SETTLE_STATE.PUSHING && <p className="text-sm text-muted-foreground" aria-live="polite">{WHATSAPP_SETTLE.updating}</p>}
+      {page.settle?.state === SETTLE_STATE.DONE && page.settle.refused > 0 && (
+        <p className="rounded-card bg-warning/10 p-3 text-sm">{WHATSAPP_SETTLE.partial(page.settle.sent, page.settle.refused)}</p>
+      )}
 
       {empty && <p className="rounded-card border bg-card p-4 text-sm text-muted-foreground">{LISTINGS.empty(label)}</p>}
 
@@ -223,6 +228,10 @@ export default async function ChannelListingsPage({
             </Button>
           )}
         </>
+      )}
+
+      {showRows && page.settle?.state === SETTLE_STATE.OPEN && page.connected && scope.features.socialSelling && (
+        <WhatsAppDone orgId={scope.orgId} counts={page.counts} />
       )}
 
       {detail && (

@@ -9,7 +9,7 @@ import { catalogueBeginSpec } from "@server/shared/jobs/whatsapp-handoff.job";
 import { prisma } from "@server/shared/prisma";
 import { channelConnectionRepository } from "../channel-connection.repository";
 import { connectionPassesRepository } from "../channel-connection-passes.repository";
-import { CONNECTION_ERROR, CONNECTION_STATE } from "../channel-connection.types";
+import { CONNECTION_ERROR, CONNECTION_STATE, SETTLE_STATE } from "../channel-connection.types";
 import { socialPlan } from "../channel-plan";
 import { connectionHealth } from "../connection-health.service";
 import { connectionLaneRepository, LANE } from "../connection-lane.repository";
@@ -47,6 +47,7 @@ const POLLS = 12;
 const REASON_CHARS = 300;
 /** Items Meta may hold for a product: anything but left out is taken off when the product goes. */
 const MAY_BE_ON_META = new Set<string>([CATALOGUE_ITEM_STATE.SENT, CATALOGUE_ITEM_STATE.PENDING, CATALOGUE_ITEM_STATE.REFUSED]);
+const REFUSED_AGAIN_SECONDS = 5 * 60;
 const TEMPORARY = new Set<string>([SOCIAL_ERROR.UNAVAILABLE, SOCIAL_ERROR.RATE_LIMITED, SOCIAL_ERROR.UNCERTAIN]);
 
 export type BeginOutcome = "queued" | "settling" | "gone" | "locked" | "needs_reconnect" | "failed";
@@ -62,6 +63,24 @@ const log = (step: string, id: string, error: unknown) =>
 class StillRunning extends Error {}
 /** Another worker took the lane after our lease ran out: stop before writing over its batch. */
 class LeaseLost extends Error {}
+
+async function retried(run: () => Promise<SyncOutcome>): Promise<SyncOutcome> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof StillRunning || error instanceof LeaseLost) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-batch-running");
+    throw error;
+  }
+}
+
+/**
+ * What Done finds on WhatsApp: a matched item under its own id, updated as its product by the sync (one
+ * listing per product and connection, by the table's key); a left-off one under its listing's id, so the
+ * sync's "no longer live" takes it off in the same batch.
+ */
+function onMeta(listings: ReadonlyArray<{ id: string; sku: string; productId: string | null }>) {
+  return listings.map(({ id, sku, productId }) => ({ productId: productId ?? `listing:${id}`, retailerId: sku }));
+}
 
 type Planned = PlannedItem & { request: CatalogueRequest };
 
@@ -147,12 +166,14 @@ export function whatsappCatalogueService(
       for (const { productId, verdict } of await itemsFor(shop.orgId, page, origin, now)) {
         seen.add(productId);
         const row = had.get(productId);
+        // An item the shop settled onto this product keeps its WhatsApp id, so old chats' links open (import R4).
+        const retailerId = row?.retailerId ?? productId;
         if (verdict.kind === "item") {
           const hash = catalogueItemHash(verdict.item);
           if (row?.state === CATALOGUE_ITEM_STATE.SENT && row.contentHash === hash) continue;
-          planned.push({ productId, op: CATALOGUE_OP.UPSERT, contentHash: hash, leftOut: null, request: { method: "UPDATE", data: { ...verdict.item } } });
+          planned.push({ productId, retailerId, op: CATALOGUE_OP.UPSERT, contentHash: hash, leftOut: null, request: { method: "UPDATE", data: { ...verdict.item, id: retailerId } } });
         } else if (row && MAY_BE_ON_META.has(row.state)) {
-          planned.push({ productId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: verdict.reason, request: { method: "DELETE", data: { id: productId } } });
+          planned.push({ productId, retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: verdict.reason, request: { method: "DELETE", data: { id: retailerId } } });
         } else if (row?.state !== CATALOGUE_ITEM_STATE.LEFT_OUT || row.reasonCode !== verdict.reason) {
           leftOut.push({ productId, reason: verdict.reason });
         }
@@ -162,7 +183,7 @@ export function whatsappCatalogueService(
     // Archived, or the shop withdrawn: off WhatsApp (spec R3).
     const gone = await catalogueRepository.itemsNotIn(shop.id, seen);
     for (const row of gone.filter((r) => MAY_BE_ON_META.has(r.state))) {
-      planned.push({ productId: row.productId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: null, request: { method: "DELETE", data: { id: row.productId } } });
+      planned.push({ productId: row.productId, retailerId: row.retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: null, request: { method: "DELETE", data: { id: row.retailerId } } });
     }
     return { planned, leftOut, forget: gone.filter((r) => r.state === CATALOGUE_ITEM_STATE.LEFT_OUT).map((r) => r.productId) };
   }
@@ -216,6 +237,40 @@ export function whatsappCatalogueService(
     }
   }
 
+  /**
+   * Done's hand-over: the shop's settled items recorded under their own WhatsApp ids, the catalogue live
+   * and switched on, then one REPLACE sync puts our products in and takes the left-off items out together.
+   * A retry after the hand-over only syncs.
+   */
+  async function handOver(connectionId: string, now: Date): Promise<SyncOutcome> {
+    const shop = await live(connectionId);
+    if (!shop) return { kind: "gone" };
+    if (!(await socialPlan.can(shop.orgId))) return { kind: "locked" };
+    const kept = await catalogueRepository.catalogueOf(shop.id);
+    // Begin, queued with the connect, has not run yet: the queue asks again.
+    if (!kept || kept.phoneId !== shop.phoneId) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-not-begun");
+    if (kept.state === CATALOGUE_STATE.SETTLING) {
+      try {
+        await api.turnOn(shop.token, shop.phoneId);
+      } catch (error) {
+        if (error instanceof MetaError && error.code === SOCIAL_ERROR.AUTH) {
+          await lost(shop.id, now);
+          return { kind: "needs_reconnect" };
+        }
+        throw error;
+      }
+      await catalogueRepository.handOver(shop.id, onMeta(await catalogueRepository.settledListings(shop.id)));
+    }
+    const outcome = await retried(() => sync(connectionId, CATALOGUE_BATCH_KIND.REPLACE, now));
+    if (outcome.kind === "busy") throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-busy");
+    if (outcome.kind === "synced") {
+      await channelConnectionRepository.moveSettle(shop.id, SETTLE_STATE.PUSHING, SETTLE_STATE.DONE);
+      // ux "4 will be tried again in a few minutes": a refused item goes with the next sync.
+      if (outcome.refused > 0) await requestSync(shop.orgId, shop.id, REFUSED_AGAIN_SECONDS);
+    }
+    return outcome;
+  }
+
   return {
     /**
      * `channels.catalogue-begin` (D6, Q5): the catalogue the shop's account already has, or ours made
@@ -259,30 +314,27 @@ export function whatsappCatalogueService(
       return "queued";
     },
 
-    /** whatsapp-catalogue-import's Done: the settled catalogue goes live and is synced (import D4). */
-    async settled(orgId: string, connectionId: string): Promise<void> {
-      const kept = await catalogueRepository.catalogueOf(connectionId);
-      if (!kept || kept.state !== CATALOGUE_STATE.SETTLING) return;
-      await catalogueRepository.keep(connectionId, { catalogueId: kept.catalogueId, phoneId: kept.phoneId, state: CATALOGUE_STATE.LIVE });
-      await requestSync(orgId, connectionId, 0);
-    },
-
     /**
      * `channels.catalogue-sync`. A sync already running for the number asks for one more a minute
      * later, so a change it may have read past is never lost; a batch still with Meta is polled on the next try.
      */
     async sync(connectionId: string, now = new Date()): Promise<SyncOutcome> {
-      try {
-        const outcome = await sync(connectionId, CATALOGUE_BATCH_KIND.SYNC, now);
-        if (outcome.kind === "busy") {
-          const row = await connectionPassesRepository.forSetup(connectionId);
-          if (row) await requestSync(row.orgId, connectionId, 60);
-        }
-        return outcome;
-      } catch (error) {
-        if (error instanceof StillRunning || error instanceof LeaseLost) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-batch-running");
-        throw error;
+      const outcome = await retried(() => sync(connectionId, CATALOGUE_BATCH_KIND.SYNC, now));
+      if (outcome.kind === "busy") {
+        const row = await connectionPassesRepository.forSetup(connectionId);
+        if (row) await requestSync(row.orgId, connectionId, 60);
       }
+      return outcome;
+    },
+
+    /**
+     * `channels.catalogue-replace`, whatsapp-catalogue-import's Done (import D4, Q2). Ended without a sync (plan
+     * lapsed, number lost): the settle reopens, so Done can be tapped again rather than read "Updating" for ever.
+     */
+    async handOver(connectionId: string, now = new Date()): Promise<SyncOutcome> {
+      const outcome = await handOver(connectionId, now);
+      if (outcome.kind !== "synced") await channelConnectionRepository.moveSettle(connectionId, SETTLE_STATE.PUSHING, SETTLE_STATE.OPEN);
+      return outcome;
     },
 
     requestSync,

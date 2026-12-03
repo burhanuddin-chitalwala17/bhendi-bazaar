@@ -21,6 +21,8 @@ export const CATALOGUE_BATCH_STATE = { SENDING: "SENDING", POLLING: "POLLING", D
 
 export interface ItemRow {
   productId: string;
+  /** Our product id, or the shop's own WhatsApp id for an item it settled onto a product (import R4). */
+  retailerId: string;
   state: string;
   contentHash: string | null;
   reasonCode: string | null;
@@ -29,6 +31,7 @@ export interface ItemRow {
 /** What one batch asks of one item; `leftOut` is set on a delete that keeps the product off WhatsApp. */
 export interface PlannedItem {
   productId: string;
+  retailerId: string;
   op: CatalogueOp;
   contentHash: string | null;
   leftOut: string | null;
@@ -70,7 +73,7 @@ export const catalogueRepository = {
   async itemsOf(connectionId: string, productIds: readonly string[]): Promise<ItemRow[]> {
     return await prisma.catalogueItem.findMany({
       where: { connectionId, productId: { in: [...productIds] } },
-      select: { productId: true, state: true, contentHash: true, reasonCode: true },
+      select: { productId: true, retailerId: true, state: true, contentHash: true, reasonCode: true },
     });
   },
 
@@ -83,7 +86,7 @@ export const catalogueRepository = {
   async itemsNotIn(connectionId: string, liveProductIds: ReadonlySet<string>): Promise<ItemRow[]> {
     const rows = await prisma.catalogueItem.findMany({
       where: { connectionId },
-      select: { productId: true, state: true, contentHash: true, reasonCode: true },
+      select: { productId: true, retailerId: true, state: true, contentHash: true, reasonCode: true },
     });
     return rows.filter((row) => !liveProductIds.has(row.productId));
   },
@@ -117,13 +120,45 @@ export const catalogueRepository = {
       // One statement for up to 3,000 rows: a row each would outlast the transaction's timeout.
       await tx.$executeRaw`
         INSERT INTO "CatalogueItem" ("id", "connectionId", "productId", "retailerId", "state", "op", "batchId", "contentHash", "reasonCode", "updatedAt")
-        SELECT gen_random_uuid()::text, ${connectionId}, p, p, ${CATALOGUE_ITEM_STATE.PENDING}, o, ${batch.id}, h, r, timezone('UTC', now())
-        FROM unnest(${items.map((i) => i.productId)}::text[], ${items.map((i) => i.op)}::text[], ${items.map((i) => i.contentHash)}::text[], ${items.map((i) => i.leftOut)}::text[]) AS t(p, o, h, r)
+        SELECT gen_random_uuid()::text, ${connectionId}, p, i, ${CATALOGUE_ITEM_STATE.PENDING}, o, ${batch.id}, h, r, timezone('UTC', now())
+        FROM unnest(${items.map((i) => i.productId)}::text[], ${items.map((i) => i.retailerId)}::text[], ${items.map((i) => i.op)}::text[], ${items.map((i) => i.contentHash)}::text[], ${items.map((i) => i.leftOut)}::text[]) AS t(p, i, o, h, r)
         ON CONFLICT ("connectionId", "productId") DO UPDATE SET
           "state" = EXCLUDED."state", "op" = EXCLUDED."op", "batchId" = EXCLUDED."batchId",
           "contentHash" = EXCLUDED."contentHash", "reasonCode" = EXCLUDED."reasonCode", "metaReason" = NULL, "updatedAt" = timezone('UTC', now())`;
       return batch.id;
     });
+  },
+
+  /** The WhatsApp items the shop settled and the last read still saw (spec hazard: Done acts on what is there). Earliest link first. */
+  async settledListings(connectionId: string) {
+    return await prisma.channelListing.findMany({
+      where: { connectionId, goneAt: null, OR: [{ productId: { not: null } }, { leftOffAt: { not: null } }] },
+      select: { id: true, sku: true, productId: true },
+      orderBy: [{ linkedAt: "asc" }, { id: "asc" }],
+    });
+  },
+
+  /**
+   * Done's hand-over (import D4), once: the shop's settled items recorded as on WhatsApp under their own
+   * ids, so the next sync updates or takes them off, and the catalogue live, in one transaction.
+   */
+  async handOver(connectionId: string, onMeta: ReadonlyArray<{ productId: string; retailerId: string }>): Promise<boolean> {
+    return await prisma.$transaction(async (tx) => {
+      const moved = await tx.whatsAppCatalogue.updateMany({ where: { connectionId, state: CATALOGUE_STATE.SETTLING }, data: { state: CATALOGUE_STATE.LIVE } });
+      if (moved.count === 0) return false;
+      await tx.catalogueItem.createMany({
+        data: onMeta.map((i) => ({ connectionId, productId: i.productId, retailerId: i.retailerId, state: CATALOGUE_ITEM_STATE.SENT })),
+        skipDuplicates: true,
+      });
+      return true;
+    });
+  },
+
+  /** What the Listings page says after Done: items WhatsApp took and items it refused (import ux "Retryable error"). */
+  async outcome(connectionId: string): Promise<{ sent: number; refused: number }> {
+    const rows = await prisma.catalogueItem.groupBy({ by: ["state"], where: { connectionId, state: { in: [CATALOGUE_ITEM_STATE.SENT, CATALOGUE_ITEM_STATE.REFUSED] } }, _count: true });
+    const of = (state: string) => rows.find((r) => r.state === state)?._count ?? 0;
+    return { sent: of(CATALOGUE_ITEM_STATE.SENT), refused: of(CATALOGUE_ITEM_STATE.REFUSED) };
   },
 
   async sentToMeta(batchId: string, handle: string): Promise<void> {

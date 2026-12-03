@@ -40,6 +40,20 @@ export const WHATSAPP_SETTLE = {
   firstRead: (done: number) => (done > 0 ? `Reading your WhatsApp catalogue… ${done}` : "Reading your WhatsApp catalogue…"),
   readFailed: "Couldn't read your WhatsApp catalogue. Try again.",
   groupHint: "These were one item with options on WhatsApp. After settling, make them one family from Products.",
+  settled: (settled: number, total: number) => `${settled} of ${total} settled`,
+  done: "Done",
+  sheetTitle: "Update your WhatsApp catalogue",
+  sheetBody: (stay: number, removed: number) =>
+    `${stay} will stay in your catalogue as your products. ${removed} will be removed from WhatsApp. Prices will show as on your product pages.`,
+  notSettled: (n: number) => `${n} not settled yet. They'll stay in WhatsApp as they are until you settle them.`,
+  update: "Update WhatsApp",
+  updating: "Updating WhatsApp…",
+  notYet: "Not yet",
+  settleThem: "Settle them",
+  doneAnyway: "Done anyway",
+  handedOver: "Your WhatsApp catalogue now shows your products.",
+  partial: (sent: number, refused: number) =>
+    `WhatsApp didn't take every change. ${sent} updated; ${refused} will be tried again in a few minutes.`,
 } as const;
 
 export const LISTINGS_SETTLE = {

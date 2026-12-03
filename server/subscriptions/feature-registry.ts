@@ -77,6 +77,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/channels/[channel]/connection/check": CH,
   "POST /api/org/[orgId]/channels/instagram/connection/check": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/channels/whatsapp/connection/check": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/channels/whatsapp/settle/done": { feature: FEATURE.SOCIAL_SELLING },
   "GET /api/org/[orgId]/channels/whatsapp/connection": { core: SCREEN_READ },
   "DELETE /api/org/[orgId]/channels/whatsapp/connection": {
     core: "Disconnecting is always allowed: a lock never traps a shop's WhatsApp credential (connect-whatsapp D7).",
@@ -231,6 +232,10 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "channels.catalogue-begin": {
     feature: FEATURE.SOCIAL_SELLING,
     how: "Queued only by a WhatsApp setup that has just checked Social selling and turned the number Connected (connect-whatsapp D3).",
+  },
+  "channels.catalogue-replace": {
+    feature: FEATURE.SOCIAL_SELLING,
+    how: "whatsappCatalogue.handOver asks Social selling first and sends nothing for a shop without it (whatsapp-catalogue-import D4).",
   },
   "channels.catalogue-sync": {
     feature: FEATURE.SOCIAL_SELLING,

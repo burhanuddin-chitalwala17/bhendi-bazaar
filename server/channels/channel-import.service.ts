@@ -30,7 +30,10 @@ import {
   type ProductMarketplaceLinkDTO,
   type ReadError,
   type ReadState,
+  SETTLE_STATE,
+  type SettleState,
 } from "./channel-connection.types";
+import { catalogueRepository } from "./whatsapp-catalogue/catalogue.repository";
 import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService, isStalled } from "./channel-connection.service";
@@ -312,7 +315,7 @@ export const channelImportService = {
     const gone = await channelListingRepository.markGone(connectionId, startedAt, at);
     await channelConnectionRepository.finishRead(connectionId, seen, at);
     if (whatsapp) {
-      await channelConnectionRepository.markSettleFound(connectionId, seen > 0);
+      await channelConnectionRepository.moveSettle(connectionId, null, seen > 0 ? SETTLE_STATE.OPEN : SETTLE_STATE.DONE);
       return { claimed: true as const, channel, seen, linked, gone };
     }
     // Locations ride along with each read (inventory-sync Q15); a failure here never fails the read.
@@ -348,6 +351,9 @@ export const channelImportService = {
       .slice(0, 3)
       .map((g) => ({ listingIds: g.map((r) => r.id), titles: g.map((r) => r.title ?? r.sku) }));
     const read = toReadDTO(row);
+    const whatsapp = marketplace === SOCIAL_PLATFORM.WHATSAPP;
+    const handedOver = whatsapp && (row.settleState === SETTLE_STATE.PUSHING || row.settleState === SETTLE_STATE.DONE);
+    const outcome = handedOver ? await catalogueRepository.outcome(row.id) : { sent: 0, refused: 0 };
     return {
       channel: marketplace,
       label: LISTING_SOURCE_LABELS[marketplace],
@@ -361,6 +367,7 @@ export const channelImportService = {
       groups,
       firstFamily: !anyFamily,
       sameItem,
+      settle: whatsapp ? { state: row.settleState as SettleState | null, ...outcome } : null,
     };
   },
 
