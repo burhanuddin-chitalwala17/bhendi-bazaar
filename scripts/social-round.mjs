@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Social selling build: which units are done, running, stale, stopped and ready to start.
 // Reads only the Pending table, the unit reports' Status lines and the claims, so a round session stays cheap
-// (handoff/next-round.md). Prints; writes nothing.
+// (scripts/lanes/run.mjs). Prints; writes nothing; `--json` for the runner.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -56,17 +56,36 @@ function claimedHoursAgo(k) {
 // Anything not in Pending was built before the handoff (its Done table).
 const isDone = (k) => !pending.has(k) || status(k) === "done";
 
-const out = { done: [], stopped: [], running: [], stale: [], ready: [], blocked: [] };
+const out = { done: [], stopped: [], running: [], stale: [], ready: [], blocked: [], claimedButStartable: [] };
 for (const [k, deps] of pending) {
   const s = status(k);
   if (s === "done") out.done.push(k);
   else if (s === "stopped") out.stopped.push(k);
   else {
     const hours = claimedHoursAgo(k);
-    if (hours !== null) (hours > STALE_HOURS ? out.stale : out.running).push(`${k} (claimed ${hours.toFixed(1)} h ago)`);
-    else if (deps.every(isDone)) out.ready.push(k);
+    const depsDone = deps.every(isDone);
+    if (hours !== null) {
+      (hours > STALE_HOURS ? out.stale : out.running).push(`${k} (claimed ${hours.toFixed(1)} h ago)`);
+      if (depsDone) out.claimedButStartable.push(k);
+    } else if (depsDone) out.ready.push(k);
     else out.blocked.push(`${k} (waits for ${deps.filter((d) => !isDone(d)).join(", ")})`);
   }
+}
+
+// For scripts/lanes/run.mjs: unit names only, and which claimed units could be re-claimed if their builder is gone.
+if (process.argv.includes("--json")) {
+  const bare = (list) => list.map((s) => s.replace(/ \(.*$/, ""));
+  console.log(JSON.stringify({
+    done: BUILT_BEFORE_HANDOFF + out.done.length,
+    total: TOTAL_UNITS,
+    pendingLeft: pending.size - out.done.length,
+    stopped: out.stopped,
+    stale: bare(out.stale),
+    running: bare(out.running),
+    ready: out.ready,
+    claimedButStartable: out.claimedButStartable,
+  }));
+  process.exit(0);
 }
 
 console.log(`Done: ${BUILT_BEFORE_HANDOFF + out.done.length} of ${TOTAL_UNITS}`);

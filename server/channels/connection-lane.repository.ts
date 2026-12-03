@@ -32,8 +32,9 @@ export const connectionLaneRepository = {
 
   /** Ends our lease; a lease another worker took over is left alone. */
   async release(connectionId: string, lane: Lane, holder: string): Promise<void> {
+    // In the past: timestamp(3) rounds now() up to 0.5 ms, which kept a claim made right after release out.
     await prisma.$executeRaw`
-      UPDATE "ConnectionLane" SET "leaseUntil" = timezone('UTC', now())
+      UPDATE "ConnectionLane" SET "leaseUntil" = timezone('UTC', now()) - interval '1 millisecond'
       WHERE "connectionId" = ${connectionId} AND "lane" = ${lane} AND "holder" = ${holder}`;
   },
 

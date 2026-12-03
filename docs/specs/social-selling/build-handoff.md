@@ -12,8 +12,9 @@
 
 **State.** 29 of 81 units are built. **The build is running** (owner, 2026-11-30) under the new approach
 (ADR-0085): every session follows [handoff/social-selling.md](handoff/social-selling.md), builds one unit, records it
-in `handoff/<short>-u<n>.md`, and stops. Each round of ready units is started from a short local session with
-[handoff/next-round.md](handoff/next-round.md) (2026-12-03: cloud sessions cannot start sessions). The eight units under *Ready to start now* were
+in `handoff/<short>-u<n>.md`, and stops. Since 2026-12-03 the build runs on the owner's Mac: `node
+scripts/lanes/run.mjs` starts every ready unit in a local lane ([handoff/local-lane.md](handoff/local-lane.md)), at
+most 3 at once. The eight units under *Ready to start now* were
 started at once. Progress is the `handoff/` folder and the branch log, not this file's Done table, which stops at
 the 29 units built before 2026-11-30. The lane worktrees and databases from the last run are obsolete (see *Clean up*).
 

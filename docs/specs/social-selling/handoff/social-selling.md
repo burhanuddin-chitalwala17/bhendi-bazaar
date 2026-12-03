@@ -3,8 +3,8 @@
 - **Verified:** 2026-12-03
 - **Branch:** `meta-whatsapp-connector`. Never push to `main`, never force-push, never touch `inappnotification`.
 
-Each cloud session builds **one unit**, records it, and stops. A short local session starts each round of ready
-units ([next-round.md](next-round.md)); it reads no unit reports, so it is not a master. The unit list, with each unit's `after` marks, is the *Pending* table in
+Each cloud session builds **one unit**, records it, and stops. Units are started by `scripts/lanes/run.mjs` on the
+owner's Mac, in local lanes ([local-lane.md](local-lane.md) replaces the checkout, environment and push steps here). The unit list, with each unit's `after` marks, is the *Pending* table in
 [../build-handoff.md](../build-handoff.md); the unit's own TRD Delivery list is the source of truth when they differ.
 
 ## Feature paths (for `/bb-build`)
@@ -52,7 +52,7 @@ units ([next-round.md](next-round.md)); it reads no unit reports, so it is not a
 ## 3. Stop
 
 Claim and start nothing. A cloud build session has no tool to start another session (2026-12-03), and a claim
-nobody builds stalls the units behind it. The owner starts each round from a local session with
-[next-round.md](next-round.md), which reads every unit's `after` marks with `scripts/social-round.mjs`.
+nobody builds stalls the units behind it. The local runner starts the next units
+(`scripts/lanes/run.mjs`), reading every unit's `after` marks with `scripts/social-round.mjs`.
 
 Stop with a report under 150 words: the commit, tests run and Q rows added.
