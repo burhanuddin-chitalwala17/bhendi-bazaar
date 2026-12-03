@@ -55,6 +55,12 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "ticks come from the domains that own them, campaigns' spending limit and automations' auto-replies " +
       "(connect-whatsapp Q32); channels may not import campaigns, which imports it. Each is one public read.",
   },
+  "server/channels/bulk-publish.service.ts": {
+    domains: ["catalog", "content", "listing"],
+    why:
+      "The bulk page counts what keeps a product off a channel, and each reason has its owner: catalog's photos and " +
+      "description, content's photo rule for the channel, listing's readiness (bulk-publish D1, Q5); one read each, judged nowhere here.",
+  },
   "server/channels/whatsapp-catalogue/catalogue-sync.service.ts": {
     domains: ["bidding", "catalog", "promotions"],
     why:

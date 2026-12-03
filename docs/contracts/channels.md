@@ -1,6 +1,6 @@
 # Contracts — channels
 
-- **Verified:** 2026-12-03
+- **Verified:** 2026-12-04
 - **Covers:** `server/channels/*.types.ts`
 
 The channels shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -279,6 +279,14 @@ word or null), and `wouldGo` of `total`.
 - `PUT /api/org/[orgId]/products/facts` (`withOrg`) — `readinessFixSchema`: `{ fact, value, productIds
   (1–100), undo }`, strict. Answers **`FixAnswerResultDTO`** `{ set, skipped }`, or `{ undone }` for an
   undo (one product); 400 for an answer not offered.
+
+## Bulk publish
+
+Since bulk-publish unit 1 ([spec](../specs/bulk-publish/spec.md)) `bulkPublishService.overview(orgId, source)`
+answers **`BulkOverviewDTO`** (`server/channels/bulk-publish.types.ts`) for `amazon`, `flipkart` or `whatsapp`, or
+null when the channel was never connected: `connected`, **`BulkCountsDTO`** `{ there, ready, needsFix, leftOut }`
+(every product of the shop in exactly one; archived is left out, Q4), and **`BulkFixGroupDTO`** groups, largest
+first: `key`, `fix` (`BULK_FIX`), `fact` and `label` where it has one, `productIds`. No route yet.
 
 ## social-selling/meta-foundation (Meta's callbacks, the forget port)
 

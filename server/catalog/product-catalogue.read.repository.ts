@@ -26,4 +26,21 @@ export const productCatalogueRepository = {
       take,
     });
   },
+
+  /** Every product of a shop, archived included, with what a channel's photo and text checks read (bulk-publish D1). */
+  async forBulk(orgId: string) {
+    return await prisma.product.findMany({
+      where: { orgId },
+      select: {
+        id: true, archivedAt: true, description: true,
+        media: {
+          where: { kind: "IMAGE" },
+          // Gallery order, as a marketplace listing takes it (listing-plan D7), not WhatsApp's thumbnail-first.
+          orderBy: { position: "asc" },
+          select: { asset: { select: { width: true, height: true, transform: true } } },
+        },
+      },
+      orderBy: { id: "asc" },
+    });
+  },
 };

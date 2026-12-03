@@ -1,6 +1,6 @@
 # CLAUDE.md — content domain
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-04
 - **Covers:** `server/content/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **content** only. Requirements are in [docs/specs/image-enhancement/](../../docs/specs/image-enhancement/) and docs/specs/ai-images/ (`planning-archive-2026-11-25:docs/specs/ai-images/`); every decision, with who made it, is in each spec's `decisions.md`.

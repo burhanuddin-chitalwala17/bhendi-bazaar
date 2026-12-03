@@ -74,6 +74,11 @@ export const catalogueRepository = {
     });
   },
 
+  /** Every item's state and why it is left out, for the bulk page's groups (bulk-publish D4). */
+  async states(connectionId: string) {
+    return await prisma.catalogueItem.findMany({ where: { connectionId }, select: { productId: true, state: true, op: true, reasonCode: true } });
+  },
+
   /** Every item row whose product the sync did not see live, so it can be taken off WhatsApp. */
   async itemsNotIn(connectionId: string, liveProductIds: ReadonlySet<string>): Promise<ItemRow[]> {
     const rows = await prisma.catalogueItem.findMany({
