@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/shared/states/ErrorState";
 import { PlanBanner } from "@/components/subscriptions/plan-banner";
 import { Input } from "@/components/ui/input";
 import { ContactList } from "@/components/audience/contact-list";
+import { ContactImportSheet } from "@/components/audience/contact-import-sheet";
 import { CustomersTabs } from "@/components/audience/customers-tabs";
 import { AUDIENCE_COPY } from "@/components/audience/audience-copy";
 import { audienceDAL } from "@/data-access-layer/org/audience.dal";
@@ -71,9 +72,12 @@ export default async function CustomersPage({ params, searchParams }: { params: 
   return (
     <div className="space-y-4">
       {header}
-      <div className="flex flex-col gap-1">
-        <p className="text-title font-semibold">{AUDIENCE_COPY.figures(figures.whatsapp, figures.email)}</p>
-        {phoneContacts && <p className="text-small text-muted-foreground">{AUDIENCE_COPY.phoneContacts(phoneContacts)}</p>}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <p className="text-title font-semibold">{AUDIENCE_COPY.figures(figures.whatsapp, figures.email)}</p>
+          {phoneContacts && <p className="text-small text-muted-foreground">{AUDIENCE_COPY.phoneContacts(phoneContacts)}</p>}
+        </div>
+        <ContactImportSheet orgId={scope.orgId} />
       </div>
       {figures.contacts === 0 ? (
         <EmptyState title={AUDIENCE_COPY.firstUse} description={AUDIENCE_COPY.emptyOptedIn} />

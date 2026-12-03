@@ -11,7 +11,7 @@ import type { ListFilter } from "@server/audience/contact-list.types";
 import { LISTS_COPY } from "./audience-copy";
 import { listsApiClient } from "./audienceApiClient";
 
-const NO_CONDITIONS: ListFilter = { categoryIds: [], wishlisted: false, orderedWithinDays: null };
+const NO_CONDITIONS: ListFilter = { categoryIds: [], wishlisted: false, orderedWithinDays: null, importId: null };
 
 /** The filter list's conditions, held while it is made. */
 export function useListFilter() {
@@ -21,6 +21,7 @@ export function useListFilter() {
     setCategory: (id: string) => setFilter((f) => ({ ...f, categoryIds: id ? [id] : [] })),
     setWishlisted: (wishlisted: boolean) => setFilter((f) => ({ ...f, wishlisted })),
     setDays: (days: number | null) => setFilter((f) => ({ ...f, orderedWithinDays: days })),
+    setFile: (id: string) => setFilter((f) => ({ ...f, importId: id || null })),
     reset: () => setFilter(NO_CONDITIONS),
   };
 }

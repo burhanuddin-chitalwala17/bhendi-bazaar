@@ -43,6 +43,8 @@ async function filterWhere(orgId: string, filter: ListFilter, now: Date): Promis
     parts.push(byKeys(await shopBuyersService.keys(orgId, { since: new Date(now.getTime() - filter.orderedWithinDays * DAY_MS) })));
   }
   if (filter.wishlisted) parts.push(byKeys(await wishlistService.saverKeys(orgId)));
+  // Contacts are the shop's (optedIn), so another shop's file names no one here.
+  if (filter.importId) parts.push({ importMemberships: { some: { importId: filter.importId } } });
   return parts;
 }
 

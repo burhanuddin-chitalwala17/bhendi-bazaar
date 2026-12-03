@@ -1,3 +1,5 @@
+import type { ContactImportDTO } from "@server/audience/contact-import.types";
+import { contactImportService } from "@server/audience/contact-import.service";
 import { audienceView } from "@server/audience/audience-view.service";
 import type { AudienceFiguresDTO, ContactDetailDTO, ContactPageDTO, ContactPageQuery, PhoneContactsDTO } from "@server/audience/audience-view.types";
 import { contactListService } from "@server/audience/contact-list.service";
@@ -40,10 +42,10 @@ export const audienceDAL = {
   },
 
   /** The Lists tab (audience R5); null when the read failed. */
-  async lists(orgId: string): Promise<{ lists: ContactListDTO[]; categories: { id: string; name: string }[] } | null> {
+  async lists(orgId: string): Promise<{ lists: ContactListDTO[]; categories: { id: string; name: string }[]; files: ContactImportDTO[] } | null> {
     try {
-      const [lists, categories] = await Promise.all([contactListService.lists(orgId), categoryService.listForPicker()]);
-      return { lists, categories };
+      const [lists, categories, files] = await Promise.all([contactListService.lists(orgId), categoryService.listForPicker(), contactImportService.forOrg(orgId)]);
+      return { lists, categories, files };
     } catch (error) {
       console.error("[Audience] lists read failed:", error instanceof Error ? error.name : error);
       return null;

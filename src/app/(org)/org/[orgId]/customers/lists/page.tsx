@@ -50,9 +50,9 @@ export default async function CustomerListsPage({ params }: { params: Promise<{ 
     <div className="space-y-4">
       {header}
       <ActionBar>
-        <ListEditor orgId={scope.orgId} categories={view.categories} />
+        <ListEditor orgId={scope.orgId} categories={view.categories} files={view.files} />
       </ActionBar>
-      <ListsTable lists={view.lists} categories={view.categories} />
+      <ListsTable lists={view.lists} categories={view.categories} files={view.files} />
     </div>
   );
 }

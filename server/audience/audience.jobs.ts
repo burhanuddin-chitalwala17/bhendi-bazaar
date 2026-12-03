@@ -4,6 +4,8 @@ import { registerForgetter } from "@server/shared/social-events/forget";
 import { registerRetainer } from "@server/shared/social-events/retention";
 import { audienceService } from "./audience.service";
 import { checkoutOptInService } from "./checkout-opt-in.service";
+import { importContactsSpec } from "./contact-import.job";
+import { contactImportService } from "./contact-import.service";
 import "./audience.sinks";
 
 /** Consent history past three years, deleted by the daily `social.retention` pass (consent-core D6). */
@@ -17,5 +19,13 @@ export const checkoutOptInJob = registerJob({
   ...checkoutOptInSpec,
   handler: async ({ payload }) => {
     await checkoutOptInService.record(payload);
+  },
+});
+
+/** A file's rows added as Not yet contacts (audience D3). */
+export const importContactsJob = registerJob({
+  ...importContactsSpec,
+  handler: async ({ payload }) => {
+    await contactImportService.run(payload.orgId, payload.importId);
   },
 });

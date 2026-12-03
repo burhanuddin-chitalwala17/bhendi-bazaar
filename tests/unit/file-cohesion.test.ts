@@ -48,6 +48,18 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "goes through campaigns' one door, and the starter's blanks are the order's code (checkout) and the shop's name " +
       "(catalog). Each is one public read; the decision of what to send stays here.",
   },
+  "src/app/api/org/[orgId]/audience/imports/route.ts": {
+    domains: ["audience", "catalog", "subscriptions"],
+    why:
+      "Reads the shop's file with catalog's bulk `parseSheet` (the one hardened sheet reader, bulk-catalog-upload Q1) and hands audience " +
+      "plain rows; subscriptions is the route's Social selling lock. Audience itself imports no catalog code (audience D3).",
+  },
+  "src/app/api/org/[orgId]/audience/imports/preview/route.ts": {
+    domains: ["audience", "catalog", "subscriptions"],
+    why:
+      "Reads the shop's file with catalog's bulk `parseSheet` (the one hardened sheet reader, bulk-catalog-upload Q1) and hands audience " +
+      "plain rows; subscriptions is the route's Social selling lock. Audience itself imports no catalog code (audience D3).",
+  },
   "src/components/social/post-ai-tools.tsx": {
     domains: ["content", "social", "subscriptions"],
     why:

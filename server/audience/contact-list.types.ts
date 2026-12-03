@@ -10,18 +10,19 @@ export const MAX_ORDERED_WITHIN_DAYS = 3_650;
 
 /**
  * A filter's conditions, combined with AND; "opted in on WhatsApp" is always applied (Q17). "From file"
- * arrives with the files of unit 4 (Q30).
+ * names one of the shop's files (Q30).
  */
 export const listFilterSchema = z
   .object({
     categoryIds: z.array(z.string().min(1).max(64)).max(50).default([]),
     wishlisted: z.boolean().default(false),
     orderedWithinDays: z.number().int().min(1).max(MAX_ORDERED_WITHIN_DAYS).nullable().default(null),
+    importId: z.string().min(1).max(64).nullable().default(null),
   })
   .strict();
 export type ListFilter = z.infer<typeof listFilterSchema>;
 
-export const hasCondition = (f: ListFilter) => f.categoryIds.length > 0 || f.wishlisted || f.orderedWithinDays !== null;
+export const hasCondition = (f: ListFilter) => f.categoryIds.length > 0 || f.wishlisted || f.orderedWithinDays !== null || f.importId !== null;
 
 /** People a domain knows as buyers or wishers, by the only keys a contact shares with them. */
 export interface PersonKeys {

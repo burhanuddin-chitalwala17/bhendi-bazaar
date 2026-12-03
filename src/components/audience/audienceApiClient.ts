@@ -1,5 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
 import type { CreateListInput } from "@/lib/validation/schemas/audience-list.schema";
+import type { ColumnMatch, ImportPreviewDTO } from "@server/audience/contact-import.types";
 import type { ListFilter, ListSelection } from "@server/audience/contact-list.types";
 
 /** The Audience page's one call: Show, which records the view (audience A5, Q19). */
@@ -19,5 +20,22 @@ export const listsApiClient = {
   },
   addTo(orgId: string, listId: string, selection: ListSelection) {
     return apiRequest<{ list: { optedIn: number; picked: number } }>(`/api/org/${orgId}/audience/lists/${listId}/members`, { method: "POST", body: { selection } });
+  },
+};
+
+const importForm = (file: File, columns: ColumnMatch | null) => {
+  const form = new FormData();
+  form.set("file", file);
+  if (columns) form.set("columns", JSON.stringify(columns));
+  return form;
+};
+
+/** Add from a file (audience R4, A3): its counts first, then Add. */
+export const importsApiClient = {
+  preview(orgId: string, file: File, columns: ColumnMatch | null) {
+    return apiRequest<{ preview: ImportPreviewDTO }>(`/api/org/${orgId}/audience/imports/preview`, { method: "POST", body: importForm(file, columns) });
+  },
+  start(orgId: string, file: File, columns: ColumnMatch) {
+    return apiRequest<{ import: { id: string; valid: number } }>(`/api/org/${orgId}/audience/imports`, { method: "POST", body: importForm(file, columns) });
   },
 };

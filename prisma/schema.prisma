@@ -889,6 +889,7 @@ model Org {
   ticketNeeds        TicketNeed[]
   contacts           Contact[]
   contactLists       ContactList[]
+  contactImports     ContactImport[]
   posts              Post[]
   conversations      Conversation[]
   checkoutLinks      CheckoutLink[]
@@ -2991,11 +2992,12 @@ model Contact {
   removedFromPhoneAt DateTime?
   createdAt          DateTime  @default(now())
 
-  consentEvents    ConsentEvent[]
-  consents         Consent[]
-  whatsAppSends    WhatsAppSend[]
-  marketingTouches MarketingTouch[]
-  listMemberships  ContactListMember[]
+  consentEvents     ConsentEvent[]
+  consents          Consent[]
+  whatsAppSends     WhatsAppSend[]
+  marketingTouches  MarketingTouch[]
+  listMemberships   ContactListMember[]
+  importMemberships ContactImportMember[]
 
   // Also (orgId, lower(name)) in the migration, for the Audience page's search.
   @@unique([orgId, bsuid])
@@ -3063,6 +3065,39 @@ model ContactList {
   members ContactListMember[]
 
   @@index([orgId, createdAt])
+}
+
+/// A file of contacts a shop added (audience R4, D3, Q15): its counts, and its rows until the job has added them.
+model ContactImport {
+  id         String    @id @default(cuid())
+  orgId      String
+  org        Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  filename   String
+  /// `IMPORT_STATE`: QUEUED, DONE.
+  state      String    @default("QUEUED")
+  /// The valid rows, normalised (`ImportRow[]`); emptied once added.
+  rows       Json
+  total      Int
+  valid      Int
+  skipped    Int
+  added      Int       @default(0)
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  members ContactImportMember[]
+
+  @@index([orgId, createdAt])
+}
+
+/// Who a file named, for a list's "From file" condition (audience Q17, Q30).
+model ContactImportMember {
+  importId  String
+  import    ContactImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  contactId String
+  contact   Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([importId, contactId])
+  @@index([contactId])
 }
 
 /// Who a PICKED list holds (audience Q21). A contact deleted goes with its memberships.

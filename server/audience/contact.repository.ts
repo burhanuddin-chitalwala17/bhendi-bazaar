@@ -236,6 +236,30 @@ export const contactRepository = {
   },
 
   /**
+   * A file's row as the shop's contact (Q15): made Not yet if new (source UPLOAD); a known one keeps its
+   * consent and its words, its empty name and email filled.
+   */
+  async fromUpload(orgId: string, row: { phone: string; name: string | null; email: string | null }, db: Db = prisma): Promise<string> {
+    const { id } = await db.contact.upsert({
+      where: { orgId_phoneE164: { orgId, phoneE164: row.phone } },
+      create: { orgId, phoneE164: row.phone, name: row.name, nameSource: row.name ? NAME_SOURCE.TYPED : null, email: row.email, source: CONTACT_SOURCE.UPLOAD },
+      update: {},
+      select: { id: true },
+    });
+    if (row.name) await db.contact.updateMany({ where: { id, name: null }, data: { name: row.name, nameSource: NAME_SOURCE.TYPED } });
+    if (row.email) await db.contact.updateMany({ where: { id, email: null }, data: { email: row.email } });
+    return id;
+  },
+
+  /** How many of these numbers the shop holds as stopped on WhatsApp: an upload leaves them stopped (R5). */
+  async countStoppedAmong(orgId: string, phonesE164: string[]): Promise<number> {
+    if (phonesE164.length === 0) return 0;
+    return prisma.contact.count({
+      where: { orgId, phoneE164: { in: phonesE164 }, consents: { some: { sender: orgId, channel: CONSENT_CHANNEL.WHATSAPP, state: CONSENT_STATE.STOPPED } } },
+    });
+  },
+
+  /**
    * The buyer of a paid order as this shop's contact (audience D1): found by phone, else by email, else made
    * (source ORDER). Their name and email fill only empty ones; the shop's own words are never overwritten.
    */

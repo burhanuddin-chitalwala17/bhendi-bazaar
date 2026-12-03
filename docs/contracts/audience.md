@@ -60,7 +60,7 @@ digits and that text, or null), as the store page's "Get offers on WhatsApp" pre
 
 **Lists** (unit 3; `server/audience/contact-list.types.ts`, `contactListService` in `contact-list.service.ts`; D4,
 Q17, Q21). A **`ContactList`** is `FILTER` (a **`ListFilter`**: `categoryIds` bought from, `wishlisted`,
-`orderedWithinDays`, combined with AND) or `PICKED` (its `ContactListMember`s, the shop's own contacts only, at most
+`orderedWithinDays`, `importId` "From file", combined with AND) or `PICKED` (its `ContactListMember`s, the shop's own contacts only, at most
 `MAX_PICKED` per call). Every count and read is of members **opted in on WhatsApp now** (Q17).
 **`lists(orgId)`** answers **`ContactListDTO[]`** (`optedIn`; `picked`, null for a filter list). **`countFilter`**,
 **`createFilter`**, **`createPicked(orgId, name, ListSelection)`** and **`addToList`** (404 for another shop's or a
@@ -70,6 +70,14 @@ filter list) back `POST /api/org/[orgId]/audience/lists`, `…/lists/count` and 
 whatsapp-campaigns D2, read again at every call; each send still asks `may`. A filter reads checkout's
 **`shopBuyersService.keys(orgId, { categoryIds?, since? })`** and wishlist's **`saverKeys(orgId)`** (identity's
 **`profileService.reachOf(userIds)`**): `{ phones (E.164), emails (lower-cased) }`, nothing else (Q29).
+
+**Files** (unit 4; `contact-import.types.ts`, `contactImportService` in `contact-import.service.ts`; D3, Q15, Q30).
+`POST /api/org/[orgId]/audience/imports/preview` and `…/imports` take a multipart `file` (.csv/.xlsx, read by catalog's
+bulk `parseSheet`) and an optional `columns` **`ColumnMatch`** (`audience-import.schema.ts`). **`preview`** answers
+**`ImportPreviewDTO`** (counts, the stopped among them, five rows masked to their last four digits) and writes nothing;
+**`start`** keeps the valid rows on a **`ContactImport`** and enqueues **`audience.import-contacts`**, which adds them
+500 at a time as Not yet contacts (source `UPLOAD`), skipping anyone forgotten, never touching consent.
+**`forOrg(orgId)`** answers **`ContactImportDTO[]`** for "From file".
 
 **Back-in-stock requests** (product-answers unit 2, D5, Q3). **`audienceService.recordBackInStockRequest(BackInStockRequestInput)`**
 (`consent.types.ts`: `{ orgId, productId, platform, personKey, evidence: { messageId, at } }`) keeps one

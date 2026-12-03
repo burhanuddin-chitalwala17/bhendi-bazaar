@@ -12,7 +12,7 @@ It answers one question for the platform, *may this sender message this person o
 
 ## Boundaries
 **Owns:** `Contact` (one person known to one shop), `ConsentEvent` (the append-only log), `Consent` (its
-current-state projection) and `StopMarker` (what a deletion request leaves), and `ContactList` with its `ContactListMember`s (a shop's named lists), and `BackInStockRequest` (a buyer's "Tell me when it's back", product-answers D5). **Does not own:** sending, counting sends or caps (campaigns), the chat (inbox).
+current-state projection) and `StopMarker` (what a deletion request leaves), and `ContactList` with its `ContactListMember`s (a shop's named lists), `ContactImport` with its `ContactImportMember`s (a file of contacts and who it named), and `BackInStockRequest` (a buyer's "Tell me when it's back", product-answers D5). **Does not own:** sending, counting sends or caps (campaigns), the chat (inbox).
 
 ## Rules
 - **A contact belongs to one shop** (R1). A shop is answered, and may record, only about its own contacts;
@@ -52,8 +52,10 @@ current-state projection) and `StopMarker` (what a deletion request leaves), and
 | `checkout-opt-in.service.ts` | A paid order's ticked checkout box into consent for each shop and the platform (audience D1), from the `audience.checkout-opt-in` job |
 | `audience.sinks.ts` | Registers the two sinks after the inbox's (imported by `audience.jobs.ts`) |
 | `phone-hash.ts` | The stop marker's keyed phone hash |
-| `audience.jobs.ts` | Registers the retention pass, the checkout opt-in job, the sinks and the forgetter (imported by the worker) |
+| `audience.jobs.ts` | Registers the retention pass, the checkout opt-in job, the import job, the sinks and the forgetter (imported by the worker) |
 | `contact-list.service.ts`, `contact-list.types.ts` | Lists by filter or picked; counted and read for campaigns only through members opted in on WhatsApp now (audience R5, D4) |
+| `contact-import.ts`, `contact-import.types.ts`, `contact-import.service.ts`, `contact-import.job.ts` | Files of contacts: column guess and row reading (pure), preview, Add, and the `audience.import-contacts` job (audience R4, D3) |
+| `contact-import.repository.ts` | The one repository of `ContactImport` and `ContactImportMember` |
 | `contact.repository.ts` | The one repository of `Contact` |
 | `contact-list.repository.ts` | The one repository of `ContactList` and `ContactListMember` |
 | `consent.repository.ts` | The one writer of `ConsentEvent` and `Consent` |

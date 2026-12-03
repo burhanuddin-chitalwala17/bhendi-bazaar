@@ -99,6 +99,8 @@ export const LISTS_COPY = {
   wishlisted: "Wishlisted",
   orderedWithin: "Ordered in the last",
   anyTime: "Any time",
+  fromFile: "From file",
+  anyFile: "Any file",
   days: (n: number) => `${formatCount(n)} days`,
   orderedInLast: (n: number) => `Ordered in the last ${formatCount(n)} days`,
   optedIn: (n: number) => `${formatCount(n)} opted in`,
@@ -118,4 +120,27 @@ export const LISTS_COPY = {
   listsLabel: "Lists",
   loadError: "We couldn't load your lists.",
   saveFailed: "We couldn't save the list. Try again.",
+} as const;
+
+/** Add from a file (ux.md journey 3 and its state matrix; audience Q32 for the words building added). */
+export const IMPORT_COPY = {
+  more: "More",
+  open: "Add contacts from a file",
+  ready: "Pick a CSV or spreadsheet with a phone column.",
+  pick: "Pick file",
+  reading: "Reading…",
+  readFailed: "We couldn't read that file. Save it as .xlsx or .csv and try again.",
+  noPhone: "We couldn't find phone numbers. Pick the column that has them.",
+  tooMany: "Add up to 5,000 rows at a time.",
+  column: { phone: "Phone", name: "Name", email: "Email" },
+  noColumn: "None",
+  chooseColumn: "Pick a column",
+  counts: (total: number, valid: number, skipped: number) =>
+    `${formatCount(total)} rows · ${formatCount(valid)} valid · ${formatCount(skipped)} skipped (numbers not valid)`,
+  stopped: (n: number) => `${formatCount(n)} asked to stop earlier and stay stopped.`,
+  add: (n: number) => `Add ${formatCount(n)}`,
+  adding: "Adding…",
+  added: (n: number) => `${formatCount(n)} added. Send them a first offer to ask if they'd like your offers.`,
+  addFailed: "We couldn't add these contacts. Try again.",
+  cancel: "Cancel",
 } as const;

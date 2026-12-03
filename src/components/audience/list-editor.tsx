@@ -9,13 +9,14 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { FormInput } from "@/components/shared/forms/FormField";
 import { FormDialog } from "@/components/shared/overlays/form-dialog";
+import type { ContactImportDTO } from "@server/audience/contact-import.types";
 import { LISTS_COPY } from "./audience-copy";
 import { useFilterCount, useListFilter, useSaveFilterList } from "./useListEditor";
 
 const DAY_CHOICES = [7, 30, 90, 365] as const;
 
 /** New list by filter (A4, Q17): name, conditions, the live opted-in count, Save list. */
-export function ListEditor({ orgId, categories }: { orgId: string; categories: { id: string; name: string }[] }) {
+export function ListEditor({ orgId, categories, files }: { orgId: string; categories: { id: string; name: string }[]; files: ContactImportDTO[] }) {
   const [open, setOpen] = useState(false);
   const conditions = useListFilter();
   const { filter } = conditions;
@@ -61,6 +62,19 @@ export function ListEditor({ orgId, categories }: { orgId: string; categories: {
               ))}
             </Select>
           </div>
+          {files.length > 0 && (
+            <div className="space-y-1">
+              <Label htmlFor="list-from-file">{LISTS_COPY.fromFile}</Label>
+              <Select id="list-from-file" value={filter.importId ?? ""} onChange={(e) => conditions.setFile(e.target.value)}>
+                <option value="">{LISTS_COPY.anyFile}</option>
+                {files.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.filename}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div className="flex min-h-11 items-center justify-between gap-3">
             <Label htmlFor="list-wishlisted">{LISTS_COPY.wishlisted}</Label>
             <Switch id="list-wishlisted" checked={filter.wishlisted} onCheckedChange={conditions.setWishlisted} />

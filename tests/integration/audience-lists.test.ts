@@ -95,7 +95,7 @@ describe.skipIf(!isDisposableDb)("audience lists (local db)", () => {
     await prisma.org.delete({ where: { id: shop } });
   });
 
-  const none = { categoryIds: [] as string[], wishlisted: false, orderedWithinDays: null };
+  const none = { categoryIds: [] as string[], wishlisted: false, orderedWithinDays: null, importId: null };
 
   it("a filter list counts only its members opted in on WhatsApp, and conditions combine with AND (spec A4, Q17)", async () => {
     expect(await lists.countFilter(shop, { ...none, categoryIds: [abayas] })).toBe(2);
