@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api-error";
+import type { InstagramFieldsDTO } from "@server/channels/instagram-fields.types";
 import {
+  POST_DESTINATION_KIND,
   POST_STATE,
   type PostDestinationKind,
   type PostDetailDTO,
@@ -11,6 +13,7 @@ import {
   type PostMediaDTO,
 } from "@server/social/post.types";
 import { ROUTES } from "@server/shared/routes";
+import { fieldsToSend, igFieldsOf } from "./instagram-fold";
 import { postsApiClient } from "./postsApiClient";
 
 export interface PostProduct {
@@ -23,15 +26,22 @@ export interface PostContentState {
   media: PostMediaDTO[];
   products: PostProduct[];
   destinations: PostDestinationKind[];
+  /** "More for Instagram" (instagram-publishing D5): one set for the post, fitted to each Instagram place on send. */
+  instagram: InstagramFieldsDTO;
 }
 
 const AUTOSAVE_MS = 800;
+const INSTAGRAM_KINDS: readonly PostDestinationKind[] = [POST_DESTINATION_KIND.IG_FEED, POST_DESTINATION_KIND.IG_STORY];
 
-const bodyOf = (c: PostContentState) => ({
+/** The write's body: the post, and the Instagram fields for each Instagram place picked. */
+export const bodyOf = (c: PostContentState) => ({
   caption: c.caption,
   mediaIds: c.media.map((m) => m.id),
   productIds: c.products.map((p) => p.id),
   destinations: c.destinations,
+  fields: Object.fromEntries(
+    c.destinations.filter((k) => INSTAGRAM_KINDS.includes(k)).map((k) => [k, { ...fieldsToSend(k, c.instagram, c.media) }]),
+  ),
 });
 
 const hasContent = (c: PostContentState) => c.caption.trim() !== "" || c.media.length > 0 || c.products.length > 0;
@@ -44,8 +54,14 @@ const hasContent = (c: PostContentState) => c.caption.trim() !== "" || c.media.l
 export function usePostDraft(orgId: string, initial: PostDetailDTO | null, firstPlaces: PostDestinationKind[], onStale: () => void) {
   const [content, setContent] = useState<PostContentState>(() =>
     initial
-      ? { caption: initial.post.caption, media: initial.media, products: initial.products, destinations: initial.post.destinations }
-      : { caption: "", media: [], products: [], destinations: firstPlaces },
+      ? {
+          caption: initial.post.caption,
+          media: initial.media,
+          products: initial.products,
+          destinations: initial.post.destinations,
+          instagram: igFieldsOf(initial.post.fields[POST_DESTINATION_KIND.IG_FEED] ?? initial.post.fields[POST_DESTINATION_KIND.IG_STORY]),
+        }
+      : { caption: "", media: [], products: [], destinations: firstPlaces, instagram: igFieldsOf(null) },
   );
   const [post, setPost] = useState<Pick<PostDraftDTO, "id" | "version" | "state" | "updatedAt"> | null>(initial ? initial.post : null);
   const [saving, setSaving] = useState(false);

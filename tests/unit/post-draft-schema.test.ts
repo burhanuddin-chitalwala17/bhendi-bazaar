@@ -26,7 +26,7 @@ describe("post draft schema", () => {
 
   it("drops server-owned fields and needs the version on a save (Invariant 4, D3)", () => {
     const parsed = postDraftSaveSchema.parse({ version: 2, state: "DONE", scheduledAt: "2026-12-01", orgId: "x" });
-    expect(parsed).toEqual({ version: 2, caption: "", mediaIds: [], productIds: [], destinations: [] });
+    expect(parsed).toEqual({ version: 2, caption: "", mediaIds: [], productIds: [], destinations: [], fields: {} });
     expect(postDraftSaveSchema.safeParse({}).success).toBe(false);
   });
 });

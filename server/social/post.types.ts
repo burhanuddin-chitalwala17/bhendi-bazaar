@@ -117,6 +117,8 @@ export interface PostDraftDTO {
   mediaIds: string[];
   productIds: string[];
   destinations: PostDestinationKind[];
+  /** Each destination's plug fields as stored (instagram-publishing D5); `{}` for one never opened. */
+  fields: Partial<Record<PostDestinationKind, unknown>>;
   scheduledAt: string | null;
   /** "Draft saved · 4 min ago" (ux.md). */
   updatedAt: string;
@@ -195,6 +197,8 @@ export interface PostMediaDTO {
   /** The picture, or a video's poster; null for a video with no poster yet, or a missing item. */
   src: string | null;
   missing: boolean;
+  /** An AI-made picture, so the composer shows Instagram's disclosure note (instagram-publishing R8, Q10). */
+  aiMade: boolean;
 }
 
 /** The post detail and the composer's edit (ux.md "A destination on the post detail"). */

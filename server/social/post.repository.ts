@@ -52,7 +52,7 @@ const LIST_ROW = {
   scheduledAt: true,
   updatedAt: true,
   destinations: {
-    select: { id: true, kind: true, state: true, permalink: true, errorCode: true, errorText: true, attempts: true, publishedAt: true },
+    select: { id: true, kind: true, state: true, permalink: true, errorCode: true, errorText: true, attempts: true, publishedAt: true, fields: true },
     orderBy: { createdAt: "asc" },
   },
 } as const satisfies Prisma.PostSelect;

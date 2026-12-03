@@ -2,6 +2,7 @@
  * The Posts page's and the composer's pure rules (social-selling/post-composer unit 4; ux.md state matrices, spec A1,
  * A3, A5, R2, R4, R7, R8, Q13, Q22).
  */
+import { igFieldsOf } from "@/components/social/instagram-fold";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -36,7 +37,7 @@ const destination = (over: Partial<PostDestinationDTO>): PostDestinationDTO => (
   publishedAt: null,
   ...over,
 });
-const image = (id: string): PostMediaDTO => ({ id, kind: "IMAGE", src: `https://media.test/${id}`, missing: false });
+const image = (id: string): PostMediaDTO => ({ id, kind: "IMAGE", src: `https://media.test/${id}`, missing: false, aiMade: false });
 const NOON_IST = new Date("2026-11-28T06:30:00.000Z");
 const connectedNone = { IG_FEED: false, IG_STORY: false, WA_STATUS: true };
 const connectedAll = { IG_FEED: true, IG_STORY: true, WA_STATUS: true };
@@ -72,8 +73,8 @@ describe("the composer (spec R2, R4; ux.md Refused)", () => {
   it("names the shape and never asks for it", () => {
     expect(shapeLine([image("a")])).toBe("Post");
     expect(shapeLine([image("a"), image("b")])).toBe("Carousel · 2");
-    expect(shapeLine([{ id: "v", kind: "VIDEO", src: null, missing: false }])).toBe("Reel");
-    expect(shapeLine([image("a"), { id: "v", kind: "VIDEO", src: null, missing: false }])).toBe(
+    expect(shapeLine([{ id: "v", kind: "VIDEO", src: null, missing: false, aiMade: false }])).toBe("Reel");
+    expect(shapeLine([image("a"), { id: "v", kind: "VIDEO", src: null, missing: false, aiMade: false }])).toBe(
       "A carousel takes pictures only. Remove the video or pick it alone for a reel.",
     );
   });
@@ -84,13 +85,13 @@ describe("the composer (spec R2, R4; ux.md Refused)", () => {
   });
 
   it("explains every refusal by field before the tap reaches the server (spec A1)", () => {
-    const empty = { caption: "", media: [], products: [], destinations: [] };
+    const empty = { caption: "", media: [], products: [], destinations: [], instagram: igFieldsOf(null) };
     expect(composerProblems(empty, undefined, NOON_IST)).toEqual({
       mediaIds: "Pick at least one picture.",
       destinations: "Pick where to post.",
       at: "Pick a time.",
     });
-    const ready = { caption: "New arrivals #eid", media: [image("a"), image("b")], products: [{ id: "p", name: "Kurta" }], destinations: ["IG_FEED" as const, "WA_STATUS" as const] };
+    const ready = { caption: "New arrivals #eid", media: [image("a"), image("b")], products: [{ id: "p", name: "Kurta" }], destinations: ["IG_FEED" as const, "WA_STATUS" as const], instagram: igFieldsOf(null) };
     expect(composerProblems(ready, "2026-11-28T18:00", NOON_IST)).toEqual({});
     expect(composerProblems({ ...ready, caption: "#a ".repeat(31) }, null, NOON_IST)).toEqual({ caption: "Up to 30 hashtags." });
     // A story shows no caption, so its caption is held to no limit.

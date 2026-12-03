@@ -78,10 +78,10 @@ async function mediaOf(orgId: string, ids: readonly string[]): Promise<PostMedia
   const assets = new Map((await mediaAssetService.readyInLibrary(orgId, [...ids])).map((a) => [a.id, a]));
   return ids.map((id) => {
     const asset = assets.get(id);
-    if (!asset) return { id, kind: POST_MEDIA_KIND.OTHER, src: null, missing: true };
-    if (asset.kind === MediaAssetKind.IMAGE) return { id, kind: POST_MEDIA_KIND.IMAGE, src: asset.ref, missing: false };
-    if (asset.kind === MediaAssetKind.VIDEO) return { id, kind: POST_MEDIA_KIND.VIDEO, src: asset.poster, missing: false };
-    return { id, kind: POST_MEDIA_KIND.OTHER, src: null, missing: false };
+    if (!asset) return { id, kind: POST_MEDIA_KIND.OTHER, src: null, missing: true, aiMade: false };
+    if (asset.kind === MediaAssetKind.IMAGE) return { id, kind: POST_MEDIA_KIND.IMAGE, src: asset.ref, missing: false, aiMade: asset.aiMade };
+    if (asset.kind === MediaAssetKind.VIDEO) return { id, kind: POST_MEDIA_KIND.VIDEO, src: asset.poster, missing: false, aiMade: asset.aiMade };
+    return { id, kind: POST_MEDIA_KIND.OTHER, src: null, missing: false, aiMade: asset.aiMade };
   });
 }
 
@@ -125,6 +125,7 @@ export const postsRead = {
         mediaIds: row.mediaIds,
         productIds: row.productIds,
         destinations: row.destinations.map((d) => d.kind as PostDestinationKind),
+        fields: Object.fromEntries(row.destinations.map((d) => [d.kind, d.fields ?? {}])),
         scheduledAt: row.scheduledAt?.toISOString() ?? null,
         updatedAt: row.updatedAt.toISOString(),
       },

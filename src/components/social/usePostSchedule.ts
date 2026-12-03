@@ -9,7 +9,7 @@ import { POST_COPY, POST_DESTINATION_KIND, type PostDestinationKind, type PostDr
 import { postsApiClient } from "./postsApiClient";
 import { timeProblem } from "./post-view";
 import { WHEN_COPY } from "./social-copy";
-import type { PostContentState } from "./usePostDraft";
+import { bodyOf, type PostContentState } from "./usePostDraft";
 import type { WhenValue } from "./post-when-picker";
 
 /** The composer's fields a refusal can name, in the order the page scrolls to the first (ux-patterns §3). */
@@ -66,11 +66,8 @@ export function usePostSchedule(orgId: string) {
         const stored = await draft();
         if (!stored) return null;
         const { post } = await postsApiClient.schedule(orgId, stored.id, {
+          ...bodyOf(content),
           version: stored.version,
-          caption: content.caption,
-          mediaIds: content.media.map((m) => m.id),
-          productIds: content.products.map((p) => p.id),
-          destinations: content.destinations,
           at: at ?? null,
         });
         return post;

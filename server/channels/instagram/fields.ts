@@ -2,6 +2,7 @@ import { z } from "zod";
 import { IG_FEED_ASPECT } from "./media-out";
 import { IG_CAROUSEL_MAX, IG_COLLABORATORS_MAX } from "./containers";
 import { IG_PUBLISH_COPY } from "./publish-copy";
+import type { InstagramFieldsDTO } from "../instagram-fields.types";
 
 /** An Instagram username as typed, with or without its @ (Instagram's own rule: 30 of letters, digits, `.`, `_`). */
 const HANDLE = z.string().trim().regex(/^@?[A-Za-z0-9._]{1,30}$/);
@@ -20,6 +21,17 @@ export const instagramFieldsSchema = z
       .default([]),
     collaborators: z.array(HANDLE).max(IG_COLLABORATORS_MAX, IG_PUBLISH_COPY.collaborators).default([]),
     locationId: z.string().regex(/^\d{1,30}$/).nullable().default(null),
+    /** The place's name as the search showed it, for the fold's summary only; never sent to Instagram. */
+    locationName: z.string().trim().max(120).nullable().default(null),
   })
   .strict();
 export type InstagramFields = z.infer<typeof instagramFieldsSchema>;
+// The composer's copy of the shape must not drift from what the plug parses.
+const _sameShape: InstagramFieldsDTO = {} as InstagramFields;
+void _sameShape;
+
+/** A story takes neither collaborators nor a location (decisions Q16), so schedule refuses them before publish. */
+export const instagramStoryFieldsSchema = instagramFieldsSchema.refine(
+  (f) => f.collaborators.length === 0 && f.locationId === null,
+  { message: IG_PUBLISH_COPY.notOnStory },
+);

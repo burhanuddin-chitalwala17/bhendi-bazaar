@@ -18,9 +18,15 @@ type DestinationDb = Pick<typeof prisma, "postDestination">;
 export const postDestinationRepository = {
   /**
    * A draft's picked destinations become exactly `kinds`: an unpicked one goes, a new one is added,
-   * a kept one keeps its fields. Only draft rows move; a scheduled destination is never touched here.
+   * a kept one keeps its fields unless `fields` (parsed by its plug) names it. Only draft rows move; a
+   * scheduled destination is never touched here.
    */
-  async setDraftKinds(postId: string, kinds: readonly PostDestinationKind[], db: DestinationDb = prisma): Promise<void> {
+  async setDraftKinds(
+    postId: string,
+    kinds: readonly PostDestinationKind[],
+    fields: Partial<Record<PostDestinationKind, Prisma.InputJsonValue>> = {},
+    db: DestinationDb = prisma,
+  ): Promise<void> {
     await db.postDestination.deleteMany({
       where: { postId, state: POST_DESTINATION_STATE.DRAFT, kind: { notIn: [...kinds] } },
     });
@@ -28,6 +34,10 @@ export const postDestinationRepository = {
       data: kinds.map((kind) => ({ postId, kind, state: POST_DESTINATION_STATE.DRAFT })),
       skipDuplicates: true,
     });
+    for (const kind of kinds) {
+      const value = fields[kind];
+      if (value !== undefined) await db.postDestination.updateMany({ where: { postId, kind, state: POST_DESTINATION_STATE.DRAFT }, data: { fields: value } });
+    }
   },
 
   /** Duplicate (Q7): the new draft's destinations, each with the plug fields it was given. */
@@ -56,16 +66,20 @@ export const postDestinationRepository = {
    * Schedule (D3): the post's destinations become exactly `plan`, each QUEUED or WAITING. Only rows not yet
    * tried move; the caller has checked there are no others. A kept destination keeps its plug fields.
    */
-  async plan(postId: string, plan: ReadonlyArray<{ kind: PostDestinationKind; state: PostDestinationState }>, db: DestinationDb = prisma): Promise<void> {
+  async plan(
+    postId: string,
+    plan: ReadonlyArray<{ kind: PostDestinationKind; state: PostDestinationState; fields?: Prisma.InputJsonValue }>,
+    db: DestinationDb = prisma,
+  ): Promise<void> {
     const kinds = plan.map((p) => p.kind);
     await db.postDestination.deleteMany({ where: { postId, state: { in: OPEN }, kind: { notIn: kinds } } });
     await db.postDestination.createMany({
       data: plan.map(({ kind }) => ({ postId, kind, state: POST_DESTINATION_STATE.DRAFT })),
       skipDuplicates: true,
     });
-    for (const { kind, state } of plan) {
+    for (const { kind, state, fields } of plan) {
       // Planned afresh: an offer belonged to the wait it ended (D5).
-      await db.postDestination.updateMany({ where: { postId, kind, state: { in: OPEN } }, data: { state, offeredAt: null } });
+      await db.postDestination.updateMany({ where: { postId, kind, state: { in: OPEN } }, data: { state, offeredAt: null, ...(fields !== undefined ? { fields } : {}) } });
     }
   },
 

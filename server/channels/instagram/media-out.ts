@@ -5,9 +5,10 @@ import type { MediaSurfaceKey } from "@server/catalog/media";
 import { renditionUrl } from "@server/content/renditions.service";
 import { NotFoundError } from "@server/shared/domain-error";
 import { IG_DESTINATION, IG_MEDIA_KIND, type IgDestinationKind, type IgMedia } from "./containers";
+import { IG_ASPECT } from "../instagram-fields.types";
 
 /** How the shop crops its feed pictures: Instagram's 1:1 or 4:5 (ux.md crop chips). */
-export const IG_FEED_ASPECT = { SQUARE: "SQUARE", PORTRAIT: "PORTRAIT" } as const;
+export const IG_FEED_ASPECT = IG_ASPECT;
 export type IgFeedAspect = (typeof IG_FEED_ASPECT)[keyof typeof IG_FEED_ASPECT];
 
 /** A picked asset is gone or not ready at publish; the destination fails with a reason (post-composer D7). */

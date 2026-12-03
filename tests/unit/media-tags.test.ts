@@ -69,6 +69,7 @@ function row(over: Partial<MediaAssetRow> = {}): MediaAssetRow {
     state: "READY",
     durationMs: null,
     failureReason: null,
+    transform: null,
     createdAt: new Date("2026-11-21"),
     orgId: "org-1",
     retiredAt: null,

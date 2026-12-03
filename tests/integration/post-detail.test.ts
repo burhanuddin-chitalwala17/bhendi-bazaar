@@ -183,8 +183,8 @@ describe.skipIf(!isDisposableDb)("post detail and Publish now (local db)", () =>
 
     const detail = await postsRead.detail(fx.orgId, draft.id);
     expect(detail.media).toEqual([
-      { id: assets[0], kind: "IMAGE", src: `https://media.test/${stamp}/0`, missing: false },
-      { id: extra.id, kind: "OTHER", src: null, missing: true },
+      { id: assets[0], kind: "IMAGE", src: `https://media.test/${stamp}/0`, missing: false, aiMade: false },
+      { id: extra.id, kind: "OTHER", src: null, missing: true, aiMade: false },
     ]);
     expect(detail.products).toEqual([{ id: product, name: `${stamp} piece` }]);
     expect(detail.destinations).toEqual([expect.objectContaining({ kind: "IG_FEED", state: "DRAFT" })]);

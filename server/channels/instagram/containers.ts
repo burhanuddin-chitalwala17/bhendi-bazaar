@@ -4,6 +4,7 @@
  */
 
 import { POST_DESTINATION_KIND } from "@server/social/post.types";
+import { IG_COLLABORATOR_LIMIT } from "../instagram-fields.types";
 
 export const IG_DESTINATION = { FEED: POST_DESTINATION_KIND.IG_FEED, STORY: POST_DESTINATION_KIND.IG_STORY } as const;
 export type IgDestinationKind = (typeof IG_DESTINATION)[keyof typeof IG_DESTINATION];
@@ -32,7 +33,7 @@ export type IgRefusal = (typeof IG_REFUSAL)[keyof typeof IG_REFUSAL];
 /** Instagram's own bounds (spec R2, R4). */
 export const IG_CAROUSEL_MIN = 2;
 export const IG_CAROUSEL_MAX = 10;
-export const IG_COLLABORATORS_MAX = 3;
+export const IG_COLLABORATORS_MAX = IG_COLLABORATOR_LIMIT;
 
 export interface IgMedia {
   kind: IgMediaKind;

@@ -6,7 +6,7 @@ import { channelConnectionRepository } from "./channel-connection.repository";
 import { CONNECTION_ERROR, CONNECTION_STATE } from "./channel-connection.types";
 import { socialPlan } from "./channel-plan";
 import { connectionLaneRepository, LANE } from "./connection-lane.repository";
-import { instagramFieldsSchema } from "./instagram/fields";
+import { instagramFieldsSchema, instagramStoryFieldsSchema } from "./instagram/fields";
 import { instagramMedia } from "./instagram/media-out";
 import { instagramPublisher, type InstagramPublisherDeps } from "./instagram/publisher";
 import { instagramContent } from "./providers/meta/instagram-content";
@@ -50,7 +50,7 @@ export function instagramPlugs(deps: InstagramPublisherDeps): PostDestinationPlu
   const connectionNeeded = async (orgId: string) => (await deps.connection(orgId)) === null;
   return [
     { kind: POST_DESTINATION_KIND.IG_FEED, accepts: (shape) => FEED_SHAPES.includes(shape), fieldsSchema: instagramFieldsSchema, connectionNeeded, publish: publisher.feed },
-    { kind: POST_DESTINATION_KIND.IG_STORY, accepts: (shape) => STORY_SHAPES.includes(shape), fieldsSchema: instagramFieldsSchema, connectionNeeded, publish: publisher.story },
+    { kind: POST_DESTINATION_KIND.IG_STORY, accepts: (shape) => STORY_SHAPES.includes(shape), fieldsSchema: instagramStoryFieldsSchema, connectionNeeded, publish: publisher.story },
   ];
 }
 

@@ -6,6 +6,9 @@
 import { NextResponse } from "next/server";
 import { withOrg } from "@/lib/org-auth";
 import { postService } from "@server/social/post.service";
+// Each plug registers on import: a draft's place fields are parsed by its plug (instagram-publishing D5).
+import "@server/social/status-handoff.plug";
+import "@server/channels/instagram-publish.service";
 import { FEATURE } from "@server/subscriptions/feature-access.types";
 import { postDraftSaveSchema } from "@/lib/validation/schemas/post.schema";
 

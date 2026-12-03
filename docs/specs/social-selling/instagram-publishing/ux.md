@@ -19,8 +19,8 @@
    itself (never cropped off the product).
 3. **An AI-made picture.** A picked picture carries the AI-made tag → a note sits above the action
    bar, no extra step: "This post uses an AI-made picture. Instagram asks for realistic AI pictures
-   to be labelled; we'll add its AI info label." (or, if the API cannot set it, "...; turn on AI info
-   when you post, or mention it in your caption.") (Q10)
+   to be labelled; we'll add its AI info label." (or, as the API cannot set it, Q18: "...; mention it in your caption, as Instagram doesn't let us
+   add its AI info label.") (Q10)
 4. **It goes out.** At the time, the destination reads Publishing, then Published · "View on
    Instagram" opens the post in the app where it can.
 5. **It doesn't.** The destination reads Failed with one of the reasons below and its one action.
@@ -42,6 +42,7 @@
 | Refused | 4th collaborator: "Up to 3 collaborators." · tags on a reel: "Instagram doesn't allow people tags on reels." · a handle Instagram doesn't know (checked at publish): failed with "@name isn't an Instagram account we can tag." | — |
 | Loading | Location search: "Searching…" | — |
 | Empty | Location search finds nothing: "No places found. Try a nearby area." | — |
+| Error | Location search fails: "Couldn't search places. Try again." (Q19) | Type again |
 | Phone / tablet / desktop | Phone: tag by tapping the full-width picture; desktop: click on the preview | — |
 
 ## Failure reasons, in our words (R6)

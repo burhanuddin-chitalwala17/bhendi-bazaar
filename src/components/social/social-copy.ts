@@ -228,3 +228,36 @@ export const POST_DETAIL_COPY = {
   products: "Products",
   posted: "Posted.",
 } as const;
+
+/** The composer's "More for Instagram" fold, its preview tabs and the AI note (instagram-publishing ux.md). */
+export const INSTAGRAM_FOLD_COPY = {
+  title: "More for Instagram",
+  firstUse: "Tag people, collaborators, location",
+  tagged: (n: number) => `${n} tagged`,
+  collaborator: (n: number) => (n === 1 ? "1 collaborator" : `${n} collaborators`),
+  tagPeople: "Tag people",
+  tapWhere: "Tap where to tag",
+  tagHandle: "Instagram username",
+  tagPicture: (n: number) => `Picture ${n}`,
+  removeTag: (handle: string) => `Remove @${handle}`,
+  done: "Done",
+  collaborators: "Collaborators",
+  collaboratorsMax: "Up to 3 collaborators.",
+  add: "Add",
+  removeCollaborator: (handle: string) => `Remove @${handle}`,
+  badHandle: "Type an Instagram username: letters, numbers, . and _ only.",
+  tagsOnReel: "Instagram doesn't allow people tags on reels.",
+  notOnStory: "A story can't have collaborators or a location.",
+  location: "Location",
+  searchPlace: "Search a place",
+  searching: "Searching…",
+  noPlaces: "No places found. Try a nearby area.",
+  placesFailed: "Couldn't search places. Try again.",
+  removePlace: "Remove location",
+  previewPost: "Instagram post",
+  previewStory: "Instagram story",
+  square: "Square",
+  portrait: "Portrait",
+  aiNote:
+    "This post uses an AI-made picture. Instagram asks for realistic AI pictures to be labelled; mention it in your caption, as Instagram doesn't let us add its AI info label.",
+} as const;

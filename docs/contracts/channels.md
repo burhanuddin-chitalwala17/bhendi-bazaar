@@ -305,3 +305,9 @@ held), `not-sent` with a `SOCIAL_ERROR` and `retryAfterSeconds`, or `uncertain`.
 number stays on the WhatsApp Business app; `settingUp`; `syncStartedAt`: when its one contact sync began) for the
 shop's live WhatsApp connection, or null. No token and no ids: audience reads it for the phone-contacts line
 (social-selling/audience D7).
+
+Since instagram-publishing unit 3, `GET /api/org/[orgId]/channels/instagram/places?q=` (Social selling; limited per
+shop under `account`) answers `{ places: IgPlaceDTO[] }` (`server/channels/instagram-fields.types.ts`: `id`, `name`,
+`where`), empty for a query under two letters. **`InstagramFieldsDTO`** (`aspect`, `userTags`, `collaborators`,
+`locationId`, `locationName`) is the composer's copy of the Instagram plug's fields; a story's refuses collaborators
+and a location.

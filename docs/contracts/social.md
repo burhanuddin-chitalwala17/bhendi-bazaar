@@ -72,3 +72,11 @@ Ready: each a **`StatusFileDTO`**, `assetId` the library item to download (a pic
 video as stored), `kind` of **`STATUS_FILE_KIND`** `picture | video`, `previewUrl`), and `readyPostIds`, every Status of
 the shop still Ready, earliest due first. An item deleted from the library since the post's time is left out of
 `files`; a video's `previewUrl` is its poster, or null.
+
+## social-selling/instagram-publishing (unit 3)
+
+`postDraftSchema` (so save and schedule too) gains `fields`: each picked destination's plug fields by kind
+(`{ IG_FEED?: {…}, IG_STORY?: {…} }`). Only the shape is checked at the route; each value is parsed by its plug's
+`fieldsSchema` before it is written, a refusal 400 on `destinations` in the plug's words, and a kind not sent keeps
+what it had. **`PostDraftDTO`** gains `fields` (each destination's stored fields by kind). **`PostMediaDTO`** gains
+`aiMade`, from catalog's **`MediaAssetDto.aiMade`** (the picture or one it was made from is AI-made, ADR-0077).

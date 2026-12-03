@@ -1,4 +1,4 @@
-import { MediaAssetKind } from "@prisma/client";
+import { MediaAssetKind, type Prisma } from "@prisma/client";
 import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { productService } from "@server/catalog/product.service";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
@@ -38,6 +38,7 @@ function toDto(row: PostRow): PostDraftDTO {
     mediaIds: row.mediaIds,
     productIds: row.productIds,
     destinations: row.destinations.map((d) => d.kind as PostDestinationKind),
+    fields: Object.fromEntries(row.destinations.map((d) => [d.kind, d.fields ?? {}])),
     scheduledAt: row.scheduledAt?.toISOString() ?? null,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -65,6 +66,26 @@ const contentOf = (input: PostDraftInput): PostContent => ({
   productIds: input.productIds,
 });
 
+type DestinationFields = Partial<Record<PostDestinationKind, Prisma.InputJsonValue>>;
+
+/**
+ * The fields the composer sent for its picked places, each parsed by that place's plug (instagram-publishing D5):
+ * only what a plug's schema returns is stored. A kind not picked, or not sent, keeps what it had.
+ */
+function fieldsOf(input: PostDraftInput): DestinationFields {
+  const out: DestinationFields = {};
+  for (const kind of input.destinations) {
+    const sent = input.fields?.[kind];
+    if (sent === undefined) continue;
+    const plug = destinationPlug(kind);
+    if (!plug) throw new DomainError(POST_COPY.placeUnavailable, { field: "destinations" });
+    const parsed = plug.fieldsSchema.safeParse(sent);
+    if (!parsed.success) throw new DomainError(parsed.error.issues[0]?.message ?? POST_COPY.placeUnavailable, { field: "destinations" });
+    out[kind] = parsed.data as Prisma.InputJsonValue;
+  }
+  return out;
+}
+
 /** A destination nothing has been tried on yet: schedule and cancel may move it (D3). */
 const OPEN_DESTINATION: readonly PostDestinationState[] = [
   POST_DESTINATION_STATE.DRAFT,
@@ -83,7 +104,7 @@ async function assertNothingTried(postId: string, tx: Parameters<typeof postDest
 const mediaKind = (kind: MediaAssetKind | undefined): PostMediaKind =>
   kind === MediaAssetKind.IMAGE ? POST_MEDIA_KIND.IMAGE : kind === MediaAssetKind.VIDEO ? POST_MEDIA_KIND.VIDEO : POST_MEDIA_KIND.OTHER;
 
-type DestinationPlan = { kind: PostDestinationKind; state: PostDestinationState };
+type DestinationPlan = { kind: PostDestinationKind; state: PostDestinationState; fields?: Prisma.InputJsonValue };
 
 /**
  * Everything schedule checks before it writes (D3; R2, R4, R7, Q4, Q5, Q13): a picture and a place, the
@@ -110,6 +131,7 @@ async function planSchedule(orgId: string, stored: PostRow, input: PostScheduleI
   const kinds = await mediaAssetService.readyKindsInLibrary(orgId, content.mediaIds);
   const mediaKinds = content.mediaIds.map((m) => mediaKind(kinds.get(m)));
   const shape = postShape(mediaKinds);
+  const sent = fieldsOf(input);
   const storedFields = new Map(stored.destinations.map((d) => [d.kind, d.fields]));
   const plan: DestinationPlan[] = [];
   for (const kind of input.destinations) {
@@ -119,10 +141,10 @@ async function planSchedule(orgId: string, stored: PostRow, input: PostScheduleI
       const mixed = shape === POST_SHAPE.MIXED && !mediaKinds.includes(POST_MEDIA_KIND.OTHER);
       throw new DomainError(mixed ? POST_COPY.mixedMedia : POST_COPY.notPostable, { field: "mediaIds" });
     }
-    const fields = plug.fieldsSchema.safeParse(storedFields.get(kind) ?? {});
+    const fields = plug.fieldsSchema.safeParse(sent[kind] ?? storedFields.get(kind) ?? {});
     if (!fields.success) throw new DomainError(fields.error.issues[0]?.message ?? POST_COPY.placeUnavailable, { field: "destinations" });
     const waiting = await plug.connectionNeeded(orgId);
-    plan.push({ kind, state: waiting ? POST_DESTINATION_STATE.WAITING : POST_DESTINATION_STATE.QUEUED });
+    plan.push({ kind, state: waiting ? POST_DESTINATION_STATE.WAITING : POST_DESTINATION_STATE.QUEUED, fields: sent[kind] });
   }
   return { at, plan };
 }
@@ -144,9 +166,10 @@ export const postService = {
   async createDraft(orgId: string, userId: string, input: PostDraftInput): Promise<PostDraftDTO> {
     const content = contentOf(input);
     await assertOwned(orgId, content);
+    const fields = fieldsOf(input);
     const { id } = await prisma.$transaction(async (tx) => {
       const created = await postRepository.createDraft(orgId, userId, content, tx);
-      await postDestinationRepository.setDraftKinds(created.id, input.destinations, tx);
+      await postDestinationRepository.setDraftKinds(created.id, input.destinations, fields, tx);
       return created;
     });
     return await read(orgId, id);
@@ -160,9 +183,10 @@ export const postService = {
     const content = contentOf(input);
     // A read, not a guard: a picture retired after it is a Stale state (ux.md), and schedule checks again (D7).
     await assertOwned(orgId, content);
+    const fields = fieldsOf(input);
     const saved = await prisma.$transaction(async (tx) => {
       if (!(await postRepository.saveDraftIfVersion(orgId, id, input.version, content, tx))) return false;
-      await postDestinationRepository.setDraftKinds(id, input.destinations, tx);
+      await postDestinationRepository.setDraftKinds(id, input.destinations, fields, tx);
       return true;
     });
     if (saved) return await read(orgId, id);

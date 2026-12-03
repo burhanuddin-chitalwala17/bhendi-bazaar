@@ -22,7 +22,7 @@ export function PostPictureMaker({ orgId, flush, full, onMade }: { orgId: string
   const made = (result: EnhancementDto) => {
     if (!result.resultAssetId) return;
     if (full) return void toast.info(COMPOSER_COPY.carouselFull);
-    onMade({ id: result.resultAssetId, kind: POST_MEDIA_KIND.IMAGE, src: result.resultRef, missing: false });
+    onMade({ id: result.resultAssetId, kind: POST_MEDIA_KIND.IMAGE, src: result.resultRef, missing: false, aiMade: true });
   };
   return (
     <>

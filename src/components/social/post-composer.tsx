@@ -37,10 +37,12 @@ import { ROUTES } from "@server/shared/routes";
 import { PostProductsField } from "./post-products-field";
 import { PostWhenPicker, type WhenValue } from "./post-when-picker";
 import { captionCounter, firstPlaces, fromMinute, indiaMinute, savedAgo, shapeLine, waitingPlatforms, whenWords } from "./post-view";
-import { COMPOSER_COPY, PLACE_COPY } from "./social-copy";
+import { COMPOSER_COPY, INSTAGRAM_FOLD_COPY, PLACE_COPY } from "./social-copy";
+import { aiNote, IG_ASPECT, type IgAspect } from "./instagram-fold";
+import { PostInstagramFold } from "./post-instagram-fold";
 import { CaptionWriter } from "./caption-writer";
 import { CaptionPriceNote, PostPictureMaker } from "./post-ai-tools";
-import { usePostDraft, type PostProduct } from "./usePostDraft";
+import { usePostDraft, type PostContentState, type PostProduct } from "./usePostDraft";
 import { COMPOSER_FIELDS, RETRYABLE, usePostSchedule, type ComposerField } from "./usePostSchedule";
 
 interface PostComposerProps {
@@ -62,6 +64,7 @@ const mediaOf = (asset: MediaAssetDto): PostMediaDTO => ({
   kind: asset.kind === "IMAGE" ? POST_MEDIA_KIND.IMAGE : asset.kind === "VIDEO" ? POST_MEDIA_KIND.VIDEO : POST_MEDIA_KIND.OTHER,
   src: asset.kind === "IMAGE" ? asset.ref : asset.poster,
   missing: false,
+  aiMade: asset.aiMade,
 });
 
 /**
@@ -125,6 +128,8 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
   const onlyStory = picked.length > 0 && picked.every((k) => k === POST_DESTINATION_KIND.IG_STORY);
   const mainLabel = editing ? COMPOSER_COPY.saveChanges : allWaiting ? COMPOSER_COPY.savePost : at === null ? COMPOSER_COPY.postNow : COMPOSER_COPY.schedule;
   const problem = (field: ComposerField) => schedule.problems[field];
+  const igPicked = picked.some((k) => k === POST_DESTINATION_KIND.IG_FEED || k === POST_DESTINATION_KIND.IG_STORY);
+  const note = aiNote(content.media, picked);
 
   async function submit() {
     // No time picked is Now for a post that waits anyway, and a question otherwise.
@@ -195,7 +200,7 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
     );
   }
 
-  const preview = <PostPreview content={content} />;
+  const preview = <PostPreview content={content} onAspect={(aspect) => update((c) => ({ ...c, instagram: { ...c.instagram, aspect } }))} />;
   const statusLine = draft.saving
     ? COMPOSER_COPY.savingDraft
     : draft.autosaves && draft.post
@@ -354,6 +359,17 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
           />
         </section>
 
+        {/* 5. More for Instagram (instagram-publishing ux.md) */}
+        {igPicked && (
+          <PostInstagramFold
+            orgId={orgId}
+            value={content.instagram}
+            onChange={(instagram) => update((c) => ({ ...c, instagram }))}
+            media={content.media}
+            destinations={picked}
+          />
+        )}
+
         {/* 6. Comment-to-DM */}
         <CommentRulePanel
           rule={comments}
@@ -367,6 +383,13 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
           <SectionHeader title={COMPOSER_COPY.when} as="h2" />
           <PostWhenPicker value={at} onChange={setAt} error={problem("at")} now={now} />
         </section>
+
+        {note && (
+          <p className="flex gap-2 rounded-card bg-muted p-3 text-small" role="note">
+            <Icon name="info" className="shrink-0" />
+            {note}
+          </p>
+        )}
       </div>
 
       {/* The live preview beside the form from desktop; a TaskDialog behind Preview below it. */}
@@ -409,21 +432,60 @@ function pendingLabel(label: string): string {
   return COMPOSER_COPY.scheduling;
 }
 
-/** What the post will look like: its first picture and its caption (ux.md Phone / tablet / desktop). */
-function PostPreview({ content }: { content: { media: PostMediaDTO[]; caption: string; destinations: PostDestinationKind[] } }) {
+/** What the post will look like (ux.md journey 2): Instagram's post at its crop with Square / Portrait, its story fitted on a blurred fill. */
+function PostPreview({ content, onAspect }: { content: PostContentState; onAspect: (aspect: IgAspect) => void }) {
   const first = content.media.find((m) => m.src && !m.missing);
+  const hasPost = content.destinations.includes(POST_DESTINATION_KIND.IG_FEED);
+  const hasStory = content.destinations.includes(POST_DESTINATION_KIND.IG_STORY);
+  const [tab, setTab] = useState<"post" | "story">("post");
+  const showing = hasStory && (!hasPost || tab === "story") ? "story" : "post";
+  const portrait = content.instagram.aspect === IG_ASPECT.PORTRAIT;
   return (
-    <div className="space-y-2 overflow-hidden rounded-card border border-border bg-card">
-      <div className="relative aspect-square bg-muted">
-        {first?.src ? (
-          <NextImage src={first.src} alt="" fill sizes={PREVIEW_SIZES} className="object-cover" />
+    <div className="space-y-2">
+      {hasPost && hasStory && (
+        <div className="flex gap-2" role="group" aria-label={COMPOSER_COPY.preview}>
+          <Button type="button" size="sm" variant={showing === "post" ? "default" : "outline"} aria-pressed={showing === "post"} onClick={() => setTab("post")}>
+            {INSTAGRAM_FOLD_COPY.previewPost}
+          </Button>
+          <Button type="button" size="sm" variant={showing === "story" ? "default" : "outline"} aria-pressed={showing === "story"} onClick={() => setTab("story")}>
+            {INSTAGRAM_FOLD_COPY.previewStory}
+          </Button>
+        </div>
+      )}
+      <div className="space-y-2 overflow-hidden rounded-card border border-border bg-card">
+        {showing === "story" ? (
+          <div className="relative mx-auto aspect-9/16 max-h-160 overflow-hidden bg-muted">
+            {first?.src && (
+              <>
+                <NextImage src={first.src} alt="" fill sizes={PREVIEW_SIZES} className="scale-110 object-cover blur-xl" />
+                <NextImage src={first.src} alt="" fill sizes={PREVIEW_SIZES} className="object-contain" />
+              </>
+            )}
+          </div>
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-            <Icon name="photo" size="lg" />
-          </span>
+          <>
+            <div className={`relative bg-muted ${portrait ? "aspect-4/5" : "aspect-square"}`}>
+              {first?.src ? (
+                <NextImage src={first.src} alt="" fill sizes={PREVIEW_SIZES} className="object-cover" />
+              ) : (
+                <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+                  <Icon name="photo" size="lg" />
+                </span>
+              )}
+            </div>
+            <p className="whitespace-pre-line px-3 pb-3 text-small">{content.caption}</p>
+          </>
         )}
       </div>
-      <p className="whitespace-pre-line px-3 pb-3 text-small">{content.caption}</p>
+      {showing === "post" && hasPost && (
+        <div className="flex gap-2" role="group" aria-label={INSTAGRAM_FOLD_COPY.previewPost}>
+          {[IG_ASPECT.SQUARE, IG_ASPECT.PORTRAIT].map((a) => (
+            <Button key={a} type="button" size="sm" variant={content.instagram.aspect === a ? "default" : "outline"} aria-pressed={content.instagram.aspect === a} onClick={() => onAspect(a)}>
+              {a === IG_ASPECT.SQUARE ? INSTAGRAM_FOLD_COPY.square : INSTAGRAM_FOLD_COPY.portrait}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

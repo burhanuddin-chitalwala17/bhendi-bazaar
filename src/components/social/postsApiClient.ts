@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api-client";
+import type { IgPlaceDTO } from "@server/channels/instagram-fields.types";
 import type { PostDraftDTO, PostReleaseResultDTO, StatusHandoffStateDTO } from "@server/social/post.types";
 import type { PostDraftInput, PostDraftSaveInput, PostReleaseInput, PostScheduleInput } from "@/lib/validation/schemas/post.schema";
 
@@ -32,5 +33,9 @@ export const postsApiClient = {
   },
   markStatusSkipped(orgId: string, id: string) {
     return apiRequest<{ status: StatusHandoffStateDTO }>(`/api/org/${orgId}/posts/${id}/status/skipped`, { method: "POST" });
+  },
+  /** The "More for Instagram" Location search (instagram-publishing D5). */
+  searchPlaces(orgId: string, q: string, signal?: AbortSignal) {
+    return apiRequest<{ places: IgPlaceDTO[] }>(`/api/org/${orgId}/channels/instagram/places?q=${encodeURIComponent(q)}`, { signal });
   },
 };

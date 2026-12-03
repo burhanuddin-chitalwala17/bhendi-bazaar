@@ -36,6 +36,7 @@ const LIBRARY_SELECT = {
   retiredBy: true,
   retiredReason: true,
   tags: true,
+  transform: true,
   // A hosted video's poster frame and renditions, so its tile has a picture and its sheet can play
   // it (video-hosting D5, D7). A crop's transform has no `kind`, so a photograph's derivatives never match.
   derivatives: {
