@@ -381,6 +381,7 @@ export interface ReplyTarget {
   lastInboundAt: Date | null;
   personName: string | null;
   personHandle: string | null;
+  personPhone: string | null;
   accountRef: string | null;
 }
 
@@ -404,6 +405,7 @@ export const conversationReplies = {
         lastInboundAt: true,
         personName: true,
         personHandle: true,
+        personPhone: true,
         accountRef: true,
       },
     });

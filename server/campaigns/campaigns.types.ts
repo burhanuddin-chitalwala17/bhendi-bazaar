@@ -169,6 +169,20 @@ export interface TemplateDTO {
   archived: boolean;
 }
 
+/**
+ * A template a member can send from a WhatsApp thread (inbox-whatsapp D3): its price, and its words with
+ * the blanks filled as the buyer will read them. `values` go to `deliverByWhatsApp` unchanged.
+ */
+export interface ChatTemplateDTO {
+  id: string;
+  name: string;
+  language: TemplateLanguage;
+  category: MessageCategory;
+  pricePaise: number;
+  preview: string;
+  values: Record<string, string>;
+}
+
 /** A shop's own template, as the editor submits it (Q5). */
 export interface NewTemplateInput {
   /** The shop's name for it; made into Meta's name. */

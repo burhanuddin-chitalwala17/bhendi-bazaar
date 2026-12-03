@@ -28,7 +28,7 @@ export type TemplateCreateOutcome =
   | { outcome: "uncertain" }
   | { outcome: "not-connected" };
 
-export function createWhatsAppPort(deps: { messages?: ReturnType<typeof whatsappMessages>; templates?: ReturnType<typeof whatsappTemplatesApi> } = {}) {
+export function createWhatsAppPort(deps: { messages?: Pick<ReturnType<typeof whatsappMessages>, "sendTemplate">; templates?: ReturnType<typeof whatsappTemplatesApi> } = {}) {
   const messages = deps.messages ?? whatsappMessages();
   const templates = deps.templates ?? whatsappTemplatesApi();
 

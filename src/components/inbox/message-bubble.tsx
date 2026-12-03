@@ -105,7 +105,7 @@ function OutState({ message, app, onUndo, onRetry }: { message: MessageDTO; app:
       return (
         <span className="flex flex-wrap items-center gap-x-2 text-destructive">
           {THREAD_COPY.notSent} · {notSentReason(message.errorCode, app)}
-          {RETRYABLE_ERRORS.has(message.errorCode ?? "") && (
+          {RETRYABLE_ERRORS.has(message.errorCode ?? "") && message.kind !== INBOX_MESSAGE_KIND.TEMPLATE && (
             <Button variant="link" size="sm" className="px-2 font-semibold" onClick={onRetry}>{THREAD_COPY.tryAgain}</Button>
           )}
         </span>

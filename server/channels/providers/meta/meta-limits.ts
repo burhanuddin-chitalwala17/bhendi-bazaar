@@ -32,6 +32,26 @@ export const META_LIMITS = {
     source: "developers.facebook.com WhatsApp Business Platform › Throughput",
     checked: "2026-11-23",
   },
+  /** Hours after a buyer's last message in which a WhatsApp reply is free-form; after it, only a template. */
+  whatsappServiceWindowHours: {
+    value: 24,
+    unit: "hours",
+    source: "developers.facebook.com WhatsApp Business Platform › Conversations › Customer service windows",
+    checked: "2026-12-04",
+  },
+  /** Reply buttons on one WhatsApp interactive message, and characters in each title. */
+  whatsappReplyButtons: {
+    value: 3,
+    unit: "buttons",
+    source: "developers.facebook.com WhatsApp Cloud API › Interactive reply buttons messages",
+    checked: "2026-12-04",
+  },
+  whatsappReplyButtonTitle: {
+    value: 20,
+    unit: "characters",
+    source: "developers.facebook.com WhatsApp Cloud API › Interactive reply buttons messages",
+    checked: "2026-12-04",
+  },
   /** Items in one catalogue `items_batch` call. */
   catalogueItemsPerBatch: {
     value: 5000,

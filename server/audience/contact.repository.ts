@@ -162,6 +162,16 @@ export const contactRepository = {
    * an earlier chat kept only the id and an order or upload only the number (hazard: two ids). The
    * business-scoped id's comes first; a keyword changes both.
    */
+  /** The shop's contact a chat is with, read only: the scoped id's first, else the number's; null when none. */
+  async idForChat(orgId: string, person: { bsuid: string | null; phoneE164: string | null }, db: Db = prisma): Promise<string | null> {
+    const or: Prisma.ContactWhereInput[] = [];
+    if (person.bsuid) or.push({ bsuid: person.bsuid });
+    if (person.phoneE164) or.push({ phoneE164: person.phoneE164 });
+    if (or.length === 0) return null;
+    const rows = await db.contact.findMany({ where: { orgId, OR: or }, select: { id: true, bsuid: true }, orderBy: { createdAt: "asc" } });
+    return (rows.find((r) => person.bsuid && r.bsuid === person.bsuid) ?? rows[0])?.id ?? null;
+  },
+
   async forChat(orgId: string, person: { bsuid: string | null; phoneE164: string | null }, db: Db = prisma): Promise<{ id: string; language: string }[]> {
     const or: Prisma.ContactWhereInput[] = [];
     if (person.bsuid) or.push({ bsuid: person.bsuid });

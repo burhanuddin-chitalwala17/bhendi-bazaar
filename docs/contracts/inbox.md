@@ -125,6 +125,18 @@ list (`server/channels/conversation-source.types.ts`). `messages_off` while the 
 refusal for message access is newer than any message in and any read Instagram answered; the tab shows ux journey 5's note with **Show me how**. A
 message the platform's webhook missed arrives like any other: no new shape.
 
+## WhatsApp's templates and statuses (inbox-whatsapp unit 2)
+
+`GET /api/org/{orgId}/inbox/conversations/{id}/actions` answers `{ templates: ChatTemplateDTO[] }` (campaigns): the
+approved templates a WhatsApp chat can send, each with `pricePaise`, its words filled as the buyer reads them
+(`preview`) and its `values`; empty on a thread whose platform does not declare `send_template`. `POST` on the same
+route takes `{ action: "send_template", clientId, templateId }` (`templateReplySchema`) and answers 201
+`{ template: TemplateReplyDTO }` (`message`: a `SentReplyDTO`; `errorCode`: campaigns' skip or hold reason when it did
+not go, else null); a repeated `clientId` answers the first; 422 for a template the thread cannot send, 409 on a
+thread that takes none. The row is `kind: TEMPLATE`, `QUEUED` until Meta's statuses move it, or `FAILED` with that
+`errorCode`. Try again on it answers 409: a template is chosen again. A status's `callbackRef` now also matches a
+template row by campaigns' send id.
+
 ## Comment-to-DM's activity (comment-automations unit 2)
 
 `inboxRead.commentAnswers(orgId, entries)` takes `{ commentId, messageId | null }[]` and answers a `Map` of

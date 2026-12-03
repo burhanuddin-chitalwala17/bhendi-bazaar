@@ -53,3 +53,10 @@ PAUSED, DISABLED), `rejectionReason` (≤300 characters), `pricePaise`, `starter
 `body`, `buttons`) refuses with a 400 in ux.md's words, or a 409 for a name already used in that language, audits, and
 answers the template, In review once Meta took it. **`archive(orgId, actorId, id)`** archives it and deletes it at
 Meta. Starters are submitted by the `campaigns.submit-starters` job, queued at connect and daily per connected number.
+
+## Templates in a chat (inbox-whatsapp unit 2)
+
+`whatsAppTemplateService.forChat(orgId, { customerName, shopName })` answers `ChatTemplateDTO[]`: approved, live
+templates whose every blank is the buyer's name or the shop's, filled (`preview`, `values` keyed by the lower-cased
+blank, as `deliverByWhatsApp` takes them) and priced (`pricePaise`). A template with any other blank, or the buyer's
+name when the chat has none, is left out.

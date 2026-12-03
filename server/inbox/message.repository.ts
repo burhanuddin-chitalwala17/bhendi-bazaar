@@ -26,6 +26,10 @@ export interface NewMessage {
   sendAfter?: Date | null;
   /** Reply buttons an automatic message offers (enquiry-autoreplies D7). */
   buttons?: Prisma.InputJsonValue;
+  /** A template sent from the thread: campaigns' send id, which its statuses carry (inbox-whatsapp D3). */
+  templateSendId?: string | null;
+  /** Why a send was refused before it left (a template's campaigns reason). */
+  errorCode?: string | null;
 }
 
 export interface StatusChange {
@@ -98,7 +102,8 @@ export const messageRepository = {
   async applyStatus(tx: Tx, change: StatusChange): Promise<string[]> {
     const below = statesBelow(change.state);
     if (below.length === 0) return [];
-    const byCallback = change.callbackRef ? Prisma.sql`OR "id" = ${change.callbackRef}` : Prisma.empty;
+    // Our row id on a reply; campaigns' send id on a template sent from the thread (inbox-whatsapp D3).
+    const byCallback = change.callbackRef ? Prisma.sql`OR "id" = ${change.callbackRef} OR "templateSendId" = ${change.callbackRef}` : Prisma.empty;
     const rows = await tx.$queryRaw<Array<{ conversationId: string }>>`
       UPDATE "Message"
       SET "state" = ${change.state},
@@ -254,6 +259,7 @@ export interface SendRow {
   refersTo: string | null;
   state: string | null;
   sendAfter: Date | null;
+  errorCode: string | null;
   sendAttempts: number;
   buttons: Prisma.JsonValue | null;
   conversation: {
@@ -278,6 +284,7 @@ const SEND_SELECT = {
   refersTo: true,
   state: true,
   sendAfter: true,
+  errorCode: true,
   sendAttempts: true,
   buttons: true,
   conversation: {

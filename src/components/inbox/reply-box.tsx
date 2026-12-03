@@ -46,11 +46,14 @@ export function ReplyBox({
   platform,
   reply,
   box,
+  templates,
 }: {
   orgId: string;
   platform: InboxPlatform;
   reply: ReplyBoxDTO;
   box: ReturnType<typeof useReplyBox>["form"];
+  /** Choose a template, shown once free replies have ended (inbox-whatsapp ux journey 3). */
+  templates?: React.ReactNode;
 }) {
   const note = replyNote(reply, platform);
   const text = box.watch("text") ?? "";
@@ -76,6 +79,7 @@ export function ReplyBox({
   return (
     <form onSubmit={box.onSubmit} className="flex flex-col gap-2 border-t border-border pt-3" noValidate>
       {note && <p role="note" className="text-small text-muted-foreground">{note}</p>}
+      {reply.state === REPLY_BOX.TEMPLATE_ONLY && templates}
       <div className="flex items-end gap-2">
         <Textarea
           {...box.register("text")}

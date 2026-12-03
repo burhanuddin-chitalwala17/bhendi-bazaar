@@ -17,6 +17,7 @@ import type {
 } from "./conversation-source.types";
 import { instagramConversationSource } from "./instagram/inbox-source";
 import { MetaError } from "./providers/meta/errors";
+import { whatsappConversationSource } from "./whatsapp/inbox-source";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 
 /**
@@ -39,9 +40,10 @@ export function resetConversationSources(): void {
   sources.clear();
 }
 
-/** The platforms whose inbox is built (inbox-instagram unit 2). A test resets and registers its own. */
+/** The platforms whose inbox is built (inbox-instagram unit 2, inbox-whatsapp unit 2). A test resets and registers its own. */
 export function registerBuiltSources(): void {
   if (!sources.has(SOCIAL_PLATFORM.INSTAGRAM)) registerConversationSource(instagramConversationSource());
+  if (!sources.has(SOCIAL_PLATFORM.WHATSAPP)) registerConversationSource(whatsappConversationSource());
 }
 registerBuiltSources();
 

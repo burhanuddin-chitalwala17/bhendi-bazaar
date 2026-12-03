@@ -16,6 +16,8 @@ import { ReplyBox } from "./reply-box";
 import { ShareSheet } from "./share-sheet";
 import { useChangeFeed } from "./useChangeFeed";
 import { useReplyBox } from "./useReplyBox";
+import { TemplatePicker } from "./template-picker";
+import { useTemplatePicker } from "./useTemplatePicker";
 import { useSupportShare } from "./useSupportShare";
 import { useThread } from "./useThread";
 
@@ -66,6 +68,27 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, h
     },
     moved: (id, state) => thread.patchLocal(id, { state, errorCode: null, sendAfter: null }),
   });
+
+  const templates = useTemplatePicker(orgId, conversation.id, (template, answer) =>
+    thread.addLocal({
+      id: answer.message.id,
+      direction: MESSAGE_DIRECTION.OUT,
+      author: MESSAGE_AUTHOR.MEMBER,
+      memberId,
+      kind: INBOX_MESSAGE_KIND.TEMPLATE,
+      label: null,
+      body: template.preview,
+      location: null,
+      hasAttachment: false,
+      refersTo: null,
+      hidden: false,
+      state: answer.message.state,
+      errorCode: answer.errorCode,
+      sendAfter: null,
+      sentAt: new Date().toISOString(),
+      changeSeq: "0",
+    }),
+  );
 
   useChangeFeed(orgId, { after: initial.after, conversationId: conversation.id, messagesAfter: initial.messagesAfter }, thread.applyChanges);
 
@@ -129,7 +152,7 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, h
       <div ref={foot} />
 
       <div className="sticky bottom-tabbar z-10 bg-background pb-2 md:bottom-0">
-        <ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} />
+        <ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} templates={<TemplatePicker picker={templates} />} />
       </div>
     </div>
   );

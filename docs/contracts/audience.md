@@ -84,3 +84,8 @@ bulk `parseSheet`) and an optional `columns` **`ColumnMatch`** (`audience-import
 **`BackInStockRequest`** per (shop, product, platform, person), the tap as its consent for that one message; answers
 whether it was new. The caller has checked the product is the shop's. A Meta deletion request removes a person's
 requests through the `audience` forgetter (`forgetRequests`). Read by notification-hub's demand-alerts once built.
+
+## A chat's contact (inbox-whatsapp unit 2)
+
+`audienceService.contactForChat(orgId, { bsuid, phoneE164 })` answers the shop's contact a WhatsApp chat is with (the
+scoped id's first, else the number's), or null. A read: it fills and makes nothing.

@@ -44,7 +44,17 @@ export const INBOX_SEND_COPY = {
   privateReplyClosed: "Private replies close 7 days after a comment.",
   commentNotYetHere: "This comment hasn't reached your inbox yet. Try again in a minute.",
   botPaused: "A member has replied here, so automatic replies are paused.",
+  templateNotHere: "Templates can't be sent in this chat.",
+  templateNotChoosable: "That template can't be sent here. Choose another.",
+  templateNoRetry: "A template isn't tried again: choose it again to send it.",
 } as const;
+
+/** A template sent from the thread (inbox-whatsapp D3): queued at campaigns' door, or refused there with its reason. */
+export interface TemplateReplyDTO {
+  message: SentReplyDTO;
+  /** Campaigns' skip or hold reason when it did not go; the bubble words it (spec R8). */
+  errorCode: string | null;
+}
 
 /** A private reply as the comment thread shows it right after Send DM: the reply, and the DM it went into. */
 export interface PrivateReplyDTO {

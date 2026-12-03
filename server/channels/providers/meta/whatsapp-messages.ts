@@ -40,8 +40,61 @@ export function templateBody(message: TemplateMessage): Record<string, unknown> 
   };
 }
 
+/** A free-form reply inside the 24-hour window (inbox-whatsapp D3): words, or one picture with its caption. */
+export interface ChatMessage {
+  to: TemplateMessage["to"];
+  text: string | null;
+  imageUrl: string | null;
+  /** Up to three reply buttons under the words (enquiry-autoreplies D7). */
+  buttons: ReadonlyArray<{ id: string; title: string }>;
+  /** Our row id: Meta echoes it on every status (ADR-0090). */
+  callbackRef: string;
+}
+
+/** The body Meta's `/messages` takes for one free-form reply. */
+export function chatBody(message: ChatMessage): Record<string, unknown> {
+  const recipient = "phone" in message.to ? { to: message.to.phone } : { recipient: message.to.bsuid };
+  const base = { messaging_product: "whatsapp", recipient_type: "individual", ...recipient, biz_opaque_callback_data: message.callbackRef };
+  if (message.imageUrl) return { ...base, type: "image", image: { link: message.imageUrl, ...(message.text ? { caption: message.text } : {}) } };
+  if (message.buttons.length > 0) {
+    return {
+      ...base,
+      type: "interactive",
+      interactive: { type: "button", body: { text: message.text ?? "" }, action: { buttons: message.buttons.map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })) } },
+    };
+  }
+  return { ...base, type: "text", text: { body: message.text ?? "", preview_url: true } };
+}
+
+const DONE = z.object({ success: z.boolean() }).passthrough();
+
 export function whatsappMessages(graph: GraphClient = createGraphClient()) {
   return {
+    async send(token: string, phoneId: string, message: ChatMessage): Promise<{ platformMessageId: string }> {
+      const { data } = await graph.call(
+        { host: "facebook", method: "POST", path: `/${encodeURIComponent(phoneId)}/messages`, step: "wa.send-message", token, body: chatBody(message), mayHaveTakenEffect: true },
+        SENT,
+      );
+      const id = data.messages[0]?.id;
+      if (!id) throw new MetaShapeError("wa.send-message");
+      return { platformMessageId: id };
+    },
+
+    /** Blue ticks on the buyer's message, and "typing…" with it when asked (Meta ties the indicator to a read). */
+    async markRead(token: string, phoneId: string, platformMessageId: string, typing: boolean): Promise<void> {
+      await graph.call(
+        {
+          host: "facebook",
+          method: "POST",
+          path: `/${encodeURIComponent(phoneId)}/messages`,
+          step: typing ? "wa.typing" : "wa.mark-read",
+          token,
+          body: { messaging_product: "whatsapp", status: "read", message_id: platformMessageId, ...(typing ? { typing_indicator: { type: "text" } } : {}) },
+        },
+        DONE,
+      );
+    },
+
     async sendTemplate(token: string, phoneId: string, message: TemplateMessage): Promise<{ platformMessageId: string }> {
       const { data } = await graph.call(
         {

@@ -1,4 +1,5 @@
-import { formatCount } from "@/lib/format";
+import { formatCount, paiseToDecimal } from "@/lib/format";
+import { HELD_REASON, MESSAGE_CATEGORY, SKIP_REASON, type MessageCategory } from "@server/campaigns/campaigns.types";
 import { SOCIAL_ERROR } from "@server/channels/conversation-source.types";
 import { SOCIAL_PLATFORM_LABELS } from "@server/channels/social/types";
 import { INBOX_MESSAGE_KIND, type InboxMessageKind } from "@server/inbox/inbox.types";
@@ -114,10 +115,33 @@ export function notSentReason(code: string | null, app: string): string {
       return `${app} closed the chat before it went.`;
     case SOCIAL_ERROR.REFUSED:
       return `${app} refused this message.`;
+    case HELD_REASON.LIMIT:
+      return "You've reached this month's spending limit.";
+    case HELD_REASON.LIMIT_NOT_SET:
+      return "Set a monthly spending limit to send templates.";
+    case SKIP_REASON.NOT_OPTED_IN:
+    case SKIP_REASON.STOPPED:
+    case SKIP_REASON.NO_CHANNEL:
+      return "This buyer hasn't agreed to marketing messages.";
+    case SKIP_REASON.HOW_OFTEN:
+      return "This buyer has had as many messages as your settings allow.";
+    case SKIP_REASON.NO_TEMPLATE:
+      return "This template isn't approved in the buyer's language.";
     default:
       return `${app} didn't answer.`;
   }
 }
+
+/** The template picker (inbox-whatsapp ux journey 3). */
+export const TEMPLATE_COPY = {
+  choose: "Choose a template",
+  title: "Choose a template",
+  description: "A template restarts the chat. WhatsApp charges for each one.",
+  loading: "Loading templates…",
+  none: "No approved template fits this chat yet. Add one on Messaging settings.",
+  price: (paise: number, category: MessageCategory) => `about ₹${paiseToDecimal(paise)} · ${category === MESSAGE_CATEGORY.UTILITY ? "utility" : "marketing"}`,
+  send: (paise: number) => `Send · ₹${paiseToDecimal(paise)}`,
+} as const;
 
 /** A failure Try again can mend: only the platform not answering (Q9). */
 export const RETRYABLE_ERRORS: ReadonlySet<string> = new Set([SOCIAL_ERROR.UNAVAILABLE, SOCIAL_ERROR.RATE_LIMITED]);

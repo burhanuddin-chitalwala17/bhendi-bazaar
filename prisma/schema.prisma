@@ -2913,6 +2913,8 @@ model Message {
   hidden            Boolean      @default(false)
   /// Reply buttons an automatic message offers (enquiry-autoreplies D7): `[{payload, title}]`, the shop's own labels, never the person's words.
   buttons           Json?
+  /// A template sent from the thread (inbox-whatsapp D3): campaigns' `WhatsAppSend` id, which Meta's statuses carry back.
+  templateSendId    String?
   /// Taken afresh from its sequence on every write: an open thread's cursor.
   changeSeq         BigInt       @default(autoincrement())
   createdAt         DateTime     @default(now())
@@ -2920,6 +2922,7 @@ model Message {
 
   @@index([conversationId, sentAt, id])
   @@index([orgId, platformMessageId])
+  @@index([orgId, templateSendId])
   @@index([memberId])
 }
 

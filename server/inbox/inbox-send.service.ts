@@ -429,6 +429,8 @@ export const inboxSendService = {
   async retry(orgId: string, messageId: string): Promise<SentReplyDTO> {
     const row = await outboxRepository.find(orgId, messageId);
     if (!row || row.author !== MESSAGE_AUTHOR.MEMBER) throw new NotFoundError(INBOX_SEND_COPY.messageNotFound);
+    // Requeued, a template would leave through the source as free words: it is chosen again instead (D3).
+    if (row.kind === INBOX_MESSAGE_KIND.TEMPLATE) throw new ConflictError(INBOX_SEND_COPY.templateNoRetry);
     if (!(await step(orgId, messageId, (tx) => outboxRepository.requeueFailed(tx, orgId, messageId), true))) {
       throw new ConflictError(INBOX_SEND_COPY.notFailed);
     }

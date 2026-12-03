@@ -12,7 +12,9 @@ import { TEMPLATE_STATE, type FactOf, type TemplateState } from "@server/shared/
 import {
   CAMPAIGNS_COPY,
   MESSAGE_CATEGORY,
+  TEMPLATE_BLANK,
   TEMPLATE_STATUS,
+  type ChatTemplateDTO,
   type MessageCategory,
   type NewTemplateInput,
   type StarterKey,
@@ -23,6 +25,7 @@ import {
 } from "./campaigns.types";
 import { estimatePaise } from "./rates";
 import {
+  blanksOf,
   categoryFromMeta,
   footerFor,
   languageFromMeta,
@@ -247,6 +250,24 @@ export const whatsAppTemplateService = {
       // It beat Meta's answer to our create, so no row holds its id yet: look now rather than tomorrow.
       if (moved === 0) await enqueue(prisma, submitStartersSpec, { orgId: owner.orgId, connectionId: fact.connectionId });
     }
+  },
+
+  /**
+   * The approved, live templates a thread can send (inbox-whatsapp D3, Q13): only those whose every blank
+   * a chat can fill (the buyer's name, the shop's), filled, so the picker previews what the buyer will read.
+   */
+  async forChat(orgId: string, fill: { customerName: string | null; shopName: string }): Promise<ChatTemplateDTO[]> {
+    const known: Partial<Record<string, string>> = { [TEMPLATE_BLANK.SHOP_NAME]: fill.shopName };
+    if (fill.customerName?.trim()) known[TEMPLATE_BLANK.CUSTOMER_NAME] = fill.customerName.trim();
+    return (await this.list(orgId)).flatMap((t) => {
+      if (t.archived || t.status !== TEMPLATE_STATUS.APPROVED) return [];
+      const blanks = blanksOf(t.content.body);
+      if (blanks.some((b) => known[b] === undefined)) return [];
+      const values = Object.fromEntries(blanks.map((b) => [b.toLowerCase(), known[b]!]));
+      const body = t.content.body.replace(/\{\{\s*([A-Za-z_]+)\s*\}\}/g, (_, b: string) => known[b.toUpperCase()] ?? "");
+      const preview = [t.content.header, body, t.content.footer].filter(Boolean).join("\n\n");
+      return [{ id: t.id, name: t.name, language: t.language, category: t.category, pricePaise: t.pricePaise, preview, values }];
+    });
   },
 
   /**

@@ -118,6 +118,11 @@ export const audienceService = {
     return contactRepository.languageOf(orgId, contactId, db);
   },
 
+  /** The shop's contact a WhatsApp chat is with, without making one (inbox-whatsapp Q13); null when the shop has none. */
+  async contactForChat(orgId: string, person: { bsuid: string | null; phoneE164: string | null }): Promise<string | null> {
+    return contactRepository.idForChat(orgId, person);
+  },
+
     /** Where WhatsApp reaches the shop's contact (whatsapp-sending D2); null when it is not the shop's. */
   async whatsAppAddress(orgId: string, contactId: string): Promise<{ phoneE164: string | null; bsuid: string | null } | null> {
     return contactRepository.whatsAppAddress(orgId, contactId);

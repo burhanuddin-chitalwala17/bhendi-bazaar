@@ -100,6 +100,16 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "is under, catalog which products are still sold, cart makes their checkout links, channels says whose account " +
       "it is and when the platform's reply window shuts, and inbox sends. Each is one public read or command.",
   },
+  "server/inbox/inbox-template.service.ts": {
+    domains: ["audience", "campaigns", "catalog", "channels"],
+    why:
+      "A template from a thread (inbox-whatsapp D3, Q13): audience names the buyer's contact, campaigns admits, prices and " +
+      "sends it, catalog gives the shop's name for its blank, channels says the platform takes templates.",
+  },
+  "src/components/inbox/inbox-copy.ts": {
+    domains: ["campaigns", "channels", "inbox"],
+    why: "The bubble words why a send did not go: a platform's error (channels) or, for a template, campaigns' skip or hold reason (inbox-whatsapp Q13).",
+  },
   "server/inbox/inbox-send.service.ts": {
     domains: ["campaigns", "catalog", "channels"],
     why:

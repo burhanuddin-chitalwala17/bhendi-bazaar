@@ -22,6 +22,13 @@ export const privateReplySchema = z.object({
 });
 export type PrivateReplyInput = z.infer<typeof privateReplySchema>;
 
+/** A template sent from a WhatsApp thread (inbox-whatsapp D3): which one, by id; its words and values are the server's. */
+export const templateReplySchema = z.object({
+  clientId: z.string().uuid(),
+  templateId: z.string().min(1).max(64),
+});
+export type TemplateReplyInput = z.infer<typeof templateReplySchema>;
+
 /**
  * A thread's ⋯ action (inbox-instagram D4; inbox-core R7): which one is a parameter of the one route,
  * and only what a platform declares is accepted by the service.
@@ -30,5 +37,6 @@ export const conversationActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("hide_comment"), messageId: z.string().min(1).max(64) }),
   z.object({ action: z.literal("unhide_comment"), messageId: z.string().min(1).max(64) }),
   z.object({ action: z.literal("private_reply") }).merge(privateReplySchema),
+  z.object({ action: z.literal("send_template") }).merge(templateReplySchema),
 ]);
 export type ConversationActionInput = z.infer<typeof conversationActionSchema>;
