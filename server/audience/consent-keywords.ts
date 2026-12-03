@@ -38,6 +38,13 @@ export function readKeyword(text: string | null, shopCode: string | null): Keywo
   return WORDS[words[0]] ?? null;
 }
 
+/** Whether a keyword message carries the shop's code, as only the store button's pre-filled text does (audience Q10). */
+export function carriesShopCode(text: string | null, shopCode: string | null): boolean {
+  if (!text || !shopCode) return false;
+  const words = fold(text).split(/\s+/);
+  return words.length === 2 && words[1] === fold(shopCode);
+}
+
 /** A stranger who writes the keyword in Devanagari gets their reply in Hindi (Q18). */
 export const languageOfText = (text: string | null): ContactLanguage => (text && /[\u0900-\u097F]/.test(text) ? CONTACT_LANGUAGE.HI : CONTACT_LANGUAGE.EN);
 

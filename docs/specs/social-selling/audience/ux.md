@@ -82,7 +82,7 @@
 ## Buyer-facing words
 - Checkout box (unticked, one box naming both consents, Q8): "I agree to get offers from Niqab
   Boutique and, separately, from Bhendi Bazaar, on WhatsApp and email. I can stop either any time."
-- Store page button: "Get offers on WhatsApp" → WhatsApp opens with "YES" ready to send.
+- Store page button: "Get offers on WhatsApp" → WhatsApp opens with "YES <shop code>" ready to send (Q10).
 
 ## Copy deck
 - "Customers", tabs "Audience", "Campaigns"; figures "<n> can get offers on WhatsApp · <n> by email".

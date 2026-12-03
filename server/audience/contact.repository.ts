@@ -12,6 +12,7 @@ import {
   type ConsentState,
   type ContactLanguage,
   type ContactReach,
+  type ContactSource,
   type Sender,
 } from "./consent.types";
 
@@ -177,7 +178,7 @@ export const contactRepository = {
   /** A person never seen, writing a keyword (Q5, Q18): a contact from the chat, named as the platform names them. */
   async createFromChat(
     orgId: string,
-    person: { bsuid: string | null; phoneE164: string | null; name: string | null; language: ContactLanguage },
+    person: { bsuid: string | null; phoneE164: string | null; name: string | null; language: ContactLanguage; source?: ContactSource },
     db: Db = prisma,
   ): Promise<{ id: string; language: string }> {
     return db.contact.create({
@@ -188,7 +189,7 @@ export const contactRepository = {
         name: person.name,
         nameSource: person.name ? NAME_SOURCE.PLATFORM : null,
         language: person.language,
-        source: CONTACT_SOURCE.CHAT,
+        source: person.source ?? CONTACT_SOURCE.CHAT,
       },
       select: { id: true, language: true },
     });
@@ -222,6 +223,26 @@ export const contactRepository = {
       where: { id, OR: [{ name: null }, { nameSource: NAME_SOURCE.SYNCED }] },
       data: { name, nameSource: NAME_SOURCE.SYNCED },
     });
+  },
+
+  /**
+   * The buyer of a paid order as this shop's contact (audience D1): found by phone, else by email, else made
+   * (source ORDER). Their name and email fill only empty ones; the shop's own words are never overwritten.
+   */
+  async forOrder(orgId: string, buyer: { phoneE164: string | null; email: string | null; name: string | null }, db: Db = prisma): Promise<{ id: string }> {
+    const fresh = { orgId, email: buyer.email, name: buyer.name, nameSource: buyer.name ? NAME_SOURCE.PLATFORM : null, source: CONTACT_SOURCE.ORDER };
+    let contact: { id: string };
+    if (buyer.phoneE164) {
+      const { phoneE164 } = buyer;
+      contact = await db.contact.upsert({ where: { orgId_phoneE164: { orgId, phoneE164 } }, create: { ...fresh, phoneE164 }, update: {}, select: { id: true } });
+    } else if (buyer.email) {
+      contact = (await db.contact.findFirst({ where: { orgId, email: buyer.email }, orderBy: { createdAt: "asc" }, select: { id: true } })) ?? (await db.contact.create({ data: fresh, select: { id: true } }));
+    } else {
+      throw new Error("An order's buyer has neither a phone nor an email");
+    }
+    if (buyer.email) await db.contact.updateMany({ where: { id: contact.id, email: null }, data: { email: buyer.email } });
+    if (buyer.name) await db.contact.updateMany({ where: { id: contact.id, name: null }, data: { name: buyer.name, nameSource: NAME_SOURCE.PLATFORM } });
+    return contact;
   },
 
   async idByPhone(orgId: string, phoneE164: string, db: Db = prisma): Promise<{ id: string; bsuid: string | null } | null> {

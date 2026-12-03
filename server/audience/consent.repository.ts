@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@server/shared/prisma";
 import {
+  CONSENT_CHANGE,
   CONSENT_STATE,
   isConsentState,
   PLATFORM_SENDER,
@@ -41,7 +42,18 @@ export const consentRepository = {
     return rows.length > 0;
   },
 
-  /** Appends the event and moves the projection to `state`; call under `lock`. */
+    /** Whether a STOP was recorded at or after `since`: it outranks an older opt-in arriving late (audience D1). Call under `lock`. */
+  async stoppedSince(tx: Prisma.TransactionClient, contactId: string, sender: Sender, channel: ConsentChannel, since: Date): Promise<boolean> {
+    const orgId = sender === PLATFORM_SENDER ? null : sender;
+    const rows = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM "ConsentEvent"
+      WHERE "contactId" = ${contactId} AND "orgId" IS NOT DISTINCT FROM ${orgId} AND "channel" = ${channel}
+        AND "change" = ${CONSENT_CHANGE.STOP} AND "at" >= ${since}
+      LIMIT 1`;
+    return rows.length > 0;
+  },
+
+    /** Appends the event and moves the projection to `state`; call under `lock`. */
   async append(
     tx: Prisma.TransactionClient,
     change: {

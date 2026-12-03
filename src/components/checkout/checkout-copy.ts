@@ -1,5 +1,14 @@
 /** Checkout's words: the page, its three steps, the summary and Pay (ADR-0067). */
+import { APP_NAME } from "@/lib/config";
+
+/** "A", "A and B", "A, B and C". */
+const joinNames = (names: readonly string[]) =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
 export const CHECKOUT_COPY = {
+  /** The checkout box, word for word from audience ux.md (Q8); new words need a new `CHECKOUT_CONSENT_VERSION`. */
+  offersConsent: (shops: readonly string[]) =>
+    `I agree to get offers from ${joinNames(shops)} and, separately, from ${APP_NAME}, on WhatsApp and email. I can stop either any time.`,
   title: "Checkout",
   backToBag: "Your bag",
   secure: "Secure",

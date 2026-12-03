@@ -42,14 +42,15 @@ current-state projection) and `StopMarker` (what a deletion request leaves). **D
 |---|---|
 | `consent.types.ts` | The closed sets, `MayAnswer`, the DTOs |
 | `consent-rules.ts` | `answerMay`, `nextConsent`: the pure rules |
-| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `claimFirstOffer`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
 | `audience-view.service.ts`, `audience-view.types.ts` | The Customers page's reads: figures, chips, the masked rows, a contact, the phone's contacts line, and Show, audited in its own transaction (audience R1, R6, R7) |
+| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `whatsAppAddress`, `storeButtonText`, `storeButton`, `claimFirstOffer`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
 | `first-offer.ts` | The first offer's button payloads |
 | `consent-keywords.ts` | `readKeyword` and the confirming replies' words, in English and Hindi |
 | `audience-intake.service.ts` | Keyword messages and phone-book changes into contacts and consent |
+| `checkout-opt-in.service.ts` | A paid order's ticked checkout box into consent for each shop and the platform (audience D1), from the `audience.checkout-opt-in` job |
 | `audience.sinks.ts` | Registers the two sinks after the inbox's (imported by `audience.jobs.ts`) |
 | `phone-hash.ts` | The stop marker's keyed phone hash |
-| `audience.jobs.ts` | Registers the retention pass and the sinks (imported by the worker) |
+| `audience.jobs.ts` | Registers the retention pass, the checkout opt-in job and the sinks (imported by the worker) |
 | `contact.repository.ts` | The one repository of `Contact` |
 | `consent.repository.ts` | The one writer of `ConsentEvent` and `Consent` |
 | `stop-marker.repository.ts` | The one repository of `StopMarker` |

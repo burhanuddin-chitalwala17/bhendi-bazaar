@@ -213,6 +213,9 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
     feature: FEATURE.SOCIAL_SELLING,
     how: "Queued only by a WhatsApp setup that has just checked Social selling and turned the number Connected (connect-whatsapp D3).",
   },
+  "audience.checkout-opt-in": {
+    core: "A buyer's own consent from the checkout box (audience Q8), recorded whatever the shop's plan: sending is what Social selling gates, at the send.",
+  },
   "campaigns.wa-send": {
     core: "Takes a send the port already admitted (consent, how-often, spend) to Meta, as inbox.send finishes a reply already pressed; a shop's connection is checked at the call, and settling what Meta charged must happen whatever the plan.",
   },

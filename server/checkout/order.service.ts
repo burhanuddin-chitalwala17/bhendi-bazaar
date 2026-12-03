@@ -7,6 +7,7 @@
  * Updated: Supports multi-origin shipping with separate shipments
  */
 
+import { offersConsentColumns } from "./offers-consent";
 import { orderRepository } from "@server/checkout/order.repository";
 import { dispatchDaysForOrg } from "@server/checkout/dispatch-time";
 import { generateOrderCode } from "@server/checkout/order-code";
@@ -161,15 +162,7 @@ export class OrderService {
     await orderRepository.delete(orderId);
   }
 
-  /**
-   * Create a new order with multiple shipments
-   * 
-   * Flow:
-   * 1. Validate input
-   * 2. Create Order record (status: pending_payment)
-   * 3. Create Shipment records (status: packing)
-   * 4. Return order with shipments
-   */
+  /** The order, its parcels and its stock hold, in one transaction; it waits for payment. */
   async createOrderWithShipments(
     input: CreateOrderWithShipmentsInput,
     /** Internal: one retry is spent on a code collision (ADR-0025), never on anything else. */
@@ -332,6 +325,7 @@ export class OrderService {
             // Never from the request: payment state has exactly one writer (Invariant 2).
             paymentStatus: PAYMENT_STATUS.PENDING,
             status: ORDER_STATUS.PENDING_PAYMENT,
+            ...offersConsentColumns(input.offersConsent),
           },
           tx,
         );

@@ -142,6 +142,8 @@ export const createOrderWithShipmentsSchema = z.object({
   address: orderAddressSchema,
   notes: z.string().max(1000, "Notes too long").optional(),
   paymentMethod: z.enum(["razorpay"]).optional(),
+  /** The checkout box, ticked (audience Q8). Its wording version is the server's, never sent. */
+  offersConsent: z.boolean().optional(),
   userId: uuidSchema.optional(),
 });
 

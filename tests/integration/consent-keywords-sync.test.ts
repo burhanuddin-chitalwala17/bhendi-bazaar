@@ -128,6 +128,30 @@ describe.skipIf(!isDisposableDb)("consent keywords and contact sync (local db)",
     calls.length = 0;
   });
 
+  it("the store button's link is wa.me to the connected number with YES and the shop's code, and sending it opts in from the store button (audience spec A2, Q10)", async () => {
+    const { whatsappStoreNumber } = await import("@server/channels/whatsapp-store-number.service");
+    expect(await whatsappStoreNumber.digitsFor(orgId)).toBeNull();
+    const health = { displayNumber: "+91 98200 12345", displayName: SHOP_NAME, quality: null, tier: null, paymentSet: false };
+    await prisma.channelConnection.update({ where: { id: wa }, data: { healthJson: health } });
+    expect(await whatsappStoreNumber.digitsFor(orgId)).toBe("919820012345");
+    expect(await whatsappStoreNumber.digitsFor(otherOrgId)).toBeNull();
+    await prisma.channelConnection.update({ where: { id: wa }, data: { state: "NEEDS_RECONNECT" } });
+    expect(await whatsappStoreNumber.digitsFor(orgId)).toBeNull();
+    await prisma.channelConnection.update({ where: { id: wa }, data: { state: "CONNECTED" } });
+
+    const button = await audience.storeButton(orgId);
+    expect(button).toEqual({ digits: "919820012345", text: `YES ${code}` });
+    const { text } = button!;
+    const p = phone();
+    const yes = inbound({ phone: p }, text);
+    await deliver(yes);
+    const contact = await contactOf(p);
+    expect(contact).toMatchObject({ source: "STORE_BUTTON" });
+    expect(await audience.may(orgId, contact!.id, "WHATSAPP")).toEqual({ yes: true });
+    const [event] = await audience.history(orgId, contact!.id);
+    expect(event).toMatchObject({ change: "OPT_IN", source: "STORE_BUTTON", evidence: { messageId: yes.messageId } });
+  });
+
   it("YES from a number never seen makes a contact opted in, with the message as evidence, and confirms (spec A1, Q5)", async () => {
     const p = phone();
     const yes = inbound({ phone: p }, " Yes ");

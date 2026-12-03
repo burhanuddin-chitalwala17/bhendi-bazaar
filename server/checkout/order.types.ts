@@ -213,6 +213,8 @@ export interface CreateOrderWithShipmentsInput {
    * discarded, not validated (Invariant 1, ADR-0002).
    */
   couponCode?: string;
+  /** The checkout box, ticked (audience Q8); the wording version is the server's. */
+  offersConsent?: boolean;
   notes?: string;
   paymentMethod?: string;
 }

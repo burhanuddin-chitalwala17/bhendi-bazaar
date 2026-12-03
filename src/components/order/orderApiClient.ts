@@ -31,6 +31,8 @@ export interface CreateOrderWithShipmentsInput {
   address: DeliveryAddress;
   notes?: string;
   paymentMethod?: string;
+  /** The checkout box, ticked (audience Q8). */
+  offersConsent?: boolean;
 }
 
 // No updateOrder: payment state has exactly one writer (ADR-0005). No getOrders: the profile

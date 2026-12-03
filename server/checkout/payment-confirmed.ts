@@ -50,6 +50,23 @@ export async function onPaymentConfirmed(orderId: string): Promise<void> {
   // Only the heart removes a saved product, so someone who bought one as a gift
   // still has theirs saved, and a cancelled order needs nothing put back.
 
+  // The checkout box (audience D1, Q8): consent is earned by the payment, so it is handed on here and
+  // only here; an abandoned checkout records nothing. Checkout never imports audience.
+  try {
+    const { checkoutOptInOf } = await import("@server/checkout/offers-consent");
+    if (order.offersConsent) {
+      const { resolveBuyerEmail } = await import("@server/checkout/buyer-contact");
+      const optIn = checkoutOptInOf(order, await resolveBuyerEmail(order.address, order.userId));
+      if (optIn) {
+        const { enqueue } = await import("@server/shared/jobs/jobs.enqueue");
+        const { checkoutOptInSpec } = await import("@server/shared/jobs/checkout-opt-in.job");
+        await prisma.$transaction((tx) => enqueue(tx, checkoutOptInSpec, optIn));
+      }
+    }
+  } catch (error) {
+    console.error(`[onPaymentConfirmed] offers consent not handed on for order ${orderId}`, error);
+  }
+
   // The receipt and each shop's "confirmed", on the hub (order-updates D1). This transition is reached once per
   // order, and the event keys make a repeat harmless as well. The worker sends; a failure here unwinds nothing.
   if (!order.address) return;

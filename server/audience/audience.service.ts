@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
+import { adminOrgService } from "@server/catalog/org.service";
+import { whatsappStoreNumber } from "@server/channels/whatsapp-store-number.service";
 import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { answerMay, nextConsent } from "./consent-rules";
@@ -79,7 +81,23 @@ export const audienceService = {
     return (await contactRepository.orgOf(contactId, tx)) === orgId;
   },
 
-  /** Where WhatsApp reaches the shop's contact (whatsapp-sending D2); null when it is not the shop's. */
+  /** What the store page's "Get offers on WhatsApp" pre-fills (Q10): the opt-in word and the shop's code, read back by `readKeyword`. */
+  storeButtonText(shopCode: string): string {
+    return `YES ${shopCode}`;
+  },
+
+  /**
+   * The store page's "Get offers on WhatsApp" (audience D2, Q10): the shop's connected number as `wa.me` digits and
+   * the text to pre-fill, or null while no number is connected.
+   */
+  async storeButton(orgId: string): Promise<{ digits: string; text: string } | null> {
+    const digits = await whatsappStoreNumber.digitsFor(orgId);
+    if (!digits) return null;
+    const [org] = await adminOrgService.summariesFor([orgId]);
+    return org ? { digits, text: this.storeButtonText(org.code) } : null;
+  },
+
+    /** Where WhatsApp reaches the shop's contact (whatsapp-sending D2); null when it is not the shop's. */
   async whatsAppAddress(orgId: string, contactId: string): Promise<{ phoneE164: string | null; bsuid: string | null } | null> {
     return contactRepository.whatsAppAddress(orgId, contactId);
   },

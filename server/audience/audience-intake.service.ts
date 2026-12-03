@@ -7,7 +7,7 @@ import { prisma } from "@server/shared/prisma";
 import type { FactOf, FactPlatform } from "@server/shared/social-events/facts";
 import { PermanentFactError } from "@server/shared/social-events/sinks";
 import { audienceService } from "./audience.service";
-import { CONSENT_REPLY_COPY, KEYWORD, LANGUAGE_OF, languageOfText, readKeyword, type Keyword } from "./consent-keywords";
+import { carriesShopCode, CONSENT_REPLY_COPY, KEYWORD, LANGUAGE_OF, languageOfText, readKeyword, type Keyword } from "./consent-keywords";
 import { consentRepository } from "./consent.repository";
 import { contactRepository } from "./contact.repository";
 import {
@@ -15,6 +15,7 @@ import {
   CONSENT_SOURCE,
   CONSENT_STATE,
   CONTACT_LANGUAGE,
+  CONTACT_SOURCE,
   type ConsentChangeResult,
   type ContactLanguage,
 } from "./consent.types";
@@ -47,15 +48,15 @@ async function shopsOf(facts: ReadonlyArray<{ connectionId: string }>): Promise<
 }
 
 /** What a message asks: a keyword, or a first offer's button pressed on this shop's own contact. */
-type Ask = { keyword: Keyword; firstOfferContactId: string | null };
+type Ask = { keyword: Keyword; firstOfferContactId: string | null; fromStoreButton: boolean };
 
 function askOf(fact: Inbound, shop: Shop): Ask | null {
   const pressed = fact.buttonPayload ? parseFirstOfferPayload(fact.buttonPayload) : null;
   if (pressed) {
-    return { keyword: pressed.answer === FIRST_OFFER_ANSWER.YES ? KEYWORD.OPT_IN : KEYWORD.STOP, firstOfferContactId: pressed.contactId };
+    return { keyword: pressed.answer === FIRST_OFFER_ANSWER.YES ? KEYWORD.OPT_IN : KEYWORD.STOP, firstOfferContactId: pressed.contactId, fromStoreButton: false };
   }
   const keyword = readKeyword(fact.text, shop.code);
-  return keyword ? { keyword, firstOfferContactId: null } : null;
+  return keyword ? { keyword, firstOfferContactId: null, fromStoreButton: keyword === KEYWORD.OPT_IN && carriesShopCode(fact.text, shop.code) } : null;
 }
 
 type Outcome = { language: ContactLanguage; reply: "optedIn" | "stopped" | "language" } | null;
@@ -86,7 +87,7 @@ async function apply(fact: Inbound, shop: Shop, ask: Ask): Promise<Outcome> {
 
     // A STOP from a stranger is kept too, so no later upload can opt them in (R5, Q18).
     if (contacts.length === 0) {
-      contacts = [await contactRepository.createFromChat(shop.orgId, { ...person, name: fact.personName, language: languageOfText(fact.text) }, tx)];
+      contacts = [await contactRepository.createFromChat(shop.orgId, { ...person, name: fact.personName, language: languageOfText(fact.text), source: ask.fromStoreButton ? CONTACT_SOURCE.STORE_BUTTON : CONTACT_SOURCE.CHAT }, tx)];
     }
     let state: ConsentChangeResult["state"] = null;
     for (const contact of contacts) {
@@ -96,7 +97,7 @@ async function apply(fact: Inbound, shop: Shop, ask: Ask): Promise<Outcome> {
         sender: shop.orgId,
         contactId: contact.id,
         channel: CONSENT_CHANNEL.WHATSAPP,
-        source: ask.firstOfferContactId ? CONSENT_SOURCE.FIRST_OFFER : CONSENT_SOURCE.CHAT_KEYWORD,
+        source: ask.firstOfferContactId ? CONSENT_SOURCE.FIRST_OFFER : ask.fromStoreButton ? CONSENT_SOURCE.STORE_BUTTON : CONSENT_SOURCE.CHAT_KEYWORD,
         evidence: ask.firstOfferContactId
           ? { messageId: fact.messageId, button: ask.keyword === KEYWORD.OPT_IN ? FIRST_OFFER_ANSWER.YES : FIRST_OFFER_ANSWER.STOP }
           : { messageId: fact.messageId, text: fact.text ?? "" },

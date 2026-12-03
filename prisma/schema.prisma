@@ -1144,6 +1144,11 @@ model Order {
   paidAt         DateTime?
   gatewayOrderId String? // the gateway order this order was charged through; created with amount = grandTotal
 
+  /// The checkout box (audience D1, Q8): ticked, and the wording version the buyer saw. Consent is
+  /// recorded from it only when payment is confirmed.
+  offersConsent        Boolean @default(false)
+  offersConsentVersion String?
+
   // Overall order status. The values live in ORDER_STATUS
   // (server/checkout/order.types.ts) — "expired" means an abandoned checkout whose
   // reservation has been released, kept for follow-up and hidden from every panel.

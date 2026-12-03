@@ -50,3 +50,10 @@ the full number only after writing `NUMBER_VIEWED` to the audit trail in the sam
 **`phoneContacts(orgId)`** answers **`PhoneContactsDTO`** (`state`: `PHONE_CONTACTS`, `count`) or null when the
 shop's WhatsApp number is not on the Business app, from channels' **`whatsAppContactSync(orgId)`**
 (`WhatsAppContactSyncDTO`: `coexistence`, `settingUp`, `syncStartedAt`; D7).
+
+Audience handles **`audience.checkout-opt-in`** (`server/shared/jobs/checkout-opt-in.job.ts`, D1, Q8): for each shop in
+the paid order it finds or makes the buyer's contact (by phone, else email; source `ORDER`) and records an opt-in for
+that shop and for `PLATFORM_SENDER` on WhatsApp (when the phone is valid) and email (when there is one), source
+`CHECKOUT_BOX`, evidence `{ orderId, version }`; a STOP recorded since `tickedAt` is left standing, and a repeat changes nothing. A YES carrying the shop's
+code (**`audienceService.storeButtonText(code)`**; **`storeButton(orgId)`** answers the connected number's `wa.me`
+digits and that text, or null), as the store page's "Get offers on WhatsApp" pre-fills it (Q10), is recorded with source `STORE_BUTTON`.

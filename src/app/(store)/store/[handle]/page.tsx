@@ -16,6 +16,7 @@ import { productsDAL } from "@/data-access-layer/products.dal";
 import { lockedStorefrontMetadata, storefrontClosedTo } from "@/data-access-layer/storefront-access.dal";
 import { StorefrontClosed } from "@/components/subscriptions/storefront-closed";
 import { storefrontDAL } from "@/data-access-layer/storefront.dal";
+import { offersOnWhatsAppHref } from "@/data-access-layer/store-offers.dal";
 import { appUrl } from "@server/shared/app-url";
 import { ThemedSections } from "@/components/storefront/themed/themed-sections";
 import { themedPageData } from "@/components/storefront/themed/landing-data";
@@ -97,7 +98,7 @@ export default async function StorefrontPage({
     ? (query.sort as ProductSort)
     : "newest";
 
-  const [page, categories, promotions, offers] = await Promise.all([
+  const [page, categories, promotions, offers, offersHref] = await Promise.all([
     // Only the first page. The rest arrive as the shopper scrolls, through
     // /api/store/[handle]/products — one more than the page size, so the server can
     // tell the grid whether this was already the end.
@@ -117,6 +118,7 @@ export default async function StorefrontPage({
       offerOnly: true,
       limit: OFFERS_IN_STRIP + 1,
     }),
+    offersOnWhatsAppHref(shop.id),
   ]);
 
   const products = page.products;
@@ -131,7 +133,7 @@ export default async function StorefrontPage({
             than a picture of the shopfront. */}
         <HomeHero banners={promotions} />
 
-        <StorefrontHero shop={shop} />
+        <StorefrontHero shop={shop} offersHref={offersHref} />
 
         <section className="space-y-4">
           <CategoryLanes
