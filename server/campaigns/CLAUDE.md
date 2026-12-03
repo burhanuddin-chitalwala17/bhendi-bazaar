@@ -12,7 +12,7 @@ how-often rule and its spending limit, and answers sent, skipped or held. It als
 settings and what each message costs.
 
 ## Boundaries
-**Owns:** `MessagingSettings`, `MessagingSpend`, `WhatsAppSend`, `MarketingTouch`, `WhatsAppTemplate`. **Does not own:** contacts or
+**Owns:** `MessagingSettings`, `MessagingSpend`, `WhatsAppSend`, `MarketingTouch`, `WhatsAppTemplate`, `Campaign` and its `CampaignRecipient`s. **Does not own:** contacts or
 consent (audience, asked through `audienceService.may` inside the send's transaction), the WhatsApp connection
 (channels).
 
@@ -36,6 +36,9 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 - **A template is submitted from its row** (D5): the unique (shop, name, language) is the idempotency, Meta is called
   outside any transaction, a lost answer stays SUBMITTING until the daily look finds it at Meta or asks again an hour
   on. Hindi starters go only once `HINDI_REVIEWED_ON` is set (Q26).
+- **A campaign is confirmed once, at the version and count the shop reviewed** (whatsapp-campaigns D3, Q3): the state
+  change, the recipient snapshot and the run job commit in one transaction; more qualifying than the button showed is
+  refused, and the run never sends to more than `confirmedCount`.
 
 ## Structure
 | Path | Holds |
@@ -56,3 +59,8 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `messaging-spend.repository.ts` | The one writer of `MessagingSpend` |
 | `whatsapp-send.repository.ts` | The one writer of `WhatsAppSend` |
 | `marketing-touch.repository.ts` | The one writer of `MarketingTouch` |
+| `campaign.types.ts` | A campaign's states, its draft, review and words (whatsapp-campaigns D1) |
+| `campaign.service.ts` | `list`, `get`, `create`, `edit`, `review`, `confirm`: a draft to a snapshot and its run job (D2, D3) |
+| `campaign-review.service.ts` | `evaluate`: the list read now, skips by reason, the estimate against the month (D2, Q5) |
+| `campaign-run.job.ts` | `campaigns.run`'s spec; its handler is whatsapp-campaigns unit 2 |
+| `campaign.repository.ts` | The one writer of `Campaign` and `CampaignRecipient` |

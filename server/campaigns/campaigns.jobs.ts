@@ -3,6 +3,7 @@ import { registerJob } from "@server/shared/jobs/jobs.registry";
 import { submitStartersSpec } from "@server/shared/jobs/whatsapp-handoff.job";
 import { FACT_KIND } from "@server/shared/social-events/facts";
 import { registerSink } from "@server/shared/social-events/sinks";
+import { campaignRunSpec } from "./campaign-run.job";
 import { waSendSpec } from "./wa-send.job";
 import { whatsAppDelivery } from "./whatsapp-delivery.service";
 import { whatsAppTemplateService } from "./whatsapp-template.service";
@@ -28,3 +29,11 @@ export const submitStartersJob = registerJob({
 });
 
 registerSink({ name: "campaigns.template-status", kind: FACT_KIND.TEMPLATE_STATUS, order: 0, handle: (facts) => whatsAppTemplateService.statuses(facts) });
+
+/** whatsapp-campaigns D4's run is unit 2's; until it lands a confirmed run fails and is retried, never dropped. */
+export const campaignRunJob = registerJob({
+  ...campaignRunSpec,
+  handler: async ({ payload }) => {
+    throw new Error(`campaigns.run for ${payload.campaignId} has no step yet (whatsapp-campaigns unit 2)`);
+  },
+});

@@ -12,6 +12,7 @@ import {
   type ContactListDTO,
   type ContactListKind,
   type ListFilter,
+  type ListReach,
   type ListSelection,
   type PersonKeys,
 } from "./contact-list.types";
@@ -122,5 +123,25 @@ export const contactListService = {
     const list = await contactListRepository.findFor(orgId, listId);
     if (!list) throw new NotFoundError(LIST_NOT_FOUND);
     return contactRepository.idsWhere(await membersWhere(orgId, list, now));
+  },
+
+  /**
+   * A campaign's review of a list (whatsapp-campaigns D2, R2): who may get it now and how many of the rest are
+   * not opted in or stopped. A filter list holds only the opted in (Q17), so only a picked list has a rest.
+   */
+  async listReach(orgId: string, listId: string, now = new Date()): Promise<ListReach> {
+    const list = await contactListRepository.findFor(orgId, listId);
+    if (!list) throw new NotFoundError(LIST_NOT_FOUND);
+    const mayReceive = await contactRepository.idsWhere(await membersWhere(orgId, list, now));
+    if (list.kind !== CONTACT_LIST_KIND.PICKED) return { mayReceive, notOptedIn: 0, stopped: 0 };
+    const picked = { orgId, listMemberships: { some: { listId } } };
+    const [all, stopped] = await Promise.all([
+      contactRepository.countWhere(picked),
+      contactRepository.countWhere({
+        ...picked,
+        consents: { some: { sender: orgId, channel: CONSENT_CHANNEL.WHATSAPP, state: CONSENT_STATE.STOPPED } },
+      }),
+    ]);
+    return { mayReceive, stopped, notOptedIn: Math.max(all - mayReceive.length - stopped, 0) };
   },
 };

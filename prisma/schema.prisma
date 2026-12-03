@@ -897,6 +897,7 @@ model Org {
   messagingSpend     MessagingSpend[]
   whatsAppSends      WhatsAppSend[]
   whatsAppTemplates  WhatsAppTemplate[]
+  campaigns          Campaign[]
   marketingTouches   MarketingTouch[]
   commentRules       CommentRule[]
   autoReplySettings  AutoReplySettings?
@@ -3001,6 +3002,7 @@ model Contact {
   marketingTouches  MarketingTouch[]
   listMemberships   ContactListMember[]
   importMemberships ContactImportMember[]
+  campaignSlots     CampaignRecipient[]
 
   // Also (orgId, lower(name)) in the migration, for the Audience page's search.
   @@unique([orgId, bsuid])
@@ -4233,4 +4235,53 @@ model AutoReplyPending {
   createdAt      DateTime @default(now())
 
   @@index([orgId])
+}
+
+/// A WhatsApp message to one of a shop's lists, now or at a minute it picks (whatsapp-campaigns D1).
+model Campaign {
+  id             String    @id @default(cuid())
+  orgId          String
+  org            Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name           String
+  /// The shop's `WhatsAppTemplate`, read through campaigns' own repository; null while a draft has none.
+  templateId     String?
+  /// The shop's words for the template's blanks, keyed by Meta's lower-case name.
+  values         Json      @default("{}")
+  /// At most 30 (CHECK); the catalogue shows their prices (D6).
+  productIds     String[]  @default([])
+  /// audience's `ContactList`, read through `contactListService`; null while a draft has none.
+  listId         String?
+  /// `CAMPAIGN_STATE`; pinned by a CHECK in the migration.
+  state          String    @default("DRAFT")
+  scheduledAt    DateTime?
+  /// How many the shop confirmed: a send never reaches more (Q3).
+  confirmedCount Int?
+  estimatePaise  Int?
+  /// Bumped on every change; the run job carries it, so a stale one ends (A-D10).
+  version        Int       @default(1)
+  createdById    String
+  scheduledById  String?
+  startedById    String?
+  stoppedById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  recipients CampaignRecipient[]
+
+  @@index([orgId, state, scheduledAt])
+}
+
+/// One person a campaign was confirmed for; its state is the run's checkpoint (D1, D4).
+model CampaignRecipient {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId  String
+  contact    Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  /// `RECIPIENT_STATE`; pinned by a CHECK in the migration.
+  state      String   @default("PENDING")
+  reason     String?
+  sendId     String?
+
+  @@id([campaignId, contactId])
+  @@index([campaignId, state])
 }

@@ -43,3 +43,10 @@ export interface ContactListDTO {
 
 /** What a selection is: the ticked ids, or everyone under the page's chip and search (D4). */
 export type ListSelection = { contactIds: string[] } | { chip: string; q?: string };
+
+/** A list as a campaign reviews it (whatsapp-campaigns D2): the ids that may get it now, and the rest by why not. */
+export interface ListReach {
+  mayReceive: string[];
+  notOptedIn: number;
+  stopped: number;
+}

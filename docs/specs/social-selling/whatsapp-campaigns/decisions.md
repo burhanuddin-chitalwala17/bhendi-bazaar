@@ -1,6 +1,6 @@
 # Decisions — social-selling/whatsapp-campaigns
 
-- **Verified:** 2026-11-22
+- **Verified:** 2026-12-04
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented
 > ones
@@ -14,6 +14,7 @@
 |---|---|---|---|---|---|---|
 | Q1 | What is a campaign? | One approved template (whatsapp-sending), its placeholders filled, optionally carrying one product or up to 30 in a multi-product message, sent to one named list at a time the shop picks or now | Claude · reversible | 2026-11-06 | Product messages fold in here (parent Q107); one list per campaign keeps counts and cost exact | decided |
 | Q3 | What does the review show, and what if the numbers change by send time? | Who will get it, who is skipped and why (not opted in, stopped, capped), the template's category and price per message, and the estimated total in rupees; the shop confirms. A scheduled campaign recounts at send and goes to whoever qualifies then, never to more people than the shop confirmed | Claude · reversible | 2026-11-06 | The shop sees the cost before a send (parent Q8) | decided |
+| Q5 | How does the review know who is skipped and why, and who does the snapshot hold? | audience adds `listReach` beside `listMembersMayReceive`: the ids that may receive now plus a picked list's not-opted-in and stopped counts (a filter list holds only the opted in). The how-often rule is previewed by one grouped read of touches, no lock. The snapshot holds everyone who may receive, those at the rule included; `confirmedCount` is those who will get it, and the run (unit 2) stops at it. Confirm is refused when more qualify than the button showed. Customer and shop names are filled at send; every other blank is the shop's | Claude · reversible | 2026-12-04 | D2 named only `listMembersMayReceive`, which has no reasons; someone at the rule on Monday may be free by Friday, so Q3's "whoever qualifies then" needs them in the snapshot | implemented (unit 1) |
 | Q13 | When does a campaign go, and can it be changed? | At the minute the shop picked, IST, any time of day (parent Q40). A campaign due during an outage goes when the worker resumes, unless more than 6 hours late, when it is held for the shop to send or cancel. It can be edited or cancelled until it starts sending, then only stopped, and those not yet sent are not charged | Claude · reversible | 2026-11-06 | The shop stays in control | decided |
 | Q14 | What does a campaign report, including failures? | Sent, delivered, read, failed and skipped, each with reasons, the actual cost, and buttons tapped where the template has them. Failures are recorded per recipient with Meta's error codes in plain words (not on WhatsApp, blocked, Meta limit) and retried only when temporary, three times; the port answers its caller so the hub can fall back to email (parent Q61, Q66) | Claude · reversible | 2026-11-06 | What Meta's status webhook gives | decided |
 

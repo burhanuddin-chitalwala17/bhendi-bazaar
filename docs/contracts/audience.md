@@ -67,7 +67,9 @@ Q17, Q21). A **`ContactList`** is `FILTER` (a **`ListFilter`**: `categoryIds` bo
 filter list) back `POST /api/org/[orgId]/audience/lists`, `…/lists/count` and `…/lists/[id]/members`
 (`src/lib/validation/schemas/audience-list.schema.ts`); a **`ListSelection`** is `contactIds` or the page's
 `chip`/`q`, resolved on the server. **`listMembersMayReceive(orgId, listId)`** answers the contact ids for
-whatsapp-campaigns D2, read again at every call; each send still asks `may`. A filter reads checkout's
+whatsapp-campaigns D2, read again at every call; each send still asks `may`. **`listReach(orgId, listId)`** answers a
+**`ListReach`** `{ mayReceive (those ids), notOptedIn, stopped }` for the campaign review (whatsapp-campaigns R2, Q5);
+a filter list's rest is always 0. A filter reads checkout's
 **`shopBuyersService.keys(orgId, { categoryIds?, since? })`** and wishlist's **`saverKeys(orgId)`** (identity's
 **`profileService.reachOf(userIds)`**): `{ phones (E.164), emails (lower-cased) }`, nothing else (Q29).
 

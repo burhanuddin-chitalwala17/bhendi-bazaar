@@ -1,0 +1,124 @@
+import { productService } from "@server/catalog/product.service";
+import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
+import { enqueue } from "@server/shared/jobs";
+import { prisma } from "@server/shared/prisma";
+import { campaignReviewService } from "./campaign-review.service";
+import { campaignRepository, type CampaignRow } from "./campaign.repository";
+import { campaignRunSpec } from "./campaign-run.job";
+import {
+  CAMPAIGN_COPY,
+  CAMPAIGN_STATE,
+  EDITABLE_STATES,
+  MAX_CAMPAIGN_PRODUCTS,
+  MAX_RECIPIENTS,
+  type CampaignConfirmInput,
+  type CampaignDraftInput,
+  type CampaignDTO,
+  type CampaignReviewDTO,
+  type CampaignState,
+} from "./campaign.types";
+import { whatsAppTemplateRepository } from "./whatsapp-template.repository";
+
+function dto(row: CampaignRow): CampaignDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    templateId: row.templateId,
+    values: row.values as Record<string, string>,
+    productIds: row.productIds,
+    listId: row.listId,
+    state: row.state as CampaignState,
+    scheduledAt: row.scheduledAt?.toISOString() ?? null,
+    confirmedCount: row.confirmedCount,
+    estimatePaise: row.estimatePaise,
+    version: row.version,
+    createdById: row.createdById,
+    scheduledById: row.scheduledById,
+    startedById: row.startedById,
+    stoppedById: row.stoppedById,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** A draft names only the shop's own template and products (R1); a half-made one still saves (ux.md: Partial). */
+async function assertDraft(orgId: string, input: CampaignDraftInput): Promise<CampaignDraftInput> {
+  const productIds = [...new Set(input.productIds)];
+  if (productIds.length > MAX_CAMPAIGN_PRODUCTS) throw new DomainError(CAMPAIGN_COPY.tooManyProducts, { field: "productIds" });
+  if (productIds.length > 0 && (await productService.orgsOf(productIds)).some((o) => o !== orgId)) {
+    throw new DomainError(CAMPAIGN_COPY.productNotFound, { field: "productIds" });
+  }
+  if (input.templateId && !(await whatsAppTemplateRepository.find(orgId, input.templateId))) {
+    throw new DomainError(CAMPAIGN_COPY.templateNotApproved, { field: "templateId" });
+  }
+  return { ...input, productIds };
+}
+
+async function found(orgId: string, id: string): Promise<CampaignRow> {
+  const row = await campaignRepository.find(orgId, id);
+  if (!row) throw new NotFoundError(CAMPAIGN_COPY.notFound);
+  return row;
+}
+
+/** A shop's campaigns (social-selling/whatsapp-campaigns R1–R3, R7, D1–D3). Every member sees every one (R7). */
+export const campaignService = {
+  async list(orgId: string): Promise<CampaignDTO[]> {
+    return (await campaignRepository.list(orgId)).map(dto);
+  },
+
+  async get(orgId: string, id: string): Promise<CampaignDTO> {
+    return dto(await found(orgId, id));
+  },
+
+  async create(orgId: string, actorId: string, input: CampaignDraftInput): Promise<CampaignDTO> {
+    return dto(await campaignRepository.create(orgId, actorId, await assertDraft(orgId, input)));
+  },
+
+  /** Until it starts (Q13); a scheduled one goes back to a draft, to be reviewed and confirmed again. */
+  async edit(orgId: string, id: string, version: number, input: CampaignDraftInput): Promise<CampaignDTO> {
+    const current = await found(orgId, id);
+    if (!EDITABLE_STATES.includes(current.state as CampaignState)) throw new ConflictError(CAMPAIGN_COPY.notEditable);
+    const row = await campaignRepository.edit(orgId, id, version, await assertDraft(orgId, input));
+    if (!row) throw new ConflictError(CAMPAIGN_COPY.changed);
+    return dto(row);
+  },
+
+  /** The review sheet (R2): nothing is written. */
+  async review(orgId: string, id: string, now: Date = new Date()): Promise<CampaignReviewDTO> {
+    return (await campaignReviewService.evaluate(await found(orgId, id), now)).review;
+  },
+
+  /**
+   * Send now or at the draft's minute (R3, D3): the review is run again, and refused if more qualify than the shop
+   * saw on the button (Q3). The snapshot, the state and the run's job commit together.
+   */
+  async confirm(orgId: string, id: string, actorId: string, input: CampaignConfirmInput & { at: "now" | "scheduled" }, now: Date = new Date()): Promise<CampaignDTO> {
+    const campaign = await found(orgId, id);
+    if (campaign.state !== CAMPAIGN_STATE.DRAFT || campaign.version !== input.version) throw new ConflictError(CAMPAIGN_COPY.changed);
+    const scheduled = input.at === "scheduled";
+    if (scheduled && !campaign.scheduledAt) throw new DomainError(CAMPAIGN_COPY.noTime, { field: "scheduledAt" });
+    if (scheduled && campaign.scheduledAt && campaign.scheduledAt <= now) throw new DomainError(CAMPAIGN_COPY.pastTime, { field: "scheduledAt" });
+
+    const { review, contactIds } = await campaignReviewService.evaluate(campaign, now);
+    if (!review.connected) throw new ConflictError(CAMPAIGN_COPY.notConnected);
+    if (!review.month.limitSet) throw new ConflictError(CAMPAIGN_COPY.limitNotSet);
+    if (review.willGet <= 0) throw new DomainError(CAMPAIGN_COPY.noOne);
+    if (contactIds.length > MAX_RECIPIENTS) throw new DomainError(CAMPAIGN_COPY.tooMany);
+    if (review.willGet > input.count) throw new ConflictError(CAMPAIGN_COPY.countChanged);
+
+    const state = scheduled ? CAMPAIGN_STATE.SCHEDULED : CAMPAIGN_STATE.SENDING;
+    const scheduledAt = scheduled ? campaign.scheduledAt : null;
+    await prisma.$transaction(async (tx) => {
+      const moved = await campaignRepository.confirm(tx, orgId, id, input.version, {
+        state,
+        scheduledAt,
+        confirmedCount: review.willGet,
+        estimatePaise: review.estimatePaise,
+        actorId,
+        contactIds,
+      });
+      if (!moved) throw new ConflictError(CAMPAIGN_COPY.changed);
+      await enqueue(tx, campaignRunSpec, { orgId, campaignId: id, version: input.version + 1 }, scheduledAt ? { startAfter: scheduledAt } : {});
+    });
+    return dto(await found(orgId, id));
+  },
+};

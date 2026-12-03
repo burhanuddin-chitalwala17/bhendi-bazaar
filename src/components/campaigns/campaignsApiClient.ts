@@ -1,0 +1,23 @@
+import { apiRequest } from "@/lib/api-client";
+import type { CampaignDraftBody } from "@/lib/validation/schemas/campaign.schema";
+import type { CampaignDTO, CampaignReviewDTO } from "@server/campaigns/campaign.types";
+
+/** The campaign editor's calls (whatsapp-campaigns R1–R3): save the draft, review it, send or schedule what was reviewed. */
+export const campaignsApiClient = {
+  create(orgId: string, body: CampaignDraftBody) {
+    return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns`, { method: "POST", body });
+  },
+  edit(orgId: string, id: string, body: CampaignDraftBody & { version: number }) {
+    return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns/${id}`, { method: "PATCH", body });
+  },
+  review(orgId: string, id: string) {
+    return apiRequest<{ review: CampaignReviewDTO }>(`/api/org/${orgId}/campaigns/${id}/review`, { method: "POST" });
+  },
+  /** `count` is the number on the button the shop tapped (Q3). */
+  send(orgId: string, id: string, body: { version: number; count: number }) {
+    return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns/${id}/send`, { method: "POST", body });
+  },
+  schedule(orgId: string, id: string, body: { version: number; count: number }) {
+    return apiRequest<{ campaign: CampaignDTO }>(`/api/org/${orgId}/campaigns/${id}/schedule`, { method: "POST", body });
+  },
+};

@@ -60,3 +60,17 @@ Meta. Starters are submitted by the `campaigns.submit-starters` job, queued at c
 templates whose every blank is the buyer's name or the shop's, filled (`preview`, `values` keyed by the lower-cased
 blank, as `deliverByWhatsApp` takes them) and priced (`pricePaise`). A template with any other blank, or the buyer's
 name when the chat has none, is left out.
+
+## social-selling/whatsapp-campaigns
+
+A campaign (`server/campaigns/campaign.types.ts`, D1–D3, Q3, Q5). **`campaignService`**: `create(orgId, actorId,
+CampaignDraftInput)`, `edit(orgId, id, version, CampaignDraftInput)` (until it starts; a SCHEDULED one returns to DRAFT
+and loses its snapshot; a stale version is 409), `review(orgId, id)` answers **`CampaignReviewDTO`** (`listSize`,
+`willGet`, `skipped { notOptedIn, stopped, howOften }`, `category`, `pricePaise`, `estimatePaise`, `month { spentPaise,
+reservedPaise, limitPaise, limitSet }`, `overLimitPaise`, `wouldHold`, `connected`) and writes nothing, and
+`confirm(orgId, id, actorId, { version, count, at: "now" | "scheduled" })` writes the recipient snapshot and enqueues
+`campaigns.run { orgId, campaignId, version }` (now, or `startAfter` the draft's `scheduledAt`); refused 409 when more
+qualify than `count`, when not connected or the limit step is unanswered. `CAMPAIGN_STATE`: DRAFT, SCHEDULED, SENDING,
+STOPPED, DONE, LATE, CANCELLED; `RECIPIENT_STATE`: PENDING, SENT, SKIPPED, FAILED, NOT_SENT. Routes `POST
+/api/org/[orgId]/campaigns`, `PATCH …/campaigns/[id]`, `POST …/[id]/review`, `…/[id]/send`, `…/[id]/schedule`
+(`src/lib/validation/schemas/campaign.schema.ts`).
