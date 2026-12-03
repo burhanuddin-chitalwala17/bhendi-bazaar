@@ -268,6 +268,16 @@ export const postRepository = {
     return await db.post.count({ where: { orgId, ...TABS[tab].where } });
   },
 
+  /** Posts with a place that went out since `since` (social-home D1): a post on two places counts once. */
+  async countPublishedSince(orgId: string, since: Date, db: PostDb = prisma): Promise<number> {
+    return await db.post.count({ where: { orgId, destinations: { some: { publishedAt: { gte: since } } } } });
+  },
+
+  async nextScheduledAt(orgId: string, db: PostDb = prisma): Promise<Date | null> {
+    const row = await db.post.findFirst({ where: { orgId, state: POST_STATE.SCHEDULED }, orderBy: [{ scheduledAt: "asc" }, { id: "asc" }], select: { scheduledAt: true } });
+    return row?.scheduledAt ?? null;
+  },
+
   sortTimeOf(tab: PostTab, row: Pick<PostListRow, "scheduledAt" | "updatedAt">): Date {
     return (TABS[tab].by === "scheduledAt" ? row.scheduledAt : row.updatedAt) ?? row.updatedAt;
   },

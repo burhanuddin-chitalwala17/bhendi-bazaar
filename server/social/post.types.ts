@@ -124,6 +124,12 @@ export interface PostDraftDTO {
   updatedAt: string;
 }
 
+/** Home's posts figure (social-home D1). */
+export interface PostWeekDTO {
+  published: number;
+  nextDueAt: string | null;
+}
+
 /** Posts waiting for a place's connection (D5): `offered` once it connected, so the shop now chooses (Q13). */
 export interface PostWaitingDTO {
   kind: PostDestinationKind;

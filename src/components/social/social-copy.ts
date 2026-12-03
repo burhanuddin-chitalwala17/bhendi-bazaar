@@ -275,3 +275,30 @@ export const ADMIN_SOCIAL_COPY = {
   lastDay: (n: number) => `${n} in the last day`,
   more: (n: number) => `and ${n} more`,
 } as const;
+
+/** The shop's Home card (social-home ux.md "Copy deck"; Q6–Q8 for the lines the deck left out). */
+export const SOCIAL_HOME_COPY = {
+  title: "Social selling",
+  loading: "Loading social selling",
+  firstUse: { title: "Sell on Instagram and WhatsApp", body: "Connect to post, answer every message here, and send offers.", action: "Connect" },
+  locked: { title: "Sell on Instagram and WhatsApp", body: "Post, answer every message here, and send offers to customers who asked.", action: "Connect" },
+  needsYouBadge: "Needs you",
+  reconnect: {
+    instagram: "Instagram needs reconnecting. Posts won't publish until it is.",
+    whatsapp: "WhatsApp needs reconnecting. Messages won't send until it is.",
+    action: "Reconnect",
+  },
+  needsYou: (n: number) => (n === 1 ? "1 message needs you" : `${n} messages need you`),
+  needsYouOn: (n: number, platform: string) => (n === 1 ? `1 message needs you on ${platform}` : `${n} messages need you on ${platform}`),
+  answered: (n: number) => `${n} answered automatically this week`,
+  posts: (n: number, next: string | null) => {
+    const week = n === 1 ? "1 post this week" : `${n} posts this week`;
+    if (n === 0) return next ? `Next post ${next}` : null;
+    return next ? `${week} · next ${next}` : week;
+  },
+  waiting: (n: number, platform: string) => `${n === 1 ? "1 post" : `${n} posts`} waiting for ${platform} · Connect`,
+  spend: (used: string, limit: string | null) => (limit ? `${used} of ${limit} on WhatsApp this month` : `${used} on WhatsApp this month`),
+  next: (step: string, platform: string) => `Next: ${step} on ${platform}`,
+  steps: (done: number, of: number) => `${done} of ${of} steps done`,
+  allGood: "All good · nothing needs you",
+} as const;

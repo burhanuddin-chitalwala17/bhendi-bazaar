@@ -26,14 +26,19 @@ export const channelsDAL = {
     return metaCallbacksService.status(code);
   },
 
-  async page(orgId: string): Promise<ChannelsPageData> {
+  /** The cards with WhatsApp's checklist ticked from the domains it reads, for the Channels page and Home's card. */
+  async overview(orgId: string, now = new Date()): Promise<ChannelsOverviewDTO> {
     // WhatsApp's checklist ticks read other domains (connect-whatsapp Q32); a failed read leaves a step unticked.
     const [limitSet, autoRepliesOn] = await Promise.all([
       messagingSettingsService.limitSet(orgId).catch(() => false),
       autoReplyService.settings(orgId).then((s) => s.enabled).catch(() => false),
     ]);
+    return channelConnectionService.overview(orgId, now, { limitSet, autoRepliesOn });
+  },
+
+  async page(orgId: string): Promise<ChannelsPageData> {
     const [overview, settings] = await Promise.all([
-      channelConnectionService.overview(orgId, new Date(), { limitSet, autoRepliesOn }),
+      channelsDAL.overview(orgId),
       storefrontService.getSettings(orgId).catch(() => null),
     ]);
     const storePath = settings?.handle ? ROUTES.store(settings.handle) : null;

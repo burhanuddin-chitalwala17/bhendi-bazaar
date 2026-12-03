@@ -212,6 +212,14 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "shows. It holds no logic, which is why the reach is harmless here — but it is also why " +
       "each of those shapes would be better imported from its own domain at the call site.",
   },
+  "src/data-access-layer/org/social-home.dal.ts": {
+    domains: ["automations", "campaigns", "channels", "inbox", "social"],
+    why: "Home's social selling card asks each owning domain for its one figure (social-home D1, R6); composing them is the DAL's job, since no domain may read the others.",
+  },
+  "src/components/social/social-home-view.ts": {
+    domains: ["channels", "inbox", "social"],
+    why: "The Home card's order and doors (social-home D2, R2): each line opens its owner's screen, filtered by that owner's own constants, so the card names the connections, the inbox and posts it points into.",
+  },
   "src/data-access-layer/org/home.dal.ts": {
     domains: ["analytics", "catalog", "channels", "content", "listing"],
     why:

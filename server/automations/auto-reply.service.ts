@@ -137,6 +137,11 @@ const DAY = 24 * HOUR;
 const WEEK = 7 * DAY;
 const STARTER_PUSH_ATTEMPTS = 3;
 const [INSTAGRAM, WHATSAPP] = FACT_PLATFORMS;
+async function weekCounts(orgId: string, now: Date): Promise<AutoRepliesTabDTO["week"]> {
+  const counts = await inboxRead.automaticReplyCounts(orgId, [GREET, ANSWER, HANDOVER], new Date(now.getTime() - WEEK));
+  return { answered: counts[GREET] + counts[ANSWER], handedOver: counts[HANDOVER] };
+}
+
 const replyKey = (conversationId: string, messageId: string, what: string) => `${conversationId}:${messageId}:${what}`;
 
 interface Decided {
@@ -287,14 +292,19 @@ export const autoReplyService = {
     return counts.questions > 0 ? { day, ...counts } : null;
   },
 
+  /** Home's "answered automatically this week" (social-home D1): the tab's own figure, read alone. */
+  async answeredThisWeek(orgId: string, now = new Date()): Promise<number> {
+    return (await weekCounts(orgId, now)).answered;
+  },
+
   /** The Auto-replies tab (ux.md): every answer drawn live, the greeting as a buyer sees it, the week's figures. */
   async tab(orgId: string, now = new Date()): Promise<AutoRepliesTabDTO> {
-    const [settings, sources, messaging, platforms, counts] = await Promise.all([
+    const [settings, sources, messaging, platforms, week] = await Promise.all([
       this.settings(orgId),
       sourcesOf(orgId),
       messagingSettingsService.get(orgId),
       socialOwners.platformsOf(orgId),
-      inboxRead.automaticReplyCounts(orgId, [GREET, ANSWER, HANDOVER], new Date(now.getTime() - WEEK)),
+      weekCounts(orgId, now),
     ]);
     const connected = (platform: string) => platforms.some((p) => p.platform === platform && p.connected);
     const text = greetingText({ greeting: settings.greeting, language: GREETING_LANGUAGE.EN, personName: null, shopName: sources.shopName, open: true, from: null });
@@ -307,7 +317,7 @@ export const autoReplyService = {
       greetingDelaySeconds: messaging.greetingDelaySeconds,
       botPauseHours: messaging.botPauseHours,
       connected: { instagram: connected(INSTAGRAM), whatsapp: connected(WHATSAPP) },
-      week: { answered: counts[GREET] + counts[ANSWER], handedOver: counts[HANDOVER] },
+      week,
     };
   },
 

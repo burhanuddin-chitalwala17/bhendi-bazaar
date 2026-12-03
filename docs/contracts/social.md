@@ -1,6 +1,6 @@
 # Contracts — social
 
-- **Verified:** 2026-12-02
+- **Verified:** 2026-12-04
 - **Covers:** `server/social/*.types.ts`
 
 The social shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -46,7 +46,9 @@ moved; 409 when none of them is the shop's and releasable on a post under Saved.
 price also releases it now with the rewritten caption. **`PostWaitingDTO`** (`postsRead.waiting`): per `kind`, `posts`
 waiting and how many are `offered` (their platform connected since). The shared job **`social.connection-ready`**
 (`server/shared/jobs/social-posts.job.ts`, `{ orgId, platform }`) is queued by the connect flows in the transaction
-that makes the connection healthy (Q14); `social.post-sweep` takes no payload.
+that makes the connection healthy (Q14); `social.post-sweep` takes no payload. **`PostWeekDTO`** (`postsRead.week`, Home's
+Social selling card, social-home D1): `published`, posts with a place out in the last seven days, each counted once, and
+`nextDueAt`, the earliest scheduled post's ISO time or null.
 
 The Posts page reads **`PostListPageDTO`** (`rows` of `PostListRowDTO`: caption's first line, first picture, its
 `PostDestinationDTO`s, `worst`, `failed`, and `week` on Published; `nextCursor`) and **`PostTabCounts`** from

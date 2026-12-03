@@ -82,7 +82,8 @@ Unit 3 (the tab, Try it, buttons, starter questions; D7, D8): the greeting goes 
 shop". `autoReplyService.tab(orgId)` answers **`AutoRepliesTabDTO`** (`settings`; `questions` as
 **`AutoReplyQuestionView`**, each with its **`AnswerSource`** (`ANSWER_SOURCE`: `return_policy`, `address`, `store`,
 `own_words`) and the `answer` drawn live or null; `preview { text, buttons }`; `hoursLine`; `awayLine`;
-`greetingDelaySeconds`; `botPauseHours`; `connected { instagram, whatsapp }`; `week { answered, handedOver }`).
+`greetingDelaySeconds`; `botPauseHours`; `connected { instagram, whatsapp }`; `week { answered, handedOver }`). `answeredThisWeek(orgId, now)` is that
+`week.answered` alone, for Home's Social selling card (social-home D1).
 `saveTiming(orgId, actorId, input)` parses **`autoReplyTimingChange`** (`greetingDelaySeconds` 0, 30 or 60;
 `botPauseHours` 1, 2 or 12; Q12) onto Messaging settings and answers the tab. `tryIt(orgId, input)` parses
 **`autoReplyTry`** (`{ text, button, first, handedOver }`) and answers **`AutoReplyTryDTO`** (`replies[]` of

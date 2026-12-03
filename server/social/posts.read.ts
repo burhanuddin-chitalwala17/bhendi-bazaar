@@ -26,6 +26,7 @@ import {
   type PostTab,
   type PostTabCounts,
   type PostWaitingDTO,
+  type PostWeekDTO,
 } from "./post.types";
 
 /** The Posts page's read model (post-composer D9; spec R8, R11): tabs by keyset, counts, weeks. */
@@ -85,10 +86,22 @@ async function mediaOf(orgId: string, ids: readonly string[]): Promise<PostMedia
   });
 }
 
+/** "This week" on Home is the last seven days, as automatic replies count theirs (social-home Q6). */
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 export const postsRead = {
   /** "N posts waiting for Instagram" on the card, Home and the Saved tab (D5): per place, waiting and offered. */
   async waiting(orgId: string): Promise<PostWaitingDTO[]> {
     return await postDestinationRepository.waitingSummary(orgId);
+  },
+
+  /** The Home card's posts figure (social-home D1): posts out in the last seven days, and the next one due. */
+  async week(orgId: string, now = new Date()): Promise<PostWeekDTO> {
+    const [published, next] = await Promise.all([
+      postRepository.countPublishedSince(orgId, new Date(now.getTime() - WEEK_MS)),
+      postRepository.nextScheduledAt(orgId),
+    ]);
+    return { published, nextDueAt: next?.toISOString() ?? null };
   },
 
   async page(orgId: string, tab: PostTab, cursor?: string | null): Promise<PostListPageDTO> {
