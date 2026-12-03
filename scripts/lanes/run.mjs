@@ -3,7 +3,7 @@
 // (handoff/local-lane.md). No model decides what runs: scripts/social-round.mjs does, so the runner costs no
 // tokens. At most LANES sessions at once, because ten together spent the 5-hour usage limit in an hour (#102).
 //
-//   node scripts/lanes/run.mjs                      LANES=3, opus, $8 a unit at most
+//   node scripts/lanes/run.mjs                      LANES=3, opus, $8 a session, 7 sessions a unit at most
 //   RECLAIM="audience U1,audience U2" node ...      also builds units another builder claimed and left
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
@@ -120,15 +120,16 @@ function finished(lane, code, stdout) {
   if ((status === "done" || status === "stopped") && pushed) {
     log(`lane ${lane}: ${s.unit} ${status}${cost}`);
     delete state[lane];
-  } else if (/budget/i.test(result.subtype ?? "") || s.resumes >= MAX_RESUMES) {
-    // A resume starts a fresh budget, so going on past the cap would quietly raise it: the owner decides.
+  } else if (s.resumes >= MAX_RESUMES) {
+    // A spent session budget resumes like any early end (owner, 2026-12-04); MAX_RESUMES is the hard stop.
     log(`lane ${lane}: ${s.unit} unfinished (${result.subtype ?? `exit ${code}`}, ${s.resumes ?? 0} resumes)${cost}; lane parked for the owner, session ${s.sessionId}`);
     s.parked = true;
   } else {
     const limited = /usage limit|rate.?limit|overloaded/i.test(JSON.stringify(result.subtype ?? "") + (result.result ?? ""));
+    const spent = /budget/i.test(result.subtype ?? "");
     s.resumes = (s.resumes ?? 0) + 1;
     s.resumeAt = Date.now() + (limited ? LIMIT_WAIT_MIN * 60_000 : 30_000);
-    log(`lane ${lane}: ${s.unit} ended unfinished (exit ${code}${limited ? ", usage limit" : ""})${cost}; resuming ${limited ? `in ${LIMIT_WAIT_MIN} min` : "now"}`);
+    log(`lane ${lane}: ${s.unit} ended unfinished (exit ${code}${limited ? ", usage limit" : spent ? ", session budget spent" : ""})${cost}; resuming ${limited ? `in ${LIMIT_WAIT_MIN} min` : "now"}`);
   }
   save();
 }
@@ -171,7 +172,7 @@ async function tick() {
   return true;
 }
 
-log(`runner up: ${LANES} lanes, ${MODEL}, $${BUDGET} a unit at most${RECLAIM.size ? `, reclaiming ${[...RECLAIM].join(", ")}` : ""}`);
+log(`runner up: ${LANES} lanes, ${MODEL}, $${BUDGET} a session, ${MAX_RESUMES + 1} sessions a unit at most${RECLAIM.size ? `, reclaiming ${[...RECLAIM].join(", ")}` : ""}`);
 for (;;) {
   let keepGoing = true;
   try { keepGoing = await tick(); } catch (e) { log(`tick failed: ${e.message.split("\n")[0]}`); }
