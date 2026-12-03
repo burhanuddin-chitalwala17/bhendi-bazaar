@@ -1,10 +1,10 @@
 # Social selling — how each build session runs (ADR-0085)
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-03
 - **Branch:** `meta-whatsapp-connector`. Never push to `main`, never force-push, never touch `inappnotification`.
 
-Nobody coordinates. Each cloud session builds **one unit**, records it, starts every unit that unit unblocked,
-and stops. The unit list, with each unit's `after` marks, is the *Pending* table in
+Each cloud session builds **one unit**, records it, and stops. A short local session starts each round of ready
+units ([next-round.md](next-round.md)); it reads no unit reports, so it is not a master. The unit list, with each unit's `after` marks, is the *Pending* table in
 [../build-handoff.md](../build-handoff.md); the unit's own TRD Delivery list is the source of truth when they differ.
 
 ## Feature paths (for `/bb-build`)
@@ -49,19 +49,10 @@ and stops. The unit list, with each unit's `after` marks, is the *Pending* table
   Re-run `npm run gate` if code arrived, then `git push origin meta-whatsapp-connector`. Retry the pull-and-push on
   rejection; never force.
 
-## 3. Start what this unit unblocked, then stop
+## 3. Stop
 
-A unit is **done** when it is in the *Done* table of `../build-handoff.md` or `handoff/<short>-u<n>.md` exists here
-with Status: done. After your push, for each Pending unit whose `after` units are now all done:
+Claim and start nothing. A cloud build session has no tool to start another session (2026-12-03), and a claim
+nobody builds stalls the units behind it. The owner starts each round from a local session with
+[next-round.md](next-round.md), which reads every unit's `after` marks with `scripts/social-round.mjs`.
 
-1. **Claim it**: if `handoff/claims/<short>-u<n>` exists, skip it. Otherwise create that file holding your session
-   id, commit it (`claim <short> unit <n>`) and push. If the push is rejected, pull with rebase: if the claim
-   arrived from another session, drop yours and skip the unit; if not, push again. Git accepts one of two racing
-   pushes, so a pushed claim is the lock.
-2. **Start it** with `create_session` (same environment, title `bb-build <short> U<n>`), prompt:
-   `Build <short> unit <n>: read docs/specs/social-selling/handoff/social-selling.md on branch meta-whatsapp-connector and follow it.`
-   Do not watch it.
-
-Then stop, with a report under 150 words: the commit, tests run, Q rows added, and which units you started. When no
-Pending unit is left undone, the session that finished last runs the full integration suite and tells the owner
-the branch is ready.
+Stop with a report under 150 words: the commit, tests run and Q rows added.
