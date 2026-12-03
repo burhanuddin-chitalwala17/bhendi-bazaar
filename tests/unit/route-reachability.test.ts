@@ -31,6 +31,7 @@ const EXTERNALLY_CALLED: Record<string, string> = {
   "/api/webhooks/meta/whatsapp": "Meta posts WhatsApp events and checks the subscription here; the signature authenticates it (ADR-0088).",
   "/api/webhooks/shipping/courier": "Shiprocket posts tracking updates here (its settings refuse a URL naming it).",
   "/api/auth/verify-email": "The link in the verification email.",
+  "/api/unsubscribe/[token]": "A marketing email's List-Unsubscribe header: mail providers post one-click here; the signed token authenticates it.",
   "/api/auth/[...nextauth]": "next-auth's own handler, reached by its client.",
   "/feeds/google.xml": "Google Merchant Center fetches it on the schedule its data source sets.",
   "/feeds/meta.xml": "Meta Commerce Manager fetches it on the schedule its data feed sets.",

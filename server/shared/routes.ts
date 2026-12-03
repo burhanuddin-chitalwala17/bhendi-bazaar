@@ -27,6 +27,9 @@ export const ROUTES = {
   policies: "/policies",
   /** A person's data deletion request, by the reference Meta gave them (social-selling meta-foundation R7). */
   dataDeletion: (code: string) => `/data-deletion/${code}`,
+  /** A marketing email's unsubscribe page, and where its Undo lands (notification-hub/hub-marketing D3). */
+  unsubscribe: (token: string) => `/unsubscribe/${token}`,
+  unsubscribeUndone: (token: string) => `/unsubscribe/${token}/undone`,
   /** A section of the policies page: `returns`, `shipping`, `privacy`, `grievance`… */
   policy: (section: string) => `/policies#${section}`,
   category: (slug: string) => `/category/${slug}`,

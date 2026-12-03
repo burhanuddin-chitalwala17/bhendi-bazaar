@@ -25,6 +25,12 @@ delivery that did not go is SKIPPED with `reason` one of `MARKETING_SKIP` (OVER_
 NO_CHANNEL, SPEND_LIMIT, SPEND_LIMIT_NOT_SET, NO_MESSAGE, NOT_SHOP_CONTACT); a WhatsApp skip that falls to email is followed by an
 `email` delivery for the same event (hub-marketing D1, D4).
 
+**Unsubscribe** — every marketing email carries `List-Unsubscribe` (`<mailto:support…>, <appUrl/api/unsubscribe/<token>>`)
+and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, and a footer link to `/unsubscribe/<token>`. The token
+(`unsubscribe-token.ts`) is HMAC-signed `{ sender, contactId, channel: EMAIL, issuedAt }`. `POST /api/unsubscribe/[token]`
+answers 200 or 400 with no body; the page records the stop on open; `POST /api/unsubscribe-undo/[token]` answers 303
+to `/unsubscribe/<token>/undone` (hub-marketing D3, Q4). Each stop or undo is a consent event, source `EMAIL_LINK`.
+
 **Still open** — `notificationsService.registerStillOpen(kind, check)`: the kind's owner answers, for a batch of
 facts, which items still need the shop; the rest leave the Needs you list.
 

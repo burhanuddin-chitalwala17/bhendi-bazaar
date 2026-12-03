@@ -3,9 +3,19 @@ import { CONSENT_CHANNEL } from "@server/audience/consent.types";
 import { HELD_REASON, SEND_OUTCOME, SEND_PURPOSE, SKIP_REASON, type DeliverAnswer, type HeldReason, type SkipReason } from "@server/campaigns/campaigns.types";
 import { NotFoundError } from "@server/shared/domain-error";
 import { marketingMessages } from "./marketing-messages";
+import { NOTIFICATIONS_COPY } from "./notifications-copy";
+import { esc } from "./templates/layout";
 import { DELIVERY_CHANNEL, DELIVERY_STATE, MARKETING_SKIP, isMarketingKind, type DeliveryChannel, type MarketingSkip } from "./notification.types";
 // Types only: plugs.ts imports this file's plugs, so a value import back would be a load-order cycle.
 import type { ChannelPlug, DeliveryEvent, MarketingEvent, PlugOutcome } from "./plugs";
+
+/** ux.md copy deck: "You agreed to offers from <shop>. Unsubscribe", before the document closes if it has one. */
+export function withUnsubscribeFooter(html: string, shop: string, pageUrl: string): string {
+  const copy = NOTIFICATIONS_COPY.unsubscribe;
+  const footer = `<p class="footer">${esc(copy.footer(shop))} <a href="${esc(pageUrl)}">${esc(copy.footerLink)}</a></p>`;
+  const close = html.lastIndexOf("</body>");
+  return close === -1 ? `${html}${footer}` : `${html.slice(0, close)}${footer}${html.slice(close)}`;
+}
 
 export const isMarketingEvent = (e: DeliveryEvent): e is MarketingEvent => isMarketingKind(e.kind);
 
@@ -91,6 +101,15 @@ export async function sendMarketingEmail(id: string, contactId: string, event: M
   }
   if (!admission.admitted) return EMAIL_SKIP[admission.reason];
   const { emailService } = await import("./email.service");
-  const providerId = await emailService.sendDelivery({ to: admission.to, ...message.email, idempotencyKey: `delivery-${id}` });
+  const { unsubscribeService } = await import("./unsubscribe.service");
+  const links = unsubscribeService.linksFor(event.orgId, contactId);
+  const shop = (await unsubscribeService.viewOf(event.orgId)).shopName;
+  const providerId = await emailService.sendDelivery({
+    to: admission.to,
+    subject: message.email.subject,
+    html: withUnsubscribeFooter(message.email.html, shop, links.pageUrl),
+    headers: links.headers,
+    idempotencyKey: `delivery-${id}`,
+  });
   return { state: DELIVERY_STATE.SENT, providerId };
 }

@@ -22,6 +22,8 @@ export const MUTATING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PA
 export const ORIGIN_CHECK_EXEMPT = [
   "/api/webhooks/razorpay",
   "/api/webhooks/shipping/courier",
+  // RFC 8058: the mail provider posts the one-click unsubscribe from its own servers; the signed token authenticates it.
+  "/api/unsubscribe/",
   "/api/auth/",
 ] as const;
 

@@ -60,6 +60,7 @@ class EmailService {
           subject: options.subject,
           html: options.html,
           ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+          ...(options.headers ? { headers: options.headers } : {}),
           },
           options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : undefined,
         ),

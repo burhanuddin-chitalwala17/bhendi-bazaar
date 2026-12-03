@@ -7,7 +7,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
 
-type Sent = { to: string; subject: string; html: string; idempotencyKey?: string };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type Sent = { to: string; subject: string; html: string; idempotencyKey?: string; headers?: Record<string, string> };
 
 describe.skipIf(!isDisposableDb)("hub marketing: WhatsApp, else email, inside the how-often rule (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
@@ -272,5 +274,102 @@ describe.skipIf(!isDisposableDb)("hub marketing: WhatsApp, else email, inside th
     expect(await deliveries(b.id)).toMatchObject([{ channel: N.DELIVERY_CHANNEL.WHATSAPP, state: N.DELIVERY_STATE.SKIPPED, reason: N.MARKETING_SKIP.NO_MESSAGE }]);
     expect(await prisma.whatsAppSend.count({ where: { orgId: shop, contactId: b.id } })).toBe(0);
     expect(await prisma.marketingTouch.count({ where: { orgId: shop, contactId: b.id } })).toBe(0);
+  });
+  describe("unsubscribe (D3, spec A4)", () => {
+    const consentOf = (contactId: string, sender: string, channel: "WHATSAPP" | "EMAIL") =>
+      prisma.consent.findUnique({ where: { contactId_sender_channel: { contactId, sender, channel } }, select: { state: true } }).then((c) => c?.state ?? null);
+    const params = (token: string) => ({ params: Promise.resolve({ token }) });
+    const oneClick = (token: string) =>
+      new Request(`http://localhost/api/unsubscribe/${token}`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "List-Unsubscribe=One-Click",
+      });
+    const linkOf = (sent: Sent) => decodeURIComponent(/\/unsubscribe\/([^"<>\s]+)/.exec(sent.html)![1]);
+
+    async function emailed() {
+      const b = await buyer(["WHATSAPP", "EMAIL"]);
+      await audience.recordStop({ sender: shop, contactId: b.id, channel: A.CONSENT_CHANNEL.WHATSAPP, source: A.CONSENT_SOURCE.CHAT_KEYWORD, evidence: { messageId: `${stamp}-${++n}` } });
+      await audience.recordOptIn({ sender: A.PLATFORM_SENDER, contactId: b.id, channel: A.CONSENT_CHANNEL.EMAIL, source: A.CONSENT_SOURCE.CHECKOUT_BOX, evidence: { orderId: `${stamp}-${++n}` } });
+      await alert(b.id);
+      await drain();
+      return { b, sent: sends.at(-1)! };
+    }
+
+    it("carries List-Unsubscribe with a mailto and a one-click URL, and a footer link to the page (spec A4)", async () => {
+      const { sent } = await emailed();
+      const header = sent.headers?.["List-Unsubscribe"] ?? "";
+      expect(header).toMatch(/^<mailto:[^>]+>, <https?:\/\/[^>]+\/api\/unsubscribe\/[^>]+>$/);
+      expect(sent.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+      expect(sent.html).toContain("Unsubscribe");
+      expect(sent.html).toMatch(/href="https?:\/\/[^"]+\/unsubscribe\/[^"]+"/);
+    });
+
+    it("stops that shop's email in one POST, leaving its WhatsApp and every other sender untouched (spec A4)", async () => {
+      const { b, sent } = await emailed();
+      await audience.recordOptIn({ sender: shop, contactId: b.id, channel: A.CONSENT_CHANNEL.WHATSAPP, source: A.CONSENT_SOURCE.CHECKOUT_BOX, evidence: { orderId: `${stamp}-${++n}` } });
+      const route = await import("@/app/api/unsubscribe/[token]/route");
+      const token = linkOf(sent);
+
+      expect((await route.POST(oneClick(token), params(token))).status).toBe(200);
+      expect((await route.POST(oneClick(token), params(token))).status).toBe(200);
+      expect(await consentOf(b.id, shop, "EMAIL")).toBe(A.CONSENT_STATE.STOPPED);
+      expect(await consentOf(b.id, shop, "WHATSAPP")).toBe(A.CONSENT_STATE.OPTED_IN);
+      expect(await consentOf(b.id, A.PLATFORM_SENDER, "EMAIL")).toBe(A.CONSENT_STATE.OPTED_IN);
+      const [last] = await audience.history(shop, b.id, 1);
+      expect(last).toMatchObject({ channel: "EMAIL", change: "STOP", source: A.CONSENT_SOURCE.EMAIL_LINK });
+    });
+
+    it("stops on opening the page too, and says the same thing when already stopped (spec A4, ux: Already unsubscribed)", async () => {
+      const { b, sent } = await emailed();
+      const { unsubscribeService } = await import("@server/notifications/unsubscribe.service");
+      const first = await unsubscribeService.stop(linkOf(sent));
+      const again = await unsubscribeService.stop(linkOf(sent));
+      expect(first).toMatchObject({ shopName: expect.any(String) });
+      expect(again).toEqual(first);
+      expect(await consentOf(b.id, shop, "EMAIL")).toBe(A.CONSENT_STATE.STOPPED);
+    });
+
+    it("refuses an altered link, changing nothing (spec A4, ux: Altered link)", async () => {
+      const { b, sent } = await emailed();
+      const route = await import("@/app/api/unsubscribe/[token]/route");
+      const { unsubscribeService } = await import("@server/notifications/unsubscribe.service");
+      const token = linkOf(sent);
+      const altered = `${token.slice(0, 5)}${token[5] === "A" ? "B" : "A"}${token.slice(6)}`;
+
+      expect((await route.POST(oneClick(altered), params(altered))).status).toBe(400);
+      expect(await unsubscribeService.stop(altered)).toBeNull();
+      expect(await consentOf(b.id, shop, "EMAIL")).toBe(A.CONSENT_STATE.OPTED_IN);
+    });
+
+    it("undoes within 30 days, recorded as an opt-in from the link with evidence undo (D3, ux: Undone)", async () => {
+      const { b, sent } = await emailed();
+      const undoRoute = await import("@/app/api/unsubscribe-undo/[token]/route");
+      const { unsubscribeService } = await import("@server/notifications/unsubscribe.service");
+      const token = linkOf(sent);
+      await unsubscribeService.stop(token);
+
+      const res = await undoRoute.POST(new Request(`http://localhost/api/unsubscribe-undo/${token}`, { method: "POST" }), params(token));
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toContain(`/unsubscribe/${token}/undone`);
+      expect(await consentOf(b.id, shop, "EMAIL")).toBe(A.CONSENT_STATE.OPTED_IN);
+      const [last] = await audience.history(shop, b.id, 1);
+      expect(last).toMatchObject({ change: "OPT_IN", source: A.CONSENT_SOURCE.EMAIL_LINK, evidence: { undo: true } });
+    });
+
+    it("refuses Undo after 30 days, or when the stop did not come from the link (D3, Q4)", async () => {
+      const { b, sent } = await emailed();
+      const { unsubscribeService } = await import("@server/notifications/unsubscribe.service");
+      const token = linkOf(sent);
+      await unsubscribeService.stop(token);
+      const later = new Date(Date.now() + 31 * DAY_MS);
+      expect(await unsubscribeService.undo(token, later)).toBeNull();
+      expect(await consentOf(b.id, shop, "EMAIL")).toBe(A.CONSENT_STATE.STOPPED);
+
+      await audience.recordOptIn({ sender: shop, contactId: b.id, channel: A.CONSENT_CHANNEL.EMAIL, source: A.CONSENT_SOURCE.CHECKOUT_BOX, evidence: { orderId: `${stamp}-${++n}` } });
+      await audience.recordStop({ sender: shop, contactId: b.id, channel: A.CONSENT_CHANNEL.EMAIL, source: A.CONSENT_SOURCE.CHAT_KEYWORD, evidence: { messageId: `${stamp}-${++n}` } });
+      expect(await unsubscribeService.undo(token)).toBeNull();
+      expect(await consentOf(b.id, shop, "EMAIL")).toBe(A.CONSENT_STATE.STOPPED);
+    });
   });
 });

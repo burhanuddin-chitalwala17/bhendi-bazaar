@@ -104,6 +104,13 @@ export const ROUTE_RATE_LIMITS = {
   "POST /api/channels/instagram/deauthorize": { exempt: META_ACCOUNT_CALLBACK },
   "POST /api/channels/meta/data-deletion": { exempt: META_ACCOUNT_CALLBACK },
 
+  "POST /api/unsubscribe/[token]": {
+    exempt: "A mail provider's one-click unsubscribe from shared addresses; a refused one is a buyer still mailed. The signed token authenticates it.",
+  },
+  "GET /api/unsubscribe/[token]": { exempt: "Redirects to the unsubscribe page; reads and writes nothing." },
+  "POST /api/unsubscribe-undo/[token]": {
+    exempt: "The unsubscribe page's Undo; the signed token authenticates it and it writes one consent row at most.",
+  },
   "POST /api/webhooks/razorpay": {
     exempt: "Razorpay's signed webhook; a refused retry is a payment never recorded.",
   },

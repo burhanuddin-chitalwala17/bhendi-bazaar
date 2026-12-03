@@ -40,6 +40,11 @@ how-often rule is skipped on both. The email asks `marketingEmailService.admit`,
 `MarketingTouch` under the same lock. A WhatsApp accepted and never delivered was counted, so no email follows. The
 words come from the kind's owner, in `marketing-messages.ts`, rendered at each send.
 
+**Every marketing email carries a way out** (hub-marketing D3, Q4). `sendMarketingEmail` adds RFC 8058's headers and
+the footer from `unsubscribeService.linksFor`; the signed token (`unsubscribe-token.ts`) names sender and contact and
+never expires. A one-click POST or opening the page records a STOP for that sender's email only; Undo is honoured
+only while the latest email change is that link's stop, within 30 days.
+
 **What waits, and for how long** (notifications-core D3, D4, D7). A check is registered in `still-open.registry.ts`
 only, and every reader of open items (the bell route, the morning job) calls `registerStillOpenChecks()` first (Q10).
 The morning email is `notify.digest`, queued for the next 09:00 IST by the `emit` that writes a DIGEST row (Q12);

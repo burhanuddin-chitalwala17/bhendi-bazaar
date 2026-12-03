@@ -40,4 +40,17 @@ export const NOTIFICATIONS_COPY = {
     footer: "You get this at 9 am when something is waiting. Turn it off in",
     footerLink: "Notifications",
   },
+  /** hub-marketing ux.md: the marketing email's footer and the unsubscribe page. */
+  unsubscribe: {
+    title: "Unsubscribe",
+    logoAlt: (shop: string) => `${shop} logo`,
+    footer: (shop: string) => `You agreed to offers from ${shop}.`,
+    footerLink: "Unsubscribe",
+    mailSubject: "Unsubscribe",
+    stopped: (shop: string) => `You won't get offers from ${shop} by email any more.`,
+    stillOrders: "Orders and receipts still come by email.",
+    undo: "Undo",
+    undone: (shop: string) => `You'll get offers from ${shop} by email again.`,
+    invalid: (shop: string | null) => `This link isn't valid. Reply STOP to ${shop ?? "the shop"} on WhatsApp, or contact the shop.`,
+  },
 } as const;
