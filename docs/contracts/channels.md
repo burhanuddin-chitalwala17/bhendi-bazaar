@@ -290,7 +290,18 @@ Since bulk-publish unit 1 ([spec](../specs/bulk-publish/spec.md)) `bulkPublishSe
 answers **`BulkOverviewDTO`** (`server/channels/bulk-publish.types.ts`) for `amazon`, `flipkart` or `whatsapp`, or
 null when the channel was never connected: `connected`, **`BulkCountsDTO`** `{ there, ready, needsFix, leftOut }`
 (every product of the shop in exactly one; archived is left out, Q4), and **`BulkFixGroupDTO`** groups, largest
-first: `key`, `fix` (`BULK_FIX`), `fact` and `label` where it has one, `productIds`. No route yet.
+first: `key`, `fix` (`BULK_FIX`), `fact` and `label` where it has one, `productIds`.
+
+Since unit 2, a run (`bulkRunService`, D2, D3, Q6) is read and changed through four routes under
+`/api/org/[orgId]/channels/[channel]/bulk`: `GET` answers `{ overview, run }` (the run is the latest not set aside, or
+null); `POST` starts a run, or answers the one still suggesting or sending, as **`BulkRunDTO`**: `id`, `source`,
+`state` (`BULK_RUN_STATE`), `version`, `createsHere`, `suggested` and `progress` `{ done, of }`, and `items` of
+**`BulkRunItemDTO`** (`productId`, `name`, `action` `create|update`, `ticked`, `page` **`BulkPageDTO`**
+`{ mode, externalId, title, family, chosen }` or null, `fields`, `outcome` `BULK_OUTCOME`, `reason` `BULK_ITEM_REASON`).
+`GET|PATCH /bulk/[runId]` reads it or applies `bulkRunChangeSchema` (`src/lib/validation/schemas/bulk-publish.schema.ts`):
+`{ version, change }` with `change` a tick (`ticked`, and `productIds` or `action`), a page (`productId`, `mode`,
+`targetExternalId`) or `accept_all`; a stale `version` is 409. `POST /bulk/[runId]/send` takes `{ version }` and answers
+**`BulkSendResultDTO`** `{ refused: BULK_SEND_REFUSAL | null, stale, sending }`. Changes and Send need Channels.
 
 ## social-selling/meta-foundation (Meta's callbacks, the forget port)
 

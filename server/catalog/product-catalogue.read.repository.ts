@@ -32,7 +32,7 @@ export const productCatalogueRepository = {
     return await prisma.product.findMany({
       where: { orgId },
       select: {
-        id: true, archivedAt: true, description: true,
+        id: true, name: true, archivedAt: true, description: true, barcode: true, familyId: true, updatedAt: true,
         media: {
           where: { kind: "IMAGE" },
           // Gallery order, as a marketplace listing takes it (listing-plan D7), not WhatsApp's thumbnail-first.

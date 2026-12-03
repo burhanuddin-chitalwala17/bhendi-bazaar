@@ -465,6 +465,7 @@ model Product {
   channelListings  ChannelListing[]
   /// Each connected marketplace's listing as the shop means it (channel-listings D1).
   platformListings PlatformListing[]
+  bulkRunItems     BulkRunItem[]
 
   /// Up to five short points a marketplace shows first, and the product's barcode (EAN, UPC or
   /// ISBN), a strict field every marketplace shares (channel-listings Q6, parent Q28).
@@ -2668,15 +2669,16 @@ model ChannelConnection {
   /// Settling the number's existing WhatsApp catalogue (whatsapp-catalogue-import D1, D4): `SETTLE_STATE`.
   settleState          String?
 
-  listings         ChannelListing[]
-  locations        ChannelLocation[]
-  platformListings PlatformListing[]
-  metaEvents       MetaEvent[]
-  lanes            ConnectionLane[]
-  conversations    Conversation[]
+  listings          ChannelListing[]
+  locations         ChannelLocation[]
+  platformListings  PlatformListing[]
+  bulkRuns          BulkRun[]
+  metaEvents        MetaEvent[]
+  lanes             ConnectionLane[]
+  conversations     Conversation[]
   whatsappCatalogue WhatsAppCatalogue?
-  catalogueItems   CatalogueItem[]
-  catalogueBatches CatalogueBatch[]
+  catalogueItems    CatalogueItem[]
+  catalogueBatches  CatalogueBatch[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3259,6 +3261,62 @@ model PlatformListing {
   @@unique([connectionId, familyId])
   @@index([orgId, channel])
   @@index([publishState, nextCheckAt])
+}
+
+/// One sitting of "Put my range on a marketplace" (bulk-publish D3): the review the shop ticks, then the send.
+/// Each ticked product goes through marketplace-publish's own claim and send; this only records the choice and its outcome.
+model BulkRun {
+  id           String            @id @default(cuid())
+  orgId        String
+  channel      String
+  connectionId String
+  connection   ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  /// `BULK_RUN_STATE`: suggesting pages, reviewing, sending, done, or set aside by a newer run.
+  state           String
+  /// Bumped by every tick and page choice; Send names the one it saw, so what was reviewed is what is sent.
+  reviewedVersion Int       @default(0)
+  sentAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  items BulkRunItem[]
+
+  @@index([orgId, channel, createdAt])
+}
+
+/// One product in a bulk run (bulk-publish D3): ticked or not, made or changed, and what became of it.
+model BulkRunItem {
+  id        String  @id @default(cuid())
+  runId     String
+  run       BulkRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  ticked Boolean @default(true)
+  /// `BULK_ACTION`: a new listing, or changes to one already there.
+  action String
+
+  /// A change's listing version and fields as reviewed (marketplace-publish D3).
+  listingVersion Int?
+  fields         Json?
+  /// The product as reviewed: one saved since is not sent unseen (spec hazard).
+  productSeenAt  DateTime
+
+  /// A new listing's page (D2, Q2): `CREATE_MODE`, its page and title when found by barcode; null until suggested.
+  createMode       String?
+  targetExternalId String?
+  pageTitle        String?
+  /// The shop accepted the page choice, one by one or all at once.
+  pageChosen       Boolean @default(false)
+
+  /// `BULK_OUTCOME`: waiting until the send takes it.
+  outcome String  @default("waiting")
+  reason  String?
+
+  @@unique([runId, productId])
+  @@index([runId, outcome])
+  @@index([productId])
 }
 
 /// Which of a channel's categories a product type and kind list under

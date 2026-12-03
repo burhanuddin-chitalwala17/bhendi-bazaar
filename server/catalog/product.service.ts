@@ -211,7 +211,7 @@ export class ProductService {
     return await productCatalogueRepository.livePage(orgId, afterId, take);
   }
 
-  /** A shop's every product with its photos' sizes and description, for a channel's bulk counts (bulk-publish D1). */
+  /** A shop's every product with its photos' sizes and description, for a channel's bulk counts and runs (bulk-publish D1, D3). */
   async forBulk(orgId: string) {
     return await productCatalogueRepository.forBulk(orgId);
   }

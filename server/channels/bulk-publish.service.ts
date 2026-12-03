@@ -22,7 +22,8 @@ function readinessProblems(reasons: readonly NotReadyReason[] | undefined): Bulk
   });
 }
 
-async function marketplace(orgId: string, channel: MarketplaceChannel, connectionId: string) {
+/** Every product of the shop on one marketplace, counted and grouped; a run starts from its ready ones (D3). */
+export async function marketplacePlan(orgId: string, channel: MarketplaceChannel, connectionId: string) {
   const [products, listed, sent, notReady] = await Promise.all([
     productService.forBulk(orgId),
     channelListingReads.productIdsListedOn(connectionId),
@@ -58,11 +59,11 @@ export const bulkPublishService = {
     const connection = await channelConnectionRepository.find(orgId, source);
     if (!connection || connection.state === CONNECTION_STATE.DISCONNECTED) return null;
     const plan = isMarketplaceChannel(source)
-      ? await marketplace(orgId, source, connection.id)
+      ? await marketplacePlan(orgId, source, connection.id)
       : source === SOCIAL_PLATFORM.WHATSAPP
         ? await whatsapp(orgId, connection.id)
         : null;
     if (!plan) return null;
-    return { source, connected: connection.state === CONNECTION_STATE.CONNECTED, ...plan };
+    return { source, connected: connection.state === CONNECTION_STATE.CONNECTED, counts: plan.counts, groups: plan.groups };
   },
 };

@@ -49,3 +49,89 @@ export interface BulkOverviewDTO {
   /** Largest first. */
   groups: BulkFixGroupDTO[];
 }
+
+/** A bulk run's life (bulk-publish D3): pages suggested, reviewed and ticked, sent, then done; a newer run sets an unsent one aside. */
+export const BULK_RUN_STATE = {
+  SUGGESTING: "suggesting",
+  REVIEWING: "reviewing",
+  SENDING: "sending",
+  DONE: "done",
+  SUPERSEDED: "superseded",
+} as const;
+export type BulkRunState = (typeof BULK_RUN_STATE)[keyof typeof BULK_RUN_STATE];
+
+/** The review's two groups (R4): a new listing, or changes to one already there. */
+export const BULK_RUN_ACTION = { CREATE: "create", UPDATE: "update" } as const;
+export type BulkRunAction = (typeof BULK_RUN_ACTION)[keyof typeof BULK_RUN_ACTION];
+
+/** What the send did with one product; its result on the marketplace shows on its listing as it always does (R5). */
+export const BULK_OUTCOME = { WAITING: "waiting", QUEUED: "queued", SKIPPED: "skipped", REFUSED: "refused" } as const;
+export type BulkOutcome = (typeof BULK_OUTCOME)[keyof typeof BULK_OUTCOME];
+
+/** Why the send left a product. */
+export const BULK_ITEM_REASON = {
+  /** On the marketplace already, or on its way: never sent twice (R6). */
+  ALREADY_THERE: "already_there",
+  /** Saved since the review, or its listing moved: not sent unseen. */
+  CHANGED: "changed",
+  /** A send of its listing is still out. */
+  SENDING: "sending",
+  GONE: "gone",
+} as const;
+export type BulkItemReason = (typeof BULK_ITEM_REASON)[keyof typeof BULK_ITEM_REASON];
+
+/** Why Send sent nothing (ux.md Refused and Stale rows). */
+export const BULK_SEND_REFUSAL = {
+  NOTHING_TICKED: "nothing_ticked",
+  NOTHING_NEW: "nothing_new",
+  /** Products saved since the review; `stale` counts them. */
+  STALE: "stale",
+  /** The run moved since the screen read it (another tab ticked), or it is not under review. */
+  CHANGED: "changed",
+  PAGES_NOT_CHOSEN: "pages_not_chosen",
+  NOT_CONNECTED: "not_connected",
+} as const;
+export type BulkSendRefusal = (typeof BULK_SEND_REFUSAL)[keyof typeof BULK_SEND_REFUSAL];
+
+/** A new listing's page (R3, Q2): sell on a page found by barcode, or make a new one; a family's member goes as its family. */
+export interface BulkPageDTO {
+  mode: "offer" | "new";
+  externalId: string | null;
+  title: string | null;
+  family: boolean;
+  chosen: boolean;
+}
+
+export interface BulkRunItemDTO {
+  productId: string;
+  name: string;
+  action: BulkRunAction;
+  ticked: boolean;
+  /** Null until suggested, and for a change. */
+  page: BulkPageDTO | null;
+  /** The fields a change sends, as reviewed. */
+  fields: string[];
+  outcome: BulkOutcome;
+  reason: BulkItemReason | null;
+}
+
+export interface BulkRunDTO {
+  id: string;
+  source: ListingSource;
+  state: BulkRunState;
+  /** Named by every change and by Send. */
+  version: number;
+  /** False on a marketplace whose new products are made in its own seller hub (R8). */
+  createsHere: boolean;
+  suggested: { done: number; of: number };
+  /** Ticked products the send has taken, of those ticked (R5). */
+  progress: { done: number; of: number };
+  items: BulkRunItemDTO[];
+}
+
+export interface BulkSendResultDTO {
+  refused: BulkSendRefusal | null;
+  /** Products saved since the review, for "<n> changed since you reviewed". */
+  stale: number;
+  sending: number;
+}

@@ -28,6 +28,8 @@ import { channelOrdersService } from "./channel-orders.service";
 import { platformListingService } from "./platform-listing.service";
 import { listingPublishService } from "./listing-publish.service";
 import { checkListingsSpec, enqueueListingCheck, publishListingSpec } from "./listing-publish.job";
+import { bulkSendSpec, bulkSuggestSpec } from "./bulk-run.job";
+import { bulkRunService } from "./bulk-run.service";
 import { checkListingProblemsSpec } from "./listing-problems.job";
 import { channelCatalogueReader } from "./channel-catalogue.service";
 import { MARKETPLACE_CHANNELS } from "./channel-connection.types";
@@ -328,6 +330,26 @@ export const publishListingJob = registerJob({
     if (await lockedSkip("channels.publish-listing", jobId, payload.orgId)) return;
     const outcome = await listingPublishService.send(payload.listingId);
     console.log(`[jobs] channels.publish-listing ${jobId}: ${JSON.stringify({ listing: payload.listingId, ...outcome })}`);
+  },
+});
+
+/** A bulk run's page suggestions, a batch at a time (bulk-publish D2). A busy marketplace throws, so the queue retries. */
+export const bulkSuggestJob = registerJob({
+  ...bulkSuggestSpec,
+  handler: async ({ jobId, payload }) => {
+    if (await lockedSkip("channels.bulk-suggest", jobId, payload.orgId)) return;
+    const outcome = await bulkRunService.suggest(payload.runId);
+    console.log(`[jobs] channels.bulk-suggest ${jobId}: ${JSON.stringify({ run: payload.runId, ...outcome })}`);
+  },
+});
+
+/** A bulk run's send, a batch at a time through marketplace-publish's own claim (bulk-publish D3). */
+export const bulkSendJob = registerJob({
+  ...bulkSendSpec,
+  handler: async ({ jobId, payload }) => {
+    if (await lockedSkip("channels.bulk-send", jobId, payload.orgId)) return;
+    const outcome = await bulkRunService.advance(payload.runId);
+    console.log(`[jobs] channels.bulk-send ${jobId}: ${JSON.stringify({ run: payload.runId, ...outcome })}`);
   },
 });
 
