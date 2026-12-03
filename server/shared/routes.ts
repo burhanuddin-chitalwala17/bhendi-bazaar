@@ -124,6 +124,11 @@ export const ROUTES = {
       return `/org/${orgId}/customers${query ? `?${query}` : ""}`;
     },
     customerLists: (orgId: Id) => `/org/${orgId}/customers/lists`,
+    /** Customers → Campaigns (whatsapp-campaigns ux.md); `chip` is Drafts, Scheduled or Sent. */
+    customerCampaigns: (orgId: Id, chip?: string) => `/org/${orgId}/customers/campaigns${chip ? `?chip=${chip}` : ""}`,
+    newCampaign: (orgId: Id) => `/org/${orgId}/customers/campaigns/new`,
+    campaign: (orgId: Id, campaignId: Id) => `/org/${orgId}/customers/campaigns/${campaignId}`,
+    editCampaign: (orgId: Id, campaignId: Id) => `/org/${orgId}/customers/campaigns/${campaignId}/edit`,
     customerContact: (orgId: Id, contactId: Id, allHistory = false) => `/org/${orgId}/customers/contacts/${contactId}${allHistory ? "?history=all" : ""}`,
     inboxThread: (orgId: Id, conversationId: Id) => `/org/${orgId}/inbox/${conversationId}`,
     /** Yesterday's product questions still needing the shop (product-answers ux.md "Daily strip"). */

@@ -64,7 +64,8 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `whatsapp-send.repository.ts` | The one writer of `WhatsAppSend` |
 | `marketing-touch.repository.ts` | The one writer of `MarketingTouch` |
 | `campaign.types.ts` | A campaign's states, its draft, review and words (whatsapp-campaigns D1) |
-| `campaign.service.ts` | `list`, `get`, `create`, `edit`, `review`, `confirm`, `stop`, `cancel`, `sendLate`: a draft to a snapshot and its run job (D2, D3, Q13) |
+| `campaign.service.ts` | `list`, `get`, `create`, `edit`, `review`, `confirm`, `stop`, `cancel`, `sendLate`, `report`: a draft to a snapshot and its run job (D2, D3, Q13) |
 | `campaign-review.service.ts` | `evaluate`: the list read now, skips by reason, the estimate against the month (D2, Q5) |
+| `campaign-report.service.ts` | `of`: the report's figures from recipients and their sends (whatsapp-campaigns D5) |
 | `campaign-run.job.ts`, `campaign-run.service.ts` | `campaigns.run`'s spec and its run: late, claim, send, finish (D4) |
 | `campaign.repository.ts` | The one writer of `Campaign` and `CampaignRecipient` |

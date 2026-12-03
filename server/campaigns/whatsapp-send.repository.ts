@@ -67,6 +67,27 @@ export const whatsAppSendRepository = {
     return { sent: agg._count._all, costPaise: agg._sum.actualPaise ?? 0 };
   },
 
+  /** A source's sends by Meta's status and why they failed, with what Meta settled (whatsapp-campaigns D5). */
+  async statusesOf(orgId: string, sourceRef: string): Promise<Array<{ state: string; failReason: string | null; count: number; actualPaise: number }>> {
+    const rows = await prisma.whatsAppSend.groupBy({
+      by: ["state", "failReason"],
+      where: { orgId, sourceRef },
+      _count: { _all: true },
+      _sum: { actualPaise: true },
+    });
+    return rows.map((r) => ({ state: r.state, failReason: r.failReason, count: r._count._all, actualPaise: r._sum.actualPaise ?? 0 }));
+  },
+
+  /** Which of these sends have left HELD or SKIPPED: a held one Send held released (whatsapp-campaigns D5). */
+  async released(orgId: string, ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await prisma.whatsAppSend.findMany({
+      where: { orgId, id: { in: ids }, state: { notIn: [WA_SEND_STATE.HELD, WA_SEND_STATE.SKIPPED] } },
+      select: { id: true },
+    });
+    return new Set(rows.map((r) => r.id));
+  },
+
   async byKey(orgId: string, idempotencyKey: string, db: Db = prisma): Promise<WhatsAppSendRow | null> {
     return db.whatsAppSend.findUnique({ where: { orgId_idempotencyKey: { orgId, idempotencyKey } }, select: SELECT });
   },

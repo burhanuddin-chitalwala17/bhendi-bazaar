@@ -142,6 +142,21 @@ export const campaignRepository = {
     return true;
   },
 
+  /** The report's read (D5): recipients by state and reason, one grouped query on `(campaignId, state)`. */
+  async recipientCounts(campaignId: string): Promise<Array<{ state: string; reason: string | null; count: number }>> {
+    const rows = await prisma.campaignRecipient.groupBy({ by: ["state", "reason"], where: { campaignId }, _count: { _all: true } });
+    return rows.map((r) => ({ state: r.state, reason: r.reason, count: r._count._all }));
+  },
+
+  /** Recipients held at the limit, with their kept send (Q21c): Send held may have released it since. */
+  async heldSends(campaignId: string): Promise<Array<{ sendId: string; reason: string }>> {
+    const rows = await prisma.campaignRecipient.findMany({
+      where: { campaignId, state: RECIPIENT_STATE.SKIPPED, reason: { in: Object.values(HELD_REASON) }, sendId: { not: null } },
+      select: { sendId: true, reason: true },
+    });
+    return rows.flatMap((r) => (r.sendId && r.reason ? [{ sendId: r.sendId, reason: r.reason }] : []));
+  },
+
   async countRecipients(campaignId: string, db: Db = prisma): Promise<number> {
     return db.campaignRecipient.count({ where: { campaignId } });
   },

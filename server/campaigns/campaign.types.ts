@@ -14,6 +14,16 @@ export type CampaignState = (typeof CAMPAIGN_STATE)[keyof typeof CAMPAIGN_STATE]
 
 export const EDITABLE_STATES: readonly CampaignState[] = [CAMPAIGN_STATE.DRAFT, CAMPAIGN_STATE.SCHEDULED];
 
+/** The Campaigns tab's chips (ux.md): a late one waits with the scheduled, a stopped or cancelled one with the sent. */
+export const CAMPAIGN_CHIP = { DRAFTS: "drafts", SCHEDULED: "scheduled", SENT: "sent" } as const;
+export type CampaignChip = (typeof CAMPAIGN_CHIP)[keyof typeof CAMPAIGN_CHIP];
+export const isCampaignChip = (v: string | undefined): v is CampaignChip => Object.values(CAMPAIGN_CHIP).some((c) => c === v);
+export const CHIP_STATES: Record<CampaignChip, readonly CampaignState[]> = {
+  drafts: [CAMPAIGN_STATE.DRAFT],
+  scheduled: [CAMPAIGN_STATE.SCHEDULED, CAMPAIGN_STATE.LATE],
+  sent: [CAMPAIGN_STATE.SENDING, CAMPAIGN_STATE.STOPPED, CAMPAIGN_STATE.DONE, CAMPAIGN_STATE.CANCELLED],
+};
+
 /** One confirmed person's progress through the run (D1, D4); NOT_SENT is stopped before sending, never charged. */
 export const RECIPIENT_STATE = {
   PENDING: "PENDING",
@@ -90,6 +100,29 @@ export interface CampaignReviewDTO {
   overLimitPaise: number;
   wouldHold: number;
   connected: boolean;
+}
+
+/** A figure and the reasons behind it (R6, Q14). */
+export interface ReasonedCount {
+  total: number;
+  byReason: Record<string, number>;
+}
+
+/** The report (R6, D5, A3, A4): what went, what Meta said of it, what it cost. Button taps wait for the port (Q22). */
+export interface CampaignReportDTO {
+  confirmed: number;
+  /** Handed to WhatsApp, whatever Meta said after. */
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: ReasonedCount;
+  /** Skipped at send: stopped since, messaged too often since, or held at the limit. */
+  skipped: ReasonedCount;
+  /** Never sent and never charged: stopped, cancelled, or the confirmed count already reached. */
+  notSent: ReasonedCount;
+  pending: number;
+  /** What Meta has settled so far. */
+  costPaise: number;
 }
 
 /** What the shop confirms: the version it reviewed and the count on the button it tapped (Q3). */

@@ -9,6 +9,7 @@ export const AUDIENCE_COPY = {
   tabsLabel: "Customers",
   tabAudience: "Audience",
   tabLists: "Lists",
+  tabCampaigns: "Campaigns",
   figures: (whatsapp: number, email: number) => `${formatCount(whatsapp)} can get offers on WhatsApp · ${formatCount(email)} by email`,
   chipsLabel: "Show",
   chips: {

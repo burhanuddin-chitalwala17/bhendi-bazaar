@@ -2,6 +2,7 @@ import { productService } from "@server/catalog/product.service";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
+import { campaignReportService } from "./campaign-report.service";
 import { campaignReviewService } from "./campaign-review.service";
 import { campaignRepository, type CampaignRow } from "./campaign.repository";
 import { campaignRunSpec } from "./campaign-run.job";
@@ -14,6 +15,7 @@ import {
   NOT_SENT_REASON,
   type CampaignConfirmInput,
   type CampaignDraftInput,
+  type CampaignReportDTO,
   type CampaignDTO,
   type CampaignReviewDTO,
   type CampaignState,
@@ -81,6 +83,11 @@ export const campaignService = {
     const row = await campaignRepository.edit(orgId, id, version, await assertDraft(orgId, input));
     if (!row) throw new ConflictError(CAMPAIGN_COPY.changed);
     return dto(row);
+  },
+
+  /** The report (R6, D5): read from the recipients and their sends, so it is right at every point of the run. */
+  async report(orgId: string, id: string): Promise<CampaignReportDTO> {
+    return campaignReportService.of(await found(orgId, id));
   },
 
   /** The review sheet (R2): nothing is written. */

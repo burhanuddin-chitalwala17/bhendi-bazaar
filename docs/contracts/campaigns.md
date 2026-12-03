@@ -90,3 +90,9 @@ send id. Those left once the count is reached are NOT_SENT `CONFIRMED_REACHED`; 
 `campaignService.stop(orgId, id, actorId)` (SENDING only), `cancel` (DRAFT, SCHEDULED, LATE) and `sendLate` (LATE →
 SENDING, a new run) answer `CampaignDTO`, 409 otherwise. Routes `POST …/[id]/stop`, `…/[id]/cancel`, `…/[id]/resume`,
 no body.
+
+The report (unit 3, D5, Q22): `campaignService.report(orgId, id)` answers **`CampaignReportDTO`** (`confirmed`, `sent`,
+`delivered`, `read`, `failed`, `skipped`, `notSent` — the last three `{ total, byReason }` — `pending`, `costPaise`), read
+from recipients grouped by (state, reason) and the sends of `sourceRef` `campaign:<id>` grouped by (state, failReason).
+A send Meta failed stays in `sent` and counts in `failed`; `costPaise` is what Meta settled. `CAMPAIGN_CHIP` (drafts,
+scheduled, sent) and `CHIP_STATES` group the tab's chips.

@@ -41,6 +41,13 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "src/data-access-layer/org/campaigns.dal.ts": {
+    domains: ["audience", "campaigns", "catalog"],
+    why:
+      "The Campaigns pages' reads (whatsapp-campaigns unit 3): the shop's lists to pick from are audience's, and " +
+      "\"Stopped by Farida\" names a member, which catalog's org service holds. Each is one public read; a DAL composes " +
+      "what one page shows.",
+  },
   "server/notifications/order-update-plug.ts": {
     domains: ["audience", "campaigns", "catalog", "checkout"],
     why:
