@@ -19,3 +19,11 @@ export const catalogueReplaceSpec: JobSpec<CatalogueSyncPayload> = {
   group: (p) => p.orgId,
   retry: { limit: 8, delaySeconds: 60 },
 };
+
+/** One number's nightly full pass (whatsapp-catalogue D5), queued by the daily pass at its slot. */
+export const catalogueFullSpec: JobSpec<CatalogueSyncPayload> = {
+  type: "channels.catalogue-full",
+  schema: payload,
+  group: (p) => p.orgId,
+  retry: { limit: 8, delaySeconds: 60 },
+};

@@ -19,6 +19,8 @@ import {
   type PriceContext,
 } from "@server/promotions/price-context";
 import { DomainError } from "@server/shared/domain-error";
+import { catalogueDirty } from "@server/shared/jobs/catalogue-dirty.job";
+import { prisma } from "@server/shared/prisma";
 
 /** One product as an automatic answer reads it (product-answers D3): price is the list price in paise; offers are promotions'. */
 export interface AnswerProductFacts {
@@ -174,6 +176,7 @@ export class ProductService {
   /** Put copied photos on a product, appended or replacing its images (product-merge D6). */
   async setImages(productId: string, orgId: string, refs: string[], mode: "append" | "replace") {
     await adminProductsRepository.setImages(productId, orgId, refs, mode);
+    await catalogueDirty(prisma, [orgId]);
   }
 
   /** What filling from a marketplace and its card read of a product (marketplace-facts D5, D6). Null when not this org's. */
@@ -211,6 +214,10 @@ export class ProductService {
   /** A shop's every product with its photos' sizes and description, for a channel's bulk counts (bulk-publish D1). */
   async forBulk(orgId: string) {
     return await productCatalogueRepository.forBulk(orgId);
+  }
+
+  async orgsOf(productIds: readonly string[]): Promise<string[]> {
+    return await productCatalogueRepository.orgsOf(productIds);
   }
 
   /** What each product's marketplace listings are computed from (channel-listings D3), archived included. */

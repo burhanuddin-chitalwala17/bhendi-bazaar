@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import { CONNECTION_STATE } from "../channel-connection.types";
 
 /**
  * The one writer of `WhatsAppCatalogue`, `CatalogueItem` and `CatalogueBatch` (Invariant 5): the
@@ -62,6 +63,27 @@ export const catalogueRepository = {
     await prisma.catalogueBatch.updateMany({ where: { connectionId, state: CATALOGUE_BATCH_STATE.SENDING }, data: { state: CATALOGUE_BATCH_STATE.DONE, finishedAt: now } });
   },
 
+  /**
+   * The live catalogues of connected numbers, the shop's or (null) every shop's: what a change marks
+   * out of step (D3) and what the nightly pass walks (D5). One indexed read.
+   */
+  async liveIn(orgId: string | null): Promise<Array<{ connectionId: string; orgId: string }>> {
+    const rows = await prisma.whatsAppCatalogue.findMany({
+      where: { state: CATALOGUE_STATE.LIVE, connection: { state: CONNECTION_STATE.CONNECTED, ...(orgId ? { orgId } : {}) } },
+      select: { connectionId: true, connection: { select: { orgId: true } } },
+    });
+    return rows.map((row) => ({ connectionId: row.connectionId, orgId: row.connection.orgId }));
+  },
+
+  /** Whether a nightly pass finished for the connection since `since` (D5). */
+  async fullSince(connectionId: string, since: Date): Promise<boolean> {
+    const row = await prisma.catalogueBatch.findFirst({
+      where: { connectionId, kind: CATALOGUE_BATCH_KIND.FULL, state: CATALOGUE_BATCH_STATE.DONE, finishedAt: { gte: since } },
+      select: { id: true },
+    });
+    return row !== null;
+  },
+
   /** Which of these connections have no catalogue yet, for the daily ask (connect-whatsapp Q31). */
   async withoutCatalogue(connectionIds: readonly string[]): Promise<string[]> {
     if (connectionIds.length === 0) return [];
@@ -111,10 +133,10 @@ export const catalogueRepository = {
   },
 
   /** The batch and its items Pending in one transaction, before Meta is asked: a crash leaves them to send again. */
-  async openBatch(connectionId: string, kind: CatalogueBatchKind, items: readonly PlannedItem[]): Promise<string> {
+  async openBatch(connectionId: string, kind: CatalogueBatchKind, items: readonly PlannedItem[], untracked = 0): Promise<string> {
     return await prisma.$transaction(async (tx) => {
       const batch = await tx.catalogueBatch.create({
-        data: { connectionId, kind, state: CATALOGUE_BATCH_STATE.SENDING, itemCount: items.length },
+        data: { connectionId, kind, state: CATALOGUE_BATCH_STATE.SENDING, itemCount: items.length + untracked },
         select: { id: true },
       });
       // One statement for up to 3,000 rows: a row each would outlast the transaction's timeout.

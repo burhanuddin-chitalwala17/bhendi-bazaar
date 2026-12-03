@@ -10,7 +10,8 @@ import { whatsappConnection } from "./whatsapp-connection.service";
 import { whatsappSetup } from "./whatsapp-setup.service";
 import { whatsappSetupSpec } from "./whatsapp-setup.job";
 import { whatsappCatalogue } from "./whatsapp-catalogue/catalogue-sync.service";
-import { catalogueReplaceSpec, catalogueSyncSpec } from "./whatsapp-catalogue/catalogue-sync.job";
+import { catalogueFullSpec, catalogueReplaceSpec, catalogueSyncSpec } from "./whatsapp-catalogue/catalogue-sync.job";
+import { catalogueDirtySpec } from "@server/shared/jobs/catalogue-dirty.job";
 import { catalogueBeginSpec, submitStartersSpec } from "@server/shared/jobs/whatsapp-handoff.job";
 import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionService } from "./channel-connection.service";
@@ -145,6 +146,10 @@ export const channelsMaintainJob = registerJob({
         return 0;
       });
     if (looked > 0) console.log(`[jobs] channels.maintain ${jobId}: templates looked at for ${looked}`);
+    // Each live catalogue's full pass tonight, at its own minute (whatsapp-catalogue D5).
+    await whatsappCatalogue.scheduleFull().catch((error: unknown) => {
+      console.error(`[channels] catalogue full pass not queued: ${error instanceof Error ? error.name : "error"}`);
+    });
     // Stock sync's daily check, and a restart of the order check if its chain stopped (inventory-sync Q23).
     await enqueue(prisma, checkStockSpec, {});
     await enqueueLater(prisma, checkOrdersSpec, {}, { afterSeconds: 0, onePerSeconds: ORDERS_CHECK_EVERY_SECONDS });
@@ -231,6 +236,24 @@ export const catalogueReplaceJob = registerJob({
   },
 });
 
+/** One number's nightly full pass (whatsapp-catalogue D5). A sync holding the lane throws, so the queue tries again. */
+export const catalogueFullJob = registerJob({
+  ...catalogueFullSpec,
+  handler: async ({ jobId, payload }) => {
+    const outcome = await whatsappCatalogue.full(payload.connectionId);
+    console.log(`[jobs] channels.catalogue-full ${jobId}: ${JSON.stringify({ connection: payload.connectionId, ...outcome })}`);
+  },
+});
+
+/** A shop's products or offers changed: a sync for each of its live catalogues (whatsapp-catalogue D3). */
+export const catalogueDirtyJob = registerJob({
+  ...catalogueDirtySpec,
+  handler: async ({ jobId, payload }) => {
+    const queued = await whatsappCatalogue.dirty(payload.orgId);
+    if (queued > 0) console.log(`[jobs] social.catalogue-dirty ${jobId}: ${queued} catalogues to sync`);
+  },
+});
+
 /** A settled listing's photos onto its product (product-merge D6). A photo that fails is counted, not retried here. */
 export const listingPhotosJob = registerJob({
   ...listingPhotosSpec,
@@ -260,6 +283,8 @@ export const stockChangedJob = registerJob({
   ...stockChangedSpec,
   handler: async ({ jobId, payload }) => {
     const queued = await channelStockService.pushChanged(payload.products);
+    // The WhatsApp catalogue shows the buy button's stock answer (whatsapp-catalogue D3).
+    await whatsappCatalogue.stockMoved(payload.products.map((p) => p.productId));
     if (queued > 0) console.log(`[jobs] channels.stock-changed ${jobId}: ${queued} of ${payload.products.length} products to push`);
   },
 });

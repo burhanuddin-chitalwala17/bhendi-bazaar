@@ -12,6 +12,12 @@ const CATALOGUES = z.object({ data: z.array(z.object({ id, name: z.string().opti
 const COUNT = z.object({ product_count: z.number().optional() }).passthrough();
 const OWNER = z.object({ owner_business_info: z.object({ id }).passthrough().optional() }).passthrough();
 const CREATED = z.object({ id }).passthrough();
+const RETAILER_IDS = z
+  .object({
+    data: z.array(z.object({ retailer_id: z.string().optional() }).passthrough()),
+    paging: z.object({ cursors: z.object({ after: z.string().optional() }).passthrough().optional(), next: z.string().optional() }).passthrough().optional(),
+  })
+  .passthrough();
 const HANDLES = z.object({ handles: z.array(z.string()) }).passthrough();
 const STATUS = z
   .object({
@@ -106,6 +112,28 @@ export function whatsappCatalogueApi(graph: GraphClient = createGraphClient()) {
         },
         OK,
       );
+    },
+
+    /** Every retailer id the catalogue holds, ours or not, for the nightly pass (D5). */
+    async retailerIds(token: string, catalogueId: string): Promise<string[]> {
+      const ids: string[] = [];
+      let after: string | undefined;
+      for (;;) {
+        const { data } = await graph.call(
+          {
+            host: "facebook",
+            method: "GET",
+            path: `/${path(catalogueId)}/products`,
+            step: "wa.catalogue-items",
+            token,
+            query: { fields: "retailer_id", limit: 1000, after },
+          },
+          RETAILER_IDS,
+        );
+        for (const item of data.data) if (item.retailer_id) ids.push(item.retailer_id);
+        after = data.paging?.next ? data.paging.cursors?.after : undefined;
+        if (!after || data.data.length === 0) return ids;
+      }
     },
 
     /** Upserts and deletes keyed by retailer id, which Meta applies idempotently: a lost answer is resent safely. */

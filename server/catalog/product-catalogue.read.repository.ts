@@ -43,4 +43,11 @@ export const productCatalogueRepository = {
       orderBy: { id: "asc" },
     });
   },
+
+  /** The shops these products belong to, archived or not, for a stock change's catalogue mark (whatsapp-catalogue D3). */
+  async orgsOf(productIds: readonly string[]): Promise<string[]> {
+    if (productIds.length === 0) return [];
+    const rows = await prisma.product.findMany({ where: { id: { in: [...productIds] } }, select: { orgId: true }, distinct: ["orgId"] });
+    return rows.map((row) => row.orgId);
+  },
 };

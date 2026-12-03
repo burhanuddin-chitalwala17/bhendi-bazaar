@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import { catalogueDirty } from "@server/shared/jobs/catalogue-dirty.job";
 import { recordAdminActions } from "@server/shared/audit/audit.service";
 import type { CreateLogInput } from "@server/shared/audit/audit.types";
 import { lockedAmong } from "@server/bidding/bidding-lock";
@@ -78,6 +79,7 @@ export const productBulkService = {
     await recordAdminActions(
       auditEntries(actor, action, changed.map((row) => ({ id: row.id, orgId: row.orgId, metadata: { changes: [{ field: "price", before: row.before, after: row.after }] } }))),
     );
+    await catalogueDirty(prisma, changed.map((row) => row.orgId));
     return { action: BULK_ACTION.PRICE, updated: changed.length, skipped, conflicts: [] };
   },
 
@@ -151,6 +153,7 @@ export const productBulkService = {
       ...notFound(productIds, new Set(rows.map((row) => row.id))),
     ];
     await recordAdminActions(auditEntries(actor, PRODUCT_AUDIT_ACTION.ARCHIVED, changed.map((row) => ({ id: row.id, orgId: row.orgId, metadata: { name: row.name } }))));
+    await catalogueDirty(prisma, changed.map((row) => row.orgId));
     return { action: BULK_ACTION.ARCHIVE, updated: changed.length, skipped, conflicts: [] };
   },
 

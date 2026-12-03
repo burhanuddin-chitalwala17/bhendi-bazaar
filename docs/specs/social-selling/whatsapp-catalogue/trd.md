@@ -36,7 +36,7 @@ repairs anything missed. The shop never edits the catalogue; it fixes products.
   `SENT`, and deletes items for products no longer live.
 - **D3 — Triggers.** A shared job spec `social.catalogue-dirty(orgId)` that catalog (product save,
   archive, photo change), promotions (offer start/end) and the stock-changed job enqueue with
-  `enqueueLater(afterSeconds 0, onePerSeconds 600, slot org)`; it marks the org dirty and starts one
+  `enqueueLater` one per shop per slot, run when the slot closes (timings in [Q18](decisions.md)); it marks the org dirty and starts one
   sync job per window. A shop without WhatsApp connected ends the job at once (one indexed read).
 - **D4 — Sync (A-D8, A-D9).** `channels.catalogue-sync` under the connection's `catalogue` lane:
   reads the shop's live products in pages of 500 with their prices and photos, builds items,
@@ -45,7 +45,7 @@ repairs anything missed. The shop never edits the catalogue; it fixes products.
   until done; per-item errors become `REFUSED` with Meta's reason; the rest `SENT`. Photos go as a
   public JPEG rendition where WhatsApp refuses WebP (`listing-photos-out.ts` rule).
 - **D5 — Nightly full pass (Q4).** `channels.catalogue-full` per connection once a day,
-  self-rescheduling, spread across the night by a hash of the connection id: reads WhatsApp's items,
+  queued by the daily pass ([Q19](decisions.md)), spread across the night by a hash of the connection id: reads WhatsApp's items,
   deletes any we did not make or no longer list, and resends everything whose hash is unknown.
 - **D6 — Create and attach (Q5).** On `channels.catalogue-begin`: use the settled catalogue or
   create one in the shop's business account, attach it to the number, switch catalogue and cart

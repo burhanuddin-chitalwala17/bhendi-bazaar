@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { productService } from "@server/catalog/product.service";
 import { loadPriceContext, resolveProductPrice } from "@server/promotions/price-context";
@@ -17,7 +17,8 @@ import { marketplacePhotoUrls } from "../listing-photos-out";
 import { MetaError } from "../providers/meta/errors";
 import { whatsappCatalogueApi, type CatalogueRequest, type WhatsAppCatalogueApi } from "../providers/meta/whatsapp-catalogue";
 import { SOCIAL_ERROR } from "../social/types";
-import { catalogueSyncSpec } from "./catalogue-sync.job";
+import { catalogueDirty } from "@server/shared/jobs/catalogue-dirty.job";
+import { catalogueFullSpec, catalogueSyncSpec } from "./catalogue-sync.job";
 import {
   CATALOGUE_BATCH_KIND,
   CATALOGUE_ITEM_STATE,
@@ -82,7 +83,24 @@ function onMeta(listings: ReadonlyArray<{ id: string; sku: string; productId: st
   return listings.map(({ id, sku, productId }) => ({ productId: productId ?? `listing:${id}`, retailerId: sku }));
 }
 
-type Planned = PlannedItem & { request: CatalogueRequest };
+/** `tracked` false: an item on WhatsApp that is no product of ours, deleted with no row kept (D5). */
+type Planned = PlannedItem & { request: CatalogueRequest; tracked: boolean };
+
+/** The nightly pass falls between 01:00 and 05:00 in India (19:30–23:30 UTC), each number at its own minute (D5). */
+const NIGHT_START_UTC_MINUTES = 19 * 60 + 30;
+const NIGHT_SECONDS = 4 * 3_600;
+const DAY_SECONDS = 86_400;
+/** Longer than the night's window, shorter than a day. */
+const FULL_AGAIN_AFTER_MS = 12 * 3_600_000;
+
+/** Seconds from `now` to the number's next slot in the night, spread by a hash of its id. */
+export function untilNightSlot(connectionId: string, now: Date): number {
+  const offset = createHash("sha256").update(connectionId).digest().readUInt32BE(0) % NIGHT_SECONDS;
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  let at = midnight + (NIGHT_START_UTC_MINUTES * 60 + offset) * 1_000;
+  if (at <= now.getTime()) at += DAY_SECONDS * 1_000;
+  return Math.ceil((at - now.getTime()) / 1_000);
+}
 
 /** At most one waiting sync per number a minute. */
 async function requestSync(orgId: string, connectionId: string, afterSeconds: number): Promise<void> {
@@ -151,7 +169,7 @@ export function whatsappCatalogueService(
   }
 
   /** What the live read says each item should be, against what we last put in WhatsApp. */
-  async function plan(shop: { id: string; orgId: string }, now: Date, renew: () => Promise<void>) {
+  async function plan(shop: { id: string; orgId: string }, now: Date, renew: () => Promise<void>, full: boolean) {
     const origin = appUrl();
     const planned: Planned[] = [];
     const leftOut: Array<{ productId: string; reason: string }> = [];
@@ -170,10 +188,11 @@ export function whatsappCatalogueService(
         const retailerId = row?.retailerId ?? productId;
         if (verdict.kind === "item") {
           const hash = catalogueItemHash(verdict.item);
-          if (row?.state === CATALOGUE_ITEM_STATE.SENT && row.contentHash === hash) continue;
-          planned.push({ productId, retailerId, op: CATALOGUE_OP.UPSERT, contentHash: hash, leftOut: null, request: { method: "UPDATE", data: { ...verdict.item, id: retailerId } } });
+          // The nightly pass resends every item, so a field edited in the Business app is put back (Q4).
+          if (!full && row?.state === CATALOGUE_ITEM_STATE.SENT && row.contentHash === hash) continue;
+          planned.push({ productId, retailerId, op: CATALOGUE_OP.UPSERT, contentHash: hash, leftOut: null, request: { method: "UPDATE", data: { ...verdict.item, id: retailerId } }, tracked: true });
         } else if (row && MAY_BE_ON_META.has(row.state)) {
-          planned.push({ productId, retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: verdict.reason, request: { method: "DELETE", data: { id: retailerId } } });
+          planned.push({ productId, retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: verdict.reason, request: { method: "DELETE", data: { id: retailerId } }, tracked: true });
         } else if (row?.state !== CATALOGUE_ITEM_STATE.LEFT_OUT || row.reasonCode !== verdict.reason) {
           leftOut.push({ productId, reason: verdict.reason });
         }
@@ -183,7 +202,7 @@ export function whatsappCatalogueService(
     // Archived, or the shop withdrawn: off WhatsApp (spec R3).
     const gone = await catalogueRepository.itemsNotIn(shop.id, seen);
     for (const row of gone.filter((r) => MAY_BE_ON_META.has(r.state))) {
-      planned.push({ productId: row.productId, retailerId: row.retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: null, request: { method: "DELETE", data: { id: row.retailerId } } });
+      planned.push({ productId: row.productId, retailerId: row.retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: null, request: { method: "DELETE", data: { id: row.retailerId } }, tracked: true });
     }
     return { planned, leftOut, forget: gone.filter((r) => r.state === CATALOGUE_ITEM_STATE.LEFT_OUT).map((r) => r.productId) };
   }
@@ -205,14 +224,24 @@ export function whatsappCatalogueService(
       for (const open of await catalogueRepository.polling(shop.id)) {
         if (open.metaHandle) await settle(shop.token, catalogue.catalogueId, open.id, open.metaHandle, now);
       }
-      const { planned, leftOut, forget } = await plan(shop, now, renew);
+      const full = kind === CATALOGUE_BATCH_KIND.FULL;
+      const { planned, leftOut, forget } = await plan(shop, now, renew, full);
+      if (full) {
+        // Anything WhatsApp holds that this pass does not send is not one of the shop's live items (Q4, spec A4).
+        const ours = new Set(planned.map((p) => p.retailerId));
+        for (const retailerId of new Set(await api.retailerIds(shop.token, catalogue.catalogueId))) {
+          if (ours.has(retailerId)) continue;
+          planned.push({ productId: retailerId, retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: null, request: { method: "DELETE", data: { id: retailerId } }, tracked: false });
+        }
+      }
       await catalogueRepository.markLeftOut(shop.id, leftOut);
       await catalogueRepository.forget(shop.id, forget);
       let refused = 0;
       for (let start = 0; start < planned.length; start += BATCH_MAX) {
         const chunk = planned.slice(start, start + BATCH_MAX);
         await renew();
-        const batchId = await catalogueRepository.openBatch(shop.id, kind, chunk);
+        const tracked = chunk.filter((p) => p.tracked);
+        const batchId = await catalogueRepository.openBatch(shop.id, kind, tracked, chunk.length - tracked.length);
         let handle: string;
         try {
           handle = await api.send(shop.token, catalogue.catalogueId, chunk.map((p) => p.request));
@@ -338,6 +367,56 @@ export function whatsappCatalogueService(
     },
 
     requestSync,
+
+    /**
+     * `channels.catalogue-full` (D5): every item sent again and anything else on WhatsApp deleted.
+     * A sync holding the lane throws, so the queue tries again a minute on.
+     */
+    async full(connectionId: string, now = new Date()): Promise<SyncOutcome> {
+      // A second job for the same night (two daily passes a UTC day apart) finds tonight's done.
+      if (await catalogueRepository.fullSince(connectionId, new Date(now.getTime() - FULL_AGAIN_AFTER_MS))) return { kind: "synced", sent: 0, refused: 0, leftOut: 0, removed: 0 };
+      let outcome: SyncOutcome;
+      try {
+        outcome = await sync(connectionId, CATALOGUE_BATCH_KIND.FULL, now);
+      } catch (error) {
+        if (error instanceof StillRunning || error instanceof LeaseLost) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-batch-running");
+        throw error;
+      }
+      if (outcome.kind === "busy") throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-busy");
+      return outcome;
+    },
+
+    /**
+     * `social.catalogue-dirty` (D3): a sync for each live catalogue of the shop, or of every shop.
+     * Queued plainly, not in a slot: the dirty job is already one per window, and a sync already
+     * running answers busy and asks again.
+     */
+    async dirty(orgId: string | null): Promise<number> {
+      const rows = await catalogueRepository.liveIn(orgId);
+      for (const row of rows) await enqueue(prisma, catalogueSyncSpec, { orgId: row.orgId, connectionId: row.connectionId });
+      return rows.length;
+    },
+
+    /** A stock change marks the catalogues of the shops whose products moved (D3). */
+    async stockMoved(productIds: readonly string[]): Promise<void> {
+      await catalogueDirty(prisma, await productService.orgsOf(productIds));
+    },
+
+    /** The daily pass queues each live catalogue's nightly full pass at its own slot, once a day (D5, Q19). */
+    async scheduleFull(now = new Date()): Promise<number> {
+      const rows = await catalogueRepository.liveIn(null);
+      for (const row of rows) {
+        const afterSeconds = untilNightSlot(row.connectionId, now);
+        // Keyed by the night it runs, so a daily pass on either side of midnight UTC never skips a night.
+        const night = new Date(now.getTime() + afterSeconds * 1_000).toISOString().slice(0, 10);
+        await enqueueLater(prisma, catalogueFullSpec, { orgId: row.orgId, connectionId: row.connectionId }, {
+          afterSeconds,
+          onePerSeconds: DAY_SECONDS,
+          slot: `${row.connectionId}:${night}`,
+        });
+      }
+      return rows.length;
+    },
 
     /** The daily pass's backstop (connect-whatsapp Q31): a connected number with no catalogue is asked to begin. */
     async askMissing(rows: ReadonlyArray<{ id: string; orgId: string }>): Promise<number> {

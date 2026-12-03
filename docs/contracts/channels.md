@@ -87,6 +87,10 @@ token and no number (`CONNECTION_ERROR.setup_failed`). On Connected it queues tw
 WhatsApp catalogue). A connection turning Needs reconnecting emits the hub's `connection-needs-you`
 with facts `{ connectionId, platform, reason }`; it stays open while the connection still needs reconnecting.
 
+`social.catalogue-dirty` (`server/shared/jobs/catalogue-dirty.job.ts`, `{ orgId: string | null }`, null = every shop):
+queued by catalog, promotions and bidding through `catalogueDirty` / `catalogueDirtyAt`, handled by the WhatsApp
+catalogue, which queues a sync per live catalogue (whatsapp-catalogue D3, Q18).
+
 `CONNECT_RESULT` is a closed set (connected, cancelled, expired, other_session, other_shop,
 different_account, unreachable, full, unavailable, and since connect-instagram unit 1 personal); a client renders each with ux.md's copy and
 nothing else. Google and Meta still turn on and off through `PUT /api/org/[orgId]/channels` above; since channel-connectors that schema accepts only `google` and `meta`, because a marketplace is on only by connecting it (D11).

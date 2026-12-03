@@ -13,6 +13,7 @@
 
 import { randomBytes } from "node:crypto";
 import { prisma } from "@server/shared/prisma";
+import { catalogueDirty, catalogueDirtyAt } from "@server/shared/jobs/catalogue-dirty.job";
 import { rupeesToPaise } from "@server/shared/money";
 import { biddingRepository } from "@server/bidding/bidding.repository";
 import { allowedBidRangePaise, biddingPhase } from "@server/bidding/bidding-window";
@@ -125,6 +126,10 @@ export class BiddingService {
           );
         }
 
+        // The WhatsApp catalogue lists a held item as out of stock, from its start and again from its end (whatsapp-catalogue D3).
+        await catalogueDirty(tx, [orgId]);
+        await catalogueDirtyAt(tx, orgId, input.startAt);
+        await catalogueDirtyAt(tx, orgId, input.endAt);
         return await biddingRepository.create(
           {
             orgId,
@@ -167,6 +172,7 @@ export class BiddingService {
         "This event is no longer open, so it cannot be cancelled"
       );
     }
+    await catalogueDirty(prisma, [orgId]);
   }
 
   /** What the public page renders — amounts and counts, never a bidder (spec R16). */

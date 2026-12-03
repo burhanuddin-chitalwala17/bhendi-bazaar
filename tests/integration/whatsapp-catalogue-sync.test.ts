@@ -6,6 +6,7 @@
 import "dotenv/config";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { MetaError } from "@server/channels/providers/meta/errors";
 
 const RUN = Date.now();
 const WABA = `31${RUN}`;
@@ -301,5 +302,147 @@ describe.skipIf(!isDisposableDb)("WhatsApp catalogue begin and sync (local db)",
     expect(await catalogue.askMissing([{ id: connectionId, orgId }])).toBe(1);
     await catalogue.begin(connectionId);
     expect(await catalogue.askMissing([{ id: connectionId, orgId }])).toBe(0);
+  });
+
+  async function jobs(type: string, key: "orgId" | "connectionId" = "orgId", value = orgId) {
+    const { prisma } = await import("@server/shared/prisma");
+    const rows = await prisma.$queryRaw<Array<{ ms: number; payload: Record<string, unknown> }>>`
+      SELECT (extract(epoch FROM start_after) * 1000)::float8 AS ms, data->'payload' AS payload FROM pgboss.job WHERE data->>'type' = ${type} AND data->'payload'->>${key} = ${value}`;
+    return rows.map((row) => ({ ...row, start_after: new Date(row.ms) }));
+  }
+
+  it("fifty changes in a window queue one mark, run when the window has closed (spec A2, D3, Q18)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { catalogueDirty, CATALOGUE_DIRTY_WINDOW_SECONDS } = await import("@server/shared/jobs/catalogue-dirty.job");
+    const before = Date.now();
+    for (let i = 0; i < 50; i++) await catalogueDirty(prisma, [orgId]);
+    const queued = await jobs("social.catalogue-dirty");
+    // Two only when the loop crossed a window's edge, which is the slot doing its job.
+    expect(queued.length).toBeGreaterThanOrEqual(1);
+    expect(queued.length).toBeLessThanOrEqual(2);
+    expect(queued[0].start_after.getTime()).toBeGreaterThanOrEqual(before + (CATALOGUE_DIRTY_WINDOW_SECONDS - 5) * 1_000);
+  });
+
+  it("an archive and a photo change mark the shop's catalogue, and a stock move marks its shop (spec A2, D3)", async () => {
+    const product = await aProduct();
+    const { productsService } = await import("@server/catalog/admin.product.service");
+    await productsService.archiveProduct(product, { orgId, userId: fixtures.userId });
+    expect(await jobs("social.catalogue-dirty")).toHaveLength(1);
+    const { prisma } = await import("@server/shared/prisma");
+    await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'social.catalogue-dirty' AND data->'payload'->>'orgId' = ${orgId}`;
+    const { productService } = await import("@server/catalog/product.service");
+    await productService.setImages(product, orgId, [], "append");
+    expect(await jobs("social.catalogue-dirty")).toHaveLength(1);
+    await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'social.catalogue-dirty' AND data->'payload'->>'orgId' = ${orgId}`;
+    await (await service(meta())).stockMoved([product]);
+    expect(await jobs("social.catalogue-dirty")).toHaveLength(1);
+  });
+
+  it("an offer's start and end are marked at their times; a past time is not (spec A2, R4)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { catalogueDirtyAt } = await import("@server/shared/jobs/catalogue-dirty.job");
+    const now = new Date();
+    const starts = new Date(now.getTime() + 3_600_000);
+    await catalogueDirtyAt(prisma, orgId, starts, now);
+    await catalogueDirtyAt(prisma, orgId, new Date(now.getTime() - 1_000), now);
+    const queued = await jobs("social.catalogue-dirty");
+    expect(queued.map((j) => j.start_after.getTime())).toEqual([starts.getTime()]);
+  });
+
+  it("a bulk price change marks the shop's catalogue (spec A2, D3)", async () => {
+    const product = await aProduct();
+    const { productBulkService } = await import("@server/catalog/product-bulk.service");
+    const result = await productBulkService.setPrice({ kind: "org", orgId, userId: fixtures.userId }, [product], { mode: "set", pricePaise: 59_900 });
+    expect(result.updated).toBe(1);
+    expect(await jobs("social.catalogue-dirty")).toHaveLength(1);
+  });
+
+  it("a shop's offer marks its catalogue now and again when it ends (spec A2, R4)", async () => {
+    const product = await aProduct();
+    const { adminPromotionService } = await import("@server/promotions/admin.promotion.service");
+    const { prisma } = await import("@server/shared/prisma");
+    const endsAt = new Date(Date.now() + 48 * 3_600_000);
+    const offer = await adminPromotionService.create(
+      { label: "Sale", trigger: "AUTOMATIC", valueType: "PERCENT", percent: 10, startsAt: new Date(Date.now() - 60_000), endsAt, isActive: true, showOnStorefront: false, categoryIds: [], productIds: [product] } as never,
+      { scope: "ORG", orgId },
+    );
+    try {
+      const times = (await jobs("social.catalogue-dirty")).map((j) => j.start_after.getTime()).sort((a, b) => a - b);
+      expect(times).toHaveLength(2);
+      expect(times[1]).toBe(endsAt.getTime());
+    } finally {
+      await prisma.promotionTarget.deleteMany({ where: { promotionId: offer.id } });
+      await prisma.promotion.delete({ where: { id: offer.id } });
+    }
+  });
+
+  it("a mark queues one sync per live catalogue of the shop, none for a shop without one, and every shop's for a platform offer (D3)", async () => {
+    const catalogue = await service(meta());
+    expect(await catalogue.dirty(orgId)).toBe(0);
+    await begun(meta());
+    const { prisma } = await import("@server/shared/prisma");
+    await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'channels.catalogue-sync' AND data->'payload'->>'orgId' = ${orgId}`;
+    expect(await catalogue.dirty(orgId)).toBe(1);
+    expect(await jobs("channels.catalogue-sync")).toHaveLength(1);
+    expect(await catalogue.dirty(null)).toBeGreaterThanOrEqual(1);
+    expect(await jobs("channels.catalogue-sync")).toHaveLength(2);
+    await prisma.channelConnection.update({ where: { id: connectionId }, data: { state: "DISCONNECTED", accessToken: null } });
+    expect(await catalogue.dirty(orgId)).toBe(0);
+  });
+
+  it("the nightly pass resends every item and deletes what is not one of the shop's live items (spec A4, D5)", async () => {
+    const kept = await aProduct();
+    const bare = await aProduct({ description: " " });
+    const t = meta({ "/products?": { status: 200, body: { data: [{ retailer_id: kept }, { retailer_id: "typed-in-business-app" }, { retailer_id: bare }], paging: {} } } });
+    const catalogue = await begun(t);
+    await catalogue.sync(connectionId);
+    expect(await catalogue.full(connectionId)).toMatchObject({ kind: "synced", sent: 1, removed: 2 });
+    const last = t.batches().at(-1)!;
+    expect(last.map((r) => [r.method, r.data.id]).sort()).toEqual([["DELETE", bare], ["DELETE", "typed-in-business-app"], ["UPDATE", kept]].sort());
+    const byId = new Map((await items()).map((i) => [i.productId, i]));
+    expect(byId.get(kept)?.state).toBe("SENT");
+    expect(byId.get(bare)).toMatchObject({ state: "LEFT_OUT", reasonCode: "no_description" });
+    expect(byId.has("typed-in-business-app")).toBe(false);
+    const { prisma } = await import("@server/shared/prisma");
+    expect(await prisma.catalogueBatch.findFirst({ where: { connectionId, kind: "FULL" }, select: { itemCount: true } })).toEqual({ itemCount: 3 });
+  });
+
+  it("a second nightly job for the same night finds it done and calls Meta for nothing (D5, Q19)", async () => {
+    await aProduct();
+    const t = meta({ "/products?": { status: 200, body: { data: [], paging: {} } } });
+    const catalogue = await begun(t);
+    expect((await catalogue.full(connectionId)).kind).toBe("synced");
+    const calls = t.calls.length;
+    expect(await catalogue.full(connectionId)).toMatchObject({ kind: "synced", sent: 0 });
+    expect(t.calls).toHaveLength(calls);
+  });
+
+  it("the nightly pass leaves a settling catalogue alone and retries while a sync holds the lane (D5)", async () => {
+    const t = meta({ [`/${WABA}/product_catalogs`]: { status: 200, body: { data: [{ id: "77" }] } }, "/77?": { status: 200, body: { product_count: 12 } } });
+    const settling = await service(t);
+    await settling.begin(connectionId);
+    expect((await settling.full(connectionId)).kind).toBe("not_ready");
+    expect(t.calls.some((c) => c.url.includes("/products?"))).toBe(false);
+    const { prisma } = await import("@server/shared/prisma");
+    await prisma.whatsAppCatalogue.delete({ where: { connectionId } });
+    const catalogue = await begun(meta());
+    const { connectionLaneRepository } = await import("@server/channels/connection-lane.repository");
+    await connectionLaneRepository.claim(connectionId, "catalogue", "another-worker", 60);
+    await expect(catalogue.full(connectionId)).rejects.toThrow(MetaError);
+    await connectionLaneRepository.release(connectionId, "catalogue", "another-worker");
+  });
+
+  it("the daily pass queues each live catalogue's nightly pass once, in the night (D5, Q19)", async () => {
+    const catalogue = await begun(meta());
+    const now = new Date();
+    await catalogue.scheduleFull(now);
+    await catalogue.scheduleFull(now);
+    const queued = await jobs("channels.catalogue-full", "connectionId", connectionId);
+    expect(queued).toHaveLength(1);
+    const at = queued[0].start_after;
+    const minutes = at.getUTCHours() * 60 + at.getUTCMinutes();
+    expect(minutes).toBeGreaterThanOrEqual(19 * 60 + 30);
+    expect(minutes).toBeLessThan(23 * 60 + 31);
+    expect(at.getTime() - now.getTime()).toBeLessThanOrEqual(86_400_000);
   });
 });
