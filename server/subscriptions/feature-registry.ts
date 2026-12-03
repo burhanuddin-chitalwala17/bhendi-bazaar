@@ -72,6 +72,11 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/channels/whatsapp/connect": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/channels/[channel]/connection/check": CH,
   "POST /api/org/[orgId]/channels/instagram/connection/check": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/channels/whatsapp/connection/check": { feature: FEATURE.SOCIAL_SELLING },
+  "GET /api/org/[orgId]/channels/whatsapp/connection": { core: SCREEN_READ },
+  "DELETE /api/org/[orgId]/channels/whatsapp/connection": {
+    core: "Disconnecting is always allowed: a lock never traps a shop's WhatsApp credential (connect-whatsapp D7).",
+  },
   "POST /api/org/[orgId]/channels/instagram/replies": {
     core: "Records that the shop allowed message access; it calls nothing at Instagram, so a lock has nothing to stop (connect-instagram Q19).",
   },

@@ -48,6 +48,13 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "enhancement (subscriptions), as every Improve entry is (ai-images/social-posts Q56). Each is one import of that " +
       "domain's component or constant; the state stays in the hooks beside it.",
   },
+  "src/data-access-layer/channels.dal.ts": {
+    domains: ["automations", "campaigns", "catalog", "channels"],
+    why:
+      "The Channels page's one read: channels draws the cards, catalog the store's path, and WhatsApp's checklist " +
+      "ticks come from the domains that own them, campaigns' spending limit and automations' auto-replies " +
+      "(connect-whatsapp Q32); channels may not import campaigns, which imports it. Each is one public read.",
+  },
   "server/notifications/still-open.registry.ts": {
     domains: ["channels", "inbox", "social"],
     why:

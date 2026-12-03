@@ -7,6 +7,8 @@ import { channelConnectionService } from "@server/channels/channel-connection.se
 import { metaCallbacksService, type DeletionStatus } from "@server/channels/meta-callbacks.service";
 import type { ChannelAttentionDTO, ChannelsOverviewDTO } from "@server/channels/channel-connection.types";
 import { storefrontService } from "@server/catalog/storefront.service";
+import { messagingSettingsService } from "@server/campaigns/messaging-settings.service";
+import { autoReplyService } from "@server/automations/auto-reply.service";
 import { appUrl } from "@server/shared/app-url";
 import { ROUTES } from "@server/shared/routes";
 
@@ -25,8 +27,13 @@ export const channelsDAL = {
   },
 
   async page(orgId: string): Promise<ChannelsPageData> {
+    // WhatsApp's checklist ticks read other domains (connect-whatsapp Q32); a failed read leaves a step unticked.
+    const [limitSet, autoRepliesOn] = await Promise.all([
+      messagingSettingsService.limitSet(orgId).catch(() => false),
+      autoReplyService.settings(orgId).then((s) => s.enabled).catch(() => false),
+    ]);
     const [overview, settings] = await Promise.all([
-      channelConnectionService.overview(orgId),
+      channelConnectionService.overview(orgId, new Date(), { limitSet, autoRepliesOn }),
       storefrontService.getSettings(orgId).catch(() => null),
     ]);
     const storePath = settings?.handle ? ROUTES.store(settings.handle) : null;

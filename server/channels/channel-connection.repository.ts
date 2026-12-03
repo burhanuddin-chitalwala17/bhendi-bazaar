@@ -360,6 +360,7 @@ export const channelConnectionRepository = {
         accessTokenExpiresAt: null,
         refreshToken: null,
         refreshTokenExpiresAt: null,
+        registeredPinSealed: null,
         disconnectedById: userId,
         disconnectedAt: now,
       },
@@ -408,7 +409,7 @@ export const channelConnectionRepository = {
     await db.channelConnection.update({ where: { id }, data: sealed, select: { id: true } });
   },
 
-  /** `account` refreshes a social card's line: a handle can change on the platform; `health` a WhatsApp number's (D5). */
+  /** `account` refreshes a social card's line (a handle can change); `health` a WhatsApp number's (D5). */
   async markChecked(id: string, now: Date, account?: { username: string; accountKind: string }, health?: NumberHealthDTO): Promise<void> {
     await prisma.channelConnection.updateMany({
       where: { id, state: CONNECTION_STATE.CONNECTED },
@@ -539,7 +540,7 @@ export const channelConnectionRepository = {
     await db.channelConnection.updateMany({ where: { id }, data: { [field]: now } });
   },
 
-  /** Conditional, so a disconnect that landed mid-check is never turned back into a live row. A setup losing access lands here too. */
+  /** Conditional: a disconnect that landed mid-check is never turned back into a live row; a setup losing access lands here. */
   async markNeedsReconnect(id: string, reason: ConnectionError, now: Date, db: ConnectionDb = prisma): Promise<number> {
     const { count } = await db.channelConnection.updateMany({
       where: { id, state: { in: [CONNECTION_STATE.CONNECTED, CONNECTION_STATE.SETTING_UP] } },

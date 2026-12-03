@@ -10,11 +10,11 @@ import type { MarketplaceChannel } from "@server/channels/channel-connection.typ
 import { SOCIAL_PLATFORM } from "@server/channels/social/types";
 
 import { channelsApiClient } from "./channelsApiClient";
-import { ACTION, DISCONNECT, INSTAGRAM } from "./channel-copy";
+import { ACTION, DISCONNECT, INSTAGRAM, WHATSAPP } from "./channel-copy";
 
 interface DisconnectDialogProps {
   orgId: string;
-  channel: MarketplaceChannel | typeof SOCIAL_PLATFORM.INSTAGRAM;
+  channel: MarketplaceChannel | typeof SOCIAL_PLATFORM.INSTAGRAM | typeof SOCIAL_PLATFORM.WHATSAPP;
   label: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -32,10 +32,10 @@ export function DisconnectDialog({ orgId, channel, label, open, onOpenChange }: 
     },
   });
 
-  // Instagram has nothing left selling at old stock, so no Watch out (connect-instagram ux.md copy deck).
-  const lines =
-    channel === SOCIAL_PLATFORM.INSTAGRAM
-      ? { stops: INSTAGRAM.disconnect.stops, stays: INSTAGRAM.disconnect.stays, watchOut: null, revoke: INSTAGRAM.disconnect.revoke }
+  // A social account has nothing left selling at old stock, so no Watch out (connect-instagram, connect-whatsapp copy decks).
+  const social = channel === SOCIAL_PLATFORM.INSTAGRAM ? INSTAGRAM.disconnect : channel === SOCIAL_PLATFORM.WHATSAPP ? WHATSAPP.disconnect : null;
+  const lines = social
+      ? { stops: social.stops, stays: social.stays, watchOut: null, revoke: social.revoke }
       : { stops: DISCONNECT.stops(label), stays: DISCONNECT.stays(label), watchOut: DISCONNECT.watchOut(label), revoke: DISCONNECT.revoke(channel, label) };
 
   return (

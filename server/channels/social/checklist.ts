@@ -15,8 +15,8 @@ export type ChecklistStep = (typeof CHECKLIST_STEP)[keyof typeof CHECKLIST_STEP]
 export const STEP_STATE = { DONE: "done", NEXT: "next", WAITING: "waiting", TODO: "todo" } as const;
 export type StepState = (typeof STEP_STATE)[keyof typeof STEP_STATE];
 
-export interface ChecklistStepDTO {
-  step: ChecklistStep;
+export interface ChecklistStepDTO<S extends string = ChecklistStep> {
+  step: S;
   state: StepState;
 }
 
@@ -47,6 +47,10 @@ export function checklist(facts: ChecklistFacts): ChecklistStepDTO[] {
     [CHECKLIST_STEP.FIRST_POST, facts.connected && facts.posted ? STEP_STATE.DONE : null],
     [CHECKLIST_STEP.COMMENT_DM, facts.connected && facts.commentRuleOn ? STEP_STATE.DONE : null],
   ];
+  return ordered(known);
+}
+
+function ordered<S extends string>(known: ReadonlyArray<[S, StepState | null]>): ChecklistStepDTO<S>[] {
   let nextGiven = false;
   return known.map(([step, state]) => {
     if (state) return { step, state };
@@ -56,4 +60,36 @@ export function checklist(facts: ChecklistFacts): ChecklistStepDTO[] {
   });
 }
 
-export const setupDone = (steps: readonly ChecklistStepDTO[]): boolean => steps.every((s) => s.state === STEP_STATE.DONE);
+/** WhatsApp's checklist (connect-whatsapp ux.md "Connected, setup open"; R14). */
+export const WHATSAPP_STEP = {
+  CONNECT: "connect",
+  SPENDING_LIMIT: "spending_limit",
+  CATALOGUE: "catalogue",
+  TEMPLATES: "templates",
+  AUTO_REPLIES: "auto_replies",
+} as const;
+export type WhatsAppStep = (typeof WHATSAPP_STEP)[keyof typeof WHATSAPP_STEP];
+
+export interface WhatsAppChecklistFacts {
+  connected: boolean;
+  /** The shop answered the spending-limit step, an amount or No limit (whatsapp-sending R2). */
+  limitSet: boolean;
+  /** Every product is in the WhatsApp catalogue; false until whatsapp-catalogue reports it (Q32). */
+  catalogueDone: boolean;
+  /** The starter templates are approved; false until campaigns reports them (Q32). */
+  templatesApproved: boolean;
+  autoRepliesOn: boolean;
+}
+
+export function whatsappChecklist(facts: WhatsAppChecklistFacts): ChecklistStepDTO<WhatsAppStep>[] {
+  const done = (yes: boolean) => (facts.connected && yes ? STEP_STATE.DONE : null);
+  return ordered<WhatsAppStep>([
+    [WHATSAPP_STEP.CONNECT, done(true)],
+    [WHATSAPP_STEP.SPENDING_LIMIT, done(facts.limitSet)],
+    [WHATSAPP_STEP.CATALOGUE, done(facts.catalogueDone)],
+    [WHATSAPP_STEP.TEMPLATES, done(facts.templatesApproved)],
+    [WHATSAPP_STEP.AUTO_REPLIES, done(facts.autoRepliesOn)],
+  ]);
+}
+
+export const setupDone = (steps: readonly ChecklistStepDTO<string>[]): boolean => steps.every((s) => s.state === STEP_STATE.DONE);

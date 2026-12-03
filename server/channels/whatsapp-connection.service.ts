@@ -1,5 +1,7 @@
 import { decryptSecret, encryptSecret, needsReencryption } from "@server/shared/crypto";
+import { NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
+import { recordAdminActionIn } from "@server/shared/audit/audit.service";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { CONNECTION_ERROR, CONNECTION_STATE } from "./channel-connection.types";
@@ -9,6 +11,7 @@ import { MetaError } from "./providers/meta/errors";
 import { whatsappNumber, type WhatsAppNumber } from "./providers/meta/whatsapp-number";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 import { whatsappSetup } from "./whatsapp-setup.service";
+import { CHECK_NOW_GAP_MS } from "./instagram-connection.service";
 
 /**
  * Keeping a WhatsApp number's card true (connect-whatsapp D5, R9–R11): its health read from Meta
@@ -17,6 +20,7 @@ import { whatsappSetup } from "./whatsapp-setup.service";
  */
 
 export type HealthOutcome = "ok" | "needs_reconnect" | "unreachable" | "gone";
+const CHANNEL = SOCIAL_PLATFORM.WHATSAPP;
 
 const log = (step: string, id: string, error: unknown) =>
   console.error(JSON.stringify({ scope: "channels.whatsapp", step, connection: id, error: error instanceof MetaError ? error.code : "error" }));
@@ -51,7 +55,7 @@ export function whatsappConnectionService(number: WhatsAppNumber = whatsappNumbe
      */
     async maintain(isSuspended: (orgId: string) => Promise<boolean>, now = new Date()) {
       const summary = { checked: 0, needsReconnect: 0, unreachable: 0, resealed: 0, skipped: 0, locked: 0, failed: 0, setupEnded: 0 };
-      const rows = await connectionPassesRepository.liveSocial(SOCIAL_PLATFORM.WHATSAPP);
+      const rows = await connectionPassesRepository.liveSocial(CHANNEL);
       const held = await socialPlan.allowed([...new Set(rows.map((r) => r.orgId))]);
       for (const row of rows) {
         try {
@@ -72,6 +76,50 @@ export function whatsappConnectionService(number: WhatsAppNumber = whatsappNumbe
       }
       summary.setupEnded = await whatsappSetup.endStuck(now);
       return summary;
+    },
+
+    /** The card's poll while Setting up (ux.md "Setting up", "Slow"). */
+    async settingUp(orgId: string): Promise<boolean> {
+      return (await channelConnectionRepository.find(orgId, CHANNEL))?.state === CONNECTION_STATE.SETTING_UP;
+    },
+
+    /** "Check now" (ux.md "Stale"): answered from a check under a minute old rather than asking Meta again. */
+    async check(orgId: string, now = new Date()): Promise<Exclude<HealthOutcome, "gone">> {
+      await socialPlan.assert(orgId);
+      const row = await channelConnectionRepository.find(orgId, CHANNEL);
+      if (!row || row.state !== CONNECTION_STATE.CONNECTED) throw new NotFoundError("Connection");
+      if (row.lastCheckedAt && now.getTime() - row.lastCheckedAt.getTime() < CHECK_NOW_GAP_MS) return "ok";
+      const outcome = await this.refresh(row.id, now);
+      if (outcome === "gone") throw new NotFoundError("Connection");
+      return outcome;
+    },
+
+    /**
+     * Disconnect (D7, R12, Q13): our app unsubscribed from the account (best effort), then the token
+     * and PIN deleted and the record kept. The number is never deregistered: it stays the shop's.
+     */
+    async disconnect(orgId: string, userId: string, now = new Date()): Promise<void> {
+      const found = await channelConnectionRepository.find(orgId, CHANNEL);
+      if (!found || found.state === CONNECTION_STATE.DISCONNECTED) throw new NotFoundError("Connection");
+      const row = await connectionPassesRepository.forSetup(found.id);
+      // Before the token goes: it is the only thing that can ask Meta to stop sending (D7).
+      if (row?.accessToken && row.externalBusinessId) {
+        await number.unsubscribe(decryptSecret(row.accessToken), row.externalBusinessId).catch((error: unknown) => log("unsubscribe", found.id, error));
+      }
+      await prisma.$transaction(async (tx) => {
+        // A sign-up that landed while Meta was asked holds a new token: that connection is not the one confirmed.
+        const locked = await channelConnectionRepository.lockSecrets(tx, found.id);
+        if (!locked || locked.state !== found.state || locked.accessToken !== (row?.accessToken ?? null)) throw new NotFoundError("Connection");
+        const done = await channelConnectionRepository.disconnect(tx, orgId, CHANNEL, userId, now);
+        if (!done) throw new NotFoundError("Connection");
+        await recordAdminActionIn(tx, {
+          adminId: userId,
+          action: "channel.disconnect",
+          resource: "ChannelConnection",
+          resourceId: done.id,
+          metadata: { orgId, channel: CHANNEL },
+        });
+      });
     },
   };
 }

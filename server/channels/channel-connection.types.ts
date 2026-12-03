@@ -3,7 +3,7 @@ import { CHANNEL, type Channel } from "@server/shared/channels";
 import type { StockSyncState } from "./channel-stock.types";
 import type { SocialPlatform } from "./social/types";
 import type { SettleFactsDTO, SettleTypeDTO } from "./channel-facts.types";
-import type { ChecklistStepDTO } from "./social/checklist";
+import type { ChecklistStepDTO, WhatsAppStep } from "./social/checklist";
 
 /**
  * The shapes the channels domain answers with (channel-connectors TRD). Nothing here carries a
@@ -62,6 +62,8 @@ export const CARD_STATE = {
   NEEDS_RECONNECT: "needs_reconnect",
   UNAVAILABLE: "unavailable",
   FULL: "full",
+  /** WhatsApp after Meta's pop-up, while setup runs (connect-whatsapp ux.md "Setting up"). */
+  SETTING_UP: "setting_up",
 } as const;
 export type CardState = (typeof CARD_STATE)[keyof typeof CARD_STATE];
 
@@ -173,6 +175,39 @@ export interface InstagramCardDTO {
   checklist: ChecklistStepDTO[] | null;
 }
 
+/** The WhatsApp card (connect-whatsapp ux.md "State matrix — WhatsApp card"). No token, no whole number. */
+export interface WhatsAppCardDTO {
+  state:
+    | typeof CARD_STATE.NOT_CONNECTED
+    | typeof CARD_STATE.SETTING_UP
+    | typeof CARD_STATE.CONNECTED
+    | typeof CARD_STATE.NEEDS_RECONNECT;
+  label: string;
+  /** Masked on the server: "+91 98•••• 4321" (Q8). */
+  number: string | null;
+  displayName: string | null;
+  quality: NumberQuality | null;
+  /** Null until the number's health was read. */
+  paymentSet: boolean | null;
+  connectedBy: string | null;
+  connectedAt: string | null;
+  disconnectedBy: string | null;
+  disconnectedAt: string | null;
+  lastCheckedAt: string | null;
+  stale: boolean;
+  reason: ConnectionError | null;
+  /** The last attempt's setup could not finish (R6): the card offers Try again. */
+  setupFailed: boolean;
+  /** Null unless connected (R14). */
+  checklist: ChecklistStepDTO<WhatsAppStep>[] | null;
+}
+
+/** What the WhatsApp checklist reads from other domains, gathered by the page (Q32). */
+export interface WhatsAppCardFacts {
+  limitSet: boolean;
+  autoRepliesOn: boolean;
+}
+
 export interface ChannelAttentionDTO {
   channel: MarketplaceChannel | SocialPlatform;
   label: string;
@@ -184,6 +219,8 @@ export interface ChannelsOverviewDTO {
   cards: ChannelCardDTO[];
   /** Instagram's own card, after Meta catalogue (R11); null while Instagram is not open and the shop has no live connection. */
   instagram: InstagramCardDTO | null;
+  /** WhatsApp's card, after Instagram's; null while WhatsApp is not open and the shop has no connection. */
+  whatsapp: WhatsAppCardDTO | null;
   /** What the dashboard banner shows (spec R9). */
   attention: ChannelAttentionDTO[];
 }

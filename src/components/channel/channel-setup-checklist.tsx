@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { STEP_STATE, type ChecklistStep, type ChecklistStepDTO } from "@server/channels/social/checklist";
+import { STEP_STATE, type ChecklistStepDTO } from "@server/channels/social/checklist";
 
-export interface ChecklistRow extends ChecklistStepDTO {
+export interface ChecklistRow extends ChecklistStepDTO<string> {
   label: string;
   /** A line under the step, such as how to make it tick sooner. */
   hint?: string;
@@ -12,7 +12,7 @@ export interface ChecklistRow extends ChecklistStepDTO {
   open?: (label: ReactNode) => ReactNode;
 }
 
-function Tick({ state }: { state: ChecklistStepDTO["state"] }) {
+function Tick({ state }: { state: ChecklistRow["state"] }) {
   if (state === STEP_STATE.DONE) return <Icon name="success" size="sm" tone="success" />;
   // Dashed: the shop did its part, and the platform has yet to show it (connect-instagram Q16).
   if (state === STEP_STATE.WAITING) return <span aria-hidden className="size-4 shrink-0 rounded-full border border-dashed border-primary" />;
@@ -43,7 +43,7 @@ export function ChannelSetupChecklist({ label, rows, waitingText }: { label: str
           </span>
         );
         return (
-          <li key={row.step satisfies ChecklistStep} aria-current={row.state === STEP_STATE.NEXT ? "step" : undefined}>
+          <li key={row.step} aria-current={row.state === STEP_STATE.NEXT ? "step" : undefined}>
             {row.open && row.state !== STEP_STATE.DONE ? row.open(text) : text}
             {row.hint && <p className="pl-6 text-small text-muted-foreground">{row.hint}</p>}
           </li>

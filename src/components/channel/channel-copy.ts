@@ -282,7 +282,69 @@ export const WHATSAPP = {
   finishInMeta: "Finish in the Meta window…",
   beforeConsent:
     "Meta will ask to let Bhendi Bazaar manage your WhatsApp messages. That's what lets you reply from here. Your chats stay between you and your buyers.",
+  purpose: "Your catalogue in chats, every chat answered, and messages to customers who asked.",
+  firstUse:
+    "Your catalogue in WhatsApp chats, every chat answered from here, and messages to customers who asked for them. Works like WhatsApp Web: your chats, on one more screen. Keep using the WhatsApp Business app on the same number.",
+  privacy: "🔒 Private to your shop",
+  whatChanges: "Your WhatsApp catalogue will then be managed from Bhendi Bazaar. Chats, broadcasts and Status stay in your app.",
+  settingUp: "Setting up your number…",
+  settingUpLong: "This can take up to a minute.",
+  settingUpSlow: "Still setting up. You can leave this page; we'll show it here when it's done.",
+  account: (number: string | null, name: string | null) => [number, name].filter(Boolean).join(" · "),
+  quality: { GREEN: "High", YELLOW: "Medium", RED: "Low" } as Record<string, string>,
+  health: (quality: string | null, paymentSet: boolean) =>
+    [quality ? `Quality: ${quality}` : null, paymentSet ? "Payments set up" : null].filter(Boolean).join(" · "),
+  qualityLowChip: "Quality: Low",
+  qualityLow: "WhatsApp rates your number Low. Marketing messages may be limited.",
+  noPayment: "Add a payment method in Meta to send messages. Replies within 24 hours are free.",
+  addPayment: "Add payment method",
+  reason: (code: ConnectionError | null) =>
+    code === CONNECTION_ERROR.OFFBOARDED
+      ? "Your WhatsApp Business app was set up on another phone, so the connection stopped."
+      : "Bhendi Bazaar was removed in Meta Business Suite.",
+  checking: "Checking…",
+  stepsLabel: "Setup",
+  steps: {
+    connect: "Connect",
+    spending_limit: "Spending limit",
+    catalogue: "Catalogue",
+    templates: "Templates",
+    auto_replies: "Auto-replies",
+  },
+  waiting: "in review",
+  setupDone: "Setup done",
+  disconnect: {
+    stops: "your catalogue stops updating, chats stop arriving here, and messages can't be sent.",
+    stays: "your number keeps working in the WhatsApp Business app.",
+    revoke: "To remove us completely, also remove Bhendi Bazaar in Meta Business Suite → Settings → Integrations.",
+  },
 } as const;
+
+/** Meta's own pages the card opens (connect-whatsapp ux.md "No payment method", "Quality Low"); unverified until A8. */
+export const META_BILLING_URL = "https://business.facebook.com/billing_hub/payment_settings";
+export const META_WHATSAPP_MANAGER_URL = "https://business.facebook.com/wa/manage/phone-numbers/";
+
+/** The note at the top of Channels after Meta's pop-up (connect-whatsapp ux.md "Return note"). */
+export const WHATSAPP_RESULT_NOTE: Record<ConnectResult, { tone: NoteTone; text: string; action: "connect" | "retry" | "disconnect" | null }> = {
+  connected: { tone: "success", text: "WhatsApp connected.", action: null },
+  cancelled: { tone: "neutral", text: "Nothing was connected. You can connect WhatsApp any time.", action: "connect" },
+  expired: { tone: "warning", text: "That attempt has expired. Start again from here.", action: "connect" },
+  other_session: { tone: "warning", text: "That attempt has expired. Start again from here.", action: "connect" },
+  other_shop: {
+    tone: "error",
+    text: "This WhatsApp number is already connected to another shop. A number can belong to one shop only; disconnect it there first.",
+    action: null,
+  },
+  different_account: {
+    tone: "warning",
+    text: "That's a different number from the one connected here. To switch, disconnect this one first, then connect the new one.",
+    action: "disconnect",
+  },
+  unreachable: { tone: "error", text: "Meta didn't respond. Nothing was connected. Try again in a minute.", action: "retry" },
+  full: { tone: "warning", text: "WhatsApp lets us add a limited number of new shops each week. Try again in a few days.", action: null },
+  unavailable: { tone: "warning", text: "Connecting WhatsApp isn't open yet. We'll show it here when it is.", action: null },
+  personal: { tone: "neutral", text: "Nothing was connected. You can connect WhatsApp any time.", action: "connect" },
+};
 
 /** Instagram's own app or site: on a phone the link opens the app where it is installed. */
 export const INSTAGRAM_APP_URL = "https://www.instagram.com/";

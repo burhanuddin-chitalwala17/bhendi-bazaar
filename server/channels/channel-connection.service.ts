@@ -46,6 +46,7 @@ import type { StockSyncState } from "./channel-stock.types";
 import { channelPlan, socialPlan } from "./channel-plan";
 import { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS } from "./social/types";
 import { checklist } from "./social/checklist";
+import { NO_FACTS, whatsappCard } from "./whatsapp-card";
 
 /**
  * A shop's connections to the marketplaces (channel-connectors). The only public surface of the
@@ -215,7 +216,7 @@ function plainCard(channel: Channel, state: CardState): ChannelCardDTO {
 
 export const channelConnectionService = {
   /** Every card on the Channels page, in display order, and what the dashboard should raise. */
-  async overview(orgId: string, now = new Date()): Promise<ChannelsOverviewDTO> {
+  async overview(orgId: string, now = new Date(), facts = NO_FACTS): Promise<ChannelsOverviewDTO> {
     const [rows, choices, counts] = await Promise.all([
       channelConnectionRepository.forOrg(orgId),
       orgChannelService.list(orgId),
@@ -248,7 +249,8 @@ export const channelConnectionService = {
       ),
       ...(await socialAttention(orgId, byChannel.get(SOCIAL_PLATFORM.INSTAGRAM))),
     ];
-    return { cards, instagram: instagramCard(byChannel.get(SOCIAL_PLATFORM.INSTAGRAM), now), attention };
+    const wa = byChannel.get(SOCIAL_PLATFORM.WHATSAPP);
+    return { cards, instagram: instagramCard(byChannel.get(SOCIAL_PLATFORM.INSTAGRAM), now), whatsapp: whatsappCard(wa, isSocialOpen(SOCIAL_PLATFORM.WHATSAPP), facts, now), attention };
   },
 
   /**

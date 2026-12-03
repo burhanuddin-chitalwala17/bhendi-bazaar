@@ -64,6 +64,11 @@ export const channelsApiClient = {
     return apiRequest<WhatsAppSignupStart>(`/api/org/${orgId}/channels/whatsapp/connect`, { method: "POST" });
   },
 
+  /** Whether WhatsApp setup is still running, for the card's poll (connect-whatsapp ux.md "Setting up"). */
+  whatsappSettingUp(orgId: string) {
+    return apiRequest<{ settingUp: boolean }>(`/api/org/${orgId}/channels/whatsapp/connection`);
+  },
+
   /** What Meta's pop-up returned; the server confirms it with Meta before claiming the number. */
   whatsappSignup(body: WhatsAppSignupInput) {
     return apiRequest<{ result: ConnectResult }>("/api/channels/whatsapp/signup", { method: "POST", body });

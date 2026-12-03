@@ -9,7 +9,8 @@ import { CONNECT_RESULT, type ConnectResult, type MarketplaceChannel } from "@se
 import { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS } from "@server/channels/social/types";
 
 import { channelsApiClient } from "./channelsApiClient";
-import { ACTION, INSTAGRAM, INSTAGRAM_RESULT_NOTE, RESULT_NOTE, type NoteTone } from "./channel-copy";
+import { ACTION, INSTAGRAM, INSTAGRAM_RESULT_NOTE, RESULT_NOTE, WHATSAPP, WHATSAPP_RESULT_NOTE, type NoteTone } from "./channel-copy";
+import { WhatsAppConnectButton } from "./whatsapp-connect-button";
 import { DisconnectDialog } from "./disconnect-dialog";
 import { TurnOnRepliesSheet } from "./turn-on-replies-sheet";
 
@@ -116,6 +117,40 @@ export function InstagramResultNote({ orgId, result }: { orgId: string; result: 
             open={disconnectOpen}
             onOpenChange={setDisconnectOpen}
           />
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What happened after Meta's pop-up (connect-whatsapp ux.md "Return note"). A number that was claimed
+ * shows on the card as Setting up, so Connected is a toast here, as a marketplace's is.
+ */
+export function WhatsAppResultNote({ orgId, result }: { orgId: string; result: ConnectResult }) {
+  const note = WHATSAPP_RESULT_NOTE[result];
+  const label = SOCIAL_PLATFORM_LABELS[SOCIAL_PLATFORM.WHATSAPP];
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  useForgetResult();
+  useEffect(() => {
+    if (note.tone === "success") toast.success(note.text);
+  }, [note]);
+
+  if (note.tone === "success") return null;
+  return (
+    <div role="status" className={cn("flex flex-col gap-2 rounded-card p-3 text-sm", TONE[note.tone])}>
+      <p>{note.text}</p>
+      {(note.action === "connect" || note.action === "retry") && (
+        <div className="self-start">
+          <WhatsAppConnectButton orgId={orgId} label={note.action === "retry" ? ACTION.tryAgain : WHATSAPP.connect} />
+        </div>
+      )}
+      {note.action === "disconnect" && (
+        <>
+          <Button variant="outline" size="sm" className="min-h-10 self-start" onClick={() => setDisconnectOpen(true)}>
+            {ACTION.disconnect}
+          </Button>
+          <DisconnectDialog orgId={orgId} channel={SOCIAL_PLATFORM.WHATSAPP} label={label} open={disconnectOpen} onOpenChange={setDisconnectOpen} />
         </>
       )}
     </div>

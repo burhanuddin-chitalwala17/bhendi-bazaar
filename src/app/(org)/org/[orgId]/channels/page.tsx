@@ -2,7 +2,7 @@ import { requireOrgMember } from "@/lib/org-auth";
 import { channelsDAL } from "@/data-access-layer/channels.dal";
 import { PageHeader } from "@/components/shared/page-shell";
 import { ChannelCardList } from "@/components/channel/channel-card-list";
-import { ConnectResultNote, InstagramResultNote } from "@/components/channel/connect-result-note";
+import { ConnectResultNote, InstagramResultNote, WhatsAppResultNote } from "@/components/channel/connect-result-note";
 import { PAGE_INTRO } from "@/components/channel/channel-copy";
 import { isConnectResult, isMarketplaceChannel } from "@server/channels/channel-connection.types";
 import { SOCIAL_PLATFORM } from "@server/channels/social/types";
@@ -39,6 +39,9 @@ export default async function OrgChannelsPage({
       {result && channel === SOCIAL_PLATFORM.INSTAGRAM && isConnectResult(result) && (
         <InstagramResultNote orgId={scope.orgId} result={result} />
       )}
+      {result && channel === SOCIAL_PLATFORM.WHATSAPP && isConnectResult(result) && (
+        <WhatsAppResultNote orgId={scope.orgId} result={result} />
+      )}
       {outcome && (
         <ConnectResultNote
           orgId={scope.orgId}
@@ -47,7 +50,7 @@ export default async function OrgChannelsPage({
           result={outcome.result}
         />
       )}
-      <ChannelCardList orgId={scope.orgId} cards={overview.cards} storePath={storePath} storeLabel={storeLabel} channelsHeld={scope.features.channels} instagram={overview.instagram} />
+      <ChannelCardList orgId={scope.orgId} cards={overview.cards} storePath={storePath} storeLabel={storeLabel} channelsHeld={scope.features.channels} instagram={overview.instagram} whatsapp={overview.whatsapp} />
     </div>
   );
 }

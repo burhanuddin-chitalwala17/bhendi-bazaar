@@ -1,6 +1,6 @@
 # CLAUDE.md — channels domain
 
-- **Verified:** 2026-12-03
+- **Verified:** 2026-12-04
 - **Covers:** `server/channels/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **channels** only. Requirements are in [docs/specs/marketplace-integration/](../../docs/specs/marketplace-integration/); every decision, with who made it, is in each spec's `decisions.md`.
@@ -84,8 +84,9 @@ Channels owns a shop's authorised connection to a marketplace, and to its own so
 | `meta-upkeep.service.ts`, `meta-upkeep.job.ts` | The daily upkeep, queued by `maintain`: raw events past 30 days deleted in batches, drains and deletion requests a lost job left re-asked (meta-foundation D10, Q8) |
 | `instagram-connect.service.ts` | Connecting Instagram (connect-instagram D1): the consent link, and the return, which stores the 60-day token sealed for a business or creator account no other shop holds, under the row lock, then asks for webhooks |
 | `whatsapp-connect.service.ts`, `whatsapp-setup.job.ts` | Connecting WhatsApp through Meta's Embedded Signup (connect-whatsapp D1, D2): the attempt the pop-up opens with (its nonce kept on the shop's row, so a result is spent once), and the result, confirmed with Meta, claiming the number Setting up under the row lock and queueing `channels.whatsapp-setup` |
-| `whatsapp-setup.service.ts`, `whatsapp-connection.service.ts` | Making a claimed WhatsApp number ready (connect-whatsapp D3): idempotent steps marked on the connection (subscribe, the one contact sync claimed before Meta is asked, a new number's sealed PIN), ending Connected with its health and the two hand-over jobs in one transaction, Needs reconnecting on a 190, or failed holding no token and no number; its health kept true (D5) by the daily pass from `maintain` and by account notices through `channels.sinks.ts` |
+| `whatsapp-setup.service.ts`, `whatsapp-connection.service.ts` | Making a claimed WhatsApp number ready (connect-whatsapp D3): idempotent steps marked on the connection (subscribe, the one contact sync claimed before Meta is asked, a new number's sealed PIN), ending Connected with its health and the two hand-over jobs in one transaction, Needs reconnecting on a 190, or failed holding no token and no number; its health kept true (D5) by the daily pass from `maintain` and by account notices through `channels.sinks.ts`; Check now, and disconnect, which unsubscribes before the token and PIN go (D7) |
 | `whatsapp-store-number.service.ts` | The connected WhatsApp number's digits for the store page's "Get offers on WhatsApp" (audience D2, Q10); null unless connected |
+| `whatsapp-card.ts` | The WhatsApp card read from the shop's row, its number masked here and its checklist's outside facts handed in by the page; pure (connect-whatsapp ux.md, Q32) |
 | `connection-health.service.ts` | A social connection turning Needs reconnecting, and the hub's `connection needs you` told once in the same transaction; the hub's still-open answer (connect-whatsapp R11) |
 | `instagram-connection.service.ts` | Keeping Instagram connected and ending it (connect-instagram D2, D4, D5): its own daily pass from `maintain` (the 60-day token renewed under `lockSecrets` once older than 7 days, the account read, webhooks asked for again, re-sealing), Check now, the card's message-access facts (the sheet's Done, Meta's refusal), and disconnect |
 | `whatsapp-catalogue/item.ts` | A product as its WhatsApp catalogue item, or left out with why, and the item's content hash; pure (whatsapp-catalogue D1, D2) |
