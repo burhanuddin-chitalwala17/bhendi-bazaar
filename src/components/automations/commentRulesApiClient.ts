@@ -1,7 +1,7 @@
 import { apiRequest } from "@/lib/api-client";
-import type { CommentActivityDTO, CommentRuleDTO } from "@server/automations/automations.types";
+import type { CommentActivityDTO, CommentRuleDTO, CommentRuleSaveInput } from "@server/automations/automations.types";
 
-/** A post's Comment-to-DM section (comment-automations D5): its activity, and Pause/Resume at the version shown; a 409 re-reads. */
+/** Comment-to-DM (comment-automations R1, R2, D5): a post's activity, saves, and Pause/Resume at the version shown; a 409 re-reads. */
 export const commentRulesApiClient = {
   activity(orgId: string, postId: string) {
     return apiRequest<{ activity: CommentActivityDTO | null }>(`/api/org/${orgId}/posts/${postId}/comment-activity`);
@@ -11,5 +11,11 @@ export const commentRulesApiClient = {
   },
   resume(orgId: string, ruleId: string, version: number) {
     return apiRequest<{ rule: CommentRuleDTO }>(`/api/org/${orgId}/comment-rules/${ruleId}/resume`, { method: "POST", body: { version } });
+  },
+  savePost(orgId: string, postId: string, input: CommentRuleSaveInput) {
+    return apiRequest<{ rule: CommentRuleDTO }>(`/api/org/${orgId}/posts/${postId}/comment-rule`, { method: "PUT", body: input });
+  },
+  saveShopWide(orgId: string, input: CommentRuleSaveInput) {
+    return apiRequest<{ rule: CommentRuleDTO }>(`/api/org/${orgId}/comment-rules/shop-wide`, { method: "PUT", body: input });
   },
 };

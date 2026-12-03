@@ -1,6 +1,6 @@
 # CLAUDE.md — automations domain
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-03
 - **Covers:** `server/automations/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in
@@ -34,6 +34,8 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 - **A post's rule is made on by default, once** (D2, Q12, Q17): social's after-schedule hook, in schedule's transaction,
   for a post with an Instagram feed destination that names a product. A post that has a rule keeps it as the shop left it.
 - **Pause and Resume are a compare-and-set on `version`** (D5): a stale one is 409 and changes nothing; the settings stay.
+- **A save is the shop's words only** (R1, R2, Q21): the first one makes the rule (one per post, one shop-wide, by the
+  partial unique indexes), later ones carry `version`. A post rule's products are read from the post, never the request.
 - **A DM's fate is the inbox's** (Q16): the activity reads the message's state and the comment through `inboxRead`, never a copy.
 - **The sink runs after the inbox's** (order 10 > 0, A-D7), so the comment it answers is stored; one that is not
   is a `PermanentFactError`, so it dies rather than stall the account's drain.
@@ -57,7 +59,7 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 | `automations.types.ts`, `automations-copy.ts` | Outcomes, reasons and limits; the words |
 | `comment-rules.ts` | Pure: the keyword matcher (D3) and the DM's text (Q4) |
 | `comment-automation.service.ts` | The comment sink's work: rule, claim, links, private reply, public reply (D4) |
-| `comment-rule.service.ts` | The default rule on schedule (D2) and Pause/Resume (D5) |
+| `comment-rule.service.ts` | The default rule on schedule (D2), the panel's and the shop-wide saves (R1, R2), Pause/Resume (D5) |
 | `comment-activity.read.ts` | A post's section: rule, counts, still answering, recent matches (D5, Q11) |
 | `automations.hooks.ts` | The after-schedule registration; the schedule route imports it |
 | `comment-rule.repository.ts`, `comment-match.repository.ts` | The one writers of `CommentRule` and `CommentMatch` |

@@ -25,6 +25,7 @@ export default async function NewPostPage({ params }: { params: Promise<{ orgId:
         context={context}
         productSearchPath={`/api/org/${scope.orgId}/promotions/products`}
         initialProducts={products.products}
+        commentRule={null}
       />
     </div>
   );

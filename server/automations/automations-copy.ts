@@ -10,6 +10,8 @@ export const AUTOMATIONS_COPY = {
   /** The words a post's rule starts with (ux.md copy deck); each product's lines follow at send (Q4). */
   defaultDm: (names: readonly string[]): string =>
     names.length === 1 ? `Here's the ${names[0]} you asked about 👇` : "Here's what you asked about 👇",
+  /** The shop-wide rule's first words (decisions Q22): it names no products, so its link is the shop's. */
+  shopWideDm: (storeUrl: string | null): string => (storeUrl ? `Here's our shop 👇 ${storeUrl}` : "Here's what you asked about 👇"),
   ruleNotFound: "This post has no comment-to-DM.",
   stale: "This was changed elsewhere. Here it is as it is now.",
   /** `{name}` when the platform gave none, `{shop}` when the shop has no profile yet. */

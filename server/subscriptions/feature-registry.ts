@@ -52,6 +52,8 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "GET /api/org/[orgId]/posts/[id]/comment-activity": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/comment-rules/[id]/pause": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/comment-rules/[id]/resume": { feature: FEATURE.SOCIAL_SELLING },
+  "PUT /api/org/[orgId]/posts/[id]/comment-rule": { feature: FEATURE.SOCIAL_SELLING },
+  "PUT /api/org/[orgId]/comment-rules/shop-wide": { feature: FEATURE.SOCIAL_SELLING },
   "GET /api/org/[orgId]/inbox/auto-replies": { feature: FEATURE.SOCIAL_SELLING },
   "PATCH /api/org/[orgId]/inbox/auto-replies": { feature: FEATURE.SOCIAL_SELLING },
   "PATCH /api/org/[orgId]/inbox/auto-replies/timing": { feature: FEATURE.SOCIAL_SELLING },

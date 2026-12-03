@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shared/page-shell";
 import { PostComposer } from "@/components/social/post-composer";
 import { COMPOSER_COPY, POST_DETAIL_COPY } from "@/components/social/social-copy";
 import { postsDAL } from "@/data-access-layer/org/posts.dal";
+import { commentRulesDAL } from "@/data-access-layer/org/comment-rules.dal";
 import { isEditable } from "@/components/social/post-view";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
 import { POST_STATE } from "@server/social/post.types";
@@ -17,9 +18,14 @@ export const metadata = { title: ORG_PAGE_TITLES.editPost, robots: { index: fals
 export default async function EditPostPage({ params }: { params: Promise<{ orgId: string; postId: string }> }) {
   const { orgId, postId } = await params;
   const scope = await requireOrgMember(orgId);
-  let read, context, products;
+  let read, context, products, commentRule;
   try {
-    [read, context, products] = await Promise.all([postsDAL.detail(scope.orgId, postId), postsDAL.context(scope.orgId), postsDAL.products(scope.orgId)]);
+    [read, context, products, commentRule] = await Promise.all([
+      postsDAL.detail(scope.orgId, postId),
+      postsDAL.context(scope.orgId),
+      postsDAL.products(scope.orgId),
+      commentRulesDAL.forPost(scope.orgId, postId),
+    ]);
   } catch (error) {
     if (error instanceof NotFoundError) notFound();
     throw error;
@@ -41,6 +47,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ orgId
         context={context}
         productSearchPath={`/api/org/${scope.orgId}/promotions/products`}
         initialProducts={products.products}
+        commentRule={commentRule}
       />
     </div>
   );

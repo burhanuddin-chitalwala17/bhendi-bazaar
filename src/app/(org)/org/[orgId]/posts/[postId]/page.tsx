@@ -9,6 +9,8 @@ import { PostDestinationActions, PostMenu, PostPriceNote } from "@/components/so
 import { destinationLine, isEditable } from "@/components/social/post-view";
 import { DESTINATION_COPY, PLACE_COPY, POST_DETAIL_COPY } from "@/components/social/social-copy";
 import { postsDAL } from "@/data-access-layer/org/posts.dal";
+import { commentRulesDAL } from "@/data-access-layer/org/comment-rules.dal";
+import { CommentActivitySection } from "@/components/automations/comment-activity-section";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
 import { statusMissed } from "@server/social/post-rules";
 import { POST_DESTINATION_STATE, POST_STATE } from "@server/social/post.types";
@@ -21,9 +23,9 @@ export const metadata = { title: ORG_PAGE_TITLES.post, robots: { index: false, f
 export default async function PostPage({ params }: { params: Promise<{ orgId: string; postId: string }> }) {
   const { orgId, postId } = await params;
   const scope = await requireOrgMember(orgId);
-  let read, context;
+  let read, context, activity;
   try {
-    [read, context] = await Promise.all([postsDAL.detail(scope.orgId, postId), postsDAL.context(scope.orgId)]);
+    [read, context, activity] = await Promise.all([postsDAL.detail(scope.orgId, postId), postsDAL.context(scope.orgId), commentRulesDAL.activity(scope.orgId, postId)]);
   } catch (error) {
     if (error instanceof NotFoundError) notFound();
     throw error;
@@ -96,6 +98,9 @@ export default async function PostPage({ params }: { params: Promise<{ orgId: st
             ))}
           </ul>
         </section>
+        {activity && (
+          <CommentActivitySection orgId={scope.orgId} postId={post.id} activity={activity} productNames={detail.products.map((p) => p.name)} />
+        )}
       </div>
     </div>
   );

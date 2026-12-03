@@ -16,6 +16,9 @@ import { ActionBar } from "@/components/shared/action-bar";
 import { TaskDialog } from "@/components/shared/overlays/task-dialog";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { MediaLibraryPicker } from "@/components/product/media-library-picker";
+import { CommentRulePanel } from "@/components/automations/comment-rule-panel";
+import { useComposerCommentRule, type ComposerCommentRule } from "@/components/automations/useCommentRule";
+import { COMMENT_RULES_COPY } from "@/components/automations/comment-rules-copy";
 import type { MediaAssetDto } from "@server/catalog/media-library.types";
 import {
   POST_COPY,
@@ -47,6 +50,8 @@ interface PostComposerProps {
   context: PostComposerContextDTO;
   productSearchPath: string;
   initialProducts: PostProduct[];
+  /** The post's comment-to-DM rule, null before its first save or schedule (comment-automations R1). */
+  commentRule: ComposerCommentRule;
 }
 
 const STRIP_SIZES = "96px";
@@ -63,7 +68,7 @@ const mediaOf = (asset: MediaAssetDto): PostMediaDTO => ({
  * The composer (post-composer ux.md "The composer, top to bottom"): pictures, where, caption, products, when, and
  * one action. Its state is in `usePostDraft` (autosave) and `usePostSchedule` (the write); it only renders.
  */
-export function PostComposer({ orgId, initial, context, productSearchPath, initialProducts }: PostComposerProps) {
+export function PostComposer({ orgId, initial, context, productSearchPath, initialProducts, commentRule }: PostComposerProps) {
   const router = useRouter();
   // Changed on another screen (Q15): the page reads the newer post again, and the composer starts from it.
   const onStale = useCallback(() => {
@@ -84,6 +89,13 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
   const captionBox = useRef<HTMLTextAreaElement>(null);
   const [writing, setWriting] = useState(false);
   const { content, update } = draft;
+  const productNames = content.products.map((p) => p.name);
+  // The panel is automations' (comment-automations Q23); it saves against the post, so the draft is flushed first.
+  const onRuleStale = useCallback(() => {
+    toast.error(COMMENT_RULES_COPY.stale);
+    router.refresh();
+  }, [router]);
+  const comments = useComposerCommentRule(orgId, commentRule, productNames, draft.flush, onRuleStale);
   // A picture's ref is its src; a video's is known once picked here, so the picker ticks what the post holds.
   const taken = new Set(
     content.media.flatMap((m) => {
@@ -109,6 +121,7 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
   const waiting = waitingPlatforms(picked, context.connected);
   const allWaiting = picked.length > 0 && picked.every((k) => !context.connected[k]);
   const someWaiting = waiting.length > 0 && !allWaiting;
+  const commentable = picked.includes(POST_DESTINATION_KIND.IG_FEED);
   const onlyStory = picked.length > 0 && picked.every((k) => k === POST_DESTINATION_KIND.IG_STORY);
   const mainLabel = editing ? COMPOSER_COPY.saveChanges : allWaiting ? COMPOSER_COPY.savePost : at === null ? COMPOSER_COPY.postNow : COMPOSER_COPY.schedule;
   const problem = (field: ComposerField) => schedule.problems[field];
@@ -116,6 +129,12 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
   async function submit() {
     // No time picked is Now for a post that waits anyway, and a question otherwise.
     const when: WhenValue = allWaiting && at === undefined ? null : at;
+    // An unsaved panel would let the schedule hook make its default rule over the shop's choice (Q12, Q17).
+    if (commentable && !(await comments.flush())) {
+      toast.error(COMMENT_RULES_COPY.notSaved);
+      document.getElementById("composer-comment-rule")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     const post = await schedule.submit(content, when, draft.flush, onStale);
     if (!post) return;
     if (post.state === POST_STATE.SAVED) {
@@ -334,6 +353,14 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
             error={problem("productIds")}
           />
         </section>
+
+        {/* 6. Comment-to-DM */}
+        <CommentRulePanel
+          rule={comments}
+          commentable={commentable}
+          productNames={productNames}
+          productKey={content.products.map((p) => p.id).join(",")}
+        />
 
         {/* 7. When */}
         <section id="composer-at" className="space-y-2">

@@ -30,8 +30,8 @@ which the schedule route imports: a commentable post naming a product gets a rul
 <product> you asked about 👇" for one product still sold, or "Here's what you asked about 👇" for several); a post with a rule keeps it (Q17).
 
 - `GET /api/org/{orgId}/posts/{id}/comment-activity` answers `{ activity: CommentActivityDTO | null }` (null: the post
-  has no rule). **`CommentActivityDTO`**: `rule` (**`CommentRuleDTO`**: `id`, `postId`, `keyword`, `paused`,
-  `publicReply`, `version`), `sentToday` (India's day), `sentTotal`, `answering` (matched in the last 7 days and not
+  has no rule). **`CommentActivityDTO`**: `rule` (**`CommentRuleDTO`**: `id`, `postId`, `keyword`, `messageTemplate`,
+  `paused`, `publicReply`, `publicReplyText` (null is "Sent you a DM 📩"), `version`), `sentToday` (India's day), `sentTotal`, `answering` (matched in the last 7 days and not
   yet taken by the platform), `matches` (newest 50, **`CommentMatchDTO`**: `id`, `outcome`, `reason`, `at`,
   `personName`, `personHandle`, `comment`, `conversationId` — the DM's thread when one was queued, else the
   comment's — and `dmState`, the inbox message's `MESSAGE_STATE` or null).
@@ -39,6 +39,13 @@ which the schedule route imports: a commentable post naming a product gets a rul
   `src/lib/validation/schemas/comment-rule.schema.ts`) and answer `{ rule: CommentRuleDTO }`; asking for the state the
   rule is already in at its version answers it unchanged; 409 "This was changed elsewhere. Here it is as it is now."
   when stale, 404 for another shop's rule. All three need Social selling.
+- `PUT /api/org/{orgId}/posts/{id}/comment-rule` (the composer panel, the post's section) and
+  `PUT /api/org/{orgId}/comment-rules/shop-wide` (Auto-replies) take `commentRuleSaveSchema` (`version` — null for the
+  first save, which makes the rule — `keyword`, `messageTemplate` ≤1,000, `publicReply`, `publicReplyText` ≤300 or
+  null, `paused`) and answer `{ rule: CommentRuleDTO }`. A post rule's products are the post's as stored, never the
+  request's; the shop-wide rule names none (decisions Q21, Q22). 409 when stale or when a first save finds a rule
+  already made; 404 for another shop's post. Both need Social selling. **`ShopWideRuleDTO`** (`rule | null`,
+  `suggested`) is what the Auto-replies page reads for it.
 
 Inbox reads added for it: **`inboxRead.commentAnswers(orgId, [{ commentId, messageId }])`** answering a map of
 **`CommentAnswerDTO`** (`server/inbox/inbox-view.types.ts`) and **`inboxRead.stillSending(orgId, messageIds)`**

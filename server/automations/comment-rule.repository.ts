@@ -25,6 +25,16 @@ export interface NewPostRule {
   productIds: readonly string[];
 }
 
+/** What the panel and the shop-wide section save (R1, R2); the products are the post's, never the request's. */
+export interface RuleSettings {
+  keyword: string;
+  messageTemplate: string;
+  productIds: readonly string[];
+  publicReply: boolean;
+  publicReplyText: string | null;
+  paused: boolean;
+}
+
 export const commentRuleRepository = {
   /** The post's own rule, paused or not: a paused one still stands in for the shop-wide rule (Q1). */
   async forPost(orgId: string, postId: string): Promise<CommentRuleRow | null> {
@@ -56,6 +66,27 @@ export const commentRuleRepository = {
     const { count } = await prisma.commentRule.updateMany({
       where: { id, orgId, version, paused: !paused },
       data: { paused, version: { increment: 1 } },
+    });
+    return count === 1;
+  },
+
+  /**
+   * The first save of a post's rule (`postId`) or the shop's one shop-wide rule (null), before any exists. False when
+   * one appeared meanwhile (the schedule hook, another tab): the partial unique indexes keep one per post and per shop.
+   */
+  async createIfAbsent(orgId: string, postId: string | null, settings: RuleSettings): Promise<boolean> {
+    const { count } = await prisma.commentRule.createMany({
+      data: [{ orgId, postId, ...settings, productIds: [...settings.productIds] }],
+      skipDuplicates: true,
+    });
+    return count === 1;
+  },
+
+  /** A save at the version the shop saw (R1, D5); a stale one changes nothing. */
+  async updateIfVersion(orgId: string, id: string, version: number, settings: RuleSettings): Promise<boolean> {
+    const { count } = await prisma.commentRule.updateMany({
+      where: { id, orgId, version },
+      data: { ...settings, productIds: [...settings.productIds], version: { increment: 1 } },
     });
     return count === 1;
   },

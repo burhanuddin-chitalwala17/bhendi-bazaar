@@ -25,6 +25,13 @@ export const DEFAULT_KEYWORD = "SHOP";
 /** Instagram's text cap (Q4). */
 export const COMMENT_DM_MAX = 1_000;
 export const PUBLIC_REPLY_MAX = 300;
+/** A refused save's words, beside its field (ux "Refused"). */
+export const COMMENT_RULE_ERRORS = {
+  keyword: "One word, like SHOP or PRICE.",
+  messageEmpty: "Write the message they'll get.",
+  messageLong: `Up to ${COMMENT_DM_MAX.toLocaleString("en-IN")} characters.`,
+  publicReplyLong: `Up to ${PUBLIC_REPLY_MAX} characters.`,
+} as const;
 /** Letters and digits, 2 to 20 (Q3); marks too, since a Devanagari word is letters and vowel signs. */
 export const KEYWORD_PATTERN = /^[\p{L}\p{M}\p{N}]{2,20}$/u;
 
@@ -38,14 +45,24 @@ export interface DmProduct {
 /** How many of a rule's newest matches its activity carries (D5); the screen shows fewer and "See all". */
 export const ACTIVITY_PAGE = 50;
 
-/** A rule as its activity and Pause/Resume answer it (D5, R9). */
+/** A rule as the panel, its activity and Pause/Resume answer it (R1, D5, R9). */
 export interface CommentRuleDTO {
   id: string;
   postId: string | null;
   keyword: string;
+  /** The shop's own words; each live product's lines follow them at send (Q4). */
+  messageTemplate: string;
   paused: boolean;
   publicReply: boolean;
+  /** Null is "Sent you a DM 📩" (Q14). */
+  publicReplyText: string | null;
   version: number;
+}
+
+/** The shop-wide rule's section in Auto-replies (R2): the rule, or null with the words it would start with (decisions Q22). */
+export interface ShopWideRuleDTO {
+  rule: CommentRuleDTO | null;
+  suggested: string;
 }
 
 /** One match in a post's activity (Q11): its outcome, and the comment and DM as the inbox has them (Q16). */
@@ -70,4 +87,14 @@ export interface CommentActivityDTO {
   /** DMs matched but not yet taken by the platform: a burst waiting out the rate limit (ux "Rate limited"). */
   answering: number;
   matches: CommentMatchDTO[];
+}
+
+/** A save from the composer panel, the post's section or the shop-wide section (R1, R2); null version is the first save. */
+export interface CommentRuleSaveInput {
+  version: number | null;
+  keyword: string;
+  messageTemplate: string;
+  publicReply: boolean;
+  publicReplyText: string | null;
+  paused: boolean;
 }

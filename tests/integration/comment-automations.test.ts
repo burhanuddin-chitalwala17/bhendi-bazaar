@@ -482,5 +482,76 @@ describe.skipIf(!isDisposableDb)("comment-to-DM (local db)", () => {
       expect((await activity.forPost(orgId, post.id))).toMatchObject({ answering: 0, matches: expect.arrayContaining([expect.objectContaining({ dmState: "SENT" })]) });
       expect(await activity.forPost(orgId, (await scheduled([])).id)).toBeNull();
     });
+    describe("unit 3: the panel's save and the shop-wide rule", () => {
+      const words = (over: Partial<import("@server/automations/automations.types").CommentRuleSaveInput> = {}) => ({
+        version: null,
+        keyword: "PRICE",
+        messageTemplate: "Prices inside 👇",
+        publicReply: true,
+        publicReplyText: null,
+        paused: false,
+        ...over,
+      });
+
+      it("a draft's panel makes its rule with the post's products; scheduling keeps it as the shop wrote it (spec A1, Q21)", async () => {
+        const abaya = await product("Panel abaya");
+        const draft = await postService.createDraft(orgId, userId, { caption: "Soon", mediaIds: [picture], productIds: [abaya.id], destinations: ["IG_FEED"] });
+        const saved = await rules.saveForPost(orgId, draft.id, words());
+        expect(saved).toMatchObject({ postId: draft.id, keyword: "PRICE", messageTemplate: "Prices inside 👇", publicReply: true, publicReplyText: null, version: 0 });
+        expect((await ruleOf(draft.id))!.productIds).toEqual([abaya.id]);
+        await postService.schedule(orgId, draft.id, { version: draft.version, caption: draft.caption, mediaIds: draft.mediaIds, productIds: draft.productIds, destinations: ["IG_FEED"], at: null });
+        expect(await ruleOf(draft.id)).toMatchObject({ id: saved.id, keyword: "PRICE", messageTemplate: "Prices inside 👇" });
+
+        const fact = commentFact(await published(draft.id), "price?");
+        await drain([fact]);
+        const [dm] = await dmsTo(fact.personKey);
+        expect(await dmText(dm!.id)).toContain(`/product/${abaya.slug}`);
+      });
+
+      it("a later save is compare-and-set: a stale version, or a second first save, is 409 and changes nothing; the panel's off is paused (D5, Q17)", async () => {
+        const post = await scheduled([(await product()).id]);
+        const rule = (await ruleOf(post.id))!;
+        await expect(rules.saveForPost(orgId, post.id, words())).rejects.toMatchObject({ name: "ConflictError" });
+        const off = await rules.saveForPost(orgId, post.id, words({ version: rule.version, paused: true, publicReplyText: "Check your DMs" }));
+        expect(off).toMatchObject({ paused: true, publicReplyText: "Check your DMs", version: rule.version + 1 });
+        await expect(rules.saveForPost(orgId, post.id, words({ version: rule.version, keyword: "STALE" }))).rejects.toMatchObject({ name: "ConflictError" });
+        expect((await ruleOf(post.id))!.keyword).toBe("PRICE");
+        // The default words are stored as null, so the default stays the default.
+        expect(await rules.saveForPost(orgId, post.id, words({ version: off.version, publicReplyText: "Sent you a DM 📩" }))).toMatchObject({ publicReplyText: null });
+      });
+
+      it("another shop's post cannot be given a rule (R1)", async () => {
+        const post = await scheduled([]);
+        await expect(rules.saveForPost(fx.orgId, post.id, words())).rejects.toMatchObject({ name: "NotFoundError" });
+        expect(await ruleOf(post.id)).toBeNull();
+      });
+
+      it("the shop-wide rule saved from Auto-replies answers a comment on a post made in the Instagram app (spec A3, R2, Q22)", async () => {
+        const before = await rules.shopWide(orgId);
+        const saved = await rules.saveShopWide(orgId, words({ version: before.rule?.version ?? null, keyword: "ANYPOST", messageTemplate: "Our shop 👇 https://shop.test" }));
+        expect(saved).toMatchObject({ postId: null, keyword: "ANYPOST", messageTemplate: "Our shop 👇 https://shop.test" });
+        expect((await rules.shopWide(orgId)).rule).toMatchObject({ id: saved.id });
+
+        const fact = commentFact(`app-media-${randomUUID()}`, "anypost!");
+        await drain([fact]);
+        const [dm] = await dmsTo(fact.personKey);
+        expect(await dmText(dm!.id)).toBe("Our shop 👇 https://shop.test");
+      });
+
+      it("a shop with no shop-wide rule is offered words with its shop's link; its first save makes the one rule (R2, Q22)", async () => {
+        const other = await prisma.org.create({ data: { code: `CA2-${RUN}`, handle: `ca2${RUN}`, name: "Other shop", email: `ca2-${RUN}@example.invalid` }, select: { id: true } });
+        try {
+          const offered = await rules.shopWide(other.id);
+          expect(offered.rule).toBeNull();
+          const first = await rules.saveShopWide(other.id, words({ messageTemplate: offered.suggested }));
+          expect(first).toMatchObject({ postId: null, version: 0 });
+          await expect(rules.saveShopWide(other.id, words())).rejects.toMatchObject({ name: "ConflictError" });
+          expect(await prisma.commentRule.count({ where: { orgId: other.id } })).toBe(1);
+        } finally {
+          await prisma.commentRule.deleteMany({ where: { orgId: other.id } });
+          await prisma.org.delete({ where: { id: other.id } });
+        }
+      });
+    });
   });
 });

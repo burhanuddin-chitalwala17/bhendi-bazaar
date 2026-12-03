@@ -26,6 +26,8 @@ import { ROUTES } from "@server/shared/routes";
 import { AUTO_REPLIES_COPY as COPY } from "./auto-replies-copy";
 import { AutoReplyBubble } from "./auto-reply-bubble";
 import { TryItSheet } from "./try-it-sheet";
+import { ShopWideRuleSection } from "@/components/automations/shop-wide-rule-section";
+import type { ShopWideRuleDTO } from "@server/automations/automations.types";
 import { useAutoReplies } from "./useAutoReplies";
 
 type Replies = ReturnType<typeof useAutoReplies>;
@@ -335,9 +337,12 @@ function StarterQuestions({ replies }: { replies: Replies }) {
 export function AutoRepliesTab({
   orgId,
   initial,
+  shopWide = null,
 }: {
   orgId: string;
   initial: AutoRepliesTabDTO;
+  /** Comment-to-DM's rule for any post (comment-automations R2); null when its read failed. */
+  shopWide?: ShopWideRuleDTO | null;
 }) {
   const replies = useAutoReplies(orgId, initial);
   const { tab } = replies;
@@ -443,6 +448,9 @@ export function AutoRepliesTab({
           </section>
 
           {tab.connected.instagram && <StarterQuestions replies={replies} />}
+          {tab.connected.instagram && shopWide && (
+            <ShopWideRuleSection orgId={orgId} initial={shopWide} />
+          )}
         </div>
       </div>
     </div>

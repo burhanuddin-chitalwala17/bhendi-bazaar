@@ -11,6 +11,7 @@ import { AutoRepliesSkeleton } from "@/components/inbox/auto-replies-skeleton";
 import { AUTO_REPLIES_COPY } from "@/components/inbox/auto-replies-copy";
 import { INBOX_COPY, PRIVACY_COPY } from "@/components/inbox/inbox-copy";
 import { autoRepliesDAL } from "@/data-access-layer/org/auto-replies.dal";
+import { commentRulesDAL } from "@/data-access-layer/org/comment-rules.dal";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
 import { ROUTES } from "@server/shared/routes";
 import { FEATURE } from "@server/subscriptions/feature-access.types";
@@ -20,9 +21,9 @@ export const metadata = { title: ORG_PAGE_TITLES.inboxSettings, robots: { index:
 const AUTO_REPLIES = "auto-replies";
 
 async function AutoReplies({ orgId }: { orgId: string }) {
-  const tab = await autoRepliesDAL.tab(orgId);
+  const [tab, shopWide] = await Promise.all([autoRepliesDAL.tab(orgId), commentRulesDAL.shopWide(orgId)]);
   if (!tab) return <ErrorState description={AUTO_REPLIES_COPY.unavailable} action={{ label: AUTO_REPLIES_COPY.tryAgain, href: ROUTES.org.inboxSettings(orgId, AUTO_REPLIES) }} />;
-  return <AutoRepliesTab orgId={orgId} initial={tab} />;
+  return <AutoRepliesTab orgId={orgId} initial={tab} shopWide={shopWide} />;
 }
 
 /**
