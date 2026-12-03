@@ -201,6 +201,12 @@ export const conversationRepository = {
     return hits.flatMap((hit) => byId.get(hit.id) ?? []);
   },
 
+  /** The shop's threads among `ids`, newest first; another shop's or a deleted one is simply absent. */
+  async inShopAmong(orgId: string, ids: readonly string[]): Promise<ConversationRow[]> {
+    if (ids.length === 0) return [];
+    return prisma.conversation.findMany({ where: { orgId, id: { in: [...ids] } }, orderBy: [{ lastMessageAt: "desc" }, { id: "asc" }], select: ROW });
+  },
+
   async inShop(orgId: string, id: string): Promise<ConversationRow | null> {
     return prisma.conversation.findFirst({ where: { id, orgId }, select: ROW });
   },

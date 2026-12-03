@@ -58,6 +58,7 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 - **None or several in view is asked, never guessed** (product-answers D4, Q5): up to three products as buttons, the
   several in view, else the shop's recently posted ones ranked by the message's words. A product id coming back on a
   button (`AR:P:`, `AR:B:`) is untrusted: it is answered or kept only when it is the shop's and still listed.
+- **Product answers have their own switch** (`parts.products`, product-answers Q9): off, `decideFor` reads no product at all.
 - **Each product question is one `AutoAnswer` row** keyed by its message (D6, Q8); a which-one tap answers its row and adds none; only DMs count.
 - **A send the inbox refuses is dropped, not retried** (`ConflictError`: the window shut, no source yet).
 

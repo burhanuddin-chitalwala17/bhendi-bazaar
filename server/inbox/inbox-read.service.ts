@@ -199,6 +199,12 @@ export const inboxRead = {
     };
   },
 
+  /** The rows of chats another domain named (product-answers' "need you"), newest first; none outside this shop. */
+  async rows(orgId: string, ids: readonly string[]): Promise<ConversationRowDTO[]> {
+    const rows = await conversationRepository.inShopAmong(orgId, ids);
+    return Promise.all(rows.map((row) => rowDTO(orgId, row)));
+  },
+
   /** A person by name or handle prefix, or a phone's last four digits, in the current tab (R11, D8). No message text. */
   async search(orgId: string, platform: InboxPlatform, q: string): Promise<ConversationPageDTO> {
     const rows = await conversationRepository.search(orgId, platform, q.trim().toLowerCase(), INBOX_PAGE);

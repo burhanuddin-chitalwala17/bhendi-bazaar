@@ -155,3 +155,5 @@ Product-answers unit 1 adds **`inboxContext.setProductContext(orgId, conversatio
 shared post, comment DM). False when the chat is not this shop's DM. `AutomaticReplyContext` gains `productContext`
 (null when nothing concrete named a product, or a stored shape no longer reads).
 Product-answers unit 2 adds **`PRODUCT_CONTEXT_SOURCE.PICKED`**: the buyer tapped the product among which-one's buttons.
+Product-answers unit 3 adds **`inboxRead.rows(orgId, ids)`**: the `ConversationRowDTO`s of the shop's chats among
+`ids`, newest first; another shop's or a deleted one is absent.

@@ -102,3 +102,10 @@ Product-answers unit 2 adds **`AUTO_DECISION.WHICH_ONE`** (`{ kind, productIds }
 **`AutoAnswer`** row (`AUTO_ANSWER_KIND.PRODUCT`; `AUTO_ANSWER_OUTCOME` answered, asked which, not answered);
 **`productAnswers.counts(orgId, day)`** answers **`ProductEnquiryCounts`** (`{ questions, answered, needYou }`) for one
 India day, for unit 3's Inbox strip. Nothing crosses the browser yet.
+
+Product-answers unit 3: `AutoReplyParts` gains **`products: { enabled? }`** and `AutoReplySettingsDTO` gains
+**`productsOn`** (on unless turned off); off, `decideFor` reads no product, so no card, which-one or count.
+**`autoReplyService.productStrip(orgId, now?)`** answers **`ProductQuestionsStripDTO`** (`ProductEnquiryCounts` plus
+`day`, yesterday's India day) or null while replies or product answers are off, or the day has none.
+**`productAnswers.needingYou(orgId, day, take = 100)`** answers the chat ids behind that day's questions not
+answered automatically, most recent first. Both reach the browser only as server-rendered Inbox props.

@@ -14,7 +14,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 function tab(over: Partial<AutoRepliesTabDTO> = {}, settings: Partial<AutoRepliesTabDTO["settings"]> = {}): AutoRepliesTabDTO {
   const questions = (["COD", "RETURNS", "DELIVERY", "WHERE", "HOW_TO_ORDER"] as const).map((id) => ({ id, enabled: true, keywords: [], wording: null }));
   return {
-    settings: { enabled: false, greeting: { en: "Hi {name}!", hi: "नमस्ते {name}!" }, greetingOn: true, questions, starterQuestions: [], version: 3, ...settings },
+    settings: { enabled: false, greeting: { en: "Hi {name}!", hi: "नमस्ते {name}!" }, greetingOn: true, productsOn: true, questions, starterQuestions: [], version: 3, ...settings },
     questions: [
       { ...questions[0], source: "own_words", answer: null },
       { ...questions[1], source: "return_policy", answer: null },

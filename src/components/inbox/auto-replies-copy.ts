@@ -19,6 +19,8 @@ export const AUTO_REPLIES_COPY = {
   unavailable: "Couldn't load your automatic replies.",
   preview: "What a buyer sees",
   greeting: "Greeting",
+  productsTitle: "Answer product questions",
+  productsLine: "Price, offer, sizes in stock and a Buy link, read live",
   english: "English",
   hindi: "Hindi",
   greetingTooLong: (max: number) => `Keep it under ${formatCount(max)} characters.`,

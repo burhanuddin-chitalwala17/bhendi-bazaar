@@ -105,6 +105,11 @@ export interface ProductEnquiryCounts {
   needYou: number;
 }
 
+/** The Inbox's daily strip (product-answers ux.md "Daily strip"): yesterday's counts, India day `YYYY-MM-DD`. */
+export interface ProductQuestionsStripDTO extends ProductEnquiryCounts {
+  day: string;
+}
+
 /** Automatic replies in one chat within an hour before the rest are held back (hazard: a loop). */
 export const MAX_AUTOMATIC_PER_HOUR = 10;
 export const GREETING_MAX = 1_024;
@@ -126,6 +131,8 @@ const questionPart = z.object({
 /** `AutoReplySettings.parts`: each part's own switch, on unless turned off (ux.md journey 7). */
 export const autoReplyParts = z.object({
   greeting: z.object({ enabled: z.boolean().optional() }).optional(),
+  /** Product answers (product-answers ux.md "Switch"): on unless turned off. */
+  products: z.object({ enabled: z.boolean().optional() }).optional(),
   questions: z.partialRecord(z.enum(QUESTIONS as [QuestionId, ...QuestionId[]]), questionPart).optional(),
 });
 export type AutoReplyParts = z.infer<typeof autoReplyParts>;
@@ -161,6 +168,8 @@ export interface AutoReplySettingsDTO {
   /** The shop's greeting, or the pre-filled one with `{name}` and `{shop}` to fill (Q1). */
   greeting: { en: string; hi: string };
   greetingOn: boolean;
+  /** Product questions answered with the live card (product-answers ux.md "Switch"). */
+  productsOn: boolean;
   questions: AutoReplyQuestion[];
   starterQuestions: QuestionId[];
   version: number;

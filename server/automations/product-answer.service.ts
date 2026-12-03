@@ -28,6 +28,9 @@ import {
 import { AUTOMATIONS_COPY as COPY } from "./automations-copy";
 import { buttonTitle, productCard, productSlugsIn, rankWhichOne } from "./product-answers";
 
+/** A day's chats needing the shop, at most; more than a page means the Needs you filter is the better view. */
+const NEEDING_YOU_MAX = 100;
+
 /** Product answers (social-selling/product-answers D1, D3–D6): what a message is about, the card read live at send time, which-one, back-in-stock and the day's counts. */
 
 type Inbound = FactOf<"inbound-message">;
@@ -158,6 +161,11 @@ export const productAnswers = {
   async countTap(orgId: string, conversationId: string, now = new Date()): Promise<void> {
     const yesterday = indiaToday(new Date(now.getTime() - 24 * 3_600_000));
     await autoAnswerRepository.answerAsked(orgId, conversationId, AUTO_ANSWER_KIND.PRODUCT, yesterday);
+  },
+
+  /** The chats behind one India day's questions still needing the shop (R7, ux.md "3 need you"). */
+  async needingYou(orgId: string, day: string, take = NEEDING_YOU_MAX): Promise<string[]> {
+    return autoAnswerRepository.notAnsweredOn(orgId, AUTO_ANSWER_KIND.PRODUCT, day, take);
   },
 
   /** One India day's product enquiries (R7): every one received, those answered automatically, the rest the shop's. */

@@ -38,6 +38,20 @@ export const INBOX_COPY = {
   loadError: "Couldn't load your messages.",
   tryAgain: "Try again",
   settings: "Inbox settings",
+  /** product-answers ux.md "Daily strip" and its "need you" list. */
+  productStrip: {
+    label: "Yesterday's product questions",
+    yesterday: "Yesterday",
+    questions: (n: number) => `${n} product question${n === 1 ? "" : "s"}`,
+    answered: (n: number) => `${n} answered`,
+    needYou: (n: number) => `${n} need${n === 1 ? "s" : ""} you`,
+    allAnswered: "all answered ✓",
+    listTitle: "Product questions that need you",
+    listLine: "Yesterday's product questions that weren't answered automatically.",
+    listEmpty: "Nothing from yesterday needs you.",
+    listError: "Couldn't load these chats.",
+    back: "Back to Inbox",
+  },
 } as const;
 
 /** What a list row or a bubble says for a message with no words of its own. */

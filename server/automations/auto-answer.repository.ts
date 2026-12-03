@@ -21,4 +21,16 @@ export const autoAnswerRepository = {
     const rows = await prisma.autoAnswer.groupBy({ by: ["outcome"], where: { orgId, kind, day: fromIsoDay(day) }, _count: { _all: true } });
     return new Map(rows.map((r) => [r.outcome, r._count._all]));
   },
+
+  /** The chats behind a day's questions not answered automatically, most recent first (the strip's "need you"). */
+  async notAnsweredOn(orgId: string, kind: AutoAnswerKind, day: string, take: number): Promise<string[]> {
+    const rows = await prisma.autoAnswer.groupBy({
+      by: ["conversationId"],
+      where: { orgId, kind, day: fromIsoDay(day), outcome: { not: AUTO_ANSWER_OUTCOME.ANSWERED } },
+      _max: { createdAt: true },
+      orderBy: { _max: { createdAt: "desc" } },
+      take,
+    });
+    return rows.map((r) => r.conversationId);
+  },
 };

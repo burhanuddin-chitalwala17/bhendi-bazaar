@@ -22,7 +22,7 @@
 5. **Something it can't answer.** "Is it pure cotton?" with no fabric fact → the greeting's
    handover: "Someone from the shop will reply as soon as they can" and Needs you.
 6. **The shop's view (A5).** Inbox top strip, once a day's figures exist: "Yesterday · 18 product
-   questions · 15 answered · 3 need you" → tapping "3 need you" filters to them.
+   questions · 15 answered · 3 need you" → tapping "3 need you" opens those chats on their own page ([Q9](decisions.md), 2026-12-04).
 
 ## Screens
 | Screen | Route / place | New or changed | Serves |
@@ -36,16 +36,25 @@
 | State | What the shop sees | Action |
 |---|---|---|
 | First use | Hidden until a day has figures | — |
-| Success | "Yesterday · 18 product questions · 15 answered · 3 need you" | Open each |
+| Success | "Yesterday · 18 product questions · 15 answered · 3 need you" | "need you" opens the list ([Q9](decisions.md)) |
 | All answered | "Yesterday · 18 product questions · all answered ✓" | — |
 | Off | Hidden; Auto-replies tab shows the switch off | — |
 | Phone / tablet / desktop | One line that scrolls sideways on a phone; inline from `md:` | — |
+
+## State matrix — "Need you" list ([Q9](decisions.md), 2026-12-04)
+| State | What the shop sees | Action |
+|---|---|---|
+| Success | "Product questions that need you", "Yesterday's product questions that weren't answered automatically.", the chats as Inbox rows | Open a chat; Back to Inbox |
+| Empty | "Nothing from yesterday needs you." | Back to Inbox |
+| Error | "Couldn't load these chats." | Try again |
 
 ## Copy deck
 - Card "<name> · ₹<price> (was ₹<list>) · In stock: <sizes>"; then the links "Buy now: <url>", "See details: <url>", one a line, no photo ([Q4](decisions.md), 2026-12-03).
 - "Which one do you mean?"; "Out of stock right now", "Notify me when back" (a button holds 20 characters: [Q7](decisions.md), 2026-12-04), "We'll message you when it's back."
 - "This piece is in an auction right now and not for sale.", "See auction".
-- Strip "Yesterday · <n> product questions · <n> answered · <n> need you".
+- Strip "Yesterday · <n> product questions · <n> answered · <n> need you"; all answered "Yesterday · <n> product questions · all answered ✓".
 
 ## Sign-off
 Signed off by the owner on 2026-11-23, after the senior UX review ([ux-review](../ux-review.md)) and the final cross-feature check.
+
+The "Need you" list and the "all answered ✓" wording were added in unit 3 under [Q9](decisions.md) (Claude · reversible, 2026-12-04) and await the owner's look.

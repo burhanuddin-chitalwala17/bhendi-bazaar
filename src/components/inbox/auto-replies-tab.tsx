@@ -411,6 +411,19 @@ export function AutoRepliesTab({
           <Greeting key={`greeting-${settings.version}`} replies={replies} />
 
           <section className="space-y-1">
+            <div className="flex items-center justify-between gap-3">
+              <SectionHeader title={COPY.productsTitle} />
+              <Switch
+                checked={settings.productsOn}
+                aria-label={COPY.productsTitle}
+                onCheckedChange={(on) => void replies.save("products-on", { parts: { products: { enabled: on } } })}
+              />
+            </div>
+            <p className="text-small text-muted-foreground">{COPY.productsLine}</p>
+            <SaveFailed replies={replies} field="products-on" />
+          </section>
+
+          <section className="space-y-1">
             <SectionHeader title={COPY.questionsTitle} />
             <ul>
               {tab.questions.map((question) => (

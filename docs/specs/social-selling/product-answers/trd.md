@@ -42,7 +42,7 @@ None.
 
 ## UI approach
 The answer bubble and which-one buttons render through the platform; the shop's UI is the Inbox's
-daily strip (server-rendered, links to filtered lists) and the switch in Auto-replies.
+daily strip (server-rendered; "need you" opens its own list, Q9, 2026-12-04) and the switch in Auto-replies.
 
 ## Gates touched
 None new beyond automations' routes.

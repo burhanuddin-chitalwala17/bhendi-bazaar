@@ -296,4 +296,57 @@ describe.skipIf(!isDisposableDb)("product answers (local db)", () => {
     const after = await productAnswers.counts(fx.orgId, indiaToday());
     expect({ questions: after.questions - before.questions, answered: after.answered - before.answered, needYou: after.needYou - before.needYou }).toEqual({ questions: 3, answered: 2, needYou: 1 });
   });
+  it("the Inbox strip shows yesterday's figures and opens the chats still needing the shop (spec A5, D6)", async () => {
+    const { autoAnswerRepository } = await import("@server/automations/auto-answer.repository");
+    const { productAnswers } = await import("@server/automations/product-answer.service");
+    const day = "2020-01-02";
+    const now = new Date("2020-01-03T06:00:00Z");
+    expect(await replies.productStrip(fx.orgId, now)).toBeNull();
+    const a = message(`pa-strip-a-${RUN}`, "hello");
+    const b = message(`pa-strip-b-${RUN}`, "hello");
+    const c = message(`pa-strip-c-${RUN}`, "hello");
+    await sink(a);
+    await sink(b);
+    await sink(c);
+    const [chatA, chatB, chatC] = [(await chatOf(a)).id, (await chatOf(b)).id, (await chatOf(c)).id];
+    const row = (conversationId: string, outcome: "ANSWERED" | "ASKED_WHICH" | "NOT_ANSWERED") =>
+      autoAnswerRepository.record({ orgId: fx.orgId, day, kind: "PRODUCT", conversationId, messageId: `strip-${randomUUID()}`, outcome });
+    await row(chatA, "ANSWERED");
+    await row(chatA, "NOT_ANSWERED");
+    await row(chatB, "ASKED_WHICH");
+    await row(chatB, "NOT_ANSWERED");
+    await row(chatC, "ANSWERED");
+
+    expect(await replies.productStrip(fx.orgId, now)).toEqual({ day, questions: 5, answered: 2, needYou: 3 });
+    expect((await productAnswers.needingYou(fx.orgId, day)).sort()).toEqual([chatA, chatB].sort());
+    // Only this shop's chats come back as rows.
+    const { inboxRead } = await import("@server/inbox/inbox-read.service");
+    expect((await inboxRead.rows(fx.orgId, [chatA, "not-a-chat"])).map((r) => r.id)).toEqual([chatA]);
+    expect(await inboxRead.rows(`another-shop-${RUN}`, [chatA])).toEqual([]);
+    // A day with nothing to show is hidden, not zero (ux.md "First use").
+    expect(await replies.productStrip(fx.orgId, new Date("2020-01-05T06:00:00Z"))).toBeNull();
+  });
+
+  it("switched off, a product question gets no card and no count, and the strip is hidden (ux.md Switch, Off)", async () => {
+    const { productAnswers } = await import("@server/automations/product-answer.service");
+    const { indiaToday } = await import("@server/shared/india-time");
+    const kurta = await product("Switch kurta", 89_900, 2);
+    const version = (await replies.settings(fx.orgId)).version;
+    const off = await replies.save(fx.orgId, fx.userId, { version, parts: { products: { enabled: false } } });
+    expect(off.productsOn).toBe(false);
+    try {
+      const before = await productAnswers.counts(fx.orgId, indiaToday());
+      const texts = await sink(message(`pa-switch-${RUN}`, "price?", { productRetailerId: kurta.id }));
+      expect(texts.join("\n")).not.toContain("Buy now");
+      // A which-one button tapped while off is not answered with a card either.
+      sends.length = 0;
+      const tapped = await sink(message(`pa-switch-${RUN}`, "s", { messageKind: "button", buttonPayload: `AR:P:${kurta.id}` }));
+      expect(tapped.join("\n")).not.toContain("Buy now");
+      expect(await productAnswers.counts(fx.orgId, indiaToday())).toEqual(before);
+      expect(await replies.productStrip(fx.orgId, new Date("2020-01-03T06:00:00Z"))).toBeNull();
+    } finally {
+      const on = await replies.save(fx.orgId, fx.userId, { version: off.version, parts: { products: { enabled: true } } });
+      expect(on.productsOn).toBe(true);
+    }
+  });
 });

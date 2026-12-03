@@ -25,6 +25,7 @@ export const ORG_PAGE_TITLES = {
   contact: "Contact",
   inboxThread: "Conversation",
   inboxSettings: "Inbox settings",
+  inboxProductQuestions: "Product questions",
   postStatus: "Post to your Status",
   posts: "Posts",
   newPost: "New post",

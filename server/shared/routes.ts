@@ -115,6 +115,8 @@ export const ROUTES = {
     customerLists: (orgId: Id) => `/org/${orgId}/customers/lists`,
     customerContact: (orgId: Id, contactId: Id, allHistory = false) => `/org/${orgId}/customers/contacts/${contactId}${allHistory ? "?history=all" : ""}`,
     inboxThread: (orgId: Id, conversationId: Id) => `/org/${orgId}/inbox/${conversationId}`,
+    /** Yesterday's product questions still needing the shop (product-answers ux.md "Daily strip"). */
+    inboxProductQuestions: (orgId: Id) => `/org/${orgId}/inbox/product-questions`,
     /** The Inbox's settings; `tab` "auto-replies" opens Auto-replies (enquiry-autoreplies ux). */
     inboxSettings: (orgId: Id, tab?: string) => `/org/${orgId}/inbox/settings${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`,
   },

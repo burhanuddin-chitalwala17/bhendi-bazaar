@@ -12,6 +12,7 @@ import { NEEDS_YOU_REASON, PRODUCT_CONTEXT_SOURCE } from "@server/inbox/inbox.ty
 import { appUrl } from "@server/shared/app-url";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
+import { indiaToday } from "@server/shared/india-time";
 import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
 import { ROUTES } from "@server/shared/routes";
@@ -53,6 +54,7 @@ import {
   type AutoReplyParts,
   type AutoRepliesTabDTO,
   type AutoReplySettingsDTO,
+  type ProductQuestionsStripDTO,
   type AutoReplyTryDTO,
   type QuestionId,
 } from "./auto-replies.types";
@@ -73,6 +75,7 @@ function readParts(json: Prisma.JsonValue | undefined): AutoReplyParts {
 function mergeParts(stored: AutoReplyParts, change: AutoReplyParts): AutoReplyParts {
   return {
     greeting: change.greeting ?? stored.greeting,
+    products: change.products ?? stored.products,
     questions: { ...stored.questions, ...change.questions },
   };
 }
@@ -83,6 +86,7 @@ function toDto(row: AutoReplySettingsRow | null): AutoReplySettingsDTO {
     enabled: row?.enabled ?? false,
     greeting: { en: row?.greetingEn ?? AUTOMATIONS_COPY.greetingEn, hi: row?.greetingHi ?? AUTOMATIONS_COPY.greetingHi },
     greetingOn: parts.greeting?.enabled ?? true,
+    productsOn: parts.products?.enabled ?? true,
     questions: QUESTIONS.map((id) => {
       const part = parts.questions?.[id];
       return { id, enabled: part?.enabled ?? true, keywords: part?.keywords ?? DEFAULT_KEYWORDS[id], wording: part?.wording ?? null };
@@ -109,6 +113,18 @@ async function sourcesOf(orgId: string): Promise<AnswerSources> {
   }
 }
 
+/** What the message is about (product-answers D1, D2, D4): the one product in view, or which-one's candidates. */
+async function productInView(orgId: string, fact: Inbound, conversationId: string, remembered: readonly string[], now: Date) {
+  // What this message names replaces what the chat was about (D1); one product only is answered, never a guess among several (Q1).
+  const reference = await productAnswers.referenceOf(orgId, fact);
+  if (reference) await productAnswers.remember(orgId, conversationId, reference, now);
+  const inView = reference?.productIds ?? remembered;
+  const asked = asksAboutProduct(fact.text);
+  // With none or several in view, the products which-one would offer (D4); never read for a message that asks nothing.
+  const candidates = asked && inView.length !== 1 ? await productAnswers.whichOne(orgId, fact.text, inView) : [];
+  return { asked, productId: inView.length === 1 ? inView[0] : null, candidates };
+}
+
 const GREET = "greet";
 const ANSWER = "answer";
 const HANDOVER = "handover";
@@ -117,7 +133,8 @@ const WHICH_ONE = "which";
 /** Decisions that count a product question themselves, or answer a common one instead. */
 const ANSWERS_A_PRODUCT = new Set<string>([AUTO_DECISION.PRODUCT, AUTO_DECISION.WHICH_ONE, AUTO_DECISION.BACK_IN_STOCK, AUTO_DECISION.ANSWER]);
 const BACK_IN_STOCK = "back-in-stock";
-const WEEK = 7 * 24 * HOUR;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
 const STARTER_PUSH_ATTEMPTS = 3;
 const [INSTAGRAM, WHATSAPP] = FACT_PLATFORMS;
 const replyKey = (conversationId: string, messageId: string, what: string) => `${conversationId}:${messageId}:${what}`;
@@ -258,6 +275,18 @@ export const autoReplyService = {
     return this.tab(orgId);
   },
 
+  /**
+   * The Inbox's daily strip (product-answers ux.md, R7): yesterday's India-day counts. Null while replies or product
+   * answers are off, or the day has none ("First use", "Off").
+   */
+  async productStrip(orgId: string, now = new Date()): Promise<ProductQuestionsStripDTO | null> {
+    const settings = await this.settings(orgId);
+    if (!settings.enabled || !settings.productsOn) return null;
+    const day = indiaToday(new Date(now.getTime() - DAY));
+    const counts = await productAnswers.counts(orgId, day);
+    return counts.questions > 0 ? { day, ...counts } : null;
+  },
+
   /** The Auto-replies tab (ux.md): every answer drawn live, the greeting as a buyer sees it, the week's figures. */
   async tab(orgId: string, now = new Date()): Promise<AutoRepliesTabDTO> {
     const [settings, sources, messaging, platforms, counts] = await Promise.all([
@@ -343,13 +372,7 @@ export const autoReplyService = {
     // The inbox's sink runs first (A-D7): a message it did not store will never appear.
     if (!context) throw new PermanentFactError("enquiry-autoreplies: the message is not in the inbox");
     const sources = await sourcesOf(orgId);
-    // What this message names replaces what the chat was about (product-answers D1); one product only is answered, never a guess among several (Q1).
-    const reference = await productAnswers.referenceOf(orgId, fact);
-    if (reference) await productAnswers.remember(orgId, context.conversationId, reference, now);
-    const inView = reference?.productIds ?? context.productContext?.productIds ?? [];
-    const asked = asksAboutProduct(fact.text);
-    // With none or several in view, the products which-one would offer (D4); never read for a message that asks nothing.
-    const candidates = asked && inView.length !== 1 ? await productAnswers.whichOne(orgId, fact.text, inView) : [];
+    const product = settings.productsOn ? await productInView(orgId, fact, context.conversationId, context.productContext?.productIds ?? [], now) : undefined;
     const decision = decide({
       message: { text: fact.text, buttonPayload: fact.buttonPayload },
       conversation: {
@@ -359,11 +382,12 @@ export const autoReplyService = {
       },
       // A question the shop's settings cannot answer is never offered (R4, D4).
       settings: { enabled: settings.enabled, greetingOn: settings.greetingOn, offered: offeredQuestions(settings.questions, sources) },
-      product: { asked, productId: inView.length === 1 ? inView[0] : null, candidates },
+      // Switched off, product questions are not read at all: no card, no which-one, no count (product-answers ux.md "Switch").
+      product,
       now,
     });
     // A public comment is comment-to-DM's to answer, never a product question here (D6, Q8).
-    return { conversationId: context.conversationId, askedProduct: asked && context.isDm, decision, personName: context.personName, settings, sources };
+    return { conversationId: context.conversationId, askedProduct: (product?.asked ?? false) && context.isDm, decision, personName: context.personName, settings, sources };
   },
 
   /**

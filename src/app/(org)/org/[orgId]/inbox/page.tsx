@@ -10,6 +10,8 @@ import { InboxList } from "@/components/inbox/inbox-list";
 import { PrivacyLine } from "@/components/inbox/privacy-line";
 import { INBOX_COPY, PLATFORM_NAME, PRIVACY_COPY } from "@/components/inbox/inbox-copy";
 import { ALL_FILTER, pickFilter, pickTab } from "@/components/inbox/inbox-view";
+import { ProductQuestionsStrip } from "@/components/inbox/product-questions-strip";
+import { autoRepliesDAL } from "@/data-access-layer/org/auto-replies.dal";
 import { inboxDAL } from "@/data-access-layer/org/inbox.dal";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
 import { INBOX_FILTER } from "@server/inbox/inbox-view.types";
@@ -80,7 +82,7 @@ export default async function InboxPage({ params, searchParams }: { params: Prom
   const filterKey = filter ?? ALL_FILTER;
   // Defaults become the address, so the feed's refresh never picks another tab or filter under the thumb.
   if (one(raw.tab) !== tab || one(raw.filter) !== filterKey) redirect(ROUTES.org.inbox(scope.orgId, tab, filterKey));
-  const page = await inboxDAL.firstPage(scope.orgId, tab, filter);
+  const [page, strip] = await Promise.all([inboxDAL.firstPage(scope.orgId, tab, filter), autoRepliesDAL.productStrip(scope.orgId)]);
 
   return (
     <div className="space-y-4">
@@ -96,6 +98,7 @@ export default async function InboxPage({ params, searchParams }: { params: Prom
           })}
         />
       )}
+      <ProductQuestionsStrip orgId={scope.orgId} strip={strip} />
       <PageTabs
         label={INBOX_COPY.filtersLabel}
         current={filterKey}
