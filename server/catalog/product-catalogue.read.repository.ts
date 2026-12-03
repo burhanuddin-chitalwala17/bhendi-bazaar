@@ -1,0 +1,29 @@
+import { prisma } from "@server/shared/prisma";
+import { AVAILABLE, FROM_ACTIVE_ORG } from "@server/catalog/product.visibility";
+
+/**
+ * A shop's live products as its WhatsApp catalogue is computed from them (whatsapp-catalogue D4). Its own
+ * file because product.read.repository.ts is pinned at its size (tests/unit/file-size.test.ts).
+ */
+export const productCatalogueRepository = {
+  /** One page by id, so a sync walks the whole shop in pages of `take` without an offset. */
+  async livePage(orgId: string, afterId: string | null, take: number) {
+    return await prisma.product.findMany({
+      where: { ...AVAILABLE, ...FROM_ACTIVE_ORG, orgId, ...(afterId ? { id: { gt: afterId } } : {}) },
+      select: {
+        id: true, orgId: true, slug: true, name: true, description: true, price: true, categoryId: true, familyId: true,
+        org: { select: { name: true } },
+        brand: { select: { name: true } },
+        // Active locations only, as the storefront counts sellable stock (stock-locations D3).
+        stockLocations: { where: { orgAddress: { isActive: true } }, select: { quantity: true } },
+        media: {
+          where: { kind: "IMAGE" },
+          orderBy: [{ isThumbnail: "desc" }, { position: "asc" }],
+          select: { ref: true, assetId: true, asset: { select: { mimeType: true, transform: true } } },
+        },
+      },
+      orderBy: { id: "asc" },
+      take,
+    });
+  },
+};

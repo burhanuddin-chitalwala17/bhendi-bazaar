@@ -232,6 +232,10 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
     feature: FEATURE.SOCIAL_SELLING,
     how: "Queued only by a WhatsApp setup that has just checked Social selling and turned the number Connected (connect-whatsapp D3).",
   },
+  "channels.catalogue-sync": {
+    feature: FEATURE.SOCIAL_SELLING,
+    how: "whatsappCatalogue.sync asks Social selling first and sends nothing for a shop without it (whatsapp-catalogue D4).",
+  },
   "inbox.waiting": { core: "Tells a shop a chat has waited four hours: only threads that came through a connection it already made, whatever the plan now." },
   "inbox.retention": { core: "Deletes chats 90 days after an account is left: a promise to the people in them, whatever the plan." },
   "inbox.send": {

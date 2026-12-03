@@ -55,6 +55,12 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "ticks come from the domains that own them, campaigns' spending limit and automations' auto-replies " +
       "(connect-whatsapp Q32); channels may not import campaigns, which imports it. Each is one public read.",
   },
+  "server/channels/whatsapp-catalogue/catalogue-sync.service.ts": {
+    domains: ["bidding", "catalog", "promotions"],
+    why:
+      "A catalogue item is the product page's answer, so its sync asks the three owners of that answer: catalog's live " +
+      "products, promotions' one price resolver (ADR-0018) and bidding's hold (whatsapp-catalogue D1, D4); computing any of them here would be a second price.",
+  },
   "server/notifications/still-open.registry.ts": {
     domains: ["channels", "inbox", "social"],
     why:

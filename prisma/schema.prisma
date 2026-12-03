@@ -2673,6 +2673,9 @@ model ChannelConnection {
   metaEvents       MetaEvent[]
   lanes            ConnectionLane[]
   conversations    Conversation[]
+  whatsappCatalogue WhatsAppCatalogue?
+  catalogueItems   CatalogueItem[]
+  catalogueBatches CatalogueBatch[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2722,6 +2725,64 @@ model ConnectionLane {
   leaseUntil   DateTime
 
   @@id([connectionId, lane])
+}
+
+/// The WhatsApp catalogue a connection keeps (whatsapp-catalogue D6, Q16): Meta's id for it and the
+/// number it is attached to, so reconnecting the same number resumes it (Q10).
+model WhatsAppCatalogue {
+  connectionId String            @id
+  connection   ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  catalogueId  String
+  phoneId      String
+  /// `CATALOGUE_STATE`: SETTLING (the shop's own items wait for whatsapp-catalogue-import), LIVE.
+  state        String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+}
+
+/// One product's item in the shop's WhatsApp catalogue, as we last sent or decided it (D2).
+/// Partial indexes by state, for the card's counts, are in the migration.
+model CatalogueItem {
+  id           String            @id @default(cuid())
+  connectionId String
+  connection   ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  /// Not a relation: an item outlives its product until the delete reaches Meta.
+  productId    String
+  retailerId   String
+  /// SHA-256 of the item last put in a batch; null while it is kept off WhatsApp.
+  contentHash  String?
+  /// `CATALOGUE_ITEM_STATE`: SENT, PENDING, REFUSED, LEFT_OUT.
+  state        String
+  /// While PENDING, what the batch asks: `CATALOGUE_OP` UPSERT or DELETE.
+  op           String?
+  batchId      String?
+  /// `CATALOGUE_LEFT_OUT` when left out.
+  reasonCode   String?
+  /// Meta's refusal, cut to 300 characters (Q8).
+  metaReason   String?
+  lastSentAt   DateTime?
+  updatedAt    DateTime          @updatedAt
+
+  @@unique([connectionId, productId])
+  @@index([batchId])
+}
+
+/// One `items_batch` call and its outcome (D4): at most 3,000 requests.
+model CatalogueBatch {
+  id           String            @id @default(cuid())
+  connectionId String
+  connection   ChannelConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  /// `CATALOGUE_BATCH_KIND`: REPLACE, SYNC, FULL.
+  kind         String
+  /// `CATALOGUE_BATCH_STATE`: SENDING, POLLING, DONE.
+  state        String
+  itemCount    Int
+  failedCount  Int               @default(0)
+  metaHandle   String?
+  createdAt    DateTime          @default(now())
+  finishedAt   DateTime?
+
+  @@index([connectionId, state])
 }
 
 /// A person's request, through Meta, to delete what we hold about them (meta-foundation R7, D7). Names

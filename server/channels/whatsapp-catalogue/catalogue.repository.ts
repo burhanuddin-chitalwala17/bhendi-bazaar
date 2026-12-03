@@ -1,0 +1,160 @@
+import { prisma } from "@server/shared/prisma";
+
+/**
+ * The one writer of `WhatsAppCatalogue`, `CatalogueItem` and `CatalogueBatch` (Invariant 5): the
+ * catalogue a number keeps and what we last put in it (whatsapp-catalogue D2, D4, D6).
+ */
+
+export const CATALOGUE_STATE = { SETTLING: "SETTLING", LIVE: "LIVE" } as const;
+export type CatalogueState = (typeof CATALOGUE_STATE)[keyof typeof CATALOGUE_STATE];
+
+export const CATALOGUE_ITEM_STATE = { SENT: "SENT", PENDING: "PENDING", REFUSED: "REFUSED", LEFT_OUT: "LEFT_OUT" } as const;
+export type CatalogueItemState = (typeof CATALOGUE_ITEM_STATE)[keyof typeof CATALOGUE_ITEM_STATE];
+
+export const CATALOGUE_OP = { UPSERT: "UPSERT", DELETE: "DELETE" } as const;
+export type CatalogueOp = (typeof CATALOGUE_OP)[keyof typeof CATALOGUE_OP];
+
+export const CATALOGUE_BATCH_KIND = { REPLACE: "REPLACE", SYNC: "SYNC", FULL: "FULL" } as const;
+export type CatalogueBatchKind = (typeof CATALOGUE_BATCH_KIND)[keyof typeof CATALOGUE_BATCH_KIND];
+
+export const CATALOGUE_BATCH_STATE = { SENDING: "SENDING", POLLING: "POLLING", DONE: "DONE" } as const;
+
+export interface ItemRow {
+  productId: string;
+  state: string;
+  contentHash: string | null;
+  reasonCode: string | null;
+}
+
+/** What one batch asks of one item; `leftOut` is set on a delete that keeps the product off WhatsApp. */
+export interface PlannedItem {
+  productId: string;
+  op: CatalogueOp;
+  contentHash: string | null;
+  leftOut: string | null;
+}
+
+export const catalogueRepository = {
+  async catalogueOf(connectionId: string) {
+    return await prisma.whatsAppCatalogue.findUnique({ where: { connectionId } });
+  },
+
+  /**
+   * A different number or catalogue on the same connection starts again (Q10): what we sent to the old
+   * one says nothing of the new, so its items and open batches go in the same transaction.
+   */
+  async keep(connectionId: string, input: { catalogueId: string; phoneId: string; state: CatalogueState }): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const had = await tx.whatsAppCatalogue.findUnique({ where: { connectionId }, select: { catalogueId: true, phoneId: true } });
+      if (had && (had.catalogueId !== input.catalogueId || had.phoneId !== input.phoneId)) {
+        await tx.catalogueItem.deleteMany({ where: { connectionId } });
+        await tx.catalogueBatch.updateMany({ where: { connectionId, state: { not: CATALOGUE_BATCH_STATE.DONE } }, data: { state: CATALOGUE_BATCH_STATE.DONE } });
+      }
+      await tx.whatsAppCatalogue.upsert({ where: { connectionId }, create: { connectionId, ...input }, update: input });
+    });
+  },
+
+  /** A batch a crash left before Meta was asked: its items are Pending and go with this sync. */
+  async closeUnsent(connectionId: string, now: Date): Promise<void> {
+    await prisma.catalogueBatch.updateMany({ where: { connectionId, state: CATALOGUE_BATCH_STATE.SENDING }, data: { state: CATALOGUE_BATCH_STATE.DONE, finishedAt: now } });
+  },
+
+  /** Which of these connections have no catalogue yet, for the daily ask (connect-whatsapp Q31). */
+  async withoutCatalogue(connectionIds: readonly string[]): Promise<string[]> {
+    if (connectionIds.length === 0) return [];
+    const have = await prisma.whatsAppCatalogue.findMany({ where: { connectionId: { in: [...connectionIds] } }, select: { connectionId: true } });
+    const kept = new Set(have.map((row) => row.connectionId));
+    return connectionIds.filter((id) => !kept.has(id));
+  },
+
+  async itemsOf(connectionId: string, productIds: readonly string[]): Promise<ItemRow[]> {
+    return await prisma.catalogueItem.findMany({
+      where: { connectionId, productId: { in: [...productIds] } },
+      select: { productId: true, state: true, contentHash: true, reasonCode: true },
+    });
+  },
+
+  /** Every item row whose product the sync did not see live, so it can be taken off WhatsApp. */
+  async itemsNotIn(connectionId: string, liveProductIds: ReadonlySet<string>): Promise<ItemRow[]> {
+    const rows = await prisma.catalogueItem.findMany({
+      where: { connectionId },
+      select: { productId: true, state: true, contentHash: true, reasonCode: true },
+    });
+    return rows.filter((row) => !liveProductIds.has(row.productId));
+  },
+
+  /** Left out without a call to Meta: never on WhatsApp, or already taken off. */
+  async markLeftOut(connectionId: string, items: ReadonlyArray<{ productId: string; reason: string }>): Promise<void> {
+    if (items.length === 0) return;
+    await prisma.$transaction(
+      items.map(({ productId, reason }) =>
+        prisma.catalogueItem.upsert({
+          where: { connectionId_productId: { connectionId, productId } },
+          create: { connectionId, productId, retailerId: productId, state: CATALOGUE_ITEM_STATE.LEFT_OUT, reasonCode: reason },
+          update: { state: CATALOGUE_ITEM_STATE.LEFT_OUT, reasonCode: reason, contentHash: null, op: null, batchId: null, metaReason: null },
+        }),
+      ),
+    );
+  },
+
+  async forget(connectionId: string, productIds: readonly string[]): Promise<void> {
+    if (productIds.length === 0) return;
+    await prisma.catalogueItem.deleteMany({ where: { connectionId, productId: { in: [...productIds] } } });
+  },
+
+  /** The batch and its items Pending in one transaction, before Meta is asked: a crash leaves them to send again. */
+  async openBatch(connectionId: string, kind: CatalogueBatchKind, items: readonly PlannedItem[]): Promise<string> {
+    return await prisma.$transaction(async (tx) => {
+      const batch = await tx.catalogueBatch.create({
+        data: { connectionId, kind, state: CATALOGUE_BATCH_STATE.SENDING, itemCount: items.length },
+        select: { id: true },
+      });
+      // One statement for up to 3,000 rows: a row each would outlast the transaction's timeout.
+      await tx.$executeRaw`
+        INSERT INTO "CatalogueItem" ("id", "connectionId", "productId", "retailerId", "state", "op", "batchId", "contentHash", "reasonCode", "updatedAt")
+        SELECT gen_random_uuid()::text, ${connectionId}, p, p, ${CATALOGUE_ITEM_STATE.PENDING}, o, ${batch.id}, h, r, timezone('UTC', now())
+        FROM unnest(${items.map((i) => i.productId)}::text[], ${items.map((i) => i.op)}::text[], ${items.map((i) => i.contentHash)}::text[], ${items.map((i) => i.leftOut)}::text[]) AS t(p, o, h, r)
+        ON CONFLICT ("connectionId", "productId") DO UPDATE SET
+          "state" = EXCLUDED."state", "op" = EXCLUDED."op", "batchId" = EXCLUDED."batchId",
+          "contentHash" = EXCLUDED."contentHash", "reasonCode" = EXCLUDED."reasonCode", "metaReason" = NULL, "updatedAt" = timezone('UTC', now())`;
+      return batch.id;
+    });
+  },
+
+  async sentToMeta(batchId: string, handle: string): Promise<void> {
+    await prisma.catalogueBatch.update({ where: { id: batchId }, data: { state: CATALOGUE_BATCH_STATE.POLLING, metaHandle: handle } });
+  },
+
+  /** A batch Meta was asked for and has not finished: the next sync polls it before anything else. */
+  async polling(connectionId: string) {
+    return await prisma.catalogueBatch.findMany({
+      where: { connectionId, state: CATALOGUE_BATCH_STATE.POLLING },
+      select: { id: true, metaHandle: true },
+      orderBy: { createdAt: "asc" },
+    });
+  },
+
+  /**
+   * Meta's answer, in one transaction: a refused item keeps Meta's reason; an upsert that went is
+   * Sent; a delete that went is left out, or forgotten when its product is gone.
+   */
+  async finish(batchId: string, refused: ReadonlyMap<string, string>, now: Date): Promise<void> {
+    const refusedIds = [...refused.keys()];
+    const going = { batchId, retailerId: { notIn: refusedIds } };
+    const settled = { op: null, batchId: null };
+    await prisma.$transaction(async (tx) => {
+      for (const [retailerId, reason] of refused) {
+        await tx.catalogueItem.updateMany({ where: { batchId, retailerId }, data: { state: CATALOGUE_ITEM_STATE.REFUSED, metaReason: reason, ...settled } });
+      }
+      await tx.catalogueItem.updateMany({ where: { ...going, op: CATALOGUE_OP.UPSERT }, data: { state: CATALOGUE_ITEM_STATE.SENT, lastSentAt: now, ...settled } });
+      await tx.catalogueItem.updateMany({ where: { ...going, op: CATALOGUE_OP.DELETE, reasonCode: { not: null } }, data: { state: CATALOGUE_ITEM_STATE.LEFT_OUT, contentHash: null, ...settled } });
+      await tx.catalogueItem.deleteMany({ where: { ...going, op: CATALOGUE_OP.DELETE, reasonCode: null } });
+      await tx.catalogueBatch.update({ where: { id: batchId }, data: { state: CATALOGUE_BATCH_STATE.DONE, failedCount: refused.size, finishedAt: now } });
+    });
+  },
+
+  /** Meta refused the whole call or failed the batch: nothing is known to have gone, so its items wait Pending for the next sync. */
+  async abandon(batchId: string, now: Date): Promise<void> {
+    await prisma.catalogueBatch.update({ where: { id: batchId }, data: { state: CATALOGUE_BATCH_STATE.DONE, finishedAt: now } });
+  },
+};

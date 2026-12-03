@@ -10,6 +10,7 @@ import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { productPhotoRepository } from "@server/catalog/product-photo.read.repository";
 import { productMessageRepository } from "@server/catalog/product-message.read.repository";
+import { productCatalogueRepository } from "@server/catalog/product-catalogue.read.repository";
 import { collectSubtreeIds } from "@server/catalog/category.tree";
 import type { ProductFilter, ProductSuggestion } from "@server/catalog/product.types";
 import type { MarketplaceEntry, MarketplaceFill, MarketplaceFilled } from "@server/catalog/admin.product.types";
@@ -200,6 +201,11 @@ export class ProductService {
   /** A product's counts per location, archived included (inventory-sync D3): an archived product sends 0 (Q6). */
   async stockForPush(productId: string, db?: ProductDb) {
     return await productsRepository.stockForPush(productId, db);
+  }
+
+  /** A page of the shop's live products, as its WhatsApp catalogue is computed from them (whatsapp-catalogue D4). */
+  async liveForCatalogue(orgId: string, afterId: string | null, take: number) {
+    return await productCatalogueRepository.livePage(orgId, afterId, take);
   }
 
   /** What each product's marketplace listings are computed from (channel-listings D3), archived included. */

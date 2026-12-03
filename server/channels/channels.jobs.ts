@@ -9,6 +9,10 @@ import { instagramConnection } from "./instagram-connection.service";
 import { whatsappConnection } from "./whatsapp-connection.service";
 import { whatsappSetup } from "./whatsapp-setup.service";
 import { whatsappSetupSpec } from "./whatsapp-setup.job";
+import { whatsappCatalogue } from "./whatsapp-catalogue/catalogue-sync.service";
+import { catalogueSyncSpec } from "./whatsapp-catalogue/catalogue-sync.job";
+import { catalogueBeginSpec } from "@server/shared/jobs/whatsapp-handoff.job";
+import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelImportService } from "./channel-import.service";
 import { listingReadSpec } from "./listing-read.job";
@@ -120,6 +124,15 @@ export const channelsMaintainJob = registerJob({
       return null;
     });
     if (whatsapp) console.log(`[jobs] channels.maintain ${jobId}: whatsapp ${JSON.stringify(whatsapp)}`);
+    // A connected number whose catalogue never began (a lost or early hand-over) is asked again (connect-whatsapp Q31).
+    const asked = await connectionPassesRepository
+      .liveSocial(SOCIAL_PLATFORM.WHATSAPP)
+      .then((rows) => whatsappCatalogue.askMissing(rows))
+      .catch((error: unknown) => {
+        console.error(`[channels] catalogue ask failed: ${error instanceof Error ? error.name : "error"}`);
+        return 0;
+      });
+    if (asked > 0) console.log(`[jobs] channels.maintain ${jobId}: catalogue begun again for ${asked}`);
     // Stock sync's daily check, and a restart of the order check if its chain stopped (inventory-sync Q23).
     await enqueue(prisma, checkStockSpec, {});
     await enqueueLater(prisma, checkOrdersSpec, {}, { afterSeconds: 0, onePerSeconds: ORDERS_CHECK_EVERY_SECONDS });
@@ -176,6 +189,24 @@ export const whatsappSetupJob = registerJob({
   handler: async ({ jobId, payload }) => {
     const outcome = await whatsappSetup.run(payload.connectionId);
     console.log(`[jobs] channels.whatsapp-setup ${jobId}: ${JSON.stringify({ connection: payload.connectionId, outcome })}`);
+  },
+});
+
+/** The WhatsApp catalogue made or found, attached, switched on, then synced (whatsapp-catalogue D6). A temporary failure throws. */
+export const catalogueBeginJob = registerJob({
+  ...catalogueBeginSpec,
+  handler: async ({ jobId, payload }) => {
+    const outcome = await whatsappCatalogue.begin(payload.connectionId);
+    console.log(`[jobs] channels.catalogue-begin ${jobId}: ${JSON.stringify({ connection: payload.connectionId, outcome })}`);
+  },
+});
+
+/** One number's catalogue brought in step (whatsapp-catalogue D4). A batch still with Meta throws, so the queue polls it again. */
+export const catalogueSyncJob = registerJob({
+  ...catalogueSyncSpec,
+  handler: async ({ jobId, payload }) => {
+    const outcome = await whatsappCatalogue.sync(payload.connectionId);
+    console.log(`[jobs] channels.catalogue-sync ${jobId}: ${JSON.stringify({ connection: payload.connectionId, ...outcome })}`);
   },
 });
 
