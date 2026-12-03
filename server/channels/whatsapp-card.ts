@@ -12,13 +12,14 @@ import {
   type WhatsAppCardFacts,
 } from "./channel-connection.types";
 import { whatsappChecklist } from "./social/checklist";
+import { CATALOGUE_LINE } from "./whatsapp-catalogue/catalogue-view.types";
 import { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS } from "./social/types";
 
 /** The WhatsApp card read from the shop's row (connect-whatsapp ux.md, D5, R9–R11, R14); pure. */
 
 const DAY_MS = 86_400_000;
 /** What the checklist reads as when the caller has no outside facts (a pass, not the page). */
-export const NO_FACTS: WhatsAppCardFacts = { limitSet: false, autoRepliesOn: false };
+export const NO_FACTS: WhatsAppCardFacts = { limitSet: false, autoRepliesOn: false, catalogue: null };
 type Person = { name: string | null; email: string | null } | null;
 const nameOf = (person: Person) => (person ? (person.name ?? person.email ?? null) : null);
 
@@ -73,12 +74,13 @@ export function whatsappCard(
       ? whatsappChecklist({
           connected,
           limitSet: facts.limitSet,
-          // Settled and handed over (import U2 seam); whatsapp-catalogue's own counts may refine it (Q32).
-          catalogueDone: row.settleState === SETTLE_STATE.DONE,
+          // Settled and handed over (import U2 seam), or our first send finished (whatsapp-catalogue Q20).
+          catalogueDone: row.settleState === SETTLE_STATE.DONE || (facts.catalogue !== null && facts.catalogue.line !== CATALOGUE_LINE.FIRST_USE),
           templatesApproved: false,
           autoRepliesOn: facts.autoRepliesOn,
         })
       : null,
     settle: connected ? { state: (row.settleState as SettleState | null) ?? null, toSettle } : null,
+    catalogue: live ? facts.catalogue : null,
   };
 }

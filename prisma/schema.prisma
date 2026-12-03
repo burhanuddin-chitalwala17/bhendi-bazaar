@@ -2741,6 +2741,8 @@ model WhatsAppCatalogue {
   phoneId      String
   /// `CATALOGUE_STATE`: SETTLING (the shop's own items wait for whatsapp-catalogue-import), LIVE.
   state        String
+  /// When a sync last finished, even one with nothing to send (Q20): the card's "updated".
+  syncedAt     DateTime?
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 }

@@ -254,6 +254,7 @@ export function whatsappCatalogueService(
         refused += await settle(shop.token, catalogue.catalogueId, batchId, handle, now);
       }
       const removed = planned.filter((p) => p.op === CATALOGUE_OP.DELETE).length;
+      await catalogueRepository.synced(shop.id, now);
       return { kind: "synced", sent: planned.length - removed - refused, refused, leftOut: leftOut.length, removed };
     } catch (error) {
       if (error instanceof MetaError && error.code === SOCIAL_ERROR.AUTH) {

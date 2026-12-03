@@ -14,6 +14,7 @@ import { CARD, CHIP, REASON, WHATSAPP, lastChecked } from "./channel-copy";
 import { ExpandableLine } from "./expandable-line";
 import { WHATSAPP_SETTLE } from "./settle-copy";
 import { WhatsAppCardActions } from "./whatsapp-card-actions";
+import { WhatsAppCatalogueLine } from "./whatsapp-catalogue-line";
 import { WhatsAppSettingUp } from "./whatsapp-setting-up";
 import { WhatsAppUnreadable } from "./whatsapp-unreadable";
 
@@ -95,6 +96,7 @@ export function WhatsAppCard({ orgId, card }: { orgId: string; card: WhatsAppCar
       {connected && done && health && <p>{health}</p>}
       {live && card.connectedAt && <ExpandableLine>{CARD.connectedBy(card.connectedBy, card.connectedAt)}</ExpandableLine>}
       {connected && card.lastCheckedAt && <p className={card.stale ? "font-medium text-warning" : undefined}>{lastChecked(card.lastCheckedAt)}</p>}
+      {live && card.catalogue && <WhatsAppCatalogueLine orgId={orgId} catalogue={card.catalogue} />}
       {connected && !done && <ChannelSetupChecklist label={WHATSAPP.stepsLabel} rows={rows} waitingText={WHATSAPP.waiting} />}
       {connected && card.settle?.state === SETTLE_STATE.UNREADABLE && <WhatsAppUnreadable orgId={orgId} />}
       {connected && done && <p>{WHATSAPP.setupDone}</p>}

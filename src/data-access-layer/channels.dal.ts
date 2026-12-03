@@ -4,6 +4,7 @@
  */
 
 import { channelConnectionService } from "@server/channels/channel-connection.service";
+import { whatsappCatalogueView } from "@server/channels/whatsapp-catalogue/catalogue-view.service";
 import { metaCallbacksService, type DeletionStatus } from "@server/channels/meta-callbacks.service";
 import type { ChannelAttentionDTO, ChannelsOverviewDTO } from "@server/channels/channel-connection.types";
 import { storefrontService } from "@server/catalog/storefront.service";
@@ -29,11 +30,13 @@ export const channelsDAL = {
   /** The cards with WhatsApp's checklist ticked from the domains it reads, for the Channels page and Home's card. */
   async overview(orgId: string, now = new Date()): Promise<ChannelsOverviewDTO> {
     // WhatsApp's checklist ticks read other domains (connect-whatsapp Q32); a failed read leaves a step unticked.
-    const [limitSet, autoRepliesOn] = await Promise.all([
+    const [limitSet, autoRepliesOn, catalogue] = await Promise.all([
       messagingSettingsService.limitSet(orgId).catch(() => false),
       autoReplyService.settings(orgId).then((s) => s.enabled).catch(() => false),
+      // A failed read costs the catalogue line, never the card (ADR-0053).
+      whatsappCatalogueView.line(orgId, now).catch(() => null),
     ]);
-    return channelConnectionService.overview(orgId, now, { limitSet, autoRepliesOn });
+    return channelConnectionService.overview(orgId, now, { limitSet, autoRepliesOn, catalogue });
   },
 
   async page(orgId: string): Promise<ChannelsPageData> {

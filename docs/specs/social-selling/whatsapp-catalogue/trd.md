@@ -53,7 +53,7 @@ repairs anything missed. The shop never edits the catalogue; it fixes products.
   first-use line.
 - **D7 — Card line and details (Q8).** Counts read with partial-index counts on `CatalogueItem`
   by state; "updated <time>" is the last batch's finish; Sync now enqueues a sync (rate-limited
-  one per minute per shop); Fix opens bulk-publish's WhatsApp screen filtered by reason.
+  one per minute per shop); Fix opens bulk-publish's WhatsApp screen, which groups by reason; how each ux.md state is read is [Q20](decisions.md).
 - **D8 — Disconnect (Q10).** Sync jobs stop; rows kept; reconnecting the same number resumes the
   same catalogue.
 

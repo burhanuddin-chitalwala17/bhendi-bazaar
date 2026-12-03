@@ -92,6 +92,8 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/channels/whatsapp/connection/check": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/channels/whatsapp/settle/done": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/channels/whatsapp/settle/skip": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/channels/whatsapp/catalogue/sync": { feature: FEATURE.SOCIAL_SELLING },
+  "GET /api/org/[orgId]/channels/whatsapp/catalogue": { core: SCREEN_READ },
   "GET /api/org/[orgId]/channels/whatsapp/connection": { core: SCREEN_READ },
   "DELETE /api/org/[orgId]/channels/whatsapp/connection": {
     core: "Disconnecting is always allowed: a lock never traps a shop's WhatsApp credential (connect-whatsapp D7).",

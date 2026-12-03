@@ -2,6 +2,8 @@
  * The WhatsApp card, its checklist, the return notes and the disconnect dialog read as
  * connect-whatsapp ux.md wrote them (spec A4, A5, A6, A7; R9–R12, R14).
  */
+import { catalogueLine } from "@server/channels/whatsapp-catalogue/catalogue-line";
+import { CATALOGUE_LINE } from "@server/channels/whatsapp-catalogue/catalogue-view.types";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
@@ -13,7 +15,7 @@ import { WhatsAppResultNote } from "@/components/channel/connect-result-note";
 import { ChannelCardList } from "@/components/channel/channel-card-list";
 import { DisconnectDialog } from "@/components/channel/disconnect-dialog";
 import type { ConnectionRow } from "@server/channels/channel-connection.repository";
-import { CARD_STATE, CONNECT_RESULT, type WhatsAppCardDTO } from "@server/channels/channel-connection.types";
+import { CARD_STATE, CONNECT_RESULT, type WhatsAppCardDTO, type WhatsAppCardFacts } from "@server/channels/channel-connection.types";
 import { STEP_STATE, whatsappChecklist, type WhatsAppChecklistFacts } from "@server/channels/social/checklist";
 import { maskNumber, whatsappCard } from "@server/channels/whatsapp-card";
 
@@ -38,7 +40,7 @@ const row = (over: Partial<ConnectionRow> = {}): ConnectionRow =>
     disconnectedBy: null,
     ...over,
   }) as ConnectionRow;
-const NO_FACTS = { limitSet: false, autoRepliesOn: false };
+const NO_FACTS: WhatsAppCardFacts = { limitSet: false, autoRepliesOn: false, catalogue: null };
 const card = (over: Partial<ConnectionRow> = {}, facts = NO_FACTS) => whatsappCard(row(over), true, facts, NOW)!;
 
 const steps = (over: Partial<WhatsAppChecklistFacts> = {}) =>
@@ -98,8 +100,18 @@ describe("the WhatsApp checklist (R14)", () => {
   });
 
   it("reads the page's facts from campaigns and automations", () => {
-    const ticked = card({}, { limitSet: true, autoRepliesOn: false }).checklist!;
+    const ticked = card({}, { limitSet: true, autoRepliesOn: false, catalogue: null }).checklist!;
     expect(ticked.find((s) => s.step === "spending_limit")?.state).toBe(STEP_STATE.DONE);
+  });
+
+  it("ticks the catalogue step once the first send has finished, and carries the line (whatsapp-catalogue D7)", () => {
+    const line = catalogueLine({ connected: true, sent: 40, pending: 102, refused: 0, leftOutBy: {}, lastFinishedAt: null, lastFailed: false }, NOW);
+    const adding = card({}, { ...NO_FACTS, catalogue: line });
+    expect(adding.catalogue?.line).toBe(CATALOGUE_LINE.FIRST_USE);
+    expect(adding.checklist!.find((s) => s.step === "catalogue")?.state).not.toBe(STEP_STATE.DONE);
+    const done = card({}, { ...NO_FACTS, catalogue: { ...line, line: CATALOGUE_LINE.SUCCESS } });
+    expect(done.checklist!.find((s) => s.step === "catalogue")?.state).toBe(STEP_STATE.DONE);
+    expect(card({ state: "DISCONNECTED" }, { ...NO_FACTS, catalogue: line }).catalogue).toBeNull();
   });
 });
 

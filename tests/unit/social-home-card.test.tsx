@@ -53,6 +53,7 @@ const whatsapp = (over: Partial<WhatsAppCardDTO> = {}): WhatsAppCardDTO => ({
   setupFailed: false,
   checklist: whatsappChecklist({ connected: true, limitSet: true, catalogueDone: true, templatesApproved: true, autoRepliesOn: true }),
   settle: { state: "DONE", toSettle: 0 },
+  catalogue: null,
   ...over,
 });
 

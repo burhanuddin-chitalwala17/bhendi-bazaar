@@ -1,5 +1,6 @@
 import { prisma } from "@server/shared/prisma";
 import { CONNECTION_STATE } from "../channel-connection.types";
+import { SHOWN_LEFT_OUT } from "./catalogue-view.types";
 
 /**
  * The one writer of `WhatsAppCatalogue`, `CatalogueItem` and `CatalogueBatch` (Invariant 5): the
@@ -191,6 +192,48 @@ export const catalogueRepository = {
     const rows = await prisma.catalogueItem.groupBy({ by: ["state"], where: { connectionId, state: { in: [CATALOGUE_ITEM_STATE.SENT, CATALOGUE_ITEM_STATE.REFUSED] } }, _count: true });
     const of = (state: string) => rows.find((r) => r.state === state)?._count ?? 0;
     return { sent: of(CATALOGUE_ITEM_STATE.SENT), refused: of(CATALOGUE_ITEM_STATE.REFUSED) };
+  },
+
+  /**
+   * The card's counts (D7): items by state, left out by why, and the latest batch. The latest is
+   * failed when it ended with items it carried still Pending (`abandon`).
+   */
+  async summary(connectionId: string) {
+    const [byState, byReason, latest, finished, catalogue] = await Promise.all([
+      prisma.catalogueItem.groupBy({ by: ["state"], where: { connectionId }, _count: true }),
+      prisma.catalogueItem.groupBy({ by: ["reasonCode"], where: { connectionId, state: CATALOGUE_ITEM_STATE.LEFT_OUT }, _count: true }),
+      prisma.catalogueBatch.findFirst({ where: { connectionId }, orderBy: { createdAt: "desc" }, select: { id: true, state: true } }),
+      prisma.catalogueBatch.findFirst({ where: { connectionId, finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { finishedAt: true } }),
+      prisma.whatsAppCatalogue.findUnique({ where: { connectionId }, select: { syncedAt: true } }),
+    ]);
+    const lastFailed =
+      latest?.state === CATALOGUE_BATCH_STATE.DONE &&
+      (await prisma.catalogueItem.count({ where: { batchId: latest.id, state: CATALOGUE_ITEM_STATE.PENDING } })) > 0;
+    const of = (state: string) => byState.find((r) => r.state === state)?._count ?? 0;
+    return {
+      sent: of(CATALOGUE_ITEM_STATE.SENT),
+      pending: of(CATALOGUE_ITEM_STATE.PENDING),
+      refused: of(CATALOGUE_ITEM_STATE.REFUSED),
+      leftOutBy: Object.fromEntries(byReason.filter((r) => r.reasonCode).map((r) => [r.reasonCode as string, r._count])),
+      lastFinishedAt: [finished?.finishedAt, catalogue?.syncedAt].reduce<Date | null>((a, b) => (b && (!a || b > a) ? b : a), null),
+      lastFailed,
+    };
+  },
+
+  /** The details view's rows (R10): refused with Meta's reason, and left out for each shown reason, up to `take` each. */
+  async detailRows(connectionId: string, take: number) {
+    const [refused, ...byReason] = await Promise.all([
+      prisma.catalogueItem.findMany({ where: { connectionId, state: CATALOGUE_ITEM_STATE.REFUSED }, select: { productId: true, metaReason: true }, orderBy: { updatedAt: "desc" }, take }),
+      ...SHOWN_LEFT_OUT.map((reasonCode) =>
+        prisma.catalogueItem.findMany({ where: { connectionId, state: CATALOGUE_ITEM_STATE.LEFT_OUT, reasonCode }, select: { productId: true, reasonCode: true }, orderBy: { updatedAt: "desc" }, take }),
+      ),
+    ]);
+    return { refused, leftOut: byReason.flat() };
+  },
+
+  /** A sync ran to its end, whatever it sent (Q20). */
+  async synced(connectionId: string, now: Date): Promise<void> {
+    await prisma.whatsAppCatalogue.updateMany({ where: { connectionId }, data: { syncedAt: now } });
   },
 
   async sentToMeta(batchId: string, handle: string): Promise<void> {

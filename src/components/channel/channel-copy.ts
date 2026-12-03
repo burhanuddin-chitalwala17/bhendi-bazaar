@@ -315,8 +315,8 @@ export const WHATSAPP = {
   setupDone: "Setup done",
   disconnect: {
     stops: "your catalogue stops updating, chats stop arriving here, and messages can't be sent.",
-    stays: "your number keeps working in the WhatsApp Business app.",
-    revoke: "To remove us completely, also remove Bhendi Bazaar in Meta Business Suite → Settings → Integrations.",
+    stays: "your number keeps working in the WhatsApp Business app, and your catalogue stays in your WhatsApp account as it was.",
+    revoke: "To remove us completely, also remove Bhendi Bazaar in Meta Business Suite → Settings → Integrations. To delete the catalogue, use Commerce Manager → Catalogues.",
   },
 } as const;
 
@@ -374,3 +374,47 @@ export const INSTAGRAM_RESULT_NOTE: Record<ConnectResult, { tone: NoteTone; text
   full: { tone: "warning", text: "Connecting Instagram isn't open yet. We'll show it here when it is.", action: null },
   unavailable: { tone: "warning", text: "Connecting Instagram isn't open yet. We'll show it here when it is.", action: null },
 };
+
+const ago = (iso: string, now: number): string => {
+  const minutes = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+};
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The WhatsApp card's catalogue line and details (whatsapp-catalogue ux.md copy deck and state matrix). */
+export const CATALOGUE = {
+  inCatalogue: (n: number, updatedAt: string | null, now = Date.now()) =>
+    `${plural(n, "product", "products")} in your WhatsApp catalogue${updatedAt ? ` · updated ${ago(updatedAt, now)}` : ""}`,
+  waiting: (n: number) => plural(n, "change waiting", "changes waiting"),
+  firstUse: (done: number, total: number) => `Adding your products to WhatsApp · ${done} of ${total}`,
+  empty: "No products in your catalogue yet. Products live on your shop page appear here by themselves.",
+  addProduct: "Add a product",
+  leftOut: (n: number) => `${n} left out`,
+  fix: "Fix",
+  refused: (n: number) => `${n} refused by WhatsApp`,
+  retryable: "Couldn't update WhatsApp. We'll keep trying; your catalogue shows what it had.",
+  stopped: "Updates stopped. Your catalogue stays in WhatsApp as it was.",
+  syncNow: "Sync now",
+  syncing: "Syncing…",
+  stillSyncing: "Still syncing…",
+  synced: "Updated just now.",
+  syncFailed: "Couldn't start a sync. Try again in a minute.",
+  details: "Details",
+  close: "Close",
+  detailsTitle: "What's in your WhatsApp catalogue",
+  groups: { inCatalogue: "In your catalogue", leftOut: "Left out", refused: "Refused by WhatsApp" },
+  reason: {
+    no_photo: (n: number) => plural(n, "needs a photo", "need a photo"),
+    no_description: (n: number) => plural(n, "needs a description", "need a description"),
+    ai_only: (n: number) => plural(n, "has only AI-made pictures", "have only AI-made pictures"),
+  },
+  fixProduct: "Fix product",
+  more: (n: number) => `and ${n} more`,
+  loadFailed: "Couldn't load the details. Close and open them again.",
+  loading: "Loading…",
+} as const;

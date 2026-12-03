@@ -4,6 +4,7 @@ import type { StockSyncState } from "./channel-stock.types";
 import { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS, type SocialPlatform } from "./social/types";
 import type { SettleFactsDTO, SettleTypeDTO } from "./channel-facts.types";
 import type { ChecklistStepDTO, WhatsAppStep } from "./social/checklist";
+import type { WhatsAppCatalogueDTO } from "./whatsapp-catalogue/catalogue-view.types";
 
 /**
  * The shapes the channels domain answers with (channel-connectors TRD). Nothing here carries a
@@ -226,12 +227,15 @@ export interface WhatsAppCardDTO {
   checklist: ChecklistStepDTO<WhatsAppStep>[] | null;
   /** The catalogue step's settle (whatsapp-catalogue-import R9, Journey 1); null unless connected. */
   settle: { state: SettleState | null; toSettle: number } | null;
+  /** The catalogue line (whatsapp-catalogue D7); null with no live catalogue. */
+  catalogue: WhatsAppCatalogueDTO | null;
 }
 
 /** What the WhatsApp checklist reads from other domains, gathered by the page (Q32). */
 export interface WhatsAppCardFacts {
   limitSet: boolean;
   autoRepliesOn: boolean;
+  catalogue: WhatsAppCatalogueDTO | null;
 }
 
 export interface ChannelAttentionDTO {

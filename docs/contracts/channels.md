@@ -346,3 +346,16 @@ Since whatsapp-catalogue-import unit 3, **`WhatsAppCardDTO`** gains `settle` (nu
 Catalogue step ticks at `DONE`. `POST /api/org/[orgId]/channels/whatsapp/settle/skip` (Social selling) answers
 `{ result: { started } }`: Skip on an `UNREADABLE` catalogue hands over our products alone; `started` false from any
 other state, so a second tap does nothing.
+
+## WhatsApp catalogue card
+
+Since whatsapp-catalogue unit 4, **`WhatsAppCardDTO`** gains `catalogue`: a **`WhatsAppCatalogueDTO`**
+(`server/channels/whatsapp-catalogue/catalogue-view.types.ts`; `line` from `CATALOGUE_LINE` — `first_use`, `empty`,
+`success`, `retryable`, `stale`, `stopped` — with `inCatalogue`, `waiting`, `total`, `leftOut`, `leftOutBy` by
+`SHOWN_LEFT_OUT` reason, `refused`, `updatedAt`), or null with no live catalogue (none, or still settling).
+`WhatsAppCardFacts` gains the same `catalogue`, which the page reads through `whatsappCatalogueView.line` and which
+ticks the checklist's catalogue step once the first send has finished (as a settle at `DONE` does). `GET /api/org/[orgId]/channels/whatsapp/catalogue`
+(free) answers `{ line, details }`, details a **`CatalogueDetailsDTO`** (left out grouped by reason and refused with
+Meta's reason, up to 100 products each, named only when the shop's own). `POST …/whatsapp/catalogue/sync` (Social
+selling) answers **`CatalogueSyncNowDTO`** `{ result: "queued" | "not_live", queuedAt }` (`queuedAt` the server's
+clock); one waiting sync per number a minute. `?part=line` on the GET reads the line alone, for polls.

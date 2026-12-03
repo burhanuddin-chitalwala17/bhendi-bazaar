@@ -7,6 +7,7 @@ import type { SettleListingFormValues } from "@/lib/validation/schemas/settle-li
 import type { ChannelTypeChangeInput } from "@/lib/validation/schemas/channel-mapping.schema";
 import type { Channel } from "@server/shared/channels";
 import type { SocialPlatform } from "@server/channels/social/types";
+import type { CatalogueDetailsDTO, CatalogueSyncNowDTO, WhatsAppCatalogueDTO } from "@server/channels/whatsapp-catalogue/catalogue-view.types";
 import type { ConnectResult, WhatsAppSignupStart } from "@server/channels/channel-connection.types";
 import type { WhatsAppSignupInput } from "@/lib/validation/schemas/whatsapp-signup.schema";
 import type { MarketplaceFactsChangeInput } from "@/lib/validation/schemas/marketplace-facts.schema";
@@ -67,6 +68,21 @@ export const channelsApiClient = {
   /** Whether WhatsApp setup is still running, for the card's poll (connect-whatsapp ux.md "Setting up"). */
   whatsappSettingUp(orgId: string) {
     return apiRequest<{ settingUp: boolean }>(`/api/org/${orgId}/channels/whatsapp/connection`);
+  },
+
+  /** The WhatsApp catalogue's line and details (whatsapp-catalogue D7); both null with no live catalogue. */
+  whatsappCatalogue(orgId: string, signal?: AbortSignal) {
+    return apiRequest<{ line: WhatsAppCatalogueDTO | null; details: CatalogueDetailsDTO | null }>(`/api/org/${orgId}/channels/whatsapp/catalogue`, { signal });
+  },
+
+  /** The line's counts alone, for the card's polls (first use, Sync now). */
+  whatsappCatalogueLine(orgId: string, signal?: AbortSignal) {
+    return apiRequest<{ line: WhatsAppCatalogueDTO | null }>(`/api/org/${orgId}/channels/whatsapp/catalogue?part=line`, { signal });
+  },
+
+  /** "Sync now" on the WhatsApp catalogue line (whatsapp-catalogue D7). */
+  whatsappCatalogueSync(orgId: string) {
+    return apiRequest<CatalogueSyncNowDTO>(`/api/org/${orgId}/channels/whatsapp/catalogue/sync`, { method: "POST" });
   },
 
   /** What Meta's pop-up returned; the server confirms it with Meta before claiming the number. */
