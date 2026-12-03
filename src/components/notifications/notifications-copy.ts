@@ -1,3 +1,4 @@
+import type { BuyerAlert } from "@server/campaigns/campaigns.types";
 /** The bell and Notifications settings, as signed off in notifications-core ux.md (ADR-0067). */
 export const NOTIFICATIONS_UI_COPY = {
   bell: {
@@ -15,6 +16,15 @@ export const NOTIFICATIONS_UI_COPY = {
     statusNote: "Status alerts still come by email, since they can't wait.",
     on: "Morning email on.",
     off: "Morning email off.",
+  },
+  /** demand-alerts ux.md copy deck. */
+  alerts: {
+    title: "Alerts to buyers",
+    rows: { priceDrop: "Price drop", backInStock: "Back in stock", cartLeft: "Left in cart", auctions: "Auctions" } as Record<BuyerAlert, string>,
+    off: "Off",
+    on: (sent: string) => `On · last 30 days: ${sent} sent`,
+    turnedOn: (row: string) => `${row} alerts are on.`,
+    turnedOff: (row: string) => `${row} alerts are off.`,
   },
   /** order-updates ux.md copy deck. */
   orderUpdates: {

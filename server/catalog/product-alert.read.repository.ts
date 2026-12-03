@@ -21,7 +21,7 @@ export async function alertFacts(db: Pick<Prisma.TransactionClient, "product">, 
   if (productIds.length === 0) return [];
   const rows = await db.product.findMany({
     where: { id: { in: [...productIds] }, archivedAt: null },
-    select: { id: true, price: true, orgId: true, categoryId: true, stockLocations: { select: { quantity: true } } },
+    select: { id: true, name: true, slug: true, price: true, orgId: true, categoryId: true, stockLocations: { select: { quantity: true } } },
   });
   return rows.map(({ stockLocations, ...p }) => ({ ...p, onHand: stockLocations.reduce((sum, s) => sum + s.quantity, 0) }));
 }

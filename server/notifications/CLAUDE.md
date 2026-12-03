@@ -49,7 +49,11 @@ words come from the kind's owner, in `marketing-messages.ts`, rendered at each s
 cart and bidding enqueue the shared specs in `server/shared/jobs/demand-alerts.job.ts`; `demand-alerts.service.ts` re-reads
 the fact, prices through `promotionService.effectivePrices` (ADR-0018), and queues `alerts.fan-out` per (kind, shop). A page
 is 500 contacts an `AUDIENCE_RULE` (`audience-rules.ts`) reaches, opted in on WhatsApp or email, each one event keyed
-`<trigger key>:<contactId>`; a full page queues the next. A kind with no words fans out to nobody.
+`<trigger key>:<contactId>`; a full page queues the next. A kind fans out only while the shop's switch for it
+(`MessagingSettings.alerts`, `ALERT_SWITCH`) is on; a page outside the shop's hours re-queues for the next opening, except
+ending-soon, which is dropped; a price drop takes an `AlertGuard` (per kind, product, contact, IST day, up to
+`alertsPerProductPerDay`). Each render in `demand-alert-messages.ts` re-reads its fact at send and skips with why (R7).
+Askers of "Tell me when it's back" are told in their own chat by `tellAskers` (Q12).
 
 **Every marketing email carries a way out** (hub-marketing D3, Q4). `sendMarketingEmail` adds RFC 8058's headers and
 the footer from `unsubscribeService.linksFor`; the signed token (`unsubscribe-token.ts`) names sender and contact and

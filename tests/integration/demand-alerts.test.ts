@@ -21,6 +21,12 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
   let N: typeof import("@server/notifications/notification.types");
   let A: typeof import("@server/audience/consent.types");
 
+  let hub: typeof import("@server/notifications/notifications.service").notificationsService;
+  let settings: typeof import("@server/campaigns/messaging-settings.service").messagingSettingsService;
+  let savedSettings: { alerts: unknown; hours: unknown } | null;
+  const day = { open: "00:00", close: "24:00" };
+  const ALWAYS_OPEN = { MON: day, TUE: day, WED: day, THU: day, FRI: day, SAT: day, SUN: day };
+
   const stamp = `da${Date.now().toString(36)}`;
   let shop: string;
   let actor: string;
@@ -99,6 +105,11 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
     N = await import("@server/notifications/notification.types");
     A = await import("@server/audience/consent.types");
     ({ orgId: shop, userId: actor, categoryId, orgAddressId: addressId } = await ensureFixtures());
+    hub = (await import("@server/notifications/notifications.service")).notificationsService;
+    ({ messagingSettingsService: settings } = await import("@server/campaigns/messaging-settings.service"));
+    savedSettings = await prisma.messagingSettings.findUnique({ where: { orgId: shop }, select: { alerts: true, hours: true } });
+    for (const alert of ["priceDrop", "backInStock", "cartLeft", "auctions"] as const) await settings.setAlert(shop, actor, alert, true);
+    await prisma.messagingSettings.update({ where: { orgId: shop }, data: { hours: ALWAYS_OPEN } });
   });
 
   beforeEach(() => {
@@ -107,6 +118,9 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
 
   afterAll(async () => {
     restores.reverse().forEach((r) => r());
+    if (savedSettings) await prisma.messagingSettings.update({ where: { orgId: shop }, data: { alerts: savedSettings.alerts as object, hours: savedSettings.hours as object } });
+    else await prisma.messagingSettings.deleteMany({ where: { orgId: shop } });
+    await prisma.alertGuard.deleteMany({ where: { productId: { in: made.products } } });
     const contactIds = (await prisma.contact.findMany({ where: { orgId: shop, email: { startsWith: stamp } }, select: { id: true } })).map((c) => c.id);
     await prisma.notificationEvent.deleteMany({ where: { orgId: shop, deliveries: { some: { recipientId: { in: contactIds } } } } });
     await prisma.$executeRawUnsafe(`DELETE FROM ${JOBS.JOBS_SCHEMA}.job WHERE data->>'type' LIKE 'alerts.%' AND (data->'payload')::text LIKE $1`, `%${shop}%`);
@@ -209,14 +223,71 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
     expect(await eventsFor(second.contactId, N.MARKETING_KIND.AUCTION_ENDING_SOON)).toHaveLength(1);
   });
 
-  it("a kind with no words yet fans out to nobody (Q13)", async () => {
+  it("an alert the shop has not turned on fans out to nobody (spec R1, D4)", async () => {
     const p = await product(50_000, 0);
+    const yes = await buyer(true);
+    await wish(yes.userId, p);
+    await prisma.productStock.create({ data: { productId: p, orgAddressId: addressId, quantity: 1 } });
+    await settings.setAlert(shop, actor, "backInStock", false);
+    try {
+      expect(await alerts.restocked(`${stamp}-silent`, [p])).toBe(0);
+    } finally {
+      await settings.setAlert(shop, actor, "backInStock", true);
+    }
+    expect((await settings.get(shop)).alerts).toEqual({ priceDrop: true, backInStock: true, cartLeft: true, auctions: true });
+  });
+
+  it("a price that rose back before the send is skipped and recorded (spec A5)", async () => {
+    const p = await product(200_000, 5);
     const yes = await buyer(true);
     await wish(yes.userId, p);
     restores.reverse().forEach((r) => r());
     restores.length = 0;
-    expect(await alerts.restocked(`${stamp}-silent`, [p])).toBe(0);
-    await prisma.productStock.create({ data: { productId: p, orgAddressId: addressId, quantity: 1 } });
-    expect(await alerts.restocked(`${stamp}-silent`, [p])).toBe(0);
+    await alerts.priceCut(`${stamp}-a5`, [{ productId: p, fromPaise: 250_000, toPaise: 200_000 }]);
+    await fanOuts();
+    await prisma.product.update({ where: { id: p }, data: { price: 260_000 } });
+    const delivery = await prisma.delivery.findFirstOrThrow({ where: { recipientId: yes.contactId, event: { kind: N.MARKETING_KIND.PRICE_DROPPED } }, select: { id: true } });
+    await hub.deliver(delivery.id);
+    expect(await prisma.delivery.findUniqueOrThrow({ where: { id: delivery.id }, select: { state: true, reason: true } })).toEqual({
+      state: N.DELIVERY_STATE.SKIPPED,
+      reason: N.MARKETING_SKIP.PRICE_ROSE_BACK,
+    });
+  });
+
+  it("a second price drop on the same product the same day does not alert the buyer again (Q8)", async () => {
+    const p = await product(300_000, 5);
+    const yes = await buyer(true);
+    await wish(yes.userId, p);
+    await alerts.priceCut(`${stamp}-g1`, [{ productId: p, fromPaise: 350_000, toPaise: 300_000 }]);
+    await fanOuts();
+    await prisma.product.update({ where: { id: p }, data: { price: 280_000 } });
+    await alerts.priceCut(`${stamp}-g2`, [{ productId: p, fromPaise: 300_000, toPaise: 280_000 }]);
+    await fanOuts();
+    expect(await eventsFor(yes.contactId, N.MARKETING_KIND.PRICE_DROPPED)).toHaveLength(1);
+  });
+
+  it("outside shop hours an alert waits for the opening, and ending-soon is dropped (spec A4, Q7)", async () => {
+    await prisma.messagingSettings.update({ where: { orgId: shop }, data: { hours: { ...ALWAYS_OPEN, THU: { open: "09:00", close: "21:00" } } } });
+    try {
+      const elevenPm = new Date("2026-12-03T17:30:00Z"); // Thursday 11 pm IST
+      const page = { orgId: shop, ref: `${stamp}-hours`, facts: { cartId: `${stamp}-c` }, triggerKey: `${stamp}-h`, afterId: null };
+      expect(await alerts.fanOutPage({ ...page, kind: N.MARKETING_KIND.AUCTION_ENDING_SOON, rule: rules.AUDIENCE_RULE.BIDDERS }, elevenPm)).toBe(0);
+      expect(await alerts.fanOutPage({ ...page, kind: N.MARKETING_KIND.CART_LEFT, rule: rules.AUDIENCE_RULE.CART_OWNER }, elevenPm)).toBe(0);
+      const waiting = await prisma.$queryRawUnsafe<{ type: string; start_after: Date }[]>(
+        `SELECT data->'payload'->>'kind' AS type, start_after FROM ${JOBS.JOBS_SCHEMA}.job WHERE name = $1 AND data->>'type' = 'alerts.fan-out' AND (data->'payload')::text LIKE $2`,
+        JOBS.JOBS_QUEUE,
+        `%${stamp}-hours%`,
+      );
+      expect(waiting.map((w) => w.type)).toEqual([N.MARKETING_KIND.CART_LEFT]);
+      expect(waiting[0].start_after.toISOString()).toBe("2026-12-04T00:00:00.000Z"); // Friday 00:00 IST, always open
+    } finally {
+      await prisma.$executeRawUnsafe(`DELETE FROM ${JOBS.JOBS_SCHEMA}.job WHERE (data->'payload')::text LIKE $1`, `%${stamp}-hours%`);
+      await prisma.messagingSettings.update({ where: { orgId: shop }, data: { hours: ALWAYS_OPEN } });
+    }
+  });
+
+  it("the shop's rows show each switch and its last 30 days (spec R1)", async () => {
+    const rows = await alerts.rows(shop);
+    expect(rows.map((r) => [r.alert, r.on])).toEqual([["priceDrop", true], ["backInStock", true], ["cartLeft", true], ["auctions", true]]);
   });
 });

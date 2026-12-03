@@ -288,13 +288,15 @@ export class CartRepository {
   }
 
   /** A cart as demand-alerts reads it an hour on: whose, which version, and which shops' products it holds. */
-  async leftFacts(cartId: string): Promise<{ userId: string; version: number; orgIds: string[] } | null> {
+  async leftFacts(cartId: string): Promise<{ userId: string; version: number; orgIds: string[]; unitsByOrg: Record<string, number> } | null> {
     const cart = await prisma.cart.findUnique({
       where: { id: cartId },
-      select: { userId: true, version: true, items: { select: { product: { select: { orgId: true } } } } },
+      select: { userId: true, version: true, items: { select: { quantity: true, product: { select: { orgId: true } } } } },
     });
     if (!cart) return null;
-    return { userId: cart.userId, version: cart.version, orgIds: [...new Set(cart.items.map((i) => i.product.orgId))] };
+    const unitsByOrg: Record<string, number> = {};
+    for (const i of cart.items) unitsByOrg[i.product.orgId] = (unitsByOrg[i.product.orgId] ?? 0) + i.quantity;
+    return { userId: cart.userId, version: cart.version, orgIds: Object.keys(unitsByOrg), unitsByOrg };
   }
 
   /** Empty the cart, bumping the version so other tabs learn about it. */

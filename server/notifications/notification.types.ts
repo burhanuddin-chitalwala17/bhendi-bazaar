@@ -64,6 +64,11 @@ export const MARKETING_SKIP = {
   /** The kind's owner has nothing to say any more, or no words for this kind. */
   NO_MESSAGE: "NO_MESSAGE",
   NOT_SHOP_CONTACT: "NOT_SHOP_CONTACT",
+  /** demand-alerts R7: the fact an alert told of is no longer true at send. */
+  PRICE_ROSE_BACK: "PRICE_ROSE_BACK",
+  SOLD_OUT: "SOLD_OUT",
+  ORDERED: "ORDERED",
+  AUCTION_CLOSED: "AUCTION_CLOSED",
 } as const;
 export type MarketingSkip = (typeof MARKETING_SKIP)[keyof typeof MARKETING_SKIP];
 

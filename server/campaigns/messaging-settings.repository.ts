@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@server/shared/prisma";
-import type { MessagingAdvanced, ShopHours } from "./campaigns.types";
+import type { BuyerAlert, MessagingAdvanced, ShopHours } from "./campaigns.types";
 import { DEFAULT_HOURS } from "./messaging-rules";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -16,6 +16,7 @@ const SELECT = {
   botPauseHours: true,
   alertsPerProductPerDay: true,
   orderUpdatesOnWhatsApp: true,
+  alerts: true,
   version: true,
 } as const;
 
@@ -42,5 +43,17 @@ export const messagingSettingsRepository = {
       update: { ...fields, version: { increment: 1 } },
       select: SELECT,
     });
+  },
+
+  /** One switch merged into the stored set in one statement, so two switches saved together both stick (demand-alerts D4). */
+  async setAlert(orgId: string, alert: BuyerAlert, on: boolean, tx: Prisma.TransactionClient): Promise<MessagingSettingsRow> {
+    await tx.$executeRaw`
+      INSERT INTO "MessagingSettings" ("orgId", "hours", "alerts", "updatedAt")
+      VALUES (${orgId}, ${JSON.stringify(DEFAULT_HOURS)}::jsonb, jsonb_build_object(${alert}::text, ${on}::boolean), now())
+      ON CONFLICT ("orgId") DO UPDATE SET
+        "alerts" = "MessagingSettings"."alerts" || jsonb_build_object(${alert}::text, ${on}::boolean),
+        "version" = "MessagingSettings"."version" + 1,
+        "updatedAt" = now()`;
+    return tx.messagingSettings.findUniqueOrThrow({ where: { orgId }, select: SELECT });
   },
 };

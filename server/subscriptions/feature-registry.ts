@@ -191,6 +191,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/shipments/[id]/ready": { core: FREE },
   "GET /api/org/[orgId]/notifications": { core: "What needs the shop is told to every member, whatever the plan (notifications-core R3)." },
   "PUT /api/org/[orgId]/notifications/order-updates": { core: "The shop's own order updates to its buyers; WhatsApp is reached only once connected, which Social selling gates (order-updates R1)." },
+  "PUT /api/org/[orgId]/notifications/alerts": { core: "Demand alerts start from a fact any shop has; whether a shop sends them is its own switch, not a paid lock (demand-alerts R1)." },
   "PUT /api/org/[orgId]/notifications/prefs": { core: "A member's own morning-email switch (notifications-core R4)." },
   "PATCH /api/org/[orgId]/shop/contact": { core: FREE },
   "PATCH /api/org/[orgId]/shop/details": { core: FREE },

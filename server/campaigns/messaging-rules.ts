@@ -104,3 +104,25 @@ export function assertAdvanced(advanced: MessagingAdvanced): void {
     throw new DomainError(CAMPAIGNS_COPY.howOftenRange, { field: "howOftenDay" });
   }
 }
+
+const minuteOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/**
+ * When alerts may go (demand-alerts D3, social-selling Q40): `now` inside the shop's hours in IST, else the next
+ * opening; null when no day has hours, so nothing is promised a time the shop never set.
+ */
+export function nextOpening(hours: ShopHours, now: Date): Date | null {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  const today = (ist.getUTCDay() + 6) % 7;
+  const minute = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const midnight = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - IST_OFFSET_MS;
+  for (let ahead = 0; ahead <= 7; ahead++) {
+    const slot = hours[WEEKDAYS[(today + ahead) % 7]];
+    if (!slot) continue;
+    const open = minuteOf(slot.open);
+    if (ahead === 0 && minute >= minuteOf(slot.close)) continue;
+    if (ahead === 0 && minute >= open) return now;
+    return new Date(midnight + ahead * 86_400_000 + open * 60_000);
+  }
+  return null;
+}

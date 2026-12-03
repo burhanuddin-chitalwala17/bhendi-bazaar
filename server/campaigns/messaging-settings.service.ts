@@ -2,8 +2,8 @@ import type { Prisma } from "@prisma/client";
 
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
 import { prisma } from "@server/shared/prisma";
-import { WEEKDAYS, type DayHours, type MessagingAdvanced, type MessagingSettingsDTO, type ShopHours } from "./campaigns.types";
-import { assertAdvanced, assertHours, assertLimit, DEFAULT_ADVANCED, DEFAULT_HOURS } from "./messaging-rules";
+import { BUYER_ALERT, WEEKDAYS, type AlertSwitches, type BuyerAlert, type DayHours, type MessagingAdvanced, type MessagingSettingsDTO, type ShopHours } from "./campaigns.types";
+import { assertAdvanced, assertHours, assertLimit, DEFAULT_ADVANCED, DEFAULT_HOURS, nextOpening } from "./messaging-rules";
 import { messagingSettingsRepository, type MessagingSettingsRow } from "./messaging-settings.repository";
 
 const RESOURCE = "MessagingSettings";
@@ -19,13 +19,20 @@ function readHours(json: Prisma.JsonValue): ShopHours {
   ) as ShopHours;
 }
 
+/** Only a stored `true` is on: an alert is off until the shop turns it on (demand-alerts R1). */
+function readAlerts(json: Prisma.JsonValue | undefined): AlertSwitches {
+  const stored = (json ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.values(BUYER_ALERT).map((a) => [a, stored[a] === true])) as AlertSwitches;
+}
+
 function toDto(row: MessagingSettingsRow | null): MessagingSettingsDTO {
-  if (!row) return { limitPaise: null, limitSet: false, hours: DEFAULT_HOURS, orderUpdatesOnWhatsApp: false, version: 0, ...DEFAULT_ADVANCED };
+  if (!row) return { limitPaise: null, limitSet: false, hours: DEFAULT_HOURS, orderUpdatesOnWhatsApp: false, alerts: readAlerts(undefined), version: 0, ...DEFAULT_ADVANCED };
   return {
     limitPaise: row.limitPaise,
     limitSet: row.limitSetAt !== null,
     hours: readHours(row.hours),
     orderUpdatesOnWhatsApp: row.orderUpdatesOnWhatsApp,
+    alerts: readAlerts(row.alerts),
     version: row.version,
     howOftenDay: row.howOftenDay,
     howOftenWeek: row.howOftenWeek,
@@ -82,6 +89,20 @@ export const messagingSettingsService = {
   /** "Order updates on WhatsApp" (order-updates R1, D2): with it off, buyers hear by email as before. */
   async setOrderUpdates(orgId: string, actorId: string, on: boolean): Promise<MessagingSettingsDTO> {
     return change(orgId, actorId, "MESSAGING_ORDER_UPDATES_SET", { orderUpdatesOnWhatsApp: on });
+  },
+
+  /** When alerts may go by these hours (demand-alerts D3): `now`, the next opening, or null with no hours at all. */
+  nextOpening(hours: ShopHours, now: Date): Date | null {
+    return nextOpening(hours, now);
+  },
+
+  /** One "Alerts to buyers" switch (demand-alerts D4); the others keep what they were. */
+  async setAlert(orgId: string, actorId: string, alert: BuyerAlert, on: boolean): Promise<MessagingSettingsDTO> {
+    return prisma.$transaction(async (tx) => {
+      const row = await messagingSettingsRepository.setAlert(orgId, alert, on, tx);
+      await recordAdminActionIn(tx, { adminId: actorId, action: "MESSAGING_ALERT_SET", resource: RESOURCE, resourceId: orgId, metadata: { alert, on } });
+      return toDto(row);
+    });
   },
 
   async setAdvanced(orgId: string, actorId: string, advanced: MessagingAdvanced): Promise<MessagingSettingsDTO> {

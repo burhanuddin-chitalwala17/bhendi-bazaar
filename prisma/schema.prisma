@@ -3969,8 +3969,23 @@ model MessagingSettings {
   alertsPerProductPerDay Int       @default(1)
   /// order-updates R1: confirmed, shipped and delivered go on WhatsApp to buyers who opted in.
   orderUpdatesOnWhatsApp Boolean   @default(false)
+  /// demand-alerts D4: `AlertSwitches`, each alert off until the shop turns it on (R1).
+  alerts                 Json      @default("{}")
   version                Int       @default(0)
   updatedAt              DateTime  @updatedAt
+}
+
+/// demand-alerts D3, Q8: how many price-drop alerts one product has sent one contact on one IST day.
+model AlertGuard {
+  kind      String
+  productId String
+  contactId String
+  /// "2026-12-04", the IST day.
+  day       String
+  count     Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@id([kind, productId, contactId, day])
 }
 
 /// Spend per shop per IST month in paise (A-D13). Reserved by a queued send, settled to Meta's actual.

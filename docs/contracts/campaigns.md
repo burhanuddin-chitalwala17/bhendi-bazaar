@@ -34,12 +34,15 @@ UNCERTAIN when Meta's answer was lost; its reservation settles once to what Meta
 `heldCount`).
 
 Messaging settings (D4, D6). **`messagingSettingsService.get(orgId)`** answers **`MessagingSettingsDTO`**
-(`limitPaise`, `limitSet`, `hours`: `ShopHours`, `orderUpdatesOnWhatsApp`, `version`, and Advanced: `howOftenDay`, `howOftenWeek`,
+(`limitPaise`, `limitSet`, `hours`: `ShopHours`, `orderUpdatesOnWhatsApp`, `alerts`: `AlertSwitches`, `version`, and Advanced: `howOftenDay`, `howOftenWeek`,
 `greetingDelaySeconds`, `botPauseHours`, `alertsPerProductPerDay`). **`limitSet(orgId)`** answers whether the shop
 answered the limit step; **`hoursFor(orgId)`** answers **`ShopHours`**: each of `WEEKDAYS` to `{ open, close }`
 ("HH:MM", IST) or null for closed. **`setLimit`** (paise, at least `MIN_LIMIT_PAISE`, or null for No limit),
 **`setHours`** and **`setAdvanced`** take `(orgId, actorId, value)`, refuse with a 400 naming the field, audit the
 change, and answer the settings. **`setOrderUpdates(orgId, actorId, on)`** sets the Order updates switch (order-updates R1).
+**`setAlert(orgId, actorId, alert, on)`** sets one of `BUYER_ALERT` (`priceDrop`, `backInStock`, `cartLeft`, `auctions`),
+merged in one statement; an alert never set is off (demand-alerts R1, D4). **`nextOpening(hours, now)`** (`messaging-rules.ts`)
+answers `now` inside the hours, else the next opening, or null when no day has hours.
 **`orderUpdatesService.card(orgId)`** answers **`OrderUpdatesCardDTO`** (`state`: `ORDER_UPDATES_STATE`, `pricePaise`,
 `sent`, `costPaise`: this IST month's sends with `sourceRef` starting `ORDER_UPDATE_SOURCE`); **`set(orgId, actorId, on)`**
 refuses turning on before WhatsApp is connected (409) and answers the card. **`whatsAppSendService.reached(orgId, sendId)`**

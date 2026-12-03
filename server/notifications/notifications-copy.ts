@@ -2,6 +2,23 @@
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const NOTIFICATIONS_COPY = {
+  /** demand-alerts ux.md journey 3: what a buyer gets. */
+  alerts: {
+    priceDrop: (name: string, now: string, was: string) => `Good news! ${name} is now ₹${now} (was ₹${was}) 👇`,
+    priceDropSubject: (name: string) => `${name} is now cheaper`,
+    buyNow: "Buy now",
+    backInStock: (name: string) => `${name} is back in stock 👇`,
+    backInStockSubject: (name: string) => `${name} is back in stock`,
+    cartLeft: (n: number) => `You left ${n} ${plural(n, "item", "items")} in your cart 👇`,
+    cartLeftSubject: "Your cart is waiting",
+    finishOrder: "Finish your order",
+    outbid: (name: string, bid: string) => `You've been outbid on the ${name}. Current bid ₹${bid} 👇`,
+    outbidSubject: (name: string) => `You've been outbid on the ${name}`,
+    endingSoon: (name: string) => `The auction for the ${name} ends in an hour 👇`,
+    endingSoonSubject: (name: string) => `The ${name} auction ends in an hour`,
+    bidNow: "Bid now",
+    view: "View",
+  },
   /** The order-update starter's name blank when the shop knows no name (order-updates Q8). */
   orderUpdate: { buyer: "there" },
   statusDue: {

@@ -247,6 +247,18 @@ export interface DayHours {
 }
 export type ShopHours = Record<Weekday, DayHours | null>;
 
+/** The four "Alerts to buyers" switches (demand-alerts D4); Auctions covers outbid and ending soon. */
+export const BUYER_ALERT = { PRICE_DROP: "priceDrop", BACK_IN_STOCK: "backInStock", CART_LEFT: "cartLeft", AUCTIONS: "auctions" } as const;
+export type BuyerAlert = (typeof BUYER_ALERT)[keyof typeof BUYER_ALERT];
+export type AlertSwitches = Record<BuyerAlert, boolean>;
+
+/** One "Alerts to buyers" row (demand-alerts ux.md): its switch and what it sent in the last 30 days. */
+export interface AlertRowDTO {
+  alert: BuyerAlert;
+  on: boolean;
+  sent30: number;
+}
+
 /** Advanced, each with its default (R8, parent Q112). */
 export interface MessagingAdvanced {
   howOftenDay: number;
@@ -263,6 +275,8 @@ export interface MessagingSettingsDTO extends MessagingAdvanced {
   hours: ShopHours;
   /** order-updates R1: off until the shop turns it on. */
   orderUpdatesOnWhatsApp: boolean;
+  /** demand-alerts R1: each off until the shop turns it on. */
+  alerts: AlertSwitches;
   version: number;
 }
 

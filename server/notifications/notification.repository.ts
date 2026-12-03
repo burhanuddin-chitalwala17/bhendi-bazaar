@@ -12,6 +12,21 @@ export class NotificationRepository {
     return rows.length === 1;
   }
 
+  /** Sent deliveries per kind for one shop since `since` (demand-alerts ux.md "last 30 days"). */
+  async sentByKind(orgId: string, kinds: readonly string[], since: Date): Promise<Map<string, number>> {
+    const rows = await prisma.notificationEvent.findMany({
+      where: { orgId, kind: { in: [...kinds] }, createdAt: { gte: since }, deliveries: { some: { state: DELIVERY_STATE.SENT } } },
+      select: { kind: true },
+    });
+    const counts = new Map<string, number>();
+    for (const r of rows) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1);
+    return counts;
+  }
+
+  async eventExists(eventKey: string, tx: HubDb): Promise<boolean> {
+    return (await tx.notificationEvent.count({ where: { eventKey } })) > 0;
+  }
+
   /** Answers only the rows this call wrote, so only those are sent (hub Q3). */
   async insertDeliveries(data: Prisma.DeliveryCreateManyInput[], tx: HubDb) {
     if (data.length === 0) return [];

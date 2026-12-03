@@ -7,9 +7,13 @@ import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import type { JobSpec } from "@server/shared/jobs/jobs.types";
 import { prisma } from "@server/shared/prisma";
 import { wishlistService } from "@server/wishlist/wishlist.service";
-import { AUDIENCE_RULE, FAN_OUT_PAGE, audienceRule, recipientsPage } from "./audience-rules";
-import { marketingMessages } from "./marketing-messages";
+import { BUYER_ALERT, type AlertRowDTO, type BuyerAlert, type MessagingSettingsDTO } from "@server/campaigns/campaigns.types";
+import { alertGuardRepository } from "./alert-guard.repository";
+import { AUDIENCE_RULE, FAN_OUT_PAGE, askersPage, audienceRule, recipientsPage } from "./audience-rules";
+import { demandAlertRenders } from "./demand-alert-messages";
 import { MARKETING_KIND, NOTIFICATION_AUDIENCE, eventFacts, type MarketingKind } from "./notification.types";
+import { notificationRepository } from "./notification.repository";
+import { NOTIFICATIONS_COPY } from "./notifications-copy";
 import { notificationsService } from "./notifications.service";
 
 const marketingKind = z.enum(Object.values(MARKETING_KIND) as [MarketingKind, ...MarketingKind[]]);
@@ -31,12 +35,30 @@ export const fanOutSpec: JobSpec<FanOutPayload> = { type: "alerts.fan-out", sche
 
 type Fan = Omit<FanOutPayload, "afterId">;
 
-/**
- * Start an alert's fan-out. A kind with no words yet writes nothing (Q13): until unit 2's switches, re-check and words,
- * no shop's buyers are written to.
- */
+/** The shop's switch each kind answers to (D4): outbid and ending soon are both "Auctions". */
+export const ALERT_SWITCH: Record<MarketingKind, BuyerAlert> = {
+  [MARKETING_KIND.PRICE_DROPPED]: BUYER_ALERT.PRICE_DROP,
+  [MARKETING_KIND.BACK_IN_STOCK]: BUYER_ALERT.BACK_IN_STOCK,
+  [MARKETING_KIND.CART_LEFT]: BUYER_ALERT.CART_LEFT,
+  [MARKETING_KIND.AUCTION_OUTBID]: BUYER_ALERT.AUCTIONS,
+  [MARKETING_KIND.AUCTION_ENDING_SOON]: BUYER_ALERT.AUCTIONS,
+};
+
+// Loaded on use: campaigns reaches channels, which emits through this hub.
+async function settingsOf(orgId: string): Promise<MessagingSettingsDTO & { opens: (now: Date) => Date | null }> {
+  const { messagingSettingsService } = await import("@server/campaigns/messaging-settings.service");
+  const settings = await messagingSettingsService.get(orgId);
+  return { ...settings, opens: (now) => messagingSettingsService.nextOpening(settings.hours, now) };
+}
+
+/** The IST day a guard counts in (Q8). */
+const istDay = (now: Date) => new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+
+/** Start an alert's fan-out, only for shops that turned that alert on (R1, D4; was Q13's no-words gate). */
 async function fanOut(alerts: Fan[]): Promise<number> {
-  const ready = alerts.filter((a) => marketingMessages.of(a.kind));
+  const switches = new Map<string, MessagingSettingsDTO["alerts"]>();
+  for (const orgId of new Set(alerts.map((a) => a.orgId))) switches.set(orgId, (await settingsOf(orgId)).alerts);
+  const ready = alerts.filter((a) => switches.get(a.orgId)?.[ALERT_SWITCH[a.kind]]);
   if (ready.length === 0) return 0;
   await prisma.$transaction(async (tx) => {
     for (const alert of ready) await enqueue(tx, fanOutSpec, { ...alert, afterId: null });
@@ -47,6 +69,50 @@ async function fanOut(alerts: Fan[]): Promise<number> {
 const paise = (n: number) => String(n);
 
 export const demandAlertsService = {
+  /** The four rows of "Alerts to buyers": each switch and how many alerts reached a buyer in 30 days (ux.md). */
+  async rows(orgId: string, now = new Date()): Promise<AlertRowDTO[]> {
+    const [settings, sent] = await Promise.all([
+      settingsOf(orgId),
+      notificationRepository.sentByKind(orgId, Object.values(MARKETING_KIND), new Date(now.getTime() - 30 * 86_400_000)),
+    ]);
+    return Object.values(BUYER_ALERT).map((alert) => ({
+      alert,
+      on: settings.alerts[alert],
+      sent30: Object.values(MARKETING_KIND).filter((k) => ALERT_SWITCH[k] === alert).reduce((n, k) => n + (sent.get(k) ?? 0), 0),
+    }));
+  },
+
+  /** One switch (D4); answers the rows as they now stand. */
+  async setSwitch(orgId: string, actorId: string, alert: BuyerAlert, on: boolean): Promise<AlertRowDTO[]> {
+    const { messagingSettingsService } = await import("@server/campaigns/messaging-settings.service");
+    await messagingSettingsService.setAlert(orgId, actorId, alert, on);
+    return this.rows(orgId);
+  },
+
+  /**
+   * Buyers who asked "Tell me when it's back" hear it in their own chat (Q12), once per product a day (Q14), when the
+   * shop has Back in stock on. Their consent is that one message, so no contact or `may` is asked.
+   */
+  async tellAskers(orgId: string, productId: string, day: string): Promise<number> {
+    const settings = await settingsOf(orgId);
+    if (!settings.alerts[BUYER_ALERT.BACK_IN_STOCK]) return 0;
+    const message = await demandAlertRenders[MARKETING_KIND.BACK_IN_STOCK]({ orgId, contactId: "", facts: { productId } });
+    if (!message || "skip" in message) return 0;
+    const { name, link } = message.whatsApp.values;
+    const text = `${NOTIFICATIONS_COPY.alerts.backInStock(name)} ${link}`;
+    const { inboxSendService } = await import("@server/inbox/inbox-send.service");
+    let told = 0;
+    for (let afterId: string | null = null; ; ) {
+      const askers = await askersPage(orgId, productId, afterId);
+      for (const a of askers) {
+        const sent = await inboxSendService.sendAutomaticToPerson({ orgId, platform: a.platform, personKey: a.personKey, key: `alert-rs:${productId}:${day}:${a.id}`, text });
+        if (sent) told += 1;
+      }
+      if (askers.length < FAN_OUT_PAGE) return told;
+      afterId = askers[askers.length - 1].id;
+    }
+  },
+
   /** List prices that fell: a drop is the effective price falling, offers counted (R2, ADR-0018). */
   async priceCut(jobId: string, cuts: ReadonlyArray<{ productId: string; fromPaise: number; toPaise: number }>): Promise<number> {
     const products = await productService.alertFacts(cuts.map((c) => c.productId));
@@ -130,11 +196,27 @@ export const demandAlertsService = {
    * One page: an event per contact, keyed per (happening, contact), so a redelivered page writes nothing twice; a full
    * page queues the next in the same transaction (D2). Answers how many events were new.
    */
-  async fanOutPage(page: FanOutPayload): Promise<number> {
+  async fanOutPage(page: FanOutPayload, now = new Date()): Promise<number> {
+    const settings = await settingsOf(page.orgId);
+    // Switched off after the trigger: the rest of the fan-out stops too (R1).
+    if (!settings.alerts[ALERT_SWITCH[page.kind]]) return 0;
+    const opens = settings.opens(now);
+    if (opens === null || opens > now) {
+      // "Ending in an hour" is not true at the next opening, so it is dropped, not delayed (Q7).
+      if (opens === null || page.kind === MARKETING_KIND.AUCTION_ENDING_SOON) return 0;
+      await prisma.$transaction((tx) => enqueue(tx, fanOutSpec, page, { startAfter: opens }));
+      return 0;
+    }
+    // Askers ride the first page, so they too wait for the shop's hours; a redelivery resends nothing (the inbox key).
+    if (page.kind === MARKETING_KIND.BACK_IN_STOCK && page.afterId === null) await this.tellAskers(page.orgId, page.ref, istDay(now));
     const contactIds = await recipientsPage(page.rule, page.orgId, page.ref, page.afterId);
+    const guarded = page.kind === MARKETING_KIND.PRICE_DROPPED;
     return prisma.$transaction(async (tx) => {
       let written = 0;
       for (const contactId of contactIds) {
+        const key = { kind: page.kind, productId: page.ref, contactId, day: istDay(now) };
+        // A redelivered page must not spend a second of the day's alerts on an event it already wrote.
+        if (guarded && !(await notificationsService.hasEvent(tx, `${page.triggerKey}:${contactId}`)) && !(await alertGuardRepository.take(tx, key, settings.alertsPerProductPerDay))) continue;
         const rows = await notificationsService.emit(tx, {
           kind: page.kind,
           orgId: page.orgId,

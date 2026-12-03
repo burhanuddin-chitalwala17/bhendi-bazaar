@@ -58,6 +58,7 @@ export const whatsAppPlug: ChannelPlug = {
     if (!isMarketingEvent(event)) return { state: DELIVERY_STATE.SKIPPED, reason: "no WhatsApp for this kind" };
     const message = await renderMarketing(event, delivery.recipientId);
     if (!message) return skip(MARKETING_SKIP.NO_MESSAGE);
+    if ("skip" in message) return skip(message.skip);
     // Loaded on send: campaigns reaches channels, which emits through this hub.
     const { whatsAppSendService } = await import("@server/campaigns/whatsapp-send.service");
     const ask = () =>
@@ -96,6 +97,7 @@ export async function sendMarketingEmail(id: string, contactId: string, event: M
   // Worded before it is admitted, so a message with nothing to say counts no touch.
   const message = await renderMarketing(event, contactId);
   if (!message) return skip(MARKETING_SKIP.NO_MESSAGE);
+  if ("skip" in message) return skip(message.skip);
   const { marketingEmailService } = await import("@server/campaigns/marketing-email.service");
   let admission;
   try {

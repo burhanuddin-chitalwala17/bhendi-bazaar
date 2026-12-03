@@ -66,11 +66,17 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "demand-alerts D2: each audience rule names people through the domain that knows them (wishlist's savers, " +
       "identity's account reach, bidding's bidders) and audience matches them to the shop's opted-in contacts. One public read each.",
   },
+  "server/notifications/demand-alert-messages.ts": {
+    domains: ["bidding", "campaigns", "cart", "catalog", "promotions"],
+    why:
+      "Each alert re-reads the fact it told of at send, from the domain that owns it, and names campaigns' template language: one table of the four alerts' words is easier to check against ux.md than five files (demand-alerts R7).",
+  },
   "server/notifications/demand-alerts.service.ts": {
-    domains: ["bidding", "cart", "catalog", "promotions", "wishlist"],
+    domains: ["bidding", "campaigns", "cart", "catalog", "inbox", "promotions", "wishlist"],
     why:
       "demand-alerts D1: each trigger re-reads its fact from its owner when it runs (a product's price and stock, an offer, " +
-      "a cart, an auction) and prices through the one resolver (ADR-0018). One public read each; emitters import nothing.",
+      "a cart, an auction) and prices through the one resolver (ADR-0018). One public read each; emitters import nothing. " +
+      "Unit 2: campaigns answers the shop's switches and hours (D3, D4); inbox tells the askers in their chat (Q12).",
   },
   "src/components/social/post-ai-tools.tsx": {
     domains: ["content", "social", "subscriptions"],

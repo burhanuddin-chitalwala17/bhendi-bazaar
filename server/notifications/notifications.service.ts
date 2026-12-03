@@ -96,6 +96,11 @@ class NotificationsService {
     return written.length;
   }
 
+  /** Whether an event key was already written: a fan-out's guard counts only a new one (demand-alerts Q8). */
+  async hasEvent(tx: EmitTx, eventKey: string): Promise<boolean> {
+    return notificationRepository.eventExists(eventKey, tx);
+  }
+
   /**
    * Send one delivery through its channel's plug. Settled rows are skipped; the row id is the provider's
    * idempotency key, so a twin job cannot email twice. A throw is recorded, without a body, then rethrown.

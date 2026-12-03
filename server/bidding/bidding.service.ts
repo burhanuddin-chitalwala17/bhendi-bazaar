@@ -302,6 +302,7 @@ export class BiddingService {
     return {
       orgId: event.orgId,
       productId: event.productId,
+      slug: event.slug,
       endAt: event.endAt,
       live: biddingPhase(event, now) === "LIVE",
       highestBidPaise: event.highestBidPaise,

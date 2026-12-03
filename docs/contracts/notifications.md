@@ -23,9 +23,9 @@ its deliveries commit or roll back with the business row.
 
 **A marketing kind's words** — `marketing-messages.ts`: one table, per `MARKETING_KIND`, of a render taking
 `{ orgId, contactId, facts }` and answering `MarketingMessage` (`whatsApp: { template: { name, language }, values }`,
-`email: { subject, html }`) or null when the fact is no longer true. It is called at each send. A marketing
+`email: { subject, html }`), `{ skip: MarketingSkip }` when the fact is no longer true, or null with nothing to say. It is called at each send. A marketing
 delivery that did not go is SKIPPED with `reason` one of `MARKETING_SKIP` (OVER_LIMIT, NOT_OPTED_IN, STOPPED,
-NO_CHANNEL, SPEND_LIMIT, SPEND_LIMIT_NOT_SET, NO_MESSAGE, NOT_SHOP_CONTACT); a WhatsApp skip that falls to email is followed by an
+NO_CHANNEL, SPEND_LIMIT, SPEND_LIMIT_NOT_SET, NO_MESSAGE, NOT_SHOP_CONTACT, and demand-alerts' PRICE_ROSE_BACK, SOLD_OUT, ORDERED, AUCTION_CLOSED); a WhatsApp skip that falls to email is followed by an
 `email` delivery for the same event (hub-marketing D1, D4).
 
 **Unsubscribe** — every marketing email carries `List-Unsubscribe` (`<mailto:support…>, <appUrl/api/unsubscribe/<token>>`)
@@ -55,8 +55,10 @@ enqueued on the emitter's transaction, handled in `notifications.jobs.ts`:
 (cart: due an hour after a change with lines), `alerts.outbid { eventId, bidId }` and `alerts.ending-soon { eventId, endAt }`
 (bidding: a bid over a standing one; an hour before the close). Facts per kind: `price-dropped { productId, fromPaise, toPaise }`,
 `back-in-stock { productId }`, `cart-left { cartId }`, `auction-outbid { eventId, bidId }`, `auction-ending-soon { eventId }`.
-Each recipient's event key is `<trigger key>:<contactId>`.
+Each recipient's event key is `<trigger key>:<contactId>`. A kind fans out only while the shop's switch for it is on
+(`ALERT_SWITCH`); `demandAlertsService.rows(orgId)` answers `AlertRowDTO[]` (`alert`, `on`, `sent30`) and `setSwitch` sets one
+(`PUT /api/org/[orgId]/notifications/alerts`, owner only, `{ alert, on }`).
 
 **Public reads it added elsewhere** — `audienceService.contactsReached`, `audienceService.backInStockAskers`,
 `wishlistService.saverKeysOf`, `productService.alertFacts`, `promotionService.effectivePrices`, `promotionService.liveOffer`,
-`cartService.leftFacts`, `biddingService.alertFacts`, `stockService.totalsOf`.
+`cartService.leftFacts` (with `unitsByOrg`), `biddingService.alertFacts` (with `slug`), `stockService.totalsOf`.

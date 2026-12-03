@@ -252,7 +252,7 @@ export class BiddingRepository {
   async alertFacts(id: string, db: Db = prisma) {
     return db.biddingEvent.findUnique({
       where: { id },
-      select: { orgId: true, productId: true, status: true, startAt: true, endAt: true, highestBidPaise: true },
+      select: { orgId: true, productId: true, slug: true, status: true, startAt: true, endAt: true, highestBidPaise: true },
     });
   }
 
