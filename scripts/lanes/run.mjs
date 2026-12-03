@@ -52,7 +52,8 @@ function claim(units) {
       `claimed by the local lane runner, ${new Date().toISOString().slice(0, 10)}\n`);
   }
   git(CONTROL, "add", "docs/specs/social-selling/handoff/claims");
-  git(CONTROL, "commit", "-q", "-m", `social-selling: claim ${units.join(", ")} (local lanes)`);
+  // The unit list goes in the body: six names overrun the 120-character subject limit (ADR-0078).
+  git(CONTROL, "commit", "-q", "-m", `social-selling: claim ${units.length} unit${units.length === 1 ? "" : "s"} (local lanes)`, "-m", units.join(", "));
   try {
     git(CONTROL, "push", "-q", "origin", `HEAD:${BRANCH}`);
     return true;
