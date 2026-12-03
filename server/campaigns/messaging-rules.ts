@@ -1,6 +1,9 @@
+import { MAY_REASON, type MayReason } from "@server/audience/consent.types";
 import { DomainError } from "@server/shared/domain-error";
 import {
   CAMPAIGNS_COPY,
+  SKIP_REASON,
+  type SkipReason,
   MIN_LIMIT_PAISE,
   WEEKDAYS,
   type MessagingAdvanced,
@@ -27,6 +30,13 @@ export function istWindowStarts(now: Date): { dayStart: Date; weekStart: Date } 
     weekStart: new Date(dayStartShifted - daysSinceMonday * DAY_MS - IST_OFFSET_MS),
   };
 }
+
+/** Why a send is skipped, from consent's answer: the same for WhatsApp and email. */
+export const SKIP_FOR_MAY: Record<MayReason, SkipReason> = {
+  [MAY_REASON.NOT_OPTED_IN]: SKIP_REASON.NOT_OPTED_IN,
+  [MAY_REASON.STOPPED]: SKIP_REASON.STOPPED,
+  [MAY_REASON.NO_CHANNEL]: SKIP_REASON.NO_CHANNEL,
+};
 
 /** The how-often rule (parent Q40): one more touch is allowed only under both counts. */
 export function withinHowOften(counts: TouchCounts, rule: Pick<MessagingAdvanced, "howOftenDay" | "howOftenWeek">): boolean {

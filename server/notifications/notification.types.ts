@@ -24,6 +24,36 @@ export type OrderEventKind = (typeof ORDER_EVENT_KIND)[keyof typeof ORDER_EVENT_
 export const isOrderEventKind = (kind: string): kind is OrderEventKind => (Object.values(ORDER_EVENT_KIND) as string[]).includes(kind);
 
 /**
+ * What a shop tells a buyer to sell (hub-marketing D1). The recipient is the shop's audience contact; the hub
+ * tries WhatsApp, then email, inside the shop's how-often rule. demand-alerts adds the other alerts here.
+ */
+export const MARKETING_KIND = {
+  PRICE_DROPPED: "price-dropped",
+} as const;
+export type MarketingKind = (typeof MARKETING_KIND)[keyof typeof MARKETING_KIND];
+export const isMarketingKind = (kind: string): kind is MarketingKind => (Object.values(MARKETING_KIND) as string[]).includes(kind);
+
+/**
+ * Why a marketing delivery did not go (hub-marketing D4, R5): reports group on these. The hub's own words, so a
+ * report reads one set whichever channel skipped; campaigns' reasons map onto them once, in `marketing-plugs.ts`.
+ */
+export const MARKETING_SKIP = {
+  /** Past the shop's how-often rule; counted nothing (D2). */
+  OVER_LIMIT: "OVER_LIMIT",
+  NOT_OPTED_IN: "NOT_OPTED_IN",
+  STOPPED: "STOPPED",
+  NO_CHANNEL: "NO_CHANNEL",
+  /** WhatsApp is held at the shop's spending limit, so the message falls to email (D1). */
+  SPEND_LIMIT: "SPEND_LIMIT",
+  /** WhatsApp is held until the shop answers the spending-limit step. */
+  SPEND_LIMIT_NOT_SET: "SPEND_LIMIT_NOT_SET",
+  /** The kind's owner has nothing to say any more, or no words for this kind. */
+  NO_MESSAGE: "NO_MESSAGE",
+  NOT_SHOP_CONTACT: "NOT_SHOP_CONTACT",
+} as const;
+export type MarketingSkip = (typeof MARKETING_SKIP)[keyof typeof MARKETING_SKIP];
+
+/**
  * Who hears an event. Every member of the shop is resolved by the hub; any other audience names its one
  * recipient, as a parcel notice does: the shop's own inbox, the staff inbox, or the buyer's address (Q15).
  */
@@ -35,7 +65,7 @@ export const NOTIFICATION_AUDIENCE = {
 } as const;
 export type NotificationAudience = (typeof NOTIFICATION_AUDIENCE)[keyof typeof NOTIFICATION_AUDIENCE];
 
-export const DELIVERY_CHANNEL = { EMAIL: "email", BADGE: "badge" } as const;
+export const DELIVERY_CHANNEL = { EMAIL: "email", BADGE: "badge", WHATSAPP: "whatsapp" } as const;
 export type DeliveryChannel = (typeof DELIVERY_CHANNEL)[keyof typeof DELIVERY_CHANNEL];
 
 export const DELIVERY_TIMING = { AT_ONCE: "AT_ONCE", DIGEST: "DIGEST", BADGE: "BADGE" } as const;
@@ -56,8 +86,13 @@ export const eventFacts = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,31}$
 export type EventFacts = z.infer<typeof eventFacts>;
 
 /** Every kind the hub carries: the shop's alerts, the parcel notices moved onto it (D6), and the buyer's order events. */
-export type HubKind = NotificationKind | NoticeKind | OrderEventKind;
-const HUB_KINDS = [...Object.values(NOTIFICATION_KIND), ...Object.values(NOTICE_KIND), ...Object.values(ORDER_EVENT_KIND)] as [
+export type HubKind = NotificationKind | NoticeKind | OrderEventKind | MarketingKind;
+const HUB_KINDS = [
+  ...Object.values(NOTIFICATION_KIND),
+  ...Object.values(NOTICE_KIND),
+  ...Object.values(ORDER_EVENT_KIND),
+  ...Object.values(MARKETING_KIND),
+] as [
   HubKind,
   ...HubKind[],
 ];
@@ -69,7 +104,7 @@ export const factsOf = (kind: string) => (isParcelKind(kind) ? parcelNoticeData 
 
 const ALERT_AUDIENCES: readonly NotificationAudience[] = [NOTIFICATION_AUDIENCE.SHOP_MEMBERS, NOTIFICATION_AUDIENCE.BUYER];
 const audiencesOf = (kind: HubKind): readonly NotificationAudience[] =>
-  isOrderEventKind(kind) ? [NOTIFICATION_AUDIENCE.BUYER] : ALERT_AUDIENCES;
+  isOrderEventKind(kind) || isMarketingKind(kind) ? [NOTIFICATION_AUDIENCE.BUYER] : ALERT_AUDIENCES;
 
 /** What `notificationsService.emit` accepts (ADR-0069 D1). Only a SHOP_MEMBERS event leaves its recipient to the hub. */
 export const emitInput = z

@@ -8,11 +8,13 @@ import {
   ORDER_EVENT_KIND,
   type DeliveryChannel,
   type EventFacts,
+  type MarketingKind,
   type NotificationKind,
   type OrderEventKind,
   isOrderEventKind,
   isParcelKind,
 } from "./notification.types";
+import { isMarketingEvent, sendMarketingEmail, whatsAppPlug } from "./marketing-plugs";
 import type { NoticeKind, ParcelNoticeData } from "./notice.types";
 import { renderStatusDueEmail } from "./templates/statusDueEmail";
 import { renderParcelNotice } from "./templates/parcelNoticeEmail";
@@ -22,24 +24,29 @@ import { getPurchaseConfirmationEmailTemplate, purchaseConfirmationSubject } fro
 export type DeliveryEvent =
   | { kind: NotificationKind; orgId: string; facts: EventFacts }
   | { kind: OrderEventKind; orgId: string; facts: EventFacts }
+  | { kind: MarketingKind; orgId: string; facts: EventFacts }
   | { kind: NoticeKind; orgId: string; facts: ParcelNoticeData };
 type ParcelEvent = Extract<DeliveryEvent, { kind: NoticeKind }>;
 type OrderEvent = Extract<DeliveryEvent, { kind: OrderEventKind }>;
 type AlertEvent = Extract<DeliveryEvent, { kind: NotificationKind }>;
 const isParcelEvent = (e: DeliveryEvent): e is ParcelEvent => isParcelKind(e.kind);
+export type MarketingEvent = Extract<DeliveryEvent, { kind: MarketingKind }>;
 const isOrderEvent = (e: DeliveryEvent): e is OrderEvent => isOrderEventKind(e.kind);
 
 export interface DeliveryToSend {
   id: string;
-  /** A member's user id; for a parcel notice, the address it was written to (Q15). */
+  /** A member's user id; for a parcel notice, the address it was written to (Q15); for marketing, the shop's contact. */
   recipientId: string;
   event: DeliveryEvent;
 }
 
-/** What a plug made of a delivery; null leaves the row as it is. A transient failure is thrown, so the job retries. */
+/**
+ * What a plug made of a delivery; null leaves the row as it is. A transient failure is thrown, so the job retries.
+ * A skip with `fallBackTo` hands the delivery to that channel as a new row (hub-marketing D1).
+ */
 export type PlugOutcome =
   | { state: typeof DELIVERY_STATE.SENT; providerId: string | null }
-  | { state: typeof DELIVERY_STATE.SKIPPED; reason: string }
+  | { state: typeof DELIVERY_STATE.SKIPPED; reason: string; fallBackTo?: DeliveryChannel }
   | null;
 
 /** One channel behind one port (ADR-0069 D2, notifications-core D5): a module never names one. */
@@ -60,6 +67,7 @@ const emailPlug: ChannelPlug = {
     const { event } = delivery;
     if (isParcelEvent(event)) return sendParcelNotice(delivery.id, delivery.recipientId, event);
     if (isOrderEvent(event)) return sendReceipt(delivery.id, delivery.recipientId, event);
+    if (isMarketingEvent(event)) return sendMarketingEmail(delivery.id, delivery.recipientId, event);
     const rendered = AT_ONCE_EMAILS[event.kind]?.(event);
     if (!rendered) return { state: DELIVERY_STATE.SKIPPED, reason: "no at-once email for this kind and facts" };
     // Read when sending, never stored: the delivery row holds no address (Q7).
@@ -109,4 +117,5 @@ const badgePlug: ChannelPlug = {
 export const CHANNEL_PLUGS: Record<DeliveryChannel, ChannelPlug> = {
   [DELIVERY_CHANNEL.EMAIL]: emailPlug,
   [DELIVERY_CHANNEL.BADGE]: badgePlug,
+  [DELIVERY_CHANNEL.WHATSAPP]: whatsAppPlug,
 };

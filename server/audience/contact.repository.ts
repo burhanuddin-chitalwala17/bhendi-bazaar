@@ -45,6 +45,12 @@ export const contactRepository = {
     return db.contact.findFirst({ where: { id: contactId, orgId }, select: { phoneE164: true, bsuid: true } });
   },
 
+  /** Where email reaches the shop's contact; null when it has none or is not the shop's. */
+  async emailAddress(orgId: string, contactId: string, db: Db = prisma): Promise<string | null> {
+    const row = await db.contact.findFirst({ where: { id: contactId, orgId }, select: { email: true } });
+    return row?.email ?? null;
+  },
+
   async orgOf(contactId: string, db: Db = prisma): Promise<string | null> {
     const row = await db.contact.findUnique({ where: { id: contactId }, select: { orgId: true } });
     return row?.orgId ?? null;

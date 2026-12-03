@@ -4,6 +4,7 @@ import { adminOrgService } from "@server/catalog/org.service";
 import { profileService } from "@server/identity/profile.service";
 import { appUrl } from "@server/shared/app-url";
 import { ROUTES } from "@server/shared/routes";
+import { prisma } from "@server/shared/prisma";
 import { deliverSpec } from "./delivery.job";
 import { digestSpec, nextDigestRun } from "./digest.job";
 import { KIND_VIEW } from "./kind-view";
@@ -19,8 +20,10 @@ import {
   eventFacts,
   isParcelKind,
   type BadgeItem,
+  type DeliveryChannel,
   type EmitInput,
   type EventFacts,
+  type MarketingKind,
   type NeedsYouDTO,
   type NeedsYouRow,
   type NotificationKind,
@@ -101,12 +104,14 @@ class NotificationsService {
     const { kind, orgId } = row.event;
     const event: DeliveryEvent = isParcelKind(kind)
       ? { kind, orgId, facts: parcelNoticeData.parse(row.event.facts) }
-      : { kind: kind as NotificationKind | OrderEventKind, orgId, facts: eventFacts.parse(row.event.facts) };
+      : { kind: kind as NotificationKind | OrderEventKind | MarketingKind, orgId, facts: eventFacts.parse(row.event.facts) };
     try {
       const outcome = await plug.deliver({ id: row.id, recipientId: row.recipientId, event });
       if (!outcome) return;
       if (outcome.state === DELIVERY_STATE.SENT) {
         await notificationRepository.settle(row.id, SENDABLE, DELIVERY_STATE.SENT, { providerId: outcome.providerId, reason: null });
+      } else if (outcome.fallBackTo) {
+        await this.fallBack(row, outcome.reason, outcome.fallBackTo);
       } else {
         await notificationRepository.settle(row.id, SENDABLE, DELIVERY_STATE.SKIPPED, { reason: outcome.reason });
       }
@@ -116,6 +121,21 @@ class NotificationsService {
       await notificationRepository.settle(row.id, SENDABLE, DELIVERY_STATE.FAILED, { reason }).catch(() => undefined);
       throw error;
     }
+  }
+
+  /**
+   * Settle a delivery that could not go and hand it to the next channel, in one transaction: only the job
+   * that settled the row writes the next one, so a twin job cannot send twice (hub-marketing D1).
+   */
+  private async fallBack(row: { id: string; eventKey: string; recipientId: string }, reason: string, channel: DeliveryChannel): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      if (!(await notificationRepository.settle(row.id, SENDABLE, DELIVERY_STATE.SKIPPED, { reason }, tx))) return;
+      const written = await notificationRepository.insertDeliveries(
+        [{ eventKey: row.eventKey, recipientId: row.recipientId, channel, timing: DELIVERY_TIMING.AT_ONCE }],
+        tx,
+      );
+      await enqueueMany(tx, deliverSpec, written.map((d) => ({ deliveryId: d.id })));
+    });
   }
 
   /** An emitting module answers, for its kind, whether each item still needs the shop (D3). */

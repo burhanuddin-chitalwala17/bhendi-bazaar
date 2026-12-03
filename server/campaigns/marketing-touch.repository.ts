@@ -20,6 +20,11 @@ export const marketingTouchRepository = {
     return { today, week };
   },
 
+  /** Whether a touch from this source is already counted: a retried send counts once. */
+  async recorded(tx: Prisma.TransactionClient, orgId: string, contactId: string, channel: TouchChannel, sourceRef: string): Promise<boolean> {
+    return (await tx.marketingTouch.count({ where: { orgId, contactId, channel, sourceRef } })) > 0;
+  },
+
   /** Call under `lock`, in the transaction that queued the send. */
   async record(tx: Prisma.TransactionClient, touch: { orgId: string; contactId: string; channel: TouchChannel; sourceRef: string; at: Date }): Promise<void> {
     await tx.marketingTouch.create({ data: touch, select: { id: true } });

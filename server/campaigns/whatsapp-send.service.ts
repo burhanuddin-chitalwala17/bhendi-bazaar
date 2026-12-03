@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { audienceService } from "@server/audience/audience.service";
-import { CONSENT_CHANNEL, MAY_REASON, type MayReason } from "@server/audience/consent.types";
+import { CONSENT_CHANNEL } from "@server/audience/consent.types";
 import { recordAdminAction } from "@server/shared/audit/audit.service";
 import { isUniqueViolation } from "@server/shared/constraint";
 import { NotFoundError } from "@server/shared/domain-error";
@@ -27,18 +27,12 @@ import {
   type TouchCounts,
 } from "./campaigns.types";
 import { marketingTouchRepository } from "./marketing-touch.repository";
-import { istMonth, istWindowStarts, withinHowOften } from "./messaging-rules";
+import { istMonth, istWindowStarts, SKIP_FOR_MAY, withinHowOften } from "./messaging-rules";
 import { messagingSettingsService } from "./messaging-settings.service";
 import { messagingSpendRepository } from "./messaging-spend.repository";
 import { categoryOf, estimatePaise } from "./rates";
 import { waSendSpec } from "./wa-send.job";
 import { whatsAppSendRepository, type Admitted, type WhatsAppSendRow } from "./whatsapp-send.repository";
-
-const SKIP_FOR_MAY: Record<MayReason, SkipReason> = {
-  [MAY_REASON.NOT_OPTED_IN]: SKIP_REASON.NOT_OPTED_IN,
-  [MAY_REASON.STOPPED]: SKIP_REASON.STOPPED,
-  [MAY_REASON.NO_CHANNEL]: SKIP_REASON.NO_CHANNEL,
-};
 
 type Admission = Admitted & { tellShop: boolean };
 
@@ -130,6 +124,14 @@ export const whatsAppSendService = {
       if (!winner) throw error;
       return answerOf(winner);
     }
+  },
+
+  /**
+   * Withdraws a held send whose message went by email instead, so Send held never repeats it (hub-marketing D1, Q3).
+   * False when a release moved it first.
+   */
+  async withdrawHeld(orgId: string, sendId: string): Promise<boolean> {
+    return whatsAppSendRepository.withdrawHeld(orgId, sendId, SKIP_REASON.FELL_TO_EMAIL);
   },
 
   /** Marketing touches per buyer per shop today and this IST week, across channels (Q12). */

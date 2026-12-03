@@ -89,6 +89,12 @@ export const whatsAppSendRepository = {
     return count === 1;
   },
 
+  /** HELD → SKIPPED for a message that went another way; false when a release took it first. */
+  async withdrawHeld(orgId: string, id: string, reason: string, db: Db = prisma): Promise<boolean> {
+    const { count } = await db.whatsAppSend.updateMany({ where: { id, orgId, state: WA_SEND_STATE.HELD }, data: { state: WA_SEND_STATE.SKIPPED, reason } });
+    return count === 1;
+  },
+
   async forJob(orgId: string, id: string, db: Db = prisma): Promise<WhatsAppSendJobRow | null> {
     return db.whatsAppSend.findFirst({ where: { id, orgId }, select: JOB });
   },

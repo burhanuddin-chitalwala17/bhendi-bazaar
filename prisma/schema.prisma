@@ -3845,8 +3845,9 @@ model Delivery {
   event       NotificationEvent @relation(fields: [eventKey], references: [eventKey], onDelete: Cascade)
   /// A user id for shop members, read for an address when sending; for a parcel notice, the address resolved
   /// when it was written, as `Notice.recipient` held it (Q15): a guest buyer has no account to point at.
+  /// For a marketing event, the shop's audience contact (hub-marketing D1).
   recipientId String
-  /// `DELIVERY_CHANNEL`: email, badge.
+  /// `DELIVERY_CHANNEL`: email, badge, whatsapp.
   channel     String
   /// `DELIVERY_TIMING`: AT_ONCE, DIGEST, BADGE.
   timing      String

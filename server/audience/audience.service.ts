@@ -84,6 +84,11 @@ export const audienceService = {
     return contactRepository.whatsAppAddress(orgId, contactId);
   },
 
+  /** Where email reaches the shop's contact (hub-marketing D2); null when it has none or is not the shop's. */
+  async emailAddress(orgId: string, contactId: string, tx?: Prisma.TransactionClient): Promise<string | null> {
+    return contactRepository.emailAddress(orgId, contactId, tx);
+  },
+
   /**
    * The first offer's once-ever claim (D5, Q11), taken before the send: true only for the one caller
    * that set it, on the shop's own contact with no WhatsApp answer yet.

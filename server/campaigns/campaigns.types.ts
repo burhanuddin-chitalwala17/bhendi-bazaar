@@ -29,6 +29,8 @@ export const SKIP_REASON = {
   NO_CHANNEL: "NO_CHANNEL",
   /** Past the shop's how-often rule: skipped and counted, never queued (parent Q40). */
   HOW_OFTEN: "HOW_OFTEN",
+  /** Held at the spending limit, then withdrawn because the message went by email instead (hub-marketing D1, Q3). */
+  FELL_TO_EMAIL: "FELL_TO_EMAIL",
 } as const;
 export type SkipReason = (typeof SKIP_REASON)[keyof typeof SKIP_REASON];
 export const isSkipReason = (v: string | null): v is SkipReason => Object.values(SKIP_REASON).some((r) => r === v);
@@ -104,6 +106,9 @@ export type DeliverAnswer =
   | { outcome: typeof SEND_OUTCOME.SKIPPED; sendId: string; reason: SkipReason }
   /** `tellShop` is true on the first hold at the limit in an IST month (D4: told once). */
   | { outcome: typeof SEND_OUTCOME.HELD; sendId: string; reason: HeldReason; tellShop: boolean };
+
+/** Whether one more marketing email may go to this buyer, and where (hub-marketing D2). */
+export type EmailAdmission = { admitted: true; to: string } | { admitted: false; reason: SkipReason };
 
 /** Marketing touches a buyer had from a shop, across channels, in the IST day and week (Q12). */
 export interface TouchCounts {

@@ -21,13 +21,19 @@ export class NotificationRepository {
   async findDelivery(id: string) {
     return prisma.delivery.findUnique({
       where: { id },
-      select: { id: true, recipientId: true, channel: true, state: true, event: { select: { kind: true, orgId: true, facts: true } } },
+      select: { id: true, eventKey: true, recipientId: true, channel: true, state: true, event: { select: { kind: true, orgId: true, facts: true } } },
     });
   }
 
   /** Conditional, so a delivery already settled by a twin job is never written over. */
-  async settle(id: string, from: readonly DeliveryState[], to: DeliveryState, extra: { reason?: string | null; providerId?: string | null } = {}) {
-    const { count } = await prisma.delivery.updateMany({
+  async settle(
+    id: string,
+    from: readonly DeliveryState[],
+    to: DeliveryState,
+    extra: { reason?: string | null; providerId?: string | null } = {},
+    db: HubDb = prisma,
+  ) {
+    const { count } = await db.delivery.updateMany({
       where: { id, state: { in: [...from] } },
       data: { state: to, at: new Date(), ...extra },
     });

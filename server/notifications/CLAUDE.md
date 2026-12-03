@@ -1,6 +1,6 @@
 # notifications — domain rules
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-03
 - **Covers:** `server/notifications/**`
 
 Transactional email. One provider (Resend, in `email.service.ts`), one shell, eight templates.
@@ -31,6 +31,14 @@ names a channel. Only an `AT_ONCE` row enqueues `notify.deliver`; `DIGEST` rows 
 otherwise by `eventFacts`; a member's address is read when sending, never stored (a parcel notice keeps its
 snapshot and address, as `Notice` did: Q15). A kind's owner registers `stillOpen`
 so the Needs you list drops what was fixed (marked `SUPERSEDED`).
+
+**A message meant to sell tries WhatsApp, then email** (notification-hub/hub-marketing D1, D2, Q3). A `MARKETING_KIND`
+event names the shop's audience contact; its one delivery is `whatsapp`, sent through campaigns' `deliverByWhatsApp`
+(purpose MARKETING). Not opted in, stopped, no number, or held at the spend limit for a buyer opted in to email (the held send withdrawn) is a
+SKIPPED row plus a new `email` row, written in one transaction by whichever job settled it (`fallBack`). Over the
+how-often rule is skipped on both. The email asks `marketingEmailService.admit`, which counts the same
+`MarketingTouch` under the same lock. A WhatsApp accepted and never delivered was counted, so no email follows. The
+words come from the kind's owner, in `marketing-messages.ts`, rendered at each send.
 
 **What waits, and for how long** (notifications-core D3, D4, D7). A check is registered in `still-open.registry.ts`
 only, and every reader of open items (the bell route, the morning job) calls `registerStillOpenChecks()` first (Q10).

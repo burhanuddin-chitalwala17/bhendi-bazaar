@@ -8,6 +8,7 @@ import {
   type HubKind,
   type NotificationKind,
   type OrderEventKind,
+  isMarketingKind,
   isOrderEventKind,
   isParcelKind,
 } from "./notification.types";
@@ -39,5 +40,12 @@ const ORDER_EVENT_POLICY: Record<OrderEventKind, readonly DeliveryStep[]> = {
   [ORDER_EVENT_KIND.CONFIRMED]: [],
 };
 
-export const policyFor = (kind: HubKind): readonly DeliveryStep[] =>
-  isParcelKind(kind) ? PARCEL_NOTICE : isOrderEventKind(kind) ? ORDER_EVENT_POLICY[kind] : DELIVERY_POLICY[kind];
+/** A marketing message tries WhatsApp first; the plug writes the email step only when WhatsApp cannot go (hub-marketing D1). */
+const MARKETING: readonly DeliveryStep[] = [{ channel: DELIVERY_CHANNEL.WHATSAPP, timing: DELIVERY_TIMING.AT_ONCE }];
+
+export const policyFor = (kind: HubKind): readonly DeliveryStep[] => {
+  if (isParcelKind(kind)) return PARCEL_NOTICE;
+  if (isOrderEventKind(kind)) return ORDER_EVENT_POLICY[kind];
+  if (isMarketingKind(kind)) return MARKETING;
+  return DELIVERY_POLICY[kind];
+};

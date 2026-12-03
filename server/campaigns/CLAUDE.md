@@ -1,6 +1,6 @@
 # CLAUDE.md — campaigns domain
 
-- **Verified:** 2026-12-02
+- **Verified:** 2026-12-03
 - **Covers:** `server/campaigns/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in
@@ -20,7 +20,7 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 - **Every send goes through `whatsAppSendService.deliverByWhatsApp`** (D1). Consent, how-often and spend are
   checked in one transaction; a utility send skips only how-often.
 - **How-often counts under the buyer's advisory lock** (`marketing-touch.repository.ts`), and a touch is written
-  only by a queued marketing send, so no race passes the rule.
+  only by a queued marketing send or an admitted marketing email (hub-marketing D2), so no race passes the rule.
 - **Spend is reserved by one conditional statement** (`messaging-spend.repository.ts`): two senders at the limit
   cannot both pass. All amounts are integer paise; rates are whole paise, rounded up (`rates.ts`).
 - **A held send keeps its row** and is released only by Send held, oldest first, re-running every check.
@@ -38,7 +38,8 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `campaigns.types.ts` | Closed sets, the port's input and answers, settings DTOs, words |
 | `rates.ts` | The dated India rate table and the estimate |
 | `messaging-rules.ts` | IST windows, the how-often rule, defaults and settings refusals: the pure rules |
-| `whatsapp-send.service.ts` | `deliverByWhatsApp`, `whatsAppCounts`, `sendHeld`, `spendThisMonth` |
+| `whatsapp-send.service.ts` | `deliverByWhatsApp`, `whatsAppCounts`, `sendHeld`, `withdrawHeld`, `spendThisMonth` |
+| `marketing-email.service.ts` | `admit`: a marketing email's consent and its touch under the same how-often rule (hub-marketing D2) |
 | `whatsapp-delivery.service.ts`, `wa-send.job.ts` | The send job's step for one row, Meta's statuses matched by our row id, and settlement (D2) |
 | `campaigns.jobs.ts` | The worker's registrations: the send job and the `message-status` sink |
 | `messaging-settings.service.ts` | `get`, `limitSet`, `hoursFor`, `setLimit`, `setHours`, `setAdvanced` |

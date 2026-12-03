@@ -9,13 +9,21 @@ notification-hub/notifications-core D1). It crosses domains on the server, not t
 
 **An event** — `notificationsService.emit(tx, input)`, parsed by `emitInput`. `kind` is one of
 `NOTIFICATION_KIND`, for a parcel notice `NOTICE_KIND`, or for a buyer's order `ORDER_EVENT_KIND` (`order-receipt`,
-`order-confirmed`; always `BUYER`, facts `{ orderId }`; order-updates D1, Q6, Q7); `audience` is `SHOP_MEMBERS` (every member of
+`order-confirmed`; always `BUYER`, facts `{ orderId }`; order-updates D1, Q6, Q7), or for a message meant to sell
+`MARKETING_KIND` (`price-dropped`; always `BUYER`, `recipientRef` the shop's audience contact id; hub-marketing D1); `audience` is `SHOP_MEMBERS` (every member of
 `orgId`) or one named recipient in `recipientRef`: `BUYER`, `SHOP_INBOX` or `STAFF_INBOX`; `eventKey` is unique per
 real happening, so emitting it again is the same event and tells nobody twice; `facts` maps a short name to an id
 or key (no spaces, at most 64 characters), never a message body. A parcel notice's facts are instead its
 `parcelNoticeData` snapshot and it names its `shipmentId` (notifications-core D6, Q15). The
 emitter never names a channel: `policy.ts` decides. Called inside the emitter's transaction, so the event and
 its deliveries commit or roll back with the business row.
+
+**A marketing kind's words** — `marketing-messages.ts`: one table, per `MARKETING_KIND`, of a render taking
+`{ orgId, contactId, facts }` and answering `MarketingMessage` (`whatsApp: { template: { name, language }, values }`,
+`email: { subject, html }`) or null when the fact is no longer true. It is called at each send. A marketing
+delivery that did not go is SKIPPED with `reason` one of `MARKETING_SKIP` (OVER_LIMIT, NOT_OPTED_IN, STOPPED,
+NO_CHANNEL, SPEND_LIMIT, SPEND_LIMIT_NOT_SET, NO_MESSAGE, NOT_SHOP_CONTACT); a WhatsApp skip that falls to email is followed by an
+`email` delivery for the same event (hub-marketing D1, D4).
 
 **Still open** — `notificationsService.registerStillOpen(kind, check)`: the kind's owner answers, for a batch of
 facts, which items still need the shop; the rest leave the Needs you list.
