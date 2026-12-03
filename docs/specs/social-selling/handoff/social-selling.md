@@ -27,7 +27,9 @@ and stops. The unit list, with each unit's `after` marks, is the *Pending* table
    `bash scripts/cloud-setup.sh`). Never use the environment's `DATABASE_URL`: it is a remote database. Run tests as
    `env -u MIGRATE_DATABASE_URL -u CREDENTIAL_KEYS DATABASE_URL=postgresql://postgres:postgres@localhost:5432/bhendi_bazaar_ci …`
    (the container's real `CREDENTIAL_KEYS` fails `instagram-upkeep`). `npm run gate`; this unit's integration
-   tests; the full `npm run test:integration` once before the final commit. If Postgres stops, `service postgresql start`.
+   tests; the full `npm run test:integration` once before the final commit. It runs one file at a time and is
+   green on the branch (2026-12-03): any failure in it is real. Never add `--file-parallelism` or a worker count
+   to it — its files share one database. If Postgres stops, `service postgresql start`.
 4. Two identical failures stop the unit (CLAUDE.md). Then write `handoff/<short>-u<n>.md` with **Status: stopped**,
    the failure and your hypothesis, commit and push it, start nothing, and report.
 

@@ -22,7 +22,9 @@ the 29 units built before 2026-11-30. The lane worktrees and databases from the 
   reports, or replace it with a script that reads the `after …` marks.
 - **Parallel lanes.** 13 lanes on a 12-core Mac made each unit take 1–2.5 h instead of ~26 min, and caused false
   test failures. Use about 6. Each lane needs its own worktree, `node_modules`, and Postgres instance holding a
-  `bhendi_bazaar_ci`, and should cap vitest with `VITEST_MAX_WORKERS=2`.
+  `bhendi_bazaar_ci`. `VITEST_MAX_WORKERS=2` caps unit tests only: it used to turn file parallelism back on for the
+  integration suite, whose files share one database, and that was the "different failures each run". The
+  `test:integration` script now forces one file at a time.
 - **Collisions between lanes.** Parallel units collided on migration timestamps, `decisions.md` Q numbers,
   `ARCHITECTURE.md` counts (regenerate with `node scripts/docs-counts.mjs`) and shared registries
   (`feature-registry.ts`, `worker/main.ts`, `module-boundaries.test.ts`). Assign timestamps and Q numbers up front,
@@ -131,11 +133,11 @@ Delivery list is the source of truth; recompute after every unit lands.
 
 ## Known test failures on the branch (not caused by the merge)
 
-- `meta-drain` fails 2 of 9 **on its own**, on the branch before the merge too ("a sink that is down…", "one drain
-  per account…" / "a poison event…"). Investigate before relying on it.
-- In a full run, `bulk-sheet-marker`, `channel-connections`, `instagram-upkeep`, `marketplace-publish` and
-  `org-channels` fail, but each passes alone: they depend on test order or share rows. Fix them, because every full
-  run pays to explain them.
+None as of 2026-12-03: the full suite, one file at a time, passed 1170 (7 skipped) on `bf330cb1`, `meta-drain`
+included. The failures reported by earlier units came from running it with `VITEST_MAX_WORKERS=2`, which ran files
+side by side against one database (reproduced: 9 failures in channel-connections, channel-import, meta-drain and
+whatsapp-send-job). `test:integration` now unsets the worker variables and passes `--no-file-parallelism` (a CLI worker flag does not
+override the variable): 1181 passed, 0 failed with `VITEST_MAX_WORKERS=2` set.
 
 ## Clean up from the last run (owner's Mac)
 
