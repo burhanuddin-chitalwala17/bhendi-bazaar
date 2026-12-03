@@ -50,7 +50,8 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `templates.ts` | What a template may be (Q5), Meta's shape with named blanks (Q22), Meta's words in ours, and the starter set: pure |
 | `whatsapp-template.service.ts` | `list`, `create`, `archive`, `reconcile` (starters and the daily look), `statuses`, `approvedFor` |
 | `whatsapp-template.repository.ts` | The one writer of `WhatsAppTemplate` |
-| `messaging-settings.service.ts` | `get`, `limitSet`, `hoursFor`, `setLimit`, `setHours`, `setAdvanced` |
+| `order-updates.service.ts` | The Order updates card: its state, price and this month's sends (order-updates R1) |
+| `messaging-settings.service.ts` | `get`, `limitSet`, `hoursFor`, `setLimit`, `setHours`, `setAdvanced`, `setOrderUpdates` |
 | `messaging-settings.repository.ts` | The one writer of `MessagingSettings` |
 | `messaging-spend.repository.ts` | The one writer of `MessagingSpend` |
 | `whatsapp-send.repository.ts` | The one writer of `WhatsAppSend` |

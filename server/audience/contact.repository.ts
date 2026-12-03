@@ -255,6 +255,11 @@ export const contactRepository = {
     return contact;
   },
 
+  /** The shop's contact for a buyer's email, found and never made: the oldest, as `forOrder` picks it. */
+  async byEmail(orgId: string, email: string, db: Db = prisma): Promise<{ id: string; name: string | null } | null> {
+    return db.contact.findFirst({ where: { orgId, email: { equals: email, mode: "insensitive" } }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } });
+  },
+
   async idByPhone(orgId: string, phoneE164: string, db: Db = prisma): Promise<{ id: string; bsuid: string | null } | null> {
     return db.contact.findUnique({ where: { orgId_phoneE164: { orgId, phoneE164 } }, select: { id: true, bsuid: true } });
   },

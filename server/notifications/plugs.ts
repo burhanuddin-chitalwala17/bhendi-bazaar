@@ -45,7 +45,8 @@ export interface DeliveryToSend {
  * A skip with `fallBackTo` hands the delivery to that channel as a new row (hub-marketing D1).
  */
 export type PlugOutcome =
-  | { state: typeof DELIVERY_STATE.SENT; providerId: string | null }
+  /** `checkAfterSeconds`: ask again then whether it was delivered, and fall to email if not (order-updates D3). */
+  | { state: typeof DELIVERY_STATE.SENT; providerId: string | null; checkAfterSeconds?: number }
   | { state: typeof DELIVERY_STATE.SKIPPED; reason: string; fallBackTo?: DeliveryChannel }
   | null;
 
@@ -90,7 +91,7 @@ async function sendParcelNotice(id: string, to: string, event: ParcelEvent): Pro
 
 /** The receipt, worded as before the hub (order-updates A4), from the order as checkout reads it now (Q7). */
 async function sendReceipt(id: string, to: string, event: OrderEvent): Promise<PlugOutcome> {
-  // Only the receipt has an email: confirmed reaches the buyer by WhatsApp or not at all (R4, unit 2).
+  // Only the receipt has an email: confirmed reaches the buyer by WhatsApp or not at all; the receipt is its email (Q8).
   if (event.kind !== ORDER_EVENT_KIND.RECEIPT || !event.facts.orderId) return { state: DELIVERY_STATE.SKIPPED, reason: "no email for this order event" };
   // Loaded on send: checkout's order read reaches catalog and identity at import, which the hub's emitters must not pay for.
   const { orderReceiptService } = await import("@server/checkout/order-receipt.service");

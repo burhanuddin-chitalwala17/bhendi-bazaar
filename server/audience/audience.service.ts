@@ -123,6 +123,11 @@ export const audienceService = {
     return contactRepository.whatsAppAddress(orgId, contactId);
   },
 
+  /** The shop's contact for an order's buyer, by the email the order event names (order-updates D3); null when none. */
+  async contactByEmail(orgId: string, email: string): Promise<{ id: string; name: string | null } | null> {
+    return contactRepository.byEmail(orgId, email);
+  },
+
   /** Where email reaches the shop's contact (hub-marketing D2); null when it has none or is not the shop's. */
   async emailAddress(orgId: string, contactId: string, tx?: Prisma.TransactionClient): Promise<string | null> {
     return contactRepository.emailAddress(orgId, contactId, tx);

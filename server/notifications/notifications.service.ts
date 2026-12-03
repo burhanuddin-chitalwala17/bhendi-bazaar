@@ -1,11 +1,11 @@
 import type { Prisma } from "@prisma/client";
-import { enqueueLater, enqueueMany, type EnqueueTx } from "@server/shared/jobs/jobs.enqueue";
+import { enqueue, enqueueLater, enqueueMany, type EnqueueTx } from "@server/shared/jobs/jobs.enqueue";
 import { adminOrgService } from "@server/catalog/org.service";
 import { profileService } from "@server/identity/profile.service";
 import { appUrl } from "@server/shared/app-url";
 import { ROUTES } from "@server/shared/routes";
 import { prisma } from "@server/shared/prisma";
-import { deliverSpec } from "./delivery.job";
+import { deliverSpec, waFallbackSpec } from "./delivery.job";
 import { digestSpec, nextDigestRun } from "./digest.job";
 import { KIND_VIEW } from "./kind-view";
 import { memberPrefsRepository } from "./member-prefs.repository";
@@ -18,7 +18,9 @@ import {
   NOTIFICATION_AUDIENCE,
   emitInput,
   eventFacts,
+  isOrderUpdateKind,
   isParcelKind,
+  DELIVERY_CHANNEL,
   type BadgeItem,
   type DeliveryChannel,
   type EmitInput,
@@ -30,6 +32,7 @@ import {
   type OrderEventKind,
   type StillOpen,
 } from "./notification.types";
+import { orderUpdatesOn, reachedOnWhatsApp } from "./order-update-plug";
 import { policyFor } from "./policy";
 import { CHANNEL_PLUGS, type DeliveryEvent } from "./plugs";
 import { parcelNoticeData } from "./notice.types";
@@ -78,8 +81,9 @@ class NotificationsService {
     // Read outside `tx` on purpose: catalog's surface takes no client, and no emitter adds a member in the same transaction.
     const recipients =
       event.audience === NOTIFICATION_AUDIENCE.SHOP_MEMBERS ? await adminOrgService.listMemberIds(event.orgId) : [event.recipientRef as string];
+    const orderUpdatesOnWhatsApp = event.audience === NOTIFICATION_AUDIENCE.BUYER && isOrderUpdateKind(event.kind) && (await orderUpdatesOn(event.orgId));
     const rows = recipients.flatMap((recipientId) =>
-      policyFor(event.kind).map((step) => ({ eventKey: event.eventKey, recipientId, channel: step.channel, timing: step.timing })),
+      policyFor(event.kind, { orderUpdatesOnWhatsApp }).map((step) => ({ eventKey: event.eventKey, recipientId, channel: step.channel, timing: step.timing })),
     );
     const written = await notificationRepository.insertDeliveries(rows, tx);
     const atOnce = written.filter((d) => d.timing === DELIVERY_TIMING.AT_ONCE);
@@ -108,7 +112,14 @@ class NotificationsService {
     try {
       const outcome = await plug.deliver({ id: row.id, recipientId: row.recipientId, event });
       if (!outcome) return;
-      if (outcome.state === DELIVERY_STATE.SENT) {
+      if (outcome.state === DELIVERY_STATE.SENT && outcome.checkAfterSeconds) {
+        const startAfter = new Date(Date.now() + outcome.checkAfterSeconds * 1000);
+        // The check is queued with the settle, so a send that is recorded is always checked (D3).
+        await prisma.$transaction(async (tx) => {
+          if (!(await notificationRepository.settle(row.id, SENDABLE, DELIVERY_STATE.SENT, { providerId: outcome.providerId, reason: null }, tx))) return;
+          await enqueue(tx, waFallbackSpec, { deliveryId: row.id }, { startAfter });
+        });
+      } else if (outcome.state === DELIVERY_STATE.SENT) {
         await notificationRepository.settle(row.id, SENDABLE, DELIVERY_STATE.SENT, { providerId: outcome.providerId, reason: null });
       } else if (outcome.fallBackTo) {
         await this.fallBack(row, outcome.reason, outcome.fallBackTo);
@@ -121,6 +132,25 @@ class NotificationsService {
       await notificationRepository.settle(row.id, SENDABLE, DELIVERY_STATE.FAILED, { reason }).catch(() => undefined);
       throw error;
     }
+  }
+
+  /**
+   * An order update sent on WhatsApp 15 minutes ago: not delivered by now, the email follows (order-updates D3, R3).
+   * A later delivery does not unsend it (the spec accepts a buyer hearing twice). Confirmed has no email: the receipt carried it (Q8).
+   */
+  async checkWhatsApp(deliveryId: string): Promise<void> {
+    const row = await notificationRepository.findDelivery(deliveryId);
+    if (!row || row.channel !== DELIVERY_CHANNEL.WHATSAPP || row.state !== DELIVERY_STATE.SENT || !row.providerId) return;
+    if (!isParcelKind(row.event.kind)) return;
+    // Taken by Meta but not yet delivered counts as not delivered: R3 sends the email, and the spec accepts both arriving.
+    if (await reachedOnWhatsApp(row.event.orgId, row.providerId)) return;
+    await prisma.$transaction(async (tx) => {
+      const written = await notificationRepository.insertDeliveries(
+        [{ eventKey: row.eventKey, recipientId: row.recipientId, channel: DELIVERY_CHANNEL.EMAIL, timing: DELIVERY_TIMING.AT_ONCE }],
+        tx,
+      );
+      await enqueueMany(tx, deliverSpec, written.map((d) => ({ deliveryId: d.id })));
+    });
   }
 
   /**

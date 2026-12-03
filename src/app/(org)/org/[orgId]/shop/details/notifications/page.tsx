@@ -1,16 +1,22 @@
+import { OrgRole } from "@prisma/client";
 import { PageHeader, PageShell } from "@/components/shared/page-shell";
 import { MorningEmailSwitch } from "@/components/notifications/morning-email-switch";
+import { OrderUpdatesCard } from "@/components/notifications/order-updates-card";
 import { NOTIFICATIONS_UI_COPY } from "@/components/notifications/notifications-copy";
 import { SHOP_DETAILS_COPY } from "@/components/org/shop-details/shop-details-copy";
 import { requireOrgMember } from "@/lib/org-auth";
+import { orderUpdatesService } from "@server/campaigns/order-updates.service";
 import { notificationsService } from "@server/notifications/notifications.service";
 import { ROUTES } from "@server/shared/routes";
 
-/** Notifications (notifications-core ux journey 4): the signed-in member's own switches for this shop. */
+/** Notifications (notifications-core ux journey 4): the member's own switches; for the owner, the shop's order updates (order-updates R1). */
 export default async function NotificationSettingsPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params;
   const scope = await requireOrgMember(orgId);
-  const morningEmail = await notificationsService.morningEmail(scope.userId, scope.orgId);
+  const [morningEmail, orderUpdates] = await Promise.all([
+    notificationsService.morningEmail(scope.userId, scope.orgId),
+    scope.role === OrgRole.OWNER ? orderUpdatesService.card(scope.orgId) : null,
+  ]);
 
   return (
     <PageShell width="narrow">
@@ -20,7 +26,10 @@ export default async function NotificationSettingsPage({ params }: { params: Pro
         description={NOTIFICATIONS_UI_COPY.settings.help}
         back={{ href: ROUTES.org.shopDetails(scope.orgId), label: SHOP_DETAILS_COPY.title }}
       />
-      <MorningEmailSwitch orgId={scope.orgId} initial={morningEmail} />
+      <div className="space-y-4">
+        <MorningEmailSwitch orgId={scope.orgId} initial={morningEmail} />
+        {orderUpdates && <OrderUpdatesCard orgId={scope.orgId} initial={orderUpdates} />}
+      </div>
     </PageShell>
   );
 }

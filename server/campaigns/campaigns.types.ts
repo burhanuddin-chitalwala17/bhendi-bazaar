@@ -23,6 +23,35 @@ export const WA_SEND_STATE = {
 } as const;
 export type WaSendState = (typeof WA_SEND_STATE)[keyof typeof WA_SEND_STATE];
 
+/** Where an order update's send came from (order-updates D2): the card counts sends whose `sourceRef` starts so. */
+export const ORDER_UPDATE_SOURCE = "order-update:";
+
+/** The starter an order update goes in (order-updates R2, whatsapp-sending Q26). */
+export const ORDER_UPDATE_TEMPLATE = "bb_order_update";
+
+/** This IST month's order updates on WhatsApp (order-updates R1): sends Meta took, and what Meta has charged so far. */
+export interface OrderUpdateMonthDTO {
+  sent: number;
+  costPaise: number;
+}
+
+/** The Order updates card's states (order-updates ux.md state matrix); the switch is shown once WhatsApp is connected. */
+export const ORDER_UPDATES_STATE = {
+  NOT_CONNECTED: "NOT_CONNECTED",
+  OFF: "OFF",
+  IN_REVIEW: "IN_REVIEW",
+  AT_LIMIT: "AT_LIMIT",
+  ON: "ON",
+} as const;
+export type OrderUpdatesState = (typeof ORDER_UPDATES_STATE)[keyof typeof ORDER_UPDATES_STATE];
+
+/** What the Order updates card shows (order-updates R1, Q5). */
+export interface OrderUpdatesCardDTO extends OrderUpdateMonthDTO {
+  state: OrderUpdatesState;
+  /** What one update costs, paise, as the rate table has it. */
+  pricePaise: number;
+}
+
 export const SKIP_REASON = {
   NOT_OPTED_IN: "NOT_OPTED_IN",
   STOPPED: "STOPPED",
@@ -218,6 +247,8 @@ export interface MessagingSettingsDTO extends MessagingAdvanced {
   limitPaise: number | null;
   limitSet: boolean;
   hours: ShopHours;
+  /** order-updates R1: off until the shop turns it on. */
+  orderUpdatesOnWhatsApp: boolean;
   version: number;
 }
 
@@ -252,5 +283,6 @@ export const CAMPAIGNS_COPY = {
   templateBadTitle: "Give the template a name with letters or numbers.",
   templateExists: "You already have a template with that name in this language.",
   templateNotConnected: "Connect WhatsApp to submit templates.",
+  orderUpdatesNotConnected: "Connect WhatsApp to send order updates there.",
   templateRefused: "WhatsApp refused this template. Change it and try again.",
 } as const;

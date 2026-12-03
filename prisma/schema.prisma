@@ -3869,6 +3869,8 @@ model MessagingSettings {
   greetingDelaySeconds   Int       @default(30)
   botPauseHours          Int       @default(12)
   alertsPerProductPerDay Int       @default(1)
+  /// order-updates R1: confirmed, shipped and delivered go on WhatsApp to buyers who opted in.
+  orderUpdatesOnWhatsApp Boolean   @default(false)
   version                Int       @default(0)
   updatedAt              DateTime  @updatedAt
 }

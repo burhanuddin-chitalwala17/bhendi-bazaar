@@ -2,6 +2,8 @@
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const NOTIFICATIONS_COPY = {
+  /** The order-update starter's name blank when the shop knows no name (order-updates Q8). */
+  orderUpdate: { buyer: "there" },
   statusDue: {
     subject: "Your Status is ready to post",
     tagline: "Your shop",

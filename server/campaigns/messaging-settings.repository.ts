@@ -15,6 +15,7 @@ const SELECT = {
   greetingDelaySeconds: true,
   botPauseHours: true,
   alertsPerProductPerDay: true,
+  orderUpdatesOnWhatsApp: true,
   version: true,
 } as const;
 
@@ -23,7 +24,8 @@ export type MessagingSettingsRow = Prisma.MessagingSettingsGetPayload<{ select: 
 type Change =
   | { limitPaise: number | null; limitSetAt: Date }
   | { hours: ShopHours }
-  | MessagingAdvanced;
+  | MessagingAdvanced
+  | { orderUpdatesOnWhatsApp: boolean };
 
 /** The one way to reach `MessagingSettings` (ADR-0003). A first write creates the row with the defaults. */
 export const messagingSettingsRepository = {

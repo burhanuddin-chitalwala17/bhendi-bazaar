@@ -24,6 +24,16 @@ export type OrderEventKind = (typeof ORDER_EVENT_KIND)[keyof typeof ORDER_EVENT_
 export const isOrderEventKind = (kind: string): kind is OrderEventKind => (Object.values(ORDER_EVENT_KIND) as string[]).includes(kind);
 
 /**
+ * The three updates a shop may send a buyer on WhatsApp (order-updates R2, Q6): confirmed, and the parcel notices
+ * that are shipped and delivered. Every other buyer notice stays on email.
+ */
+const ORDER_UPDATE_KINDS: readonly string[] = [ORDER_EVENT_KIND.CONFIRMED, NOTICE_KIND.BOOKED_BUYER, NOTICE_KIND.DELIVERED];
+export const isOrderUpdateKind = (kind: string): boolean => ORDER_UPDATE_KINDS.includes(kind);
+
+/** How long an order update on WhatsApp has to be delivered before email follows (order-updates R3, D3). */
+export const ORDER_UPDATE_FALLBACK_SECONDS = 15 * 60;
+
+/**
  * What a shop tells a buyer to sell (hub-marketing D1). The recipient is the shop's audience contact; the hub
  * tries WhatsApp, then email, inside the shop's how-often rule. demand-alerts adds the other alerts here.
  */

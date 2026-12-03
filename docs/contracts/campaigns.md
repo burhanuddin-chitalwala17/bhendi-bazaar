@@ -34,12 +34,16 @@ UNCERTAIN when Meta's answer was lost; its reservation settles once to what Meta
 `heldCount`).
 
 Messaging settings (D4, D6). **`messagingSettingsService.get(orgId)`** answers **`MessagingSettingsDTO`**
-(`limitPaise`, `limitSet`, `hours`: `ShopHours`, `version`, and Advanced: `howOftenDay`, `howOftenWeek`,
+(`limitPaise`, `limitSet`, `hours`: `ShopHours`, `orderUpdatesOnWhatsApp`, `version`, and Advanced: `howOftenDay`, `howOftenWeek`,
 `greetingDelaySeconds`, `botPauseHours`, `alertsPerProductPerDay`). **`limitSet(orgId)`** answers whether the shop
 answered the limit step; **`hoursFor(orgId)`** answers **`ShopHours`**: each of `WEEKDAYS` to `{ open, close }`
 ("HH:MM", IST) or null for closed. **`setLimit`** (paise, at least `MIN_LIMIT_PAISE`, or null for No limit),
 **`setHours`** and **`setAdvanced`** take `(orgId, actorId, value)`, refuse with a 400 naming the field, audit the
-change, and answer the settings.
+change, and answer the settings. **`setOrderUpdates(orgId, actorId, on)`** sets the Order updates switch (order-updates R1).
+**`orderUpdatesService.card(orgId)`** answers **`OrderUpdatesCardDTO`** (`state`: `ORDER_UPDATES_STATE`, `pricePaise`,
+`sent`, `costPaise`: this IST month's sends with `sourceRef` starting `ORDER_UPDATE_SOURCE`); **`set(orgId, actorId, on)`**
+refuses turning on before WhatsApp is connected (409) and answers the card. **`whatsAppSendService.reached(orgId, sendId)`**
+answers whether Meta delivered (or the buyer read) a send.
 
 Templates (D5, Q5, Q7). **`whatsAppTemplateService.list(orgId)`** answers **`TemplateDTO[]`** (`id`, `name`, `language`,
 `category`: one of `MESSAGE_CATEGORY`, `status`: one of `TEMPLATE_STATUS` (SUBMITTING, IN_REVIEW, APPROVED, REJECTED,

@@ -3,6 +3,7 @@ import { CONSENT_CHANNEL } from "@server/audience/consent.types";
 import { HELD_REASON, SEND_OUTCOME, SEND_PURPOSE, SKIP_REASON, type DeliverAnswer, type HeldReason, type SkipReason } from "@server/campaigns/campaigns.types";
 import { NotFoundError } from "@server/shared/domain-error";
 import { marketingMessages } from "./marketing-messages";
+import { isOrderUpdateEvent, sendOrderUpdate } from "./order-update-plug";
 import { NOTIFICATIONS_COPY } from "./notifications-copy";
 import { esc } from "./templates/layout";
 import { DELIVERY_CHANNEL, DELIVERY_STATE, MARKETING_SKIP, isMarketingKind, type DeliveryChannel, type MarketingSkip } from "./notification.types";
@@ -48,11 +49,12 @@ const EMAIL_SKIP: Record<SkipReason, PlugOutcome> = {
 const renderMarketing = (event: MarketingEvent, contactId: string) =>
   marketingMessages.of(event.kind)?.({ orgId: event.orgId, contactId, facts: event.facts }) ?? Promise.resolve(null);
 
-/** A marketing message by WhatsApp through campaigns' one door; a WhatsApp accepted and never delivered was counted, so no email follows (D1). */
+/** A message by WhatsApp through campaigns' one door: an order update (order-updates D3) or a marketing message; a WhatsApp accepted and never delivered was counted, so no email follows (D1). */
 export const whatsAppPlug: ChannelPlug = {
   key: DELIVERY_CHANNEL.WHATSAPP,
   async deliver(delivery) {
     const { event } = delivery;
+    if (isOrderUpdateEvent(event)) return sendOrderUpdate(delivery);
     if (!isMarketingEvent(event)) return { state: DELIVERY_STATE.SKIPPED, reason: "no WhatsApp for this kind" };
     const message = await renderMarketing(event, delivery.recipientId);
     if (!message) return skip(MARKETING_SKIP.NO_MESSAGE);

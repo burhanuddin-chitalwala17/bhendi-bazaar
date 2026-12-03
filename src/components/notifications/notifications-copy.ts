@@ -16,4 +16,23 @@ export const NOTIFICATIONS_UI_COPY = {
     on: "Morning email on.",
     off: "Morning email off.",
   },
+  /** order-updates ux.md copy deck. */
+  orderUpdates: {
+    title: "Order updates on WhatsApp",
+    body: (price: string) => `Buyers who agreed to WhatsApp get confirmed, shipped and delivered there. About ₹${price} a message, billed by Meta. Everyone else gets email, as now.`,
+    notConnected: "Connect WhatsApp to send order updates there.",
+    connect: "Connect WhatsApp",
+    turnOn: "Turn on",
+    turningOn: "Turning on…",
+    turnOff: "Turn off",
+    turningOff: "Turning off…",
+    on: "Order updates on WhatsApp are on.",
+    off: "Order updates on WhatsApp are off.",
+    thisMonth: (sent: string, cost: string) => `This month · ${sent} sent · ₹${cost}`,
+    inReview: "Your order update template is in review with WhatsApp. Updates go by email until it's approved.",
+    atLimit: "Paused · monthly limit reached. Updates go by email.",
+    raiseLimit: "Raise limit",
+    failed: "Couldn't save. Try again.",
+    tryAgain: "Try again",
+  },
 } as const;

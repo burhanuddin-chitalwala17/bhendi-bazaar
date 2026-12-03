@@ -20,11 +20,12 @@ function readHours(json: Prisma.JsonValue): ShopHours {
 }
 
 function toDto(row: MessagingSettingsRow | null): MessagingSettingsDTO {
-  if (!row) return { limitPaise: null, limitSet: false, hours: DEFAULT_HOURS, version: 0, ...DEFAULT_ADVANCED };
+  if (!row) return { limitPaise: null, limitSet: false, hours: DEFAULT_HOURS, orderUpdatesOnWhatsApp: false, version: 0, ...DEFAULT_ADVANCED };
   return {
     limitPaise: row.limitPaise,
     limitSet: row.limitSetAt !== null,
     hours: readHours(row.hours),
+    orderUpdatesOnWhatsApp: row.orderUpdatesOnWhatsApp,
     version: row.version,
     howOftenDay: row.howOftenDay,
     howOftenWeek: row.howOftenWeek,
@@ -76,6 +77,11 @@ export const messagingSettingsService = {
       WEEKDAYS.map((day) => [day, hours[day] && { open: hours[day].open, close: hours[day].close }]),
     ) as ShopHours;
     return change(orgId, actorId, "MESSAGING_HOURS_SET", { hours: whitelisted });
+  },
+
+  /** "Order updates on WhatsApp" (order-updates R1, D2): with it off, buyers hear by email as before. */
+  async setOrderUpdates(orgId: string, actorId: string, on: boolean): Promise<MessagingSettingsDTO> {
+    return change(orgId, actorId, "MESSAGING_ORDER_UPDATES_SET", { orderUpdatesOnWhatsApp: on });
   },
 
   async setAdvanced(orgId: string, actorId: string, advanced: MessagingAdvanced): Promise<MessagingSettingsDTO> {

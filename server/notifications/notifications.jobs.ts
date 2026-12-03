@@ -2,7 +2,7 @@ import { registerJob } from "@server/shared/jobs/jobs.registry";
 import { orgEmailChangedSpec } from "@server/shared/jobs/org-email-changed.job";
 import { emailService } from "@server/notifications/email.service";
 import { noticeSendSpec } from "@server/notifications/notice.job";
-import { deliverSpec } from "@server/notifications/delivery.job";
+import { deliverSpec, waFallbackSpec } from "@server/notifications/delivery.job";
 import { notificationsService } from "@server/notifications/notifications.service";
 import { digestSpec } from "@server/notifications/digest.job";
 import { registerStillOpenChecks } from "@server/notifications/still-open.registry";
@@ -29,6 +29,12 @@ export const noticeSendJob = registerJob({
 export const deliverJob = registerJob({
   ...deliverSpec,
   handler: ({ payload }) => notificationsService.deliver(payload.deliveryId),
+});
+
+/** An order update not delivered on WhatsApp within 15 minutes goes by email (order-updates D3). Idempotent on the email row's unique key. */
+export const waFallbackJob = registerJob({
+  ...waFallbackSpec,
+  handler: ({ payload }) => notificationsService.checkWhatsApp(payload.deliveryId),
 });
 
 /** The 9 am email (notifications-core D4). Idempotent on the rows: a covered row is settled, so a twin run sends nothing. */

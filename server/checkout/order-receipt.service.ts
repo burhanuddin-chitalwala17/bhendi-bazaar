@@ -6,6 +6,11 @@ import type { OrderEmailView } from "@server/notifications/templates/purchaseCon
  * the order id only, never the buyer's address (notifications-core Q7). Null when there is no order or no address.
  */
 class OrderReceiptService {
+  /** The order's code, as the buyer knows it (order-updates Q8); null when there is no order. */
+  async codeOf(orderId: string): Promise<string | null> {
+    return (await orderRepository.findById(orderId))?.code ?? null;
+  }
+
   async viewOf(orderId: string): Promise<OrderEmailView | null> {
     const order = await orderRepository.findById(orderId);
     const address = order?.address as OrderEmailView["address"] | null | undefined;

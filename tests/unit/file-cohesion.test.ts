@@ -41,6 +41,13 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "server/notifications/order-update-plug.ts": {
+    domains: ["audience", "campaigns", "catalog", "checkout"],
+    why:
+      "An order update on WhatsApp (notification-hub/order-updates D3): the buyer's contact is audience's, the send " +
+      "goes through campaigns' one door, and the starter's blanks are the order's code (checkout) and the shop's name " +
+      "(catalog). Each is one public read; the decision of what to send stays here.",
+  },
   "src/components/social/post-ai-tools.tsx": {
     domains: ["content", "social", "subscriptions"],
     why:

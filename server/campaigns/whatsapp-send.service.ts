@@ -25,6 +25,8 @@ import {
   type SendPurpose,
   type SkipReason,
   type TouchCounts,
+  ORDER_UPDATE_SOURCE,
+  type OrderUpdateMonthDTO,
 } from "./campaigns.types";
 import { marketingTouchRepository } from "./marketing-touch.repository";
 import { istMonth, istWindowStarts, SKIP_FOR_MAY, withinHowOften } from "./messaging-rules";
@@ -179,6 +181,16 @@ export const whatsAppSendService = {
     const stillHeld = await whatsAppSendRepository.countHeld(orgId);
     await recordAdminAction({ adminId: actorId, action: "WHATSAPP_HELD_SENT", resource: "WhatsAppSend", resourceId: orgId, metadata: { queued, skipped: skippedCount, stillHeld } });
     return { queued, skipped: skippedCount, stillHeld };
+  },
+
+  /** Whether Meta delivered this send (order-updates D3); false while it is still on its way. */
+  async reached(orgId: string, sendId: string): Promise<boolean> {
+    return whatsAppSendRepository.reached(orgId, sendId);
+  },
+
+  /** This IST month's order updates on WhatsApp, for the Notifications card (order-updates R1, D2). */
+  async orderUpdatesThisMonth(orgId: string, now: Date = new Date()): Promise<OrderUpdateMonthDTO> {
+    return whatsAppSendRepository.monthOf(orgId, ORDER_UPDATE_SOURCE, istMonth(now));
   },
 
   /** This IST month's spend against the limit, and how many sends wait (R8; ux.md spend card). */

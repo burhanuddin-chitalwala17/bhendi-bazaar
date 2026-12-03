@@ -21,7 +21,7 @@ export class NotificationRepository {
   async findDelivery(id: string) {
     return prisma.delivery.findUnique({
       where: { id },
-      select: { id: true, eventKey: true, recipientId: true, channel: true, state: true, event: { select: { kind: true, orgId: true, facts: true } } },
+      select: { id: true, eventKey: true, recipientId: true, channel: true, state: true, providerId: true, event: { select: { kind: true, orgId: true, facts: true } } },
     });
   }
 

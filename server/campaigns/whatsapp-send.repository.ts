@@ -51,6 +51,22 @@ export interface Admitted {
 
 /** The one way to reach `WhatsAppSend` (ADR-0003). */
 export const whatsAppSendRepository = {
+  /** Whether Meta says the buyer's phone has it (order-updates D3): delivered, or read since. */
+  async reached(orgId: string, id: string, db: Db = prisma): Promise<boolean> {
+    const row = await db.whatsAppSend.findFirst({ where: { id, orgId }, select: { state: true } });
+    return row?.state === WA_SEND_STATE.DELIVERED || row?.state === WA_SEND_STATE.READ;
+  },
+
+  /** Queued sends from `sourcePrefix` reserved in `month`, and what Meta settled for them (order-updates R1). */
+  async monthOf(orgId: string, sourcePrefix: string, month: string, db: Db = prisma): Promise<{ sent: number; costPaise: number }> {
+    const agg = await db.whatsAppSend.aggregate({
+      where: { orgId, sourceRef: { startsWith: sourcePrefix }, spendMonth: month },
+      _count: { _all: true },
+      _sum: { actualPaise: true },
+    });
+    return { sent: agg._count._all, costPaise: agg._sum.actualPaise ?? 0 };
+  },
+
   async byKey(orgId: string, idempotencyKey: string, db: Db = prisma): Promise<WhatsAppSendRow | null> {
     return db.whatsAppSend.findUnique({ where: { orgId_idempotencyKey: { orgId, idempotencyKey } }, select: SELECT });
   },

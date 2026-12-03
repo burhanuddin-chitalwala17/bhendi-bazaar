@@ -10,6 +10,7 @@ import {
   type OrderEventKind,
   isMarketingKind,
   isOrderEventKind,
+  isOrderUpdateKind,
   isParcelKind,
 } from "./notification.types";
 
@@ -34,7 +35,7 @@ export const DELIVERY_POLICY: Record<NotificationKind, readonly DeliveryStep[]> 
 /** A parcel notice is one email at once to the one address it names, as before the hub (D6). */
 const PARCEL_NOTICE: readonly DeliveryStep[] = [atOnce];
 
-/** The receipt is one email at once, whatever the shop's switch (order-updates R4); confirmed has no channel until WhatsApp's plug (unit 2). */
+/** The receipt is one email at once, whatever the shop's switch (order-updates R4); confirmed has a channel only with the switch on. */
 const ORDER_EVENT_POLICY: Record<OrderEventKind, readonly DeliveryStep[]> = {
   [ORDER_EVENT_KIND.RECEIPT]: [atOnce],
   [ORDER_EVENT_KIND.CONFIRMED]: [],
@@ -43,7 +44,12 @@ const ORDER_EVENT_POLICY: Record<OrderEventKind, readonly DeliveryStep[]> = {
 /** A marketing message tries WhatsApp first; the plug writes the email step only when WhatsApp cannot go (hub-marketing D1). */
 const MARKETING: readonly DeliveryStep[] = [{ channel: DELIVERY_CHANNEL.WHATSAPP, timing: DELIVERY_TIMING.AT_ONCE }];
 
-export const policyFor = (kind: HubKind): readonly DeliveryStep[] => {
+/** An order update the shop sends on WhatsApp; the plug falls to email when it cannot go (order-updates D3). */
+const ORDER_UPDATE_ON_WHATSAPP: readonly DeliveryStep[] = [{ channel: DELIVERY_CHANNEL.WHATSAPP, timing: DELIVERY_TIMING.AT_ONCE }];
+
+/** `orderUpdatesOnWhatsApp` is the shop's switch, read by `emit` for a buyer's order update only (D2, D4). */
+export const policyFor = (kind: HubKind, opts: { orderUpdatesOnWhatsApp?: boolean } = {}): readonly DeliveryStep[] => {
+  if (opts.orderUpdatesOnWhatsApp && isOrderUpdateKind(kind)) return ORDER_UPDATE_ON_WHATSAPP;
   if (isParcelKind(kind)) return PARCEL_NOTICE;
   if (isOrderEventKind(kind)) return ORDER_EVENT_POLICY[kind];
   if (isMarketingKind(kind)) return MARKETING;
