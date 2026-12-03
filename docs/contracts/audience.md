@@ -70,3 +70,9 @@ filter list) back `POST /api/org/[orgId]/audience/lists`, `…/lists/count` and 
 whatsapp-campaigns D2, read again at every call; each send still asks `may`. A filter reads checkout's
 **`shopBuyersService.keys(orgId, { categoryIds?, since? })`** and wishlist's **`saverKeys(orgId)`** (identity's
 **`profileService.reachOf(userIds)`**): `{ phones (E.164), emails (lower-cased) }`, nothing else (Q29).
+
+**Back-in-stock requests** (product-answers unit 2, D5, Q3). **`audienceService.recordBackInStockRequest(BackInStockRequestInput)`**
+(`consent.types.ts`: `{ orgId, productId, platform, personKey, evidence: { messageId, at } }`) keeps one
+**`BackInStockRequest`** per (shop, product, platform, person), the tap as its consent for that one message; answers
+whether it was new. The caller has checked the product is the shop's. A Meta deletion request removes a person's
+requests through the `audience` forgetter (`forgetRequests`). Read by notification-hub's demand-alerts once built.

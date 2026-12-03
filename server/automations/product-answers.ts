@@ -1,7 +1,7 @@
 import { paiseToRupees } from "@server/shared/money";
 import { AUTOMATIONS_COPY as COPY } from "./automations-copy";
 import { tokensOf } from "./comment-rules";
-import { PRODUCT_STATE, type ProductState } from "./auto-replies.types";
+import { BUTTON_TITLE_MAX, PRODUCT_STATE, WHICH_ONE_MAX, type ProductState } from "./auto-replies.types";
 
 /** Pure rules of product answers (social-selling/product-answers D2, D3): what was asked, which products a link names, and the card's words. */
 
@@ -90,4 +90,24 @@ export function productCard(input: ProductCardInput): string {
   if (input.state === PRODUCT_STATE.IN_STOCK && input.buyUrl) lines.push(`${COPY.buyNow}: ${input.buyUrl}`);
   lines.push(`${COPY.seeDetails}: ${input.pageUrl}`);
   return lines.join("\n");
+}
+
+/**
+ * Which-one's products (D4): the shop's recently posted products, most words shared with the message first, then the
+ * most recent. `recent` is newest first and holds each product once.
+ */
+export function rankWhichOne(text: string | null, recent: ReadonlyArray<{ id: string; name: string }>): string[] {
+  const words = new Set(tokensOf(text ?? ""));
+  const overlap = (name: string) => new Set(tokensOf(name).filter((t) => words.has(t))).size;
+  return recent
+    .map((p, recency) => ({ id: p.id, score: overlap(p.name), recency }))
+    .sort((a, b) => b.score - a.score || a.recency - b.recency)
+    .slice(0, WHICH_ONE_MAX)
+    .map((p) => p.id);
+}
+
+/** A reply button's label: a longer product name is cut with an ellipsis rather than by the platform (Q7). */
+export function buttonTitle(name: string): string {
+  const chars = [...name.trim()];
+  return chars.length <= BUTTON_TITLE_MAX ? chars.join("") : `${chars.slice(0, BUTTON_TITLE_MAX - 1).join("").trimEnd()}…`;
 }

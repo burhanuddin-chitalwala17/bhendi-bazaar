@@ -57,6 +57,17 @@ export const postDestinationRepository = {
     return row?.post ?? null;
   },
 
+  /** The products of a shop's most recently published posts, newest first, each once (product-answers D4). */
+  async recentProductIds(orgId: string, posts: number, db: Pick<typeof prisma, "postDestination"> = prisma): Promise<string[]> {
+    const rows = await db.postDestination.findMany({
+      where: { post: { orgId }, publishedAt: { not: null } },
+      orderBy: { publishedAt: "desc" },
+      take: posts,
+      select: { post: { select: { productIds: true } } },
+    });
+    return [...new Set(rows.flatMap((r) => r.post.productIds))];
+  },
+
   async statesOf(postId: string, db: DestinationDb = prisma): Promise<PostDestinationState[]> {
     const rows = await db.postDestination.findMany({ where: { postId }, select: { state: true } });
     return rows.map((r) => r.state as PostDestinationState);

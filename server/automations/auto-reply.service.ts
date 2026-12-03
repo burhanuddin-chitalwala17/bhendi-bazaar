@@ -8,7 +8,7 @@ import { FEATURE } from "@server/subscriptions/feature-access.types";
 import { inboxRead } from "@server/inbox/inbox-read.service";
 import { inboxSendService } from "@server/inbox/inbox-send.service";
 import { inboxWaiting } from "@server/inbox/inbox-waiting.service";
-import { NEEDS_YOU_REASON } from "@server/inbox/inbox.types";
+import { NEEDS_YOU_REASON, PRODUCT_CONTEXT_SOURCE } from "@server/inbox/inbox.types";
 import { appUrl } from "@server/shared/app-url";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
@@ -44,6 +44,7 @@ import {
   autoReplySettingsChange,
   autoReplyTimingChange,
   autoReplyTry,
+  AUTO_ANSWER_OUTCOME,
   AUTO_DECISION,
   HANDOVER_REASON,
   GREETING_LANGUAGE,
@@ -112,6 +113,10 @@ const GREET = "greet";
 const ANSWER = "answer";
 const HANDOVER = "handover";
 const PRODUCT = "product";
+const WHICH_ONE = "which";
+/** Decisions that count a product question themselves, or answer a common one instead. */
+const ANSWERS_A_PRODUCT = new Set<string>([AUTO_DECISION.PRODUCT, AUTO_DECISION.WHICH_ONE, AUTO_DECISION.BACK_IN_STOCK, AUTO_DECISION.ANSWER]);
+const BACK_IN_STOCK = "back-in-stock";
 const WEEK = 7 * 24 * HOUR;
 const STARTER_PUSH_ATTEMPTS = 3;
 const [INSTAGRAM, WHATSAPP] = FACT_PLATFORMS;
@@ -119,6 +124,8 @@ const replyKey = (conversationId: string, messageId: string, what: string) => `$
 
 interface Decided {
   conversationId: string;
+  /** The message asked about a product's price, stock or size (product-answers D2). */
+  askedProduct: boolean;
   decision: AutoDecision;
   personName: string | null;
   settings: AutoReplySettingsDTO;
@@ -149,12 +156,43 @@ async function act(orgId: string, fact: Inbound, decided: Decided, now: Date): P
       return;
     }
     case AUTO_DECISION.PRODUCT: {
+      // Counted on every pass, so a crash between the send and the count is mended by the drain's replay (D6).
+      const counted = async (sent: boolean) => {
+        if (decision.tapped) await productAnswers.countTap(orgId, conversationId, now);
+        else await productAnswers.count(orgId, conversationId, fact.messageId, sent ? AUTO_ANSWER_OUTCOME.ANSWERED : AUTO_ANSWER_OUTCOME.NOT_ANSWERED, now);
+      };
       // A drain handing the message again after its answer went makes no second checkout link.
-      if (await inboxRead.hasAutomaticReply(orgId, key(PRODUCT))) return;
-      const text = await productAnswers.answer(orgId, decision.productId, key(PRODUCT));
+      if (await inboxRead.hasAutomaticReply(orgId, key(PRODUCT))) return await counted(true);
+      const reply = await productAnswers.answer(orgId, decision.productId, key(PRODUCT));
       // A product no longer sold has nothing true to say: a person answers (product-answers R6).
-      if (!text) return await act(orgId, fact, { ...decided, decision: { kind: AUTO_DECISION.HANDOVER, reason: HANDOVER_REASON.UNMATCHED } }, now);
-      await sendOrDrop({ orgId, conversationId, key: key(PRODUCT), text });
+      if (!reply) {
+        if (!decision.tapped) await counted(false);
+        return await act(orgId, fact, { ...decided, decision: { kind: AUTO_DECISION.HANDOVER, reason: HANDOVER_REASON.UNMATCHED } }, now);
+      }
+      // The buyer picked it from which-one (D4): the chat is now about it.
+      if (decision.tapped) await productAnswers.remember(orgId, conversationId, { productIds: [decision.productId], source: PRODUCT_CONTEXT_SOURCE.PICKED }, now);
+      const sent = await sendOrDrop({ orgId, conversationId, key: key(PRODUCT), text: reply.text, buttons: reply.buttons });
+      // A tap the inbox refused leaves its question open rather than counting it answered.
+      if (sent || !decision.tapped) await counted(sent);
+      return;
+    }
+    case AUTO_DECISION.WHICH_ONE: {
+      const reply = await productAnswers.whichOneReply(orgId, decision.productIds);
+      // The products went between the decision and now: nothing to offer, so a person answers.
+      if (!reply) {
+        await productAnswers.count(orgId, conversationId, fact.messageId, AUTO_ANSWER_OUTCOME.NOT_ANSWERED, now);
+        return await act(orgId, fact, { ...decided, decision: { kind: AUTO_DECISION.HANDOVER, reason: HANDOVER_REASON.UNMATCHED } }, now);
+      }
+      const sent = await sendOrDrop({ orgId, conversationId, key: key(WHICH_ONE), text: reply.text, buttons: reply.buttons });
+      await productAnswers.count(orgId, conversationId, fact.messageId, sent ? AUTO_ANSWER_OUTCOME.ASKED_WHICH : AUTO_ANSWER_OUTCOME.NOT_ANSWERED, now);
+      return;
+    }
+    case AUTO_DECISION.BACK_IN_STOCK: {
+      // A product that is not the shop's, or no longer listed, keeps nothing and is a person's to answer.
+      if (!(await productAnswers.requestBackInStock(orgId, fact, decision.productId))) {
+        return await act(orgId, fact, { ...decided, decision: { kind: AUTO_DECISION.HANDOVER, reason: HANDOVER_REASON.UNMATCHED } }, now);
+      }
+      await sendOrDrop({ orgId, conversationId, key: key(BACK_IN_STOCK), text: AUTOMATIONS_COPY.backInStockKept });
       return;
     }
     case AUTO_DECISION.HANDOVER: {
@@ -309,6 +347,9 @@ export const autoReplyService = {
     const reference = await productAnswers.referenceOf(orgId, fact);
     if (reference) await productAnswers.remember(orgId, context.conversationId, reference, now);
     const inView = reference?.productIds ?? context.productContext?.productIds ?? [];
+    const asked = asksAboutProduct(fact.text);
+    // With none or several in view, the products which-one would offer (D4); never read for a message that asks nothing.
+    const candidates = asked && inView.length !== 1 ? await productAnswers.whichOne(orgId, fact.text, inView) : [];
     const decision = decide({
       message: { text: fact.text, buttonPayload: fact.buttonPayload },
       conversation: {
@@ -318,10 +359,11 @@ export const autoReplyService = {
       },
       // A question the shop's settings cannot answer is never offered (R4, D4).
       settings: { enabled: settings.enabled, greetingOn: settings.greetingOn, offered: offeredQuestions(settings.questions, sources) },
-      product: { asked: asksAboutProduct(fact.text), productId: inView.length === 1 ? inView[0] : null },
+      product: { asked, productId: inView.length === 1 ? inView[0] : null, candidates },
       now,
     });
-    return { conversationId: context.conversationId, decision, personName: context.personName, settings, sources };
+    // A public comment is comment-to-DM's to answer, never a product question here (D6, Q8).
+    return { conversationId: context.conversationId, askedProduct: asked && context.isDm, decision, personName: context.personName, settings, sources };
   },
 
   /**
@@ -358,7 +400,12 @@ export const autoReplyService = {
       if (!owner) continue;
       const now = new Date();
       const decided = await this.decideFor(owner.orgId, owner.selfIds, fact, now);
-      if (decided) await act(owner.orgId, fact, decided, now);
+      if (!decided) continue;
+      // A product question nothing could answer (none in view, none to offer, a member on it) is still the shop's (D6, Q8).
+      if (decided.askedProduct && !ANSWERS_A_PRODUCT.has(decided.decision.kind)) {
+        await productAnswers.count(owner.orgId, decided.conversationId, fact.messageId, AUTO_ANSWER_OUTCOME.NOT_ANSWERED, now);
+      }
+      await act(owner.orgId, fact, decided, now);
     }
   },
 };

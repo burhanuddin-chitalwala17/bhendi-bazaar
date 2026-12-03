@@ -83,11 +83,12 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "read once per send.",
   },
   "server/automations/product-answer.service.ts": {
-    domains: ["bidding", "cart", "catalog", "inbox", "promotions", "social"],
+    domains: ["audience", "bidding", "cart", "catalog", "inbox", "promotions", "social"],
     why:
       "A product answer is the card the TRD names (product-answers D1, D3): social says which post a story or share is, " +
       "catalog which products and sizes are sold, promotions prices them (ADR-0018), bidding says which are held (ADR-0023), " +
-      "cart makes the Buy link and inbox remembers what the chat is about. Each is one public read or command.",
+      "cart makes the Buy link and inbox remembers what the chat is about. Each is one public read or command. " +
+      "Audience keeps the back-in-stock request the out-of-stock card offers (D5), one command.",
   },
   "server/automations/auto-reply.service.ts": {
     domains: ["campaigns", "catalog", "channels", "inbox", "subscriptions"],

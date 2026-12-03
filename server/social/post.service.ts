@@ -163,6 +163,11 @@ export const postService = {
     return await postDestinationRepository.postByPlatformId(orgId, platformId);
   },
 
+  /** The products a shop posted most recently, newest first (product-answers D4). */
+  async recentProductIds(orgId: string, posts: number): Promise<string[]> {
+    return await postDestinationRepository.recentProductIds(orgId, posts);
+  },
+
   async createDraft(orgId: string, userId: string, input: PostDraftInput): Promise<PostDraftDTO> {
     const content = contentOf(input);
     await assertOwned(orgId, content);

@@ -43,7 +43,7 @@
 
 ## Copy deck
 - Card "<name> · ₹<price> (was ₹<list>) · In stock: <sizes>"; then the links "Buy now: <url>", "See details: <url>", one a line, no photo ([Q4](decisions.md), 2026-12-03).
-- "Which one do you mean?"; "Out of stock right now", "Tell me when it's back", "We'll message you when it's back."
+- "Which one do you mean?"; "Out of stock right now", "Notify me when back" (a button holds 20 characters: [Q7](decisions.md), 2026-12-04), "We'll message you when it's back."
 - "This piece is in an auction right now and not for sale.", "See auction".
 - Strip "Yesterday · <n> product questions · <n> answered · <n> need you".
 

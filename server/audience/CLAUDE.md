@@ -12,7 +12,7 @@ It answers one question for the platform, *may this sender message this person o
 
 ## Boundaries
 **Owns:** `Contact` (one person known to one shop), `ConsentEvent` (the append-only log), `Consent` (its
-current-state projection) and `StopMarker` (what a deletion request leaves), and `ContactList` with its `ContactListMember`s (a shop's named lists). **Does not own:** sending, counting sends or caps (campaigns), the chat (inbox).
+current-state projection) and `StopMarker` (what a deletion request leaves), and `ContactList` with its `ContactListMember`s (a shop's named lists), and `BackInStockRequest` (a buyer's "Tell me when it's back", product-answers D5). **Does not own:** sending, counting sends or caps (campaigns), the chat (inbox).
 
 ## Rules
 - **A contact belongs to one shop** (R1). A shop is answered, and may record, only about its own contacts;
@@ -45,16 +45,17 @@ current-state projection) and `StopMarker` (what a deletion request leaves), and
 | `consent.types.ts` | The closed sets, `MayAnswer`, the DTOs |
 | `consent-rules.ts` | `answerMay`, `nextConsent`: the pure rules |
 | `audience-view.service.ts`, `audience-view.types.ts` | The Customers page's reads: figures, chips, the masked rows, a contact, the phone's contacts line, and Show, audited in its own transaction (audience R1, R6, R7) |
-| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `whatsAppAddress`, `storeButtonText`, `storeButton`, `claimFirstOffer`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
+| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `whatsAppAddress`, `storeButtonText`, `storeButton`, `claimFirstOffer`, `recordBackInStockRequest`, `forgetRequests`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
 | `first-offer.ts` | The first offer's button payloads |
 | `consent-keywords.ts` | `readKeyword` and the confirming replies' words, in English and Hindi |
 | `audience-intake.service.ts` | Keyword messages and phone-book changes into contacts and consent |
 | `checkout-opt-in.service.ts` | A paid order's ticked checkout box into consent for each shop and the platform (audience D1), from the `audience.checkout-opt-in` job |
 | `audience.sinks.ts` | Registers the two sinks after the inbox's (imported by `audience.jobs.ts`) |
 | `phone-hash.ts` | The stop marker's keyed phone hash |
-| `audience.jobs.ts` | Registers the retention pass, the checkout opt-in job and the sinks (imported by the worker) |
+| `audience.jobs.ts` | Registers the retention pass, the checkout opt-in job, the sinks and the forgetter (imported by the worker) |
 | `contact-list.service.ts`, `contact-list.types.ts` | Lists by filter or picked; counted and read for campaigns only through members opted in on WhatsApp now (audience R5, D4) |
 | `contact.repository.ts` | The one repository of `Contact` |
 | `contact-list.repository.ts` | The one repository of `ContactList` and `ContactListMember` |
 | `consent.repository.ts` | The one writer of `ConsentEvent` and `Consent` |
 | `stop-marker.repository.ts` | The one repository of `StopMarker` |
+| `back-in-stock.repository.ts` | The one repository of `BackInStockRequest` |

@@ -80,3 +80,6 @@ the shop still Ready, earliest due first. An item deleted from the library since
 `fieldsSchema` before it is written, a refusal 400 on `destinations` in the plug's words, and a kind not sent keeps
 what it had. **`PostDraftDTO`** gains `fields` (each destination's stored fields by kind). **`PostMediaDTO`** gains
 `aiMade`, from catalog's **`MediaAssetDto.aiMade`** (the picture or one it was made from is AI-made, ADR-0077).
+
+Product-answers unit 2 adds **`postService.recentProductIds(orgId, posts)`**: the products of the shop's `posts` most
+recently published destinations, newest first, each once (which-one's candidates, product-answers D4).

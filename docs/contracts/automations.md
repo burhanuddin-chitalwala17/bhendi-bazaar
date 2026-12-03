@@ -95,3 +95,10 @@ enqueues **`automations.starter-questions`** (`{ orgId }`), whose run reads the 
 Product-answers unit 1 adds **`AUTO_DECISION.PRODUCT`** (`{ kind, productId }`) to `AutoDecision`, chosen by `decide` after
 the common questions and before the greeting, only when the message asks about price, stock or size and exactly one
 product is in view; and `PRODUCT_STATE` (in stock, out of stock, auction). Nothing crosses the browser yet.
+
+Product-answers unit 2 adds **`AUTO_DECISION.WHICH_ONE`** (`{ kind, productIds }`, at most `WHICH_ONE_MAX` = 3) and
+**`AUTO_DECISION.BACK_IN_STOCK`** (`{ kind, productId }`); `PRODUCT` gains `tapped`. Button payloads
+**`productButton(id)`** (`AR:P:<id>`) and **`backInStockButton(id)`** (`AR:B:<id>`). Each product enquiry writes an
+**`AutoAnswer`** row (`AUTO_ANSWER_KIND.PRODUCT`; `AUTO_ANSWER_OUTCOME` answered, asked which, not answered);
+**`productAnswers.counts(orgId, day)`** answers **`ProductEnquiryCounts`** (`{ questions, answered, needYou }`) for one
+India day, for unit 3's Inbox strip. Nothing crosses the browser yet.

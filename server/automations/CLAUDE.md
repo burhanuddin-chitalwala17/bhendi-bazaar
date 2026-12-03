@@ -13,7 +13,7 @@ the shop's words and its products' links (comment-to-DM), and a buyer's DM gets 
 the DM leaves through the inbox.
 
 ## Boundaries
-**Owns:** `CommentRule`, `CommentMatch`, `AutoReplySettings`, `AutoReplyPending`. **Does not own:** posts (social, asked through `postService.byPlatformPost`),
+**Owns:** `CommentRule`, `CommentMatch`, `AutoReplySettings`, `AutoReplyPending`, `AutoAnswer`. **Does not own:** posts (social, asked through `postService.byPlatformPost`),
 conversations and sends (inbox, through `inboxSendService.privateReplyAutomatic` and `publicReplyAutomatic`),
 shop hours, the greeting's delay and the bot pause (campaigns' Messaging settings, enquiry Q7), checkout links (cart), products (catalog's `productService.forMessage`), or who an account belongs to (channels'
 `socialOwners`).
@@ -55,6 +55,10 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
   product link, the story or shared post it answers, or the comment-to-DM it came from, kept on the chat (last one wins).
   Exactly one product in view; never a guess. The card is read at send time: price through promotions' resolver
   (ADR-0018), an auction's hold first (ADR-0023), the family's sizes in stock; a product no longer sold goes to a person.
+- **None or several in view is asked, never guessed** (product-answers D4, Q5): up to three products as buttons, the
+  several in view, else the shop's recently posted ones ranked by the message's words. A product id coming back on a
+  button (`AR:P:`, `AR:B:`) is untrusted: it is answered or kept only when it is the shop's and still listed.
+- **Each product question is one `AutoAnswer` row** keyed by its message (D6, Q8); a which-one tap answers its row and adds none; only DMs count.
 - **A send the inbox refuses is dropped, not retried** (`ConflictError`: the window shut, no source yet).
 
 ## Structure
@@ -70,6 +74,6 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 | `auto-replies.types.ts`, `auto-reply-rules.ts` | Automatic replies' closed sets and shapes; pure matching and `decide` (enquiry D2, D5) |
 | `auto-reply-answers.ts` | Pure: answers from the shop's live settings, shop hours in IST, the greeting, away and handover lines (D3, D4, D6) |
 | `auto-reply.service.ts`, `auto-reply.job.ts` | Their settings (view, versioned save, the tab, the timing chips), the inbound-message sink's decision and sends, Try it, and the delayed greeting's and starter questions' jobs |
-| `product-answers.ts`, `product-answer.service.ts` | Product answers: pure intent, link and card words; the reference a message carries and the card read live (product-answers D1–D3) |
-| `auto-reply-settings.repository.ts`, `auto-reply-pending.repository.ts` | The one writers of `AutoReplySettings` and `AutoReplyPending` |
+| `product-answers.ts`, `product-answer.service.ts` | Product answers: pure intent, link and card words; the reference a message carries, the card read live, which-one, back-in-stock and the day's counts (product-answers D1–D6) |
+| `auto-reply-settings.repository.ts`, `auto-reply-pending.repository.ts`, `auto-answer.repository.ts` | The one writers of `AutoReplySettings`, `AutoReplyPending` and `AutoAnswer` |
 | `automations.sinks.ts`, `automations.jobs.ts` | The sinks, the greeting and starter-questions jobs and the forgetter, registered when the worker imports `automations.jobs.ts` |

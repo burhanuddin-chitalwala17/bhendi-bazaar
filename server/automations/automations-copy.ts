@@ -43,4 +43,8 @@ export const AUTOMATIONS_COPY = {
   productOutOfStock: "Out of stock right now",
   productAuction: "This piece is in an auction right now and not for sale.",
   seeAuction: "See auction",
+  /** Which-one (D4) and the back-in-stock request (D5); the button fits the 20-character cap (Q7). */
+  whichOne: "Which one do you mean?",
+  tellMeWhenBack: "Notify me when back",
+  backInStockKept: "We'll message you when it's back.",
 } as const;

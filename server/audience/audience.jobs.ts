@@ -1,5 +1,6 @@
 import { registerJob } from "@server/shared/jobs";
 import { checkoutOptInSpec } from "@server/shared/jobs/checkout-opt-in.job";
+import { registerForgetter } from "@server/shared/social-events/forget";
 import { registerRetainer } from "@server/shared/social-events/retention";
 import { audienceService } from "./audience.service";
 import { checkoutOptInService } from "./checkout-opt-in.service";
@@ -7,6 +8,9 @@ import "./audience.sinks";
 
 /** Consent history past three years, deleted by the daily `social.retention` pass (consent-core D6). */
 registerRetainer({ name: "audience.consent-history", run: (now) => audienceService.retention(now) });
+
+/** A person Meta asked us to forget: their back-in-stock requests (product-answers D5). */
+registerForgetter({ name: "audience", forget: async (platform, platformUserId) => void (await audienceService.forgetRequests(platform, platformUserId)) });
 
 /** A ticked checkout box on a paid order (audience D1, Q8); a replay changes nothing. */
 export const checkoutOptInJob = registerJob({

@@ -21,6 +21,10 @@ export const AUTO_DECISION = {
   QUIET: "QUIET",
   /** A price, stock or size question about the one product the chat is about (product-answers D3). */
   PRODUCT: "PRODUCT",
+  /** A product question with none or several in view: up to three products offered as buttons (product-answers D4). */
+  WHICH_ONE: "WHICH_ONE",
+  /** "Tell me when it's back" tapped under an out-of-stock card (product-answers D5). */
+  BACK_IN_STOCK: "BACK_IN_STOCK",
 } as const;
 
 /** What a product answer says of stock (product-answers D3, ADR-0023): an auction's hold before anything else. */
@@ -58,7 +62,9 @@ export type AutoDecision =
   | { kind: typeof AUTO_DECISION.GREET }
   | { kind: typeof AUTO_DECISION.ANSWER; question: QuestionId }
   | { kind: typeof AUTO_DECISION.HANDOVER; reason: HandoverReason }
-  | { kind: typeof AUTO_DECISION.PRODUCT; productId: string }
+  | { kind: typeof AUTO_DECISION.PRODUCT; productId: string; tapped: boolean }
+  | { kind: typeof AUTO_DECISION.WHICH_ONE; productIds: string[] }
+  | { kind: typeof AUTO_DECISION.BACK_IN_STOCK; productId: string }
   | { kind: typeof AUTO_DECISION.QUIET; reason: QuietReason };
 
 /** The greeting's two languages (Q1, Q10). */
@@ -69,6 +75,35 @@ export type GreetingLanguage = (typeof GREETING_LANGUAGE)[keyof typeof GREETING_
 export const BUTTON_PREFIX = "AR:";
 export const TALK_BUTTON = `${BUTTON_PREFIX}TALK`;
 export const questionButton = (question: QuestionId) => `${BUTTON_PREFIX}Q:${question}`;
+/** A product offered by which-one (`AR:P:<id>`) and an out-of-stock card's back-in-stock button (`AR:B:<id>`): product-answers D4, D5. */
+export const productButton = (productId: string) => `${BUTTON_PREFIX}P:${productId}`;
+export const backInStockButton = (productId: string) => `${BUTTON_PREFIX}B:${productId}`;
+
+/** Products offered when the question names none (D4): WhatsApp's reply buttons stop at three. */
+export const WHICH_ONE_MAX = 3;
+/** A reply button's label on both platforms, in characters; Instagram cuts a longer one. */
+export const BUTTON_TITLE_MAX = 20;
+/** The shop's recent published posts whose products which-one ranks (D4). */
+export const WHICH_ONE_RECENT_POSTS = 20;
+
+/** What the Inbox's daily strip counts (product-answers D6, R7). */
+export const AUTO_ANSWER_KIND = { PRODUCT: "PRODUCT" } as const;
+export type AutoAnswerKind = (typeof AUTO_ANSWER_KIND)[keyof typeof AUTO_ANSWER_KIND];
+export const AUTO_ANSWER_OUTCOME = {
+  ANSWERED: "ANSWERED",
+  /** Which-one was offered; a tap on it answers it. */
+  ASKED_WHICH: "ASKED_WHICH",
+  /** Nothing in view to answer, or a product no longer sold: the shop's to answer. */
+  NOT_ANSWERED: "NOT_ANSWERED",
+} as const;
+export type AutoAnswerOutcome = (typeof AUTO_ANSWER_OUTCOME)[keyof typeof AUTO_ANSWER_OUTCOME];
+
+/** One day's product enquiries (R7): received, answered automatically, and the rest. */
+export interface ProductEnquiryCounts {
+  questions: number;
+  answered: number;
+  needYou: number;
+}
 
 /** Automatic replies in one chat within an hour before the rest are held back (hazard: a loop). */
 export const MAX_AUTOMATIC_PER_HOUR = 10;

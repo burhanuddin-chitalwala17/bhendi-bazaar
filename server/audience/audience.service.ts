@@ -7,12 +7,14 @@ import { prisma } from "@server/shared/prisma";
 import { answerMay, nextConsent } from "./consent-rules";
 import { consentRepository } from "./consent.repository";
 import { contactRepository } from "./contact.repository";
+import { backInStockRepository } from "./back-in-stock.repository";
 import { bsuidHash, isE164, phoneHash } from "./phone-hash";
 import { stopMarkerRepository } from "./stop-marker.repository";
 import {
   CONSENT_CHANGE,
   CONSENT_CHANNEL,
   PLATFORM_SENDER,
+  type BackInStockRequestInput,
   type ConsentChange,
   type ConsentChangeInput,
   type ConsentChangeResult,
@@ -51,6 +53,20 @@ const inTransaction = <T>(tx: Prisma.TransactionClient | undefined, run: (tx: Pr
 
 /** Consent: who may be sent marketing, by whom, on which channel, and the proof (social-selling/consent-core). */
 export const audienceService = {
+  /**
+   * Keeps a buyer's "Tell me when it's back" for notification-hub's alert (product-answers D5). The caller has
+   * checked the product is the shop's. Answers whether it was new; a second tap keeps the first.
+   */
+  async recordBackInStockRequest(input: BackInStockRequestInput): Promise<boolean> {
+    const { evidence, ...request } = input;
+    return await backInStockRepository.record({ ...request, consentEvidence: { messageId: evidence.messageId, at: evidence.at.toISOString() } });
+  },
+
+  /** A person Meta asked us to forget: their back-in-stock requests in every shop (meta-foundation R7). */
+  async forgetRequests(platform: string, personKey: string): Promise<number> {
+    return await backInStockRepository.forgetPerson(platform, personKey);
+  },
+
   /**
    * The question every sender asks before marketing (D2). Pass the send's transaction, so a STOP
    * committed before it is seen.

@@ -3074,6 +3074,28 @@ model ContactListMember {
   @@index([contactId])
 }
 
+/// A buyer's "Tell me when it's back" on a product answer (product-answers D5, Q3): one per (shop, product, person),
+/// kept for notification-hub's back-in-stock alert. The tap is the consent, for that one message.
+model BackInStockRequest {
+  id              String   @id @default(cuid())
+  orgId           String
+  /// catalog's `Product.id`, by reference only.
+  productId       String
+  /// `FACT_PLATFORMS`: instagram, whatsapp.
+  platform        String
+  /// The platform's id for the person, as the inbox keys them.
+  personKey       String
+  /// The tap that asked: `{ messageId, at }`.
+  consentEvidence Json
+  createdAt       DateTime @default(now())
+
+  @@unique([orgId, productId, platform, personKey])
+  /// demand-alerts reads who asked for one product.
+  @@index([productId])
+  /// A deletion request finds a person in every shop.
+  @@index([platform, personKey])
+}
+
 /// What a deletion request leaves (consent-core D6, Q10): that this phone stopped this sender on this
 /// channel, so an upload cannot re-add them. The phone is kept only as an HMAC; nothing else of them.
 model StopMarker {
@@ -4047,6 +4069,27 @@ model AutoReplySettings {
   /// Bumped by every save; a save carries the version it saw.
   version          Int      @default(0)
   updatedAt        DateTime @updatedAt
+}
+
+/// One product enquiry and what the automatic replies did with it (product-answers D6, R7): the Inbox's daily strip
+/// is a grouped count of these. Keyed by the buyer's message, so a drain handing it again writes once.
+model AutoAnswer {
+  id             String   @id @default(cuid())
+  orgId          String
+  /// The India day it came in (`@db.Date`).
+  day            DateTime @db.Date
+  /// `AUTO_ANSWER_KIND`: PRODUCT.
+  kind           String
+  /// inbox's `Conversation.id` and the buyer's platform message id, by reference only.
+  conversationId String
+  messageId      String
+  /// `AUTO_ANSWER_OUTCOME`: ANSWERED, ASKED_WHICH, NOT_ANSWERED.
+  outcome        String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([conversationId, messageId, kind])
+  @@index([orgId, day])
 }
 
 /// A greeting waiting out its delay (D3). A member's send in the window deletes it; the job sends only if it still holds.

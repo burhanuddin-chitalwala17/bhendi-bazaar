@@ -101,6 +101,8 @@ export const PRODUCT_CONTEXT_SOURCE = {
   STORY_REPLY: "story_reply",
   SHARED_POST: "shared_post",
   COMMENT_DM: "comment_dm",
+  /** The buyer tapped it among which-one's products (product-answers D4). */
+  PICKED: "picked",
 } as const;
 export type ProductContextSource = (typeof PRODUCT_CONTEXT_SOURCE)[keyof typeof PRODUCT_CONTEXT_SOURCE];
 

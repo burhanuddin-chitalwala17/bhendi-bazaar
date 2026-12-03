@@ -114,3 +114,13 @@ export interface ForgetResult {
   contacts: number;
   markers: number;
 }
+
+/** A buyer's "Tell me when it's back" (product-answers D5, Q3): the tap is the consent, for that one message. */
+export interface BackInStockRequestInput {
+  orgId: string;
+  productId: string;
+  platform: "instagram" | "whatsapp";
+  personKey: string;
+  /** The tapped message's id and when it came. */
+  evidence: { messageId: string; at: Date };
+}

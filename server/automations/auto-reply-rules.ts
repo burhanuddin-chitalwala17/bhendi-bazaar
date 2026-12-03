@@ -8,6 +8,7 @@ import {
   QUESTIONS,
   QUIET_REASON,
   TALK_BUTTON,
+  WHICH_ONE_MAX,
   type AutoDecision,
   type QuestionId,
   type QuietReason,
@@ -46,14 +47,25 @@ export function matchQuestion(text: string | null, offered: ReadonlyArray<{ id: 
   return null;
 }
 
-type Button = { talk: true } | { talk: false; question: QuestionId } | null;
+type Button =
+  | { talk: true }
+  | { talk: false; question: QuestionId }
+  | { talk: false; product: string }
+  | { talk: false; backInStock: string }
+  | null;
+
+/** A product id as a payload carries it; the service still checks it is the shop's and still sold. */
+const PAYLOAD_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** A payload we sent on a button; anything else (a template's button, a stranger's) is not ours. */
 export function buttonOf(payload: string | null): Button {
   if (!payload?.startsWith(BUTTON_PREFIX)) return null;
   if (payload === TALK_BUTTON) return { talk: true };
-  const id = payload.slice(`${BUTTON_PREFIX}Q:`.length) as QuestionId;
-  return payload.startsWith(`${BUTTON_PREFIX}Q:`) && QUESTIONS.includes(id) ? { talk: false, question: id } : null;
+  const [kind, value = ""] = [payload.slice(BUTTON_PREFIX.length, BUTTON_PREFIX.length + 2), payload.slice(BUTTON_PREFIX.length + 2)];
+  if (kind === "Q:") return QUESTIONS.includes(value as QuestionId) ? { talk: false, question: value as QuestionId } : null;
+  if (kind === "P:") return PAYLOAD_ID.test(value) ? { talk: false, product: value } : null;
+  if (kind === "B:") return PAYLOAD_ID.test(value) ? { talk: false, backInStock: value } : null;
+  return null;
 }
 
 export interface DecideInput {
@@ -73,8 +85,11 @@ export interface DecideInput {
     /** Only the questions switched on and with an answer to give (R4): the rest are never offered. */
     offered: ReadonlyArray<{ id: QuestionId; keywords: readonly string[] }>;
   };
-  /** A price, stock or size question (D2) and the one product the chat is about; absent where product answers do not run (Try it). */
-  product?: { asked: boolean; productId: string | null };
+  /**
+   * A price, stock or size question (D2), the one product the chat is about, and the products which-one would offer
+   * (D4) when there is not exactly one; absent where product answers do not run (Try it).
+   */
+  product?: { asked: boolean; productId: string | null; candidates: readonly string[] };
   now: Date;
 }
 
@@ -94,11 +109,15 @@ export function decide({ message, conversation, settings, product, now }: Decide
   const button = buttonOf(message.buttonPayload);
   // A person can always be reached (R6), whatever else is switched off.
   if (button?.talk) return { kind: AUTO_DECISION.HANDOVER, reason: HANDOVER_REASON.ASKED };
+  // A product the buyer picked, or asked to hear back about (product-answers D4, D5).
+  if (product && button && "product" in button) return { kind: AUTO_DECISION.PRODUCT, productId: button.product, tapped: true };
+  if (product && button && "backInStock" in button) return { kind: AUTO_DECISION.BACK_IN_STOCK, productId: button.backInStock };
   const offered = new Set(settings.offered.map((q) => q.id));
-  const asked = button && !button.talk && offered.has(button.question) ? button.question : matchQuestion(message.text, settings.offered);
+  const asked = button && "question" in button && offered.has(button.question) ? button.question : matchQuestion(message.text, settings.offered);
   if (asked) return { kind: AUTO_DECISION.ANSWER, question: asked };
-  // Only a product something concrete named (product-answers Q1): with none, nothing is guessed.
-  if (product?.asked && product.productId) return { kind: AUTO_DECISION.PRODUCT, productId: product.productId };
+  // Only a product something concrete named (product-answers Q1); with none or several, the buyer is asked which (D4).
+  if (product?.asked && product.productId) return { kind: AUTO_DECISION.PRODUCT, productId: product.productId, tapped: false };
+  if (product?.asked && product.candidates.length > 0) return { kind: AUTO_DECISION.WHICH_ONE, productIds: product.candidates.slice(0, WHICH_ONE_MAX) };
 
   if (conversation.firstFromPerson && settings.greetingOn) return { kind: AUTO_DECISION.GREET };
   if (conversation.greetingPending) return quiet(QUIET_REASON.GREETING_PENDING);

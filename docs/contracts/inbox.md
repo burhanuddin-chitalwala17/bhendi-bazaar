@@ -154,3 +154,4 @@ Product-answers unit 1 adds **`inboxContext.setProductContext(orgId, conversatio
 `{ productIds, source, at }`, `source` one of `PRODUCT_CONTEXT_SOURCE`: catalogue item, product link, story reply,
 shared post, comment DM). False when the chat is not this shop's DM. `AutomaticReplyContext` gains `productContext`
 (null when nothing concrete named a product, or a stored shape no longer reads).
+Product-answers unit 2 adds **`PRODUCT_CONTEXT_SOURCE.PICKED`**: the buyer tapped the product among which-one's buttons.

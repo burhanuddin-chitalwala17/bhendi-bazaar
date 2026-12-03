@@ -1,6 +1,7 @@
 /**
  * Product answers against a real database (social-selling/product-answers unit 1): the reference a message carries,
- * remembered on the chat, and the card read live — offer, sizes in stock, an auction's hold, a Buy link.
+ * remembered on the chat, and the card read live — offer, sizes in stock, an auction's hold, a Buy link; unit 2: which-one,
+ * the back-in-stock request and the day's counts.
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
@@ -67,6 +68,8 @@ describe.skipIf(!isDisposableDb)("product answers (local db)", () => {
     const products = (await prisma.product.findMany({ where: { name: { startsWith: PREFIX } }, select: { id: true } })).map((p) => p.id);
     await prisma.$executeRawUnsafe(`DELETE FROM pgboss.job WHERE data->'payload'->>'orgId' = $1`, fx.orgId);
     await prisma.autoReplyPending.deleteMany({ where: { orgId: fx.orgId } });
+    await prisma.autoAnswer.deleteMany({ where: { orgId: fx.orgId } });
+    await prisma.backInStockRequest.deleteMany({ where: { orgId: fx.orgId } });
     await prisma.autoReplySettings.deleteMany({ where: { orgId: fx.orgId } });
     await prisma.adminLog.deleteMany({ where: { resourceId: fx.orgId, action: "AUTO_REPLIES_SAVED" } });
     await prisma.conversation.deleteMany({ where: { connectionId: wa } });
@@ -197,5 +200,100 @@ describe.skipIf(!isDisposableDb)("product answers (local db)", () => {
     const texts = await sink(late);
     expect(texts.join()).not.toContain("₹");
     expect((await chatOf(late)).needsYou).toBe(true);
+  });
+
+  async function posted(name: string, ...products: string[]) {
+    const post = await prisma.post.create({ data: { orgId: fx.orgId, createdById: fx.userId, productIds: products }, select: { id: true } });
+    await prisma.postDestination.create({ data: { postId: post.id, kind: "IG_FEED", state: "PUBLISHED", platformId: `${PREFIX}-${name}`, publishedAt: new Date() } });
+  }
+
+  it("price? with nothing in view offers the recently posted products that match its words, as buttons; a tap answers (spec A4, D4)", async () => {
+    const word = `zari${RUN}`;
+    const lehenga = await product(`${word} lehenga`, 499_900, 2);
+    const choli = await product(`${word} choli`, 199_900, 1);
+    const other = await product("Plain stole", 29_900, 5);
+    await posted("which-a", lehenga.id, other.id);
+    await posted("which-b", choli.id);
+    const person = `pa-which-${RUN}`;
+    await sink(message(person, "hello"));
+    sends.length = 0;
+
+    const asked = message(person, `${word} price?`);
+    await sink(asked);
+    const which = sends.at(-1)!;
+    expect(which.text).toBe("Which one do you mean?");
+    const payloads = which.buttons!.map((b) => b.payload);
+    expect(payloads.slice(0, 2).sort()).toEqual([`AR:P:${lehenga.id}`, `AR:P:${choli.id}`].sort());
+    expect(payloads.length).toBeLessThanOrEqual(3);
+    expect(which.buttons!.every((b) => [...b.title].length <= 20)).toBe(true);
+    expect((await chatOf(asked)).productContext).toBeNull();
+
+    sends.length = 0;
+    const tap = message(person, "lehenga", { messageKind: "button", buttonPayload: `AR:P:${lehenga.id}` });
+    const [card] = await sink(tap);
+    expect(card).toContain(`${lehenga.name} · ₹4,999 · In stock`);
+    expect((await chatOf(tap)).productContext).toMatchObject({ productIds: [lehenga.id], source: "picked" });
+  });
+
+  it("several products in view are offered, never guessed (Q5)", async () => {
+    const a = await product("Pair a", 10_000, 1);
+    const b = await product("Pair b", 20_000, 1);
+    await posted("pair", a.id, b.id);
+    const texts = await sink(message(`pa-pair-${RUN}`, "price?", { messageKind: "share", storyRef: `${PREFIX}-pair` }));
+    expect(texts).toEqual(["Which one do you mean?"]);
+    expect(sends[0].buttons!.map((x) => x.payload)).toEqual([`AR:P:${a.id}`, `AR:P:${b.id}`]);
+  });
+
+  it("an out-of-stock card offers back-in-stock; the tap is kept once and confirmed (D5, Q3)", async () => {
+    const person = `pa-back-${RUN}`;
+    const abaya = await product("Back abaya", 249_900, 0);
+    await sink(message(person, "price?", { productRetailerId: abaya.id }));
+    expect(sends[0].buttons).toEqual([{ payload: `AR:B:${abaya.id}`, title: "Notify me when back" }]);
+
+    sends.length = 0;
+    const tap = message(person, "Notify me when back", { messageKind: "button", buttonPayload: `AR:B:${abaya.id}` });
+    expect(await sink(tap)).toEqual(["We'll message you when it's back."]);
+    await replies.messages([tap]);
+    const kept = await prisma.backInStockRequest.findMany({ where: { orgId: fx.orgId, productId: abaya.id } });
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ platform: "whatsapp", personKey: person, consentEvidence: { messageId: tap.messageId } });
+  });
+
+  it("a back-in-stock tap naming a product that is not the shop's keeps nothing and goes to a person (D5)", async () => {
+    const person = `pa-forged-${RUN}`;
+    await sink(message(person, "hello"));
+    sends.length = 0;
+    const tap = message(person, "x", { messageKind: "button", buttonPayload: "AR:B:not-a-product" });
+    await sink(tap);
+    expect(await prisma.backInStockRequest.count({ where: { personKey: person } })).toBe(0);
+    expect((await chatOf(tap)).needsYou).toBe(true);
+  });
+
+  it("the day's counts: questions, answered automatically, and the rest; which-one taps answer their question once (spec A5, D6, Q8)", async () => {
+    const { productAnswers } = await import("@server/automations/product-answer.service");
+    const { indiaToday } = await import("@server/shared/india-time");
+    const before = await productAnswers.counts(fx.orgId, indiaToday());
+    const word = `bandhani${RUN}`;
+    const saree = await product(`${word} saree`, 99_900, 3);
+    await posted("count", saree.id);
+    const person = `pa-count-${RUN}`;
+    const answered = message(`pa-count-a-${RUN}`, "price?", { productRetailerId: saree.id });
+    await sink(answered);
+    await replies.messages([answered]);
+    await sink(message(person, "hello"));
+    await sink(message(person, `${word} price?`));
+    const tap = message(person, "s", { messageKind: "button", buttonPayload: `AR:P:${saree.id}` });
+    await sink(tap);
+    await replies.messages([tap]);
+    // A second tap on the same which-one is the same question.
+    await sink(message(person, "again", { messageKind: "button", buttonPayload: `AR:P:${saree.id}` }));
+    const gone = await product("Count gone", 10_000, 1);
+    const later = message(`pa-count-g-${RUN}`, "hi", { productRetailerId: gone.id });
+    await sink(later);
+    await prisma.product.update({ where: { id: gone.id }, data: { archivedAt: new Date() } });
+    await sink(message(`pa-count-g-${RUN}`, "price?"));
+
+    const after = await productAnswers.counts(fx.orgId, indiaToday());
+    expect({ questions: after.questions - before.questions, answered: after.answered - before.answered, needYou: after.needYou - before.needYou }).toEqual({ questions: 3, answered: 2, needYou: 1 });
   });
 });
