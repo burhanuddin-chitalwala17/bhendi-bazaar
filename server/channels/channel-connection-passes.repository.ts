@@ -75,6 +75,14 @@ export const connectionPassesRepository = {
     });
   },
 
+  /** The shop's live WhatsApp number's kind and its one contact sync, for audience's phone-contacts line. */
+  async contactSyncOf(orgId: string) {
+    return await prisma.channelConnection.findFirst({
+      where: { orgId, channel: SOCIAL_PLATFORM.WHATSAPP, state: { notIn: [CONNECTION_STATE.DISCONNECTED, CONNECTION_STATE.SETUP_FAILED] } },
+      select: { state: true, externalAccountKind: true, contactSyncStartedAt: true },
+    });
+  },
+
   /** Each connection's state, for the hub's "still needs you" (notifications-core D3). */
   async states(ids: readonly string[]): Promise<Array<{ id: string; state: string }>> {
     if (ids.length === 0) return [];

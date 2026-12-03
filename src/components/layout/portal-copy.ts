@@ -21,6 +21,7 @@ export const PORTAL_NAV_COPY = {
   reviews: { label: "Reviews", purpose: "What buyers say" },
   promotions: { label: "Offers", purpose: "Discounts you run" },
   channels: { label: "Channels", purpose: "Sell on Amazon, Flipkart and more" },
+  customers: { label: "Customers", purpose: "Who can get your offers on WhatsApp and email" },
   posts: { label: "Posts", purpose: "Plan posts for Instagram and your WhatsApp Status." },
   bidding: { label: "Bidding", purpose: "Auctions for one-off pieces" },
   earnings: { label: "Money you'll receive", purpose: "What you earned and when it's paid", tabLabel: "Earnings" },

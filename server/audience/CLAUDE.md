@@ -1,6 +1,6 @@
 # CLAUDE.md — audience domain
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-03
 - **Covers:** `server/audience/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in
@@ -29,6 +29,8 @@ current-state projection) and `StopMarker` (what a deletion request leaves). **D
 - **The phone book never overwrites the shop's words or a choice** (D4, Q1): a synced name fills only an empty or
   synced one; a removal deletes only a contact with no conversation, consent history, first offer or marketing send
   (`deleteIfUnused`, under the consent lock), else marks it. A keyword changes every contact the person is held as.
+- **A shop's number leaves masked** (audience Q19): a row carries its last four digits; the whole number only through
+  `revealNumber`, whose audit entry commits with the read. No export exists.
 - **A first offer is claimed before it is sent, once ever** (D5): `claimFirstOffer` is a conditional update.
 - **A deletion request leaves only stop markers** (D6, Q10): the phone as an HMAC under `CONTACT_HASH_KEY`, which is
   never rotated. **Anything that creates a contact from an upload or a phone sync checks `forgottenAmong` or
@@ -41,6 +43,7 @@ current-state projection) and `StopMarker` (what a deletion request leaves). **D
 | `consent.types.ts` | The closed sets, `MayAnswer`, the DTOs |
 | `consent-rules.ts` | `answerMay`, `nextConsent`: the pure rules |
 | `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `claimFirstOffer`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
+| `audience-view.service.ts`, `audience-view.types.ts` | The Customers page's reads: figures, chips, the masked rows, a contact, the phone's contacts line, and Show, audited in its own transaction (audience R1, R6, R7) |
 | `first-offer.ts` | The first offer's button payloads |
 | `consent-keywords.ts` | `readKeyword` and the confirming replies' words, in English and Hindi |
 | `audience-intake.service.ts` | Keyword messages and phone-book changes into contacts and consent |

@@ -16,6 +16,7 @@ import {
   CONNECTION_STATE,
   MARKETPLACE_CHANNELS,
   SOCIAL_ACCOUNT_KIND,
+  WHATSAPP_NUMBER_KIND,
   READ_STALL_MS,
   READ_STATE,
   isMarketplaceChannel,
@@ -32,8 +33,10 @@ import {
   type SocialAccountKind,
   type ReadError,
   type ReadState,
+  type WhatsAppContactSyncDTO,
 } from "./channel-connection.types";
 import { channelConnectionRepository, type ConnectionRow, type SealedGrant } from "./channel-connection.repository";
+import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { CONNECT_PURPOSE, signConnectState, verifyConnectState, type ConnectState } from "./connect-state";
 import { MarketplaceAuthError, MarketplaceUnavailableError, type TokenGrant } from "./providers/marketplace-provider";
 import { providerFor } from "./providers";
@@ -254,6 +257,17 @@ export const channelConnectionService = {
    */
   async socialAttention(orgId: string): Promise<ChannelAttentionDTO | null> {
     return (await socialAttention(orgId, (await channelConnectionRepository.find(orgId, SOCIAL_PLATFORM.INSTAGRAM)) ?? undefined))[0] ?? null;
+  },
+
+  /** Whether the shop's WhatsApp number shares its phone's contacts, and when their sync began (audience D7). */
+  async whatsAppContactSync(orgId: string): Promise<WhatsAppContactSyncDTO | null> {
+    const row = await connectionPassesRepository.contactSyncOf(orgId);
+    if (!row) return null;
+    return {
+      coexistence: row.externalAccountKind === WHATSAPP_NUMBER_KIND.COEXISTENCE,
+      settingUp: row.state === CONNECTION_STATE.SETTING_UP,
+      syncStartedAt: row.contactSyncStartedAt,
+    };
   },
 
   /** Begin a connect, reconnect or renewal: off to the marketplace, or straight back (D5). */

@@ -90,6 +90,7 @@
 - File: "Add contacts from a file", "Add <n>", toast "<n> added. Send them a first offer to ask if they'd like your offers."
 - Lists "New list", "Bought from", "Wishlisted", "Ordered in the last <n> days", "From file", "<n> selected", "Add to list", "New list from these", "<n> opted in", "Save list".
 - "Show", "Views are recorded."
+- Added while building (Q24): "No one here yet.", "No one matches that search.", "We couldn't load your contacts.", "No name", "No number", "Removed from your phone", "Your phone's contacts: still arriving · <n> so far"; columns "Name", "Phone", "Offers", "Came from".
 - First offer: "Send a first offer to your <n> phone contacts", "Send first offer", "Each contact gets this once. Those who tap Yes join your list; no answer means we won't message them again.", "Up to 100 a day, so WhatsApp keeps your number's quality high · done by <day>", "Send to <n> · about ₹<x>", "First offer · <n> of <m> sent · <n> said yes · <n> said stop", buttons "Shop now", "Yes, keep me posted", "Stop messages"; already sent: "Your phone contacts have had their first offer."
 
 ## Sign-off

@@ -1,6 +1,6 @@
 # Contracts — audience
 
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-03
 - **Covers:** `server/audience/*.types.ts`
 
 The audience shapes other domains call. Rules, the error envelope and pagination are in
@@ -36,3 +36,17 @@ or a first offer's button changes that shop's WhatsApp consent with the message 
 confirming reply through inbox; and **`contact-change`**, where an add or edit makes a Not yet contact (source
 `PHONE_SYNC`) and a removal deletes it only when it has no conversation, consent history, first offer or marketing
 send, else sets `removedFromPhoneAt` (D3, D4, Q1, Q17–Q19). A HINDI or ENGLISH sets `language` and `languageSetAt`.
+
+## social-selling/audience
+
+The Customers page's reads (`server/audience/audience-view.types.ts`, `audienceView` in `audience-view.service.ts`),
+the shop's own consents only. **`figures(orgId)`** answers **`AudienceFiguresDTO`** (`whatsapp`, `email`: opted in
+on each; `contacts`). **`page(orgId, ContactPageQuery)`** (`chip`: one of `AUDIENCE_CHIP`, `q`: a name or the
+number's last digits, `page`, `pageSize` ≤ 100) answers **`ContactPageDTO`** (`rows`, `total`, `page`, `pageSize`);
+a **`ContactRowDTO`** carries `phoneLast4`, never the number (Q19), and `whatsapp`/`email` as a `CONSENT_STATE` or
+null for Not yet. **`contact(orgId, contactId, allHistory?)`** answers **`ContactDetailDTO`** (the row, its last ten
+history entries or all, `moreHistory`); another shop's is 404. **`revealNumber(orgId, userId, contactId)`** answers
+the full number only after writing `NUMBER_VIEWED` to the audit trail in the same transaction (A5).
+**`phoneContacts(orgId)`** answers **`PhoneContactsDTO`** (`state`: `PHONE_CONTACTS`, `count`) or null when the
+shop's WhatsApp number is not on the Business app, from channels' **`whatsAppContactSync(orgId)`**
+(`WhatsAppContactSyncDTO`: `coexistence`, `settingUp`, `syncStartedAt`; D7).

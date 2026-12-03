@@ -99,6 +99,17 @@ export const ROUTES = {
       const query = new URLSearchParams({ ...(tab ? { tab } : {}), ...(filter ? { filter } : {}) }).toString();
       return `/org/${orgId}/inbox${query ? `?${query}` : ""}`;
     },
+    /** Customers (audience ux.md): the Audience tab, a chip, a search and a page of it. */
+    customers: (orgId: Id, view: { chip?: string; q?: string; page?: number; size?: number } = {}) => {
+      const query = new URLSearchParams({
+        ...(view.chip ? { chip: view.chip } : {}),
+        ...(view.q ? { q: view.q } : {}),
+        ...(view.page && view.page > 1 ? { page: String(view.page) } : {}),
+        ...(view.size ? { size: String(view.size) } : {}),
+      }).toString();
+      return `/org/${orgId}/customers${query ? `?${query}` : ""}`;
+    },
+    customerContact: (orgId: Id, contactId: Id, allHistory = false) => `/org/${orgId}/customers/contacts/${contactId}${allHistory ? "?history=all" : ""}`,
     inboxThread: (orgId: Id, conversationId: Id) => `/org/${orgId}/inbox/${conversationId}`,
     /** The Inbox's settings; `tab` "auto-replies" opens Auto-replies (enquiry-autoreplies ux). */
     inboxSettings: (orgId: Id, tab?: string) => `/org/${orgId}/inbox/settings${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`,

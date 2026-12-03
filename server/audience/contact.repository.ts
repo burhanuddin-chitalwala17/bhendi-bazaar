@@ -1,8 +1,10 @@
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@server/shared/prisma";
+import { AUDIENCE_CHIP, type AudienceChip } from "./audience-view.types";
 import {
   CONSENT_CHANNEL,
+  CONSENT_STATE,
   CONTACT_SOURCE,
   isConsentState,
   NAME_SOURCE,
@@ -15,8 +17,74 @@ import {
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
+/** A shop's contacts under one chip and search (audience R1): its own consents only, as sender. */
+function audienceWhere(orgId: string, chip: AudienceChip, q?: string): Prisma.ContactWhereInput {
+  const mine = { sender: orgId };
+  const where: Prisma.ContactWhereInput[] = [{ orgId }];
+  if (chip === AUDIENCE_CHIP.OPTED_IN) where.push({ consents: { some: { ...mine, state: CONSENT_STATE.OPTED_IN } } });
+  if (chip === AUDIENCE_CHIP.STOPPED) {
+    where.push({ consents: { some: { ...mine, state: CONSENT_STATE.STOPPED } } }, { consents: { none: { ...mine, state: CONSENT_STATE.OPTED_IN } } });
+  }
+  if (chip === AUDIENCE_CHIP.NOT_YET) where.push({ consents: { none: mine } });
+  const term = q?.trim();
+  if (term) where.push(/^\d{3,}$/.test(term) ? { phoneE164: { endsWith: term } } : { name: { contains: term, mode: "insensitive" } });
+  return { AND: where };
+}
+
+const ROW = {
+  id: true,
+  name: true,
+  phoneE164: true,
+  source: true,
+  removedFromPhoneAt: true,
+} as const;
+
 /** The one way to reach `Contact` (ADR-0003). Its consents are written by `consent.repository.ts`. */
 export const contactRepository = {
+  /** One page of the Audience list, newest first, with the shop's own consents per channel. */
+  async audiencePage(orgId: string, chip: AudienceChip, q: string | undefined, skip: number, take: number) {
+    const where = audienceWhere(orgId, chip, q);
+    const [rows, total] = await prisma.$transaction([
+      prisma.contact.findMany({
+        where,
+        select: { ...ROW, consents: { where: { sender: orgId }, select: { channel: true, state: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        skip,
+        take,
+      }),
+      prisma.contact.count({ where }),
+    ]);
+    return { rows, total };
+  },
+
+  /** The shop's contact with its own consents per channel; null when not the shop's (R1). */
+  async audienceRow(orgId: string, contactId: string) {
+    return prisma.contact.findFirst({
+      where: { id: contactId, orgId },
+      select: { ...ROW, consents: { where: { sender: orgId }, select: { channel: true, state: true } } },
+    });
+  },
+
+  /** How many of the shop's contacts it may message on one channel (audience R1). */
+  async countOptedIn(orgId: string, channel: ConsentChannel): Promise<number> {
+    return prisma.contact.count({ where: { orgId, consents: { some: { sender: orgId, channel, state: CONSENT_STATE.OPTED_IN } } } });
+  },
+
+  async countFor(orgId: string): Promise<number> {
+    return prisma.contact.count({ where: { orgId } });
+  },
+
+  /** The phone's contacts that arrived and are still on it (audience R7). */
+  async countFromPhone(orgId: string): Promise<number> {
+    return prisma.contact.count({ where: { orgId, source: CONTACT_SOURCE.PHONE_SYNC, removedFromPhoneAt: null } });
+  },
+
+  /** The shop's contact's full number, for Show only (audience Q19); null when not the shop's or none. */
+  async phoneOf(orgId: string, contactId: string, db: Db = prisma): Promise<string | null> {
+    const row = await db.contact.findFirst({ where: { id: contactId, orgId }, select: { phoneE164: true } });
+    return row?.phoneE164 ?? null;
+  },
+
   /** `may`'s one indexed read: the contact's reach and its consent for (sender, channel) (D2). */
   async reachWithConsent(
     contactId: string,

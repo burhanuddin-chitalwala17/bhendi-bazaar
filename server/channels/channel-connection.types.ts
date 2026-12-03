@@ -117,6 +117,13 @@ export type SocialAccountKind = (typeof SOCIAL_ACCOUNT_KIND)[keyof typeof SOCIAL
 export const WHATSAPP_NUMBER_KIND = { COEXISTENCE: "coexistence", CLOUD: "cloud" } as const;
 export type WhatsAppNumberKind = (typeof WHATSAPP_NUMBER_KIND)[keyof typeof WHATSAPP_NUMBER_KIND];
 
+/** Where a shop's WhatsApp number's phone contacts stand, for audience (R7, D7). No token, no ids. */
+export interface WhatsAppContactSyncDTO {
+  coexistence: boolean;
+  settingUp: boolean;
+  syncStartedAt: Date | null;
+}
+
 /**
  * The setup job's steps in order (connect-whatsapp D3); the cursor holds the last one done. Contact
  * sync runs for a coexistence number only, registration for a new one only; the health read and the

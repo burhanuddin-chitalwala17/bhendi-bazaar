@@ -1,6 +1,6 @@
 # Contracts — channels
 
-- **Verified:** 2026-12-02
+- **Verified:** 2026-12-03
 - **Covers:** `server/channels/*.types.ts`
 
 The channels shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -301,3 +301,7 @@ blanks, `{ name, text }`) and `callbackRef` (the caller's row id, echoed on ever
 **`SendOutcome`** as the inbox's sends do: `sent` with `platformMessageId`, `busy` (the number's `messages` lane is
 held), `not-sent` with a `SOCIAL_ERROR` and `retryAfterSeconds`, or `uncertain`. Only campaigns may import it.
 
+**`channelConnectionService.whatsAppContactSync(orgId)`** answers **`WhatsAppContactSyncDTO`** (`coexistence`: the
+number stays on the WhatsApp Business app; `settingUp`; `syncStartedAt`: when its one contact sync began) for the
+shop's live WhatsApp connection, or null. No token and no ids: audience reads it for the phone-contacts line
+(social-selling/audience D7).

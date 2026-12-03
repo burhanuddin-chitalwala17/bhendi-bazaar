@@ -21,6 +21,8 @@ export const ORG_PAGE_TITLES = {
   publish: "Review changes",
   openShop: "Open your shop",
   inbox: "Inbox",
+  customers: "Customers",
+  contact: "Contact",
   inboxThread: "Conversation",
   inboxSettings: "Inbox settings",
   postStatus: "Post to your Status",
