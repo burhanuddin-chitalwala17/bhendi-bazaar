@@ -38,6 +38,7 @@ export const ORG_LOADING_COPY = {
   listing: "Loading brands and defaults",
   reviews: "Loading reviews",
   publish: "Loading what will be sent",
+  bulk: "Checking your products",
   product: "Loading the product",
 } as const;
 

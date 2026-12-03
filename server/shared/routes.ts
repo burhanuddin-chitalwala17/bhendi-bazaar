@@ -56,6 +56,9 @@ export const ROUTES = {
     newProduct: (orgId: Id) => `/org/${orgId}/products/new`,
     bulkProducts: (orgId: Id) => `/org/${orgId}/products/bulk`,
     fixProducts: (orgId: Id) => `/org/${orgId}/products/fix`,
+    /** readiness-fix's page for one fact on one channel (bulk-publish R2). */
+    fixProductsFor: (orgId: Id, channel: string, fact: string) =>
+      `/org/${orgId}/products/fix?channel=${encodeURIComponent(channel)}&fact=${encodeURIComponent(fact)}`,
     product: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}`,
     editProduct: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}/edit`,
     /** The edit page opened on one section, scrolled to one field (marketplace-publish Q24). */
@@ -76,6 +79,8 @@ export const ROUTES = {
     requests: (orgId: Id) => `/org/${orgId}/requests`,
     channelListings: (orgId: Id, channel: string) => `/org/${orgId}/channels/${channel}/listings`,
     channelPublish: (orgId: Id, channel: string) => `/org/${orgId}/channels/${channel}/publish`,
+    /** The bulk page: a whole range onto one channel (bulk-publish Q7). */
+    channelBulk: (orgId: Id, channel: string) => `/org/${orgId}/channels/${channel}/bulk`,
     channelSettle: (orgId: Id) => `/org/${orgId}/channels/settle`,
     channelFamily: (orgId: Id) => `/org/${orgId}/channels/family`,
     shop: (orgId: Id) => `/org/${orgId}/shop`,

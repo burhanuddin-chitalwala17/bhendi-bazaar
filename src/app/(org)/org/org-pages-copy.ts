@@ -19,6 +19,7 @@ export const ORG_PAGE_TITLES = {
   settle: "Settle listing",
   listings: "Listings",
   publish: "Review changes",
+  bulk: "Publish many",
   openShop: "Open your shop",
   inbox: "Inbox",
   customers: "Customers",

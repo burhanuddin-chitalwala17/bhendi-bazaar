@@ -18,6 +18,7 @@ import { channelsApiClient } from "./channelsApiClient";
 import { ACTION, CHECK_RESULT, META_BILLING_URL, META_WHATSAPP_MANAGER_URL, WHATSAPP } from "./channel-copy";
 import { DisconnectDialog } from "./disconnect-dialog";
 import { WhatsAppConnectButton } from "./whatsapp-connect-button";
+import { BULK } from "./bulk-publish-copy";
 
 const CHANNEL = SOCIAL_PLATFORM.WHATSAPP;
 const FULL = "min-h-10 w-full md:w-auto";
@@ -85,6 +86,9 @@ export function WhatsAppCardActions({ orgId, card }: { orgId: string; card: What
           <Link href={ROUTES.org.inboxSettings(orgId)}>{WHATSAPP.steps.auto_replies}</Link>
         </Button>
       )}
+      <Button asChild variant="outline" className={FULL}>
+        <Link href={ROUTES.org.channelBulk(orgId, CHANNEL)}>{BULK.whatsappEntry}</Link>
+      </Button>
       {card.stale && (
         <LockedAction feature={FEATURE.SOCIAL_SELLING} label={ACTION.checkNow} variant="outline" className={FULL}>
           <Button variant="outline" className={FULL} pending={check.isLoading} onClick={() => void check.mutate().catch(() => undefined)}>
