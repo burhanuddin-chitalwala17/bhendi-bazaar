@@ -5,12 +5,16 @@
  * actually sells: a colour nobody has used is not work (channel-registry spec A3).
  */
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/shared/badges/StatusBadge";
 import { PageHeader, PageShell } from "@/components/shared/page-shell";
+import { SkeletonRows } from "@/components/shared/states/skeletons";
+import { AdminSocialOverviewSection } from "@/components/social/admin-social-overview";
 import { adminChannelRegisterDAL } from "@/data-access-layer/admin/channel-register.dal";
+import { adminSocialOverviewDAL } from "@/data-access-layer/admin/social-overview.dal";
 import { ADMIN_CHANNELS_COPY } from "./channels-copy";
 import { ROUTES } from "@server/shared/routes";
 
@@ -48,6 +52,16 @@ export default async function AdminChannelsPage() {
           </li>
         ))}
       </ul>
+
+      <Suspense fallback={<SkeletonRows count={2} thumbnail={false} />}>
+        <SocialOverview />
+      </Suspense>
     </PageShell>
   );
+}
+
+/** Streams in after the register (ux Loading: row skeletons); a slow or failed count never holds the page. */
+async function SocialOverview() {
+  const overview = await adminSocialOverviewDAL.get();
+  return overview ? <AdminSocialOverviewSection overview={overview} /> : null;
 }

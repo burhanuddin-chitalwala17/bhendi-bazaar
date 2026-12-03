@@ -261,3 +261,17 @@ export const INSTAGRAM_FOLD_COPY = {
   aiNote:
     "This post uses an AI-made picture. Instagram asks for realistic AI pictures to be labelled; mention it in your caption, as Instagram doesn't let us add its AI info label.",
 } as const;
+
+/** The admin channels page's Social overview (social-home ux.md, Admin copy deck; Q4 for sends). */
+export const ADMIN_SOCIAL_COPY = {
+  title: "Social",
+  empty: "No shops connected yet.",
+  connected: "Shops connected",
+  needingAttention: "Needing attention",
+  onboarding: "Meta's onboarding limit",
+  onboardingUsed: (used: number, limit: number) => `${used} of ${limit} this week`,
+  eventsFailing: "Events failing",
+  sendsFailing: "Sends failing",
+  lastDay: (n: number) => `${n} in the last day`,
+  more: (n: number) => `and ${n} more`,
+} as const;

@@ -17,6 +17,9 @@ export type MarketplaceChannel = (typeof MARKETPLACE_CHANNELS)[number];
 export const isMarketplaceChannel = (value: string): value is MarketplaceChannel =>
   (MARKETPLACE_CHANNELS as readonly string[]).includes(value);
 
+// Re-exported so a read model outside channels names the platforms through the public surface.
+export { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS, type SocialPlatform } from "./social/types";
+
 /** What a `ChannelConnection` may be to: a marketplace, or a social platform (ADR-0068). */
 export type ConnectionChannel = MarketplaceChannel | SocialPlatform;
 
