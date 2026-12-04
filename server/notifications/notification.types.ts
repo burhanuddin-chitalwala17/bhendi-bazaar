@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AlertRowDTO } from "@server/campaigns/campaigns.types";
 import { NOTICE_KIND, parcelNoticeData, type NoticeKind } from "./notice.types";
 
 /** What a module can tell a shop (notifications-core Q2). A module names the kind; the hub picks the channel (R1). */
@@ -186,4 +187,40 @@ export interface NeedsYouDTO {
 /** A member's switches for one shop (D4). */
 export interface NotificationPrefsDTO {
   morningEmail: boolean;
+}
+
+/** What holds every alert's WhatsApp, said once above the rows (demand-alerts ux.md state matrix). */
+export const ALERTS_STATE = { READY: "READY", NOT_CONNECTED: "NOT_CONNECTED", AT_LIMIT: "AT_LIMIT" } as const;
+export type AlertsState = (typeof ALERTS_STATE)[keyof typeof ALERTS_STATE];
+
+/** One "Alerts to buyers" row: its switch, what it did in 30 days, and what it would cost a month (D4, Q19, Q21). */
+export interface AlertRowViewDTO extends AlertRowDTO {
+  /** Paid orders matched to its alerts in the last 30 days (Q20). */
+  orders30: number;
+  /** The shop's opted-in contacts its rule reaches now: "for your <n> wishlisters". */
+  audience: number;
+  /** About a month of it on WhatsApp, in paise rounded up to a whole rupee, never below the charge (D4, Q21). */
+  estimatePaise: number;
+}
+
+export interface AlertsCardDTO {
+  state: AlertsState;
+  rows: AlertRowViewDTO[];
+}
+
+/** How one alert to one buyer ended, as the activity sheet shows it (ux.md "Alert activity"). */
+export const ALERT_OUTCOME = { SENT: "SENT", SKIPPED: "SKIPPED", FAILED: "FAILED", WAITING: "WAITING" } as const;
+export type AlertOutcome = (typeof ALERT_OUTCOME)[keyof typeof ALERT_OUTCOME];
+
+export interface AlertActivityItemDTO {
+  id: string;
+  /** ISO time it was written. */
+  at: string;
+  /** The product it was about; null for a cart. */
+  product: string | null;
+  outcome: AlertOutcome;
+  /** `MARKETING_SKIP` when skipped. */
+  reason: MarketingSkip | null;
+  /** The codes of the orders matched to it (Q20). */
+  orders: string[];
 }

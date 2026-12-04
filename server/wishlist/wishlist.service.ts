@@ -41,6 +41,11 @@ export class WishlistService {
     return profileService.reachOf(await wishlistRepository.userIdsSavingFromOrg(orgId));
   }
 
+  /** The accounts that saved any of the shop's products (demand-alerts D4). */
+  async saversOf(orgId: string): Promise<string[]> {
+    return await wishlistRepository.userIdsSavingFromOrg(orgId);
+  }
+
   /** The numbers and emails of accounts that saved this product (demand-alerts D2). */
   async saverKeysOf(productId: string): Promise<{ phones: string[]; emails: string[] }> {
     return profileService.reachOf(await wishlistRepository.userIdsSaving(productId));

@@ -4019,6 +4019,20 @@ model AlertGuard {
   @@id([kind, productId, contactId, day])
 }
 
+/// demand-alerts D4, Q21: one per trigger, the shop's switch on or off, so an alert that is off can still say what it
+/// would cost. `reach` is the people the trigger named before consent; rows past 31 days are deleted.
+model AlertTrigger {
+  /// The trigger's own key, so a redelivered trigger job counts once.
+  key   String   @id
+  orgId String
+  /// `BUYER_ALERT`.
+  alert String
+  reach Int
+  at    DateTime @default(now())
+
+  @@index([orgId, at])
+}
+
 /// Spend per shop per IST month in paise (A-D13). Reserved by a queued send, settled to Meta's actual.
 model MessagingSpend {
   orgId         String
@@ -4145,6 +4159,8 @@ model NotificationEvent {
 
   @@index([createdAt])
   @@index([shipmentId, kind])
+  /// "Alerts to buyers" reads one shop's last 30 days (demand-alerts Q19).
+  @@index([orgId, createdAt])
 }
 
 /// One event to one recipient by one channel, written before anything is sent (notifications-core D2, hub Q3).

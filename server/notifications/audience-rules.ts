@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { audienceService } from "@server/audience/audience.service";
 import { biddingService } from "@server/bidding/bidding.service";
+import { cartService } from "@server/cart/cart.service";
 import { profileService } from "@server/identity/profile.service";
 import { normalizePhone } from "@server/shared/phone";
 import { wishlistService } from "@server/wishlist/wishlist.service";
@@ -60,4 +61,21 @@ export async function recipientsPage(rule: AudienceRule, orgId: string, ref: str
  */
 export async function askersPage(orgId: string, productId: string, afterId: string | null, take = FAN_OUT_PAGE) {
   return audienceService.backInStockAskers(orgId, productId, afterId, take);
+}
+
+/** A rule's people across the shop: everyone it names before consent, and the opted-in contacts among them. */
+export interface ShopReach {
+  people: number;
+  optedIn: number;
+}
+
+/** Who each shop-wide rule reaches now: "for your <n> wishlisters" and the estimate's scale (demand-alerts D4, Q21). */
+export async function shopReach(orgId: string): Promise<Record<"wishlisters" | "cartOwner" | "bidders", ShopReach>> {
+  const ofAccounts = async (userIds: string[]) => ({ people: userIds.length, optedIn: await audienceService.countReached(orgId, await profileService.reachOf(userIds)) });
+  const [wishlisters, cartOwner, bidders] = await Promise.all([
+    wishlistService.saversOf(orgId).then(ofAccounts),
+    cartService.holdersOf(orgId).then(ofAccounts),
+    biddingService.bidderReach(orgId).then(async ({ people, ...keys }) => ({ people, optedIn: await audienceService.countReached(orgId, keys) })),
+  ]);
+  return { wishlisters, cartOwner, bidders };
 }

@@ -46,4 +46,16 @@ export const shopBuyersService = {
       status: summariseParcels(row.shipments.map((s) => s.status)) ?? ORDER_STATUS.CONFIRMED,
     }));
   },
+
+  /**
+   * The shop's paid orders since `since`, each with the buyer's number and email in a contact's form and the shop's
+   * products it bought: what demand-alerts matches to the alerts a buyer was sent (demand-alerts Q20).
+   */
+  async ordersSince(orgId: string, since: Date): Promise<Array<{ id: string; code: string; at: Date; phone: string | null; email: string | null; productIds: string[] }>> {
+    const orders = await orderRepository.paidOrdersForOrg(orgId, since);
+    return orders.map((o) => {
+      const mobile = field(o.address, "mobile");
+      return { id: o.id, code: o.code, at: o.createdAt, phone: mobile ? normalizePhone(mobile) : null, email: field(o.address, "email")?.trim().toLowerCase() ?? null, productIds: o.productIds };
+    });
+  },
 };

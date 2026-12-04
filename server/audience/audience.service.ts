@@ -67,6 +67,17 @@ export const audienceService = {
     return await contactRepository.idsReachedPage(orgId, keys, afterId, take);
   },
 
+  /** How many of the shop's opted-in contacts these numbers and emails name: "for your <n> wishlisters" (demand-alerts D4). */
+  async countReached(orgId: string, keys: { phones: string[]; emails: string[] }): Promise<number> {
+    return await contactRepository.countReached(orgId, keys);
+  },
+
+  /** Each contact's number (E.164) and lower-cased email, to match a buyer's order to an alert (demand-alerts Q20). */
+  async reachOfContacts(orgId: string, contactIds: string[]): Promise<Map<string, { phone: string | null; email: string | null }>> {
+    const rows = await contactRepository.reachOf(orgId, contactIds);
+    return new Map(rows.map((r) => [r.id, { phone: r.phoneE164, email: r.email?.trim().toLowerCase() ?? null }]));
+  },
+
   /** Who asked "Tell me when it's back" for this product, a page at a time (demand-alerts D2). */
   async backInStockAskers(orgId: string, productId: string, afterId: string | null, take: number) {
     return await backInStockRepository.askersPage(orgId, productId, afterId, take);

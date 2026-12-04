@@ -117,7 +117,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   // comment-automations: services and types only; its repositories and sinks stay inside.
   automations: [],
   // whatsapp-sending D1: the send port and messaging settings, through the services and types only.
-  campaigns: [],
+  // `rates`: Meta's rate card, the one source an estimate prices from (demand-alerts D4).
+  campaigns: ["rates"],
 };
 
 /** Always public, in every domain. */

@@ -55,6 +55,13 @@ const ROW = {
   removedFromPhoneAt: true,
 } as const;
 
+/** The shop's contacts these numbers and emails name, opted in on WhatsApp or email (demand-alerts D2). */
+const reachedWhere = (orgId: string, keys: { phones: string[]; emails: string[] }): Prisma.ContactWhereInput => ({
+  orgId,
+  OR: [{ phoneE164: { in: keys.phones } }, { email: { in: keys.emails, mode: "insensitive" } }],
+  consents: { some: { sender: orgId, channel: { in: [CONSENT_CHANNEL.WHATSAPP, CONSENT_CHANNEL.EMAIL] }, state: CONSENT_STATE.OPTED_IN } },
+});
+
 /** The one way to reach `Contact` (ADR-0003). Its consents are written by `consent.repository.ts`. */
 export const contactRepository = {
   /** One page of the Audience list, newest first, with the shop's own consents per channel. */
@@ -118,17 +125,23 @@ export const contactRepository = {
   async idsReachedPage(orgId: string, keys: { phones: string[]; emails: string[] }, afterId: string | null, take: number, db: Db = prisma): Promise<string[]> {
     if (keys.phones.length === 0 && keys.emails.length === 0) return [];
     const rows = await db.contact.findMany({
-      where: {
-        orgId,
-        ...(afterId ? { id: { gt: afterId } } : {}),
-        OR: [{ phoneE164: { in: keys.phones } }, { email: { in: keys.emails, mode: "insensitive" } }],
-        consents: { some: { sender: orgId, channel: { in: [CONSENT_CHANNEL.WHATSAPP, CONSENT_CHANNEL.EMAIL] }, state: CONSENT_STATE.OPTED_IN } },
-      },
+      where: { ...reachedWhere(orgId, keys), ...(afterId ? { id: { gt: afterId } } : {}) },
       select: { id: true },
       orderBy: { id: "asc" },
       take,
     });
     return rows.map((r) => r.id);
+  },
+
+  async countReached(orgId: string, keys: { phones: string[]; emails: string[] }, db: Db = prisma): Promise<number> {
+    if (keys.phones.length === 0 && keys.emails.length === 0) return 0;
+    return db.contact.count({ where: reachedWhere(orgId, keys) });
+  },
+
+  /** The number and email each of these contacts carries. */
+  async reachOf(orgId: string, contactIds: string[], db: Db = prisma): Promise<Array<{ id: string; phoneE164: string | null; email: string | null }>> {
+    if (contactIds.length === 0) return [];
+    return db.contact.findMany({ where: { orgId, id: { in: contactIds } }, select: { id: true, phoneE164: true, email: true } });
   },
 
   /** `may`'s one indexed read: the contact's reach and its consent for (sender, channel) (D2). */

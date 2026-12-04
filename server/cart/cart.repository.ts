@@ -299,6 +299,12 @@ export class CartRepository {
     return { userId: cart.userId, version: cart.version, orgIds: Object.keys(unitsByOrg), unitsByOrg };
   }
 
+  /** Accounts whose cart holds any of the shop's products (demand-alerts D4). */
+  async userIdsHoldingFromOrg(orgId: string): Promise<string[]> {
+    const rows = await prisma.cart.findMany({ where: { items: { some: { product: { orgId } } } }, select: { userId: true } });
+    return rows.map((r) => r.userId);
+  }
+
   /** Empty the cart, bumping the version so other tabs learn about it. */
   async clear(userId: string): Promise<void> {
     try {

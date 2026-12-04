@@ -9,6 +9,7 @@ import { deliverSpec, waFallbackSpec } from "./delivery.job";
 import { digestSpec, nextDigestRun } from "./digest.job";
 import { KIND_VIEW } from "./kind-view";
 import { memberPrefsRepository } from "./member-prefs.repository";
+import { alertTriggerRepository } from "./alert-trigger.repository";
 import { notificationRepository } from "./notification.repository";
 import { NOTIFICATIONS_COPY } from "./notifications-copy";
 import { renderMorningEmail } from "./templates/morningEmail";
@@ -348,6 +349,8 @@ class NotificationsService {
       if (deleted < RETENTION_BATCH) break;
       await new Promise((resolve) => setTimeout(resolve, pauseMs));
     }
+    // Only the last 30 days of triggers feed an estimate (demand-alerts Q21); a day's margin for the clock.
+    await alertTriggerRepository.deleteBefore(new Date(now.getTime() - (30 + 1) * 86_400_000));
     return events;
   }
 }

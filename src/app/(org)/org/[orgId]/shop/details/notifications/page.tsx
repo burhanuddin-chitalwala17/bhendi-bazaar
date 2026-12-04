@@ -7,7 +7,7 @@ import { NOTIFICATIONS_UI_COPY } from "@/components/notifications/notifications-
 import { SHOP_DETAILS_COPY } from "@/components/org/shop-details/shop-details-copy";
 import { requireOrgMember } from "@/lib/org-auth";
 import { orderUpdatesService } from "@server/campaigns/order-updates.service";
-import { demandAlertsService } from "@server/notifications/demand-alerts.service";
+import { alertsCardService } from "@server/notifications/alerts-card.service";
 import { notificationsService } from "@server/notifications/notifications.service";
 import { ROUTES } from "@server/shared/routes";
 
@@ -19,7 +19,7 @@ export default async function NotificationSettingsPage({ params }: { params: Pro
   const [morningEmail, orderUpdates, alerts] = await Promise.all([
     notificationsService.morningEmail(scope.userId, scope.orgId),
     owner ? orderUpdatesService.card(scope.orgId) : null,
-    owner ? demandAlertsService.rows(scope.orgId) : null,
+    owner ? alertsCardService.card(scope.orgId) : null,
   ]);
 
   return (

@@ -9,4 +9,6 @@ export type NotificationPrefsInput = z.infer<typeof notificationPrefsSchema>;
 export const orderUpdatesSchema = z.object({ on: z.boolean() }).strict();
 export const alertSwitchSchema = z.object({ alert: z.enum(Object.values(BUYER_ALERT) as [BuyerAlert, ...BuyerAlert[]]), on: z.boolean() }).strict();
 export type AlertSwitchInput = z.infer<typeof alertSwitchSchema>;
+/** Which row's activity sheet (demand-alerts ux.md "Alert activity"). */
+export const alertActivityQuerySchema = z.object({ alert: z.enum(Object.values(BUYER_ALERT) as [BuyerAlert, ...BuyerAlert[]]) }).strict();
 export type OrderUpdatesInput = z.infer<typeof orderUpdatesSchema>;

@@ -1,6 +1,6 @@
 # Contracts — notifications
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-04
 - **Covers:** `server/notifications/notification.types.ts`
 
 The hub's one inbound shape ([ADR-0069](../adr/0069-notifications-are-one-hub-every-module-plugs-into.md),
@@ -56,9 +56,18 @@ enqueued on the emitter's transaction, handled in `notifications.jobs.ts`:
 (bidding: a bid over a standing one; an hour before the close). Facts per kind: `price-dropped { productId, fromPaise, toPaise }`,
 `back-in-stock { productId }`, `cart-left { cartId }`, `auction-outbid { eventId, bidId }`, `auction-ending-soon { eventId }`.
 Each recipient's event key is `<trigger key>:<contactId>`. A kind fans out only while the shop's switch for it is on
-(`ALERT_SWITCH`); `demandAlertsService.rows(orgId)` answers `AlertRowDTO[]` (`alert`, `on`, `sent30`) and `setSwitch` sets one
-(`PUT /api/org/[orgId]/notifications/alerts`, owner only, `{ alert, on }`).
+(`ALERT_SWITCH`). Every trigger, on or off, writes an `AlertTrigger` (its key, `alert`, `reach`: the people it named before
+consent), deleted past 31 days. `alertsCardService.card(orgId)` answers `AlertsCardDTO` (`state`: `ALERTS_STATE` READY,
+NOT_CONNECTED or AT_LIMIT; `rows`: `AlertRowViewDTO[]`, `AlertRowDTO` plus `orders30`, `audience` and `estimatePaise`) and
+`setSwitch` sets one and answers it (`PUT /api/org/[orgId]/notifications/alerts`, owner only, `{ alert, on }`).
+`alertsCardService.activity(orgId, alert)` answers `AlertActivityItemDTO[]` (`id`, `at`, `product`, `outcome`:
+`ALERT_OUTCOME`, `reason`: `MARKETING_SKIP` or null, `orders`: codes), newest 30
+(`GET /api/org/[orgId]/notifications/alerts/activity?alert=`, owner only). An order counts for the latest alert sent to the
+same buyer (number or email) about a product it bought in the 48 hours before it; a cart alert is about any of the shop's (demand-alerts Q20).
 
 **Public reads it added elsewhere** — `audienceService.contactsReached`, `audienceService.backInStockAskers`,
 `wishlistService.saverKeysOf`, `productService.alertFacts`, `promotionService.effectivePrices`, `promotionService.liveOffer`,
-`cartService.leftFacts` (with `unitsByOrg`), `biddingService.alertFacts` (with `slug`), `stockService.totalsOf`.
+`cartService.leftFacts` (with `unitsByOrg`), `biddingService.alertFacts` (with `slug`), `stockService.totalsOf`; for the card
+(Q19) `audienceService.countReached`, `audienceService.reachOfContacts`, `wishlistService.saversOf`, `cartService.holdersOf`,
+`biddingService.bidderReach`, `shopBuyersService.ordersSince` (paid orders: `id`, `code`, `at`, `phone`, `email`, the shop's
+`productIds`), and campaigns' `rates` (`estimatePaise`).

@@ -75,10 +75,18 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "WhatsApp is not connected (channels' readiness). Each is one public read; who is offered and when stays here.",
   },
   "server/notifications/audience-rules.ts": {
-    domains: ["audience", "bidding", "identity", "wishlist"],
+    domains: ["audience", "bidding", "cart", "identity", "wishlist"],
     why:
       "demand-alerts D2: each audience rule names people through the domain that knows them (wishlist's savers, " +
-      "identity's account reach, bidding's bidders) and audience matches them to the shop's opted-in contacts. One public read each.",
+      "identity's account reach, bidding's bidders) and audience matches them to the shop's opted-in contacts. One public read each. " +
+      "demand-alerts Q21: the same rules counted shop-wide for the estimate, which adds cart's holders.",
+  },
+  "server/notifications/alerts-card.service.ts": {
+    domains: ["audience", "bidding", "campaigns", "catalog", "channels", "checkout"],
+    why:
+      "\"Alerts to buyers\" (demand-alerts D4, D6, Q19) is one read model of what the alerts did and would cost: campaigns' " +
+      "switches, spend and rate, channels' connection, checkout's paid orders and audience's contact reach to match them, " +
+      "and the product an alert was about (catalog, bidding). One public read each; nothing here writes outside the hub.",
   },
   "server/notifications/demand-alert-messages.ts": {
     domains: ["bidding", "campaigns", "cart", "catalog", "promotions"],

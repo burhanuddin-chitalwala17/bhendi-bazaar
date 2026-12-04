@@ -1,4 +1,16 @@
-import type { BuyerAlert } from "@server/campaigns/campaigns.types";
+import { formatCount, formatCurrency } from "@/lib/format";
+import { BUYER_ALERT, type BuyerAlert } from "@server/campaigns/campaigns.types";
+import type { MarketingSkip } from "@server/notifications/notification.types";
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** Who each alert is for, as the estimate names them (ux.md copy deck; "shoppers with a cart" is Q22's). */
+const ALERT_AUDIENCE: Record<BuyerAlert, (n: number) => string> = {
+  [BUYER_ALERT.PRICE_DROP]: (n) => plural(n, "wishlister", "wishlisters"),
+  [BUYER_ALERT.BACK_IN_STOCK]: (n) => plural(n, "wishlister", "wishlisters"),
+  [BUYER_ALERT.CART_LEFT]: (n) => plural(n, "shopper with a cart", "shoppers with a cart"),
+  [BUYER_ALERT.AUCTIONS]: (n) => plural(n, "bidder", "bidders"),
+};
 /** The bell and Notifications settings, as signed off in notifications-core ux.md (ADR-0067). */
 export const NOTIFICATIONS_UI_COPY = {
   bell: {
@@ -22,7 +34,46 @@ export const NOTIFICATIONS_UI_COPY = {
     title: "Alerts to buyers",
     rows: { priceDrop: "Price drop", backInStock: "Back in stock", cartLeft: "Left in cart", auctions: "Auctions" } as Record<BuyerAlert, string>,
     off: "Off",
-    on: (sent: string) => `On · last 30 days: ${sent} sent`,
+    /** "Off · about ₹40 a month for your 46 wishlisters"; the server rounds it up to the rupee. */
+    estimate: (paise: number, n: number, alert: BuyerAlert) =>
+      `Off · about ${formatCurrency(paise)} a month for your ${formatCount(n)} ${ALERT_AUDIENCE[alert](n)}`,
+    noOneOptedIn: "Off · ₹0 · no opted-in buyers yet",
+    growList: "Grow your list",
+    on: (sent: number, orders: number) => `On · last 30 days: ${formatCount(sent)} sent · ${formatCount(orders)} ${plural(orders, "order", "orders")}`,
+    notConnected: "These go by email until you connect WhatsApp.",
+    connect: "Connect WhatsApp",
+    atLimit: "WhatsApp alerts paused this month; email continues.",
+    raiseLimit: "Raise limit",
+    open: (row: string) => `${row} activity`,
+    activity: {
+      close: "Close",
+      loading: "Loading…",
+      failed: "Could not load this alert's activity. Try again.",
+      empty: "No alerts sent yet.",
+      cart: "A cart",
+      line: (when: string, outcome: string) => `${when} · ${outcome}`,
+      sent: "Sent",
+      waiting: "Sending",
+      failedOne: "Couldn't send",
+      skipped: (why: string) => `Skipped · ${why}`,
+      orders: (codes: string[]) => `${codes.length} ${plural(codes.length, "order", "orders")}: ${codes.join(", ")}`,
+    },
+    /** ux.md's skip reasons; the rest in the same voice (Q22). */
+    skip: {
+      PRICE_ROSE_BACK: "price rose back",
+      SOLD_OUT: "sold out again",
+      ORDERED: "already ordered",
+      AUCTION_CLOSED: "auction closed",
+      OVER_LIMIT: "over the how-often limit",
+      NOT_OPTED_IN: "not opted in",
+      STOPPED: "they asked for no more",
+      NO_CHANNEL: "no way to reach them",
+      SPEND_LIMIT: "WhatsApp spending limit reached",
+      SPEND_LIMIT_NOT_SET: "WhatsApp spending limit not set",
+      NO_MESSAGE: "nothing left to say",
+      NOT_SHOP_CONTACT: "no longer your contact",
+    } satisfies Record<MarketingSkip, string>,
+    skipOther: "not sent",
     turnedOn: (row: string) => `${row} alerts are on.`,
     turnedOff: (row: string) => `${row} alerts are off.`,
   },

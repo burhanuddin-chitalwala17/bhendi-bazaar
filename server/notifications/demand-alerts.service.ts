@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { biddingService } from "@server/bidding/bidding.service";
+import { bidderKey, biddingService } from "@server/bidding/bidding.service";
 import { cartService } from "@server/cart/cart.service";
 import { productService } from "@server/catalog/product.service";
 import { promotionService } from "@server/promotions/promotion.service";
@@ -7,12 +7,12 @@ import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import type { JobSpec } from "@server/shared/jobs/jobs.types";
 import { prisma } from "@server/shared/prisma";
 import { wishlistService } from "@server/wishlist/wishlist.service";
-import { BUYER_ALERT, type AlertRowDTO, type BuyerAlert, type MessagingSettingsDTO } from "@server/campaigns/campaigns.types";
+import { BUYER_ALERT, type BuyerAlert, type MessagingSettingsDTO } from "@server/campaigns/campaigns.types";
 import { alertGuardRepository } from "./alert-guard.repository";
+import { alertTriggerRepository } from "./alert-trigger.repository";
 import { AUDIENCE_RULE, FAN_OUT_PAGE, askersPage, audienceRule, recipientsPage } from "./audience-rules";
 import { demandAlertRenders } from "./demand-alert-messages";
 import { MARKETING_KIND, NOTIFICATION_AUDIENCE, eventFacts, type MarketingKind } from "./notification.types";
-import { notificationRepository } from "./notification.repository";
 import { NOTIFICATIONS_COPY } from "./notifications-copy";
 import { notificationsService } from "./notifications.service";
 
@@ -45,7 +45,7 @@ export const ALERT_SWITCH: Record<MarketingKind, BuyerAlert> = {
 };
 
 // Loaded on use: campaigns reaches channels, which emits through this hub.
-async function settingsOf(orgId: string): Promise<MessagingSettingsDTO & { opens: (now: Date) => Date | null }> {
+export async function settingsOf(orgId: string): Promise<MessagingSettingsDTO & { opens: (now: Date) => Date | null }> {
   const { messagingSettingsService } = await import("@server/campaigns/messaging-settings.service");
   const settings = await messagingSettingsService.get(orgId);
   return { ...settings, opens: (now) => messagingSettingsService.nextOpening(settings.hours, now) };
@@ -54,8 +54,26 @@ async function settingsOf(orgId: string): Promise<MessagingSettingsDTO & { opens
 /** The IST day a guard counts in (Q8). */
 const istDay = (now: Date) => new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 
+/** People each trigger names before consent: a product's savers, an auction's bidders, else the one buyer (Q21). */
+async function reachOf(alerts: Fan[]): Promise<Map<string, number>> {
+  const products = alerts.filter((a) => a.rule === AUDIENCE_RULE.WISHLISTERS).map((a) => a.ref);
+  const saves = products.length > 0 ? await wishlistService.countSavesByProduct(products) : new Map<string, number>();
+  const reach = new Map<string, number>();
+  for (const a of alerts) {
+    if (a.rule === AUDIENCE_RULE.WISHLISTERS) reach.set(a.triggerKey, saves.get(a.ref) ?? 0);
+    else if (a.rule === AUDIENCE_RULE.BIDDERS) {
+      const bids = (await biddingService.alertFacts(a.ref))?.bids ?? [];
+      reach.set(a.triggerKey, new Set(bids.map((b) => bidderKey(b) ?? b.id)).size);
+    } else reach.set(a.triggerKey, 1);
+  }
+  return reach;
+}
+
 /** Start an alert's fan-out, only for shops that turned that alert on (R1, D4; was Q13's no-words gate). */
 async function fanOut(alerts: Fan[]): Promise<number> {
+  // Every trigger is counted, on or off, so an alert that is off can still say what it would cost (Q21).
+  const reach = await reachOf(alerts);
+  await alertTriggerRepository.record(alerts.map((a) => ({ key: a.triggerKey, orgId: a.orgId, alert: ALERT_SWITCH[a.kind], reach: reach.get(a.triggerKey) ?? 0 })));
   const switches = new Map<string, MessagingSettingsDTO["alerts"]>();
   for (const orgId of new Set(alerts.map((a) => a.orgId))) switches.set(orgId, (await settingsOf(orgId)).alerts);
   const ready = alerts.filter((a) => switches.get(a.orgId)?.[ALERT_SWITCH[a.kind]]);
@@ -69,26 +87,6 @@ async function fanOut(alerts: Fan[]): Promise<number> {
 const paise = (n: number) => String(n);
 
 export const demandAlertsService = {
-  /** The four rows of "Alerts to buyers": each switch and how many alerts reached a buyer in 30 days (ux.md). */
-  async rows(orgId: string, now = new Date()): Promise<AlertRowDTO[]> {
-    const [settings, sent] = await Promise.all([
-      settingsOf(orgId),
-      notificationRepository.sentByKind(orgId, Object.values(MARKETING_KIND), new Date(now.getTime() - 30 * 86_400_000)),
-    ]);
-    return Object.values(BUYER_ALERT).map((alert) => ({
-      alert,
-      on: settings.alerts[alert],
-      sent30: Object.values(MARKETING_KIND).filter((k) => ALERT_SWITCH[k] === alert).reduce((n, k) => n + (sent.get(k) ?? 0), 0),
-    }));
-  },
-
-  /** One switch (D4); answers the rows as they now stand. */
-  async setSwitch(orgId: string, actorId: string, alert: BuyerAlert, on: boolean): Promise<AlertRowDTO[]> {
-    const { messagingSettingsService } = await import("@server/campaigns/messaging-settings.service");
-    await messagingSettingsService.setAlert(orgId, actorId, alert, on);
-    return this.rows(orgId);
-  },
-
   /**
    * Buyers who asked "Tell me when it's back" hear it in their own chat (Q12), once per product a day (Q14), when the
    * shop has Back in stock on. Their consent is that one message, so no contact or `may` is asked.

@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "@server/shared/prisma";
 import { catalogueDirty, catalogueDirtyAt } from "@server/shared/jobs/catalogue-dirty.job";
 import { rupeesToPaise } from "@server/shared/money";
+import { normalizePhone } from "@server/shared/phone";
 import { biddingRepository } from "@server/bidding/bidding.repository";
 import { allowedBidRangePaise, biddingPhase } from "@server/bidding/bidding-window";
 import {
@@ -46,6 +47,10 @@ function newSlug(): string {
   const bytes = randomBytes(SLUG_LENGTH);
   return Array.from(bytes, (byte) => SLUG_ALPHABET[byte % SLUG_ALPHABET.length]).join("");
 }
+
+/** One person behind a bid, as demand-alerts counts bidders: their number, else their email (D4, Q21). */
+export const bidderKey = (b: { phone: string | null; email: string | null }): string | null =>
+  b.phone ? (normalizePhone(b.phone) ?? b.phone) : (b.email?.trim().toLowerCase() || null);
 
 export class BiddingService {
   async listForOrg(orgId: string): Promise<OrgBiddingSummary[]> {
@@ -307,6 +312,23 @@ export class BiddingService {
       live: biddingPhase(event, now) === "LIVE",
       highestBidPaise: event.highestBidPaise,
       bids: ladder.map((b) => ({ id: b.id, amountPaise: b.amountPaise, phone: b.bidderPhone, email: b.bidderEmail })),
+    };
+  }
+
+  /** Which product each auction sells: the activity sheet's names and the orders an auction alert led to (demand-alerts Q20). */
+  async productsOfEvents(eventIds: string[]): Promise<Map<string, string>> {
+    return new Map((await biddingRepository.productIdsOf(eventIds)).map((e) => [e.id, e.productId]));
+  }
+
+  /** The shop's bidders as people (an account, else a guest's number or email) and their reach: "Alerts to buyers" (demand-alerts D4). */
+  async bidderReach(orgId: string): Promise<{ people: number; phones: string[]; emails: string[] }> {
+    const bids = await biddingRepository.biddersOfOrg(orgId);
+    const people = new Set(bids.map((b) => bidderKey(b) ?? ""));
+    people.delete("");
+    return {
+      people: people.size,
+      phones: [...new Set(bids.map((b) => (b.phone ? normalizePhone(b.phone) : null)).filter((p): p is string => p !== null))],
+      emails: [...new Set(bids.map((b) => b.email?.trim().toLowerCase()).filter((e): e is string => !!e))],
     };
   }
 

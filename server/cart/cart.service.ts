@@ -82,6 +82,11 @@ export class CartService {
     return cartRepository.leftFacts(cartId);
   }
 
+  /** Who holds the shop's products in a cart now: "Alerts to buyers" counts them (demand-alerts D4). */
+  async holdersOf(orgId: string): Promise<string[]> {
+    return cartRepository.userIdsHoldingFromOrg(orgId);
+  }
+
   async clearCart(userId: string): Promise<void> {
     await cartRepository.clear(userId);
   }

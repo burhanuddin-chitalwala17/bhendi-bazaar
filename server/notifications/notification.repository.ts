@@ -23,6 +23,21 @@ export class NotificationRepository {
     return counts;
   }
 
+  /**
+   * One shop's events of these kinds with how each delivery stands, newest first: since `since`, or the last `take`
+   * (demand-alerts ux.md "Alert activity", Q19).
+   */
+  async eventsWithDeliveries(orgId: string, kinds: readonly string[], range: { since?: Date; take?: number; sentOnly?: boolean; recipientIds?: string[] }) {
+    const delivery = { ...(range.sentOnly ? { state: DELIVERY_STATE.SENT } : {}), ...(range.recipientIds ? { recipientId: { in: range.recipientIds } } : {}) };
+    const filtered = range.sentOnly || range.recipientIds;
+    return prisma.notificationEvent.findMany({
+      where: { orgId, kind: { in: [...kinds] }, ...(range.since ? { createdAt: { gte: range.since } } : {}), ...(filtered ? { deliveries: { some: delivery } } : {}) },
+      select: { eventKey: true, kind: true, facts: true, createdAt: true, deliveries: { where: range.sentOnly ? delivery : {}, select: { recipientId: true, state: true, reason: true, at: true } } },
+      orderBy: [{ createdAt: "desc" }, { eventKey: "desc" }],
+      ...(range.take ? { take: range.take } : {}),
+    });
+  }
+
   async eventExists(eventKey: string, tx: HubDb): Promise<boolean> {
     return (await tx.notificationEvent.count({ where: { eventKey } })) > 0;
   }

@@ -15,6 +15,7 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
   let products: typeof import("@server/catalog/product.repository").adminProductsRepository;
   let carts: typeof import("@server/cart/cart.repository").cartRepository;
   let alerts: typeof import("@server/notifications/demand-alerts.service").demandAlertsService;
+  let card: typeof import("@server/notifications/alerts-card.service").alertsCardService;
   let rules: typeof import("@server/notifications/audience-rules");
   let resolveJob: typeof import("@server/shared/jobs/jobs.registry").resolveJob;
   let JOBS: typeof import("@server/shared/jobs/jobs.config");
@@ -34,7 +35,7 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
   let addressId: string;
   let n = 0;
   const restores: Array<() => void> = [];
-  const made = { users: [] as string[], products: [] as string[], events: [] as string[] };
+  const made = { users: [] as string[], products: [] as string[], events: [] as string[], orders: [] as string[] };
 
   const words = async () => ({ whatsApp: { template: { name: "t", language: "en" as never }, values: {} }, email: { subject: "s", html: "<p>h</p>" } });
 
@@ -98,6 +99,7 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
     ({ adminProductsRepository: products } = await import("@server/catalog/product.repository"));
     ({ cartRepository: carts } = await import("@server/cart/cart.repository"));
     ({ demandAlertsService: alerts } = await import("@server/notifications/demand-alerts.service"));
+    ({ alertsCardService: card } = await import("@server/notifications/alerts-card.service"));
     rules = await import("@server/notifications/audience-rules");
     ({ resolveJob } = await import("@server/shared/jobs/jobs.registry"));
     await import("@server/notifications/notifications.jobs");
@@ -124,6 +126,8 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
     const contactIds = (await prisma.contact.findMany({ where: { orgId: shop, email: { startsWith: stamp } }, select: { id: true } })).map((c) => c.id);
     await prisma.notificationEvent.deleteMany({ where: { orgId: shop, deliveries: { some: { recipientId: { in: contactIds } } } } });
     await prisma.$executeRawUnsafe(`DELETE FROM ${JOBS.JOBS_SCHEMA}.job WHERE data->>'type' LIKE 'alerts.%' AND (data->'payload')::text LIKE $1`, `%${shop}%`);
+    await prisma.order.deleteMany({ where: { id: { in: made.orders } } });
+    await prisma.alertTrigger.deleteMany({ where: { orgId: shop, OR: made.products.map((p) => ({ key: { endsWith: `:${p}` } })) } });
     await prisma.bid.deleteMany({ where: { eventId: { in: made.events } } });
     await prisma.biddingEvent.deleteMany({ where: { id: { in: made.events } } });
     await prisma.contact.deleteMany({ where: { orgId: shop, email: { startsWith: stamp } } });
@@ -287,7 +291,120 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
   });
 
   it("the shop's rows show each switch and its last 30 days (spec R1)", async () => {
-    const rows = await alerts.rows(shop);
-    expect(rows.map((r) => [r.alert, r.on])).toEqual([["priceDrop", true], ["backInStock", true], ["cartLeft", true], ["auctions", true]]);
+    const got = await card.card(shop);
+    expect(got.rows.map((r) => [r.alert, r.on])).toEqual([["priceDrop", true], ["backInStock", true], ["cartLeft", true], ["auctions", true]]);
+  });
+
+  it("an alert that is off still counts its trigger, and estimates a month for its opted-in wishlisters (D4, Q21)", async () => {
+    const p = await product(80_000, 5);
+    const yes = await buyer(true);
+    const no = await buyer(false);
+    const before = (await card.card(shop)).rows.find((r) => r.alert === "priceDrop");
+    await wish(yes.userId, p);
+    await wish(no.userId, p);
+    await settings.setAlert(shop, actor, "priceDrop", false);
+    try {
+      await prisma.$transaction((tx) => products.bulkSetPriceIn(tx, { orgId: shop, excludeArchived: true }, [p], { mode: "set", pricePaise: 70_000 }, { userId: actor, team: false }, new Date()));
+      expect(await run("alerts.price-cut", p)).toBe(1);
+      expect(await run("alerts.fan-out", shop)).toBe(0);
+
+      const triggers = await prisma.alertTrigger.findMany({ where: { orgId: shop, key: { endsWith: `:${p}` } }, select: { alert: true, reach: true } });
+      expect(triggers).toEqual([{ alert: "priceDrop", reach: 2 }]); // both savers; the job ran twice, counted once
+      const row = (await card.card(shop)).rows.find((r) => r.alert === "priceDrop");
+      expect(row?.on).toBe(false);
+      expect(row?.audience).toBe((before?.audience ?? 0) + 1); // only the opted-in saver
+      expect(row?.estimatePaise).toBeGreaterThan(0);
+      expect(Number.isInteger(row?.estimatePaise)).toBe(true);
+    } finally {
+      await settings.setAlert(shop, actor, "priceDrop", true);
+    }
+  });
+
+  it("an order counts for the latest alert the buyer got for its product in the 48 hours before; the sheet shows sends, skips and orders (Q20)", async () => {
+    const p = await product(60_000, 5);
+    const ayesha = await buyer(true);
+    const email = (await prisma.contact.findUniqueOrThrow({ where: { id: ayesha.contactId }, select: { email: true } })).email ?? "";
+    const now = Date.now();
+    const sent = async (key: string, kind: string, hoursAgo: number, state = "SENT", reason: string | null = null) => {
+      const at = new Date(now - hoursAgo * 3_600_000);
+      await prisma.notificationEvent.create({
+        data: { eventKey: `${stamp}-${key}`, kind, audience: "BUYER", orgId: shop, facts: { productId: p }, createdAt: at, deliveries: { create: { recipientId: ayesha.contactId, channel: "whatsapp", timing: "AT_ONCE", state, reason, at } } },
+      });
+    };
+    await sent("drop", N.MARKETING_KIND.PRICE_DROPPED, 5);
+    await sent("restock", N.MARKETING_KIND.BACK_IN_STOCK, 2);
+    await sent("rose", N.MARKETING_KIND.PRICE_DROPPED, 1, "SKIPPED", N.MARKETING_SKIP.PRICE_ROSE_BACK);
+    const before = await card.card(shop);
+    const count = (c: typeof before, alert: string) => c.rows.find((r) => r.alert === alert)?.orders30 ?? 0;
+
+    const order = await prisma.order.create({
+      data: {
+        code: `DA-${stamp}`,
+        address: { fullName: "Ayesha", email: email.toUpperCase(), addressLine1: "1", city: "Mumbai", state: "MH", pincode: "400003", country: "India" },
+        paymentStatus: "paid",
+        status: "processing",
+        paidAt: new Date(now),
+        createdAt: new Date(now),
+        items: { create: [{ productId: p, quantity: 1, unitPrice: 60_000 }] },
+      },
+      select: { id: true },
+    });
+    made.orders.push(order.id);
+    // A checkout never paid is not an order the alert led to.
+    const unpaid = await prisma.order.create({
+      data: {
+        code: `DA-${stamp}-u`,
+        address: { fullName: "Ayesha", email, addressLine1: "1", city: "Mumbai", state: "MH", pincode: "400003", country: "India" },
+        paymentStatus: "pending",
+        status: "processing",
+        createdAt: new Date(now),
+        items: { create: [{ productId: p, quantity: 1, unitPrice: 60_000 }] },
+      },
+      select: { id: true },
+    });
+    made.orders.push(unpaid.id);
+
+    const after = await card.card(shop);
+    expect(count(after, "backInStock")).toBe(count(before, "backInStock") + 1);
+    expect(count(after, "priceDrop")).toBe(count(before, "priceDrop"));
+
+    const restock = (await card.activity(shop, "backInStock")).find((i) => i.id === `${stamp}-restock`);
+    expect(restock).toMatchObject({ outcome: "SENT", reason: null, orders: [`DA-${stamp}`] });
+    const drops = await card.activity(shop, "priceDrop");
+    expect(drops.find((i) => i.id === `${stamp}-drop`)).toMatchObject({ outcome: "SENT", orders: [] });
+    expect(drops.find((i) => i.id === `${stamp}-rose`)).toMatchObject({ outcome: "SKIPPED", reason: N.MARKETING_SKIP.PRICE_ROSE_BACK, orders: [] });
+
+    await sent("going", N.MARKETING_KIND.BACK_IN_STOCK, 0.5, "PENDING");
+    await sent("broke", N.MARKETING_KIND.BACK_IN_STOCK, 0.4, "FAILED", "provider said no");
+    const restocks = await card.activity(shop, "backInStock");
+    expect(restocks.find((i) => i.id === `${stamp}-going`)).toMatchObject({ outcome: "WAITING", reason: null });
+    expect(restocks.find((i) => i.id === `${stamp}-broke`)).toMatchObject({ outcome: "FAILED", reason: null });
+  });
+
+  it("a connected shop is told when WhatsApp alerts are paused at the spending limit, or unanswered (ux.md: At the spending limit, D6)", async () => {
+    const saved = await prisma.messagingSettings.findUniqueOrThrow({ where: { orgId: shop }, select: { limitPaise: true, limitSetAt: true } });
+    const connection = await prisma.channelConnection.create({ data: { orgId: shop, channel: "whatsapp", state: "CONNECTED", externalAccountId: `wa-${stamp}`, accessToken: "sealed-test" }, select: { id: true } });
+    try {
+      await prisma.messagingSettings.update({ where: { orgId: shop }, data: { limitPaise: null, limitSetAt: null } });
+      expect((await card.card(shop)).state).toBe(N.ALERTS_STATE.AT_LIMIT); // the limit step not answered holds every send
+      await prisma.messagingSettings.update({ where: { orgId: shop }, data: { limitPaise: null, limitSetAt: new Date() } });
+      expect((await card.card(shop)).state).toBe(N.ALERTS_STATE.READY); // "No limit"
+      // A month no other test spends in: ₹100 limit, ₹60 spent and ₹40 reserved.
+      const later = new Date("2031-01-15T06:00:00.000Z");
+      await prisma.messagingSettings.update({ where: { orgId: shop }, data: { limitPaise: 10_000, limitSetAt: new Date() } });
+      await prisma.messagingSpend.create({ data: { orgId: shop, month: "2031-01", spentPaise: 6_000, reservedPaise: 3_999 } });
+      expect((await card.card(shop, later)).state).toBe(N.ALERTS_STATE.READY);
+      await prisma.messagingSpend.update({ where: { orgId_month: { orgId: shop, month: "2031-01" } }, data: { reservedPaise: 4_000 } });
+      expect((await card.card(shop, later)).state).toBe(N.ALERTS_STATE.AT_LIMIT); // spent + reserved ≥ the limit
+    } finally {
+      await prisma.messagingSpend.deleteMany({ where: { orgId: shop, month: "2031-01" } });
+      await prisma.channelConnection.delete({ where: { id: connection.id } });
+      await prisma.messagingSettings.update({ where: { orgId: shop }, data: saved });
+    }
+  });
+
+  it("a shop with no WhatsApp connection is told its alerts go by email (ux.md: Not connected)", async () => {
+    expect(await prisma.channelConnection.count({ where: { orgId: shop, channel: "whatsapp", state: "CONNECTED" } })).toBe(0);
+    expect((await card.card(shop)).state).toBe(N.ALERTS_STATE.NOT_CONNECTED);
   });
 });

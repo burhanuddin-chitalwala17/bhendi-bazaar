@@ -10,6 +10,7 @@ import {
   ORDER_STATUS,
   VISIBLE_ORDER_WHERE,
   PAYMENT_STATUS,
+  REVENUE_ORDER_WHERE,
   statusesBelow,
   type OrderStatus,
 } from "@server/checkout/order.types";
@@ -194,6 +195,15 @@ export class OrderRepository {
       select: { address: true },
     });
     return rows.map((row) => row.address);
+  }
+
+  /** The shop's paid orders placed since `since`: when, the buyer's address, and which of the shop's products each bought. */
+  async paidOrdersForOrg(orgId: string, since: Date): Promise<Array<{ id: string; code: string; createdAt: Date; address: unknown; productIds: string[] }>> {
+    const rows = await prisma.order.findMany({
+      where: { AND: [REVENUE_ORDER_WHERE, { createdAt: { gte: since }, items: { some: { product: { orgId } } } }] },
+      select: { id: true, code: true, createdAt: true, address: true, items: { where: { product: { orgId } }, select: { productId: true } } },
+    });
+    return rows.map(({ items, ...row }) => ({ ...row, productIds: items.map((i) => i.productId) }));
   }
 
   /**

@@ -53,7 +53,9 @@ is 500 contacts an `AUDIENCE_RULE` (`audience-rules.ts`) reaches, opted in on Wh
 (`MessagingSettings.alerts`, `ALERT_SWITCH`) is on; a page outside the shop's hours re-queues for the next opening, except
 ending-soon, which is dropped; a price drop takes an `AlertGuard` (per kind, product, contact, IST day, up to
 `alertsPerProductPerDay`). Each render in `demand-alert-messages.ts` re-reads its fact at send and skips with why (R7).
-Askers of "Tell me when it's back" are told in their own chat by `tellAskers` (Q12).
+Askers of "Tell me when it's back" are told in their own chat by `tellAskers` (Q12). "Alerts to buyers" is `alerts-card.service.ts` (Q19–Q21): an
+off row's estimate comes from `AlertTrigger`, written for every trigger on or off; orders are matched to alerts in
+`alert-figures.ts` (same buyer, the alert's product, 48 hours, latest alert wins).
 
 **Every marketing email carries a way out** (hub-marketing D3, Q4). `sendMarketingEmail` adds RFC 8058's headers and
 the footer from `unsubscribeService.linksFor`; the signed token (`unsubscribe-token.ts`) names sender and contact and
