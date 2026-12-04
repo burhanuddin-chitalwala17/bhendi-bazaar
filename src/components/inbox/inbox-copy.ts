@@ -169,6 +169,25 @@ export const REPLY_COPY = {
   notReady: (app: string) => `Replies to ${app} aren't open here yet.`,
 } as const;
 
+/** A comment thread's platform actions (inbox-instagram ux journeys 2–4, copy deck). */
+export const COMMENT_COPY = {
+  switchLabel: "Answer",
+  public: "Public reply",
+  private: "Private DM",
+  publicLine: "Everyone can see this reply",
+  privateLine: (who: string, app: string) => `Sends one DM to ${who}. ${app} allows one per comment.`,
+  reply: "Reply",
+  sendDm: "Send DM",
+  dmLabel: "Your DM",
+  alreadySent: "You've already sent a DM for this comment.",
+  closed: "Private replies close 7 days after a comment.",
+  answeredByDm: "Answered by DM ›",
+  hide: (app: string) => `Hide on ${app}`,
+  hiding: "Hiding…",
+  hidden: (app: string) => `Hidden on ${app}`,
+  unhide: "Unhide",
+} as const;
+
 export const PRIVACY_COPY = {
   line: "🔒 Private to your shop",
   firstUse: "Only you and your team see these chats.",

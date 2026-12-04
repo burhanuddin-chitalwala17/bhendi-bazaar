@@ -47,6 +47,7 @@ export function ReplyBox({
   reply,
   box,
   templates,
+  sendLabel = REPLY_COPY.send,
 }: {
   orgId: string;
   platform: InboxPlatform;
@@ -54,6 +55,8 @@ export function ReplyBox({
   box: ReturnType<typeof useReplyBox>["form"];
   /** Choose a template, shown once free replies have ended (inbox-whatsapp ux journey 3). */
   templates?: React.ReactNode;
+  /** A comment's public answer says Reply (inbox-instagram ux journey 2). */
+  sendLabel?: string;
 }) {
   const note = replyNote(reply, platform);
   const text = box.watch("text") ?? "";
@@ -94,7 +97,7 @@ export function ReplyBox({
         />
         <Button type="submit" size="lg" pending={box.isSubmitting}>
           <Icon name="send" size="sm" />
-          {REPLY_COPY.send}
+          {sendLabel}
         </Button>
       </div>
       <div className="flex items-start justify-between gap-2 text-caption">

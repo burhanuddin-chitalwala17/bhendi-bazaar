@@ -1,13 +1,16 @@
 /**
- * What inbox-core U5 put off (its Q26), built later (Q28): photos and videos inline.
+ * What inbox-core U5 put off (its Q26), built later (Q28): photos and videos inline, and the
+ * Instagram comment actions (Hide, Unhide, Public reply or Private DM, Answered by DM).
  */
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/org/o1/inbox" }));
 
 import { MessageBubble } from "@/components/inbox/message-bubble";
-import type { MessageDTO } from "@server/inbox/inbox-view.types";
+import { ThreadView } from "@/components/inbox/thread-view";
+import { replyApiClient } from "@/components/inbox/replyApiClient";
+import type { ConversationRowDTO, MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
 
 const NOW = new Date().toISOString();
 const message = (over: Partial<MessageDTO> = {}): MessageDTO => ({
@@ -63,5 +66,120 @@ describe("photos and videos show in the thread (inbox-whatsapp ux journey 6)", (
     const { container } = bubble(message({ kind: "DOCUMENT", hasAttachment: true, body: null }));
     expect(screen.getByRole("link", { name: "Document" })).toBeTruthy();
     expect(container.querySelector("img, video")).toBeNull();
+  });
+});
+
+const row = (over: Partial<ConversationRowDTO> = {}): ConversationRowDTO => ({
+  id: "c1",
+  platform: "instagram",
+  kind: "COMMENT",
+  personName: "Ayesha Khan",
+  personHandle: "ayesha",
+  personPhone: null,
+  postRef: "p1",
+  lastMessageAt: NOW,
+  lastMessageKind: "TEXT",
+  preview: "Price?",
+  unread: false,
+  needsYou: false,
+  needsYouReason: null,
+  autoAnswered: false,
+  changeSeq: "1",
+  ...over,
+});
+const commentThread = (over: Partial<ThreadDTO["conversation"]> = {}, messages: MessageDTO[] = [message({ body: "Price?" })]) => ({
+  conversation: {
+    ...row(),
+    reply: { state: "open" as const, closesAt: null, freeEndedAt: null },
+    lastInboundAt: NOW,
+    actions: ["hide_comment", "unhide_comment", "private_reply"] as ThreadDTO["conversation"]["actions"],
+    privateReply: { sentAt: null, conversationId: null, closesAt: new Date(Date.now() + 86_400_000).toISOString() },
+    ...over,
+  },
+  messages,
+  older: null,
+  after: "1",
+  messagesAfter: "1",
+});
+const view = (initial: ReturnType<typeof commentThread>) =>
+  render(<ThreadView orgId="o1" memberId="u1" initial={initial} names={{}} share={null} requests={[]} header={<h1>Ayesha</h1>} />);
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("hiding a comment on Instagram (inbox-instagram ux journey 4)", () => {
+  it("a buyer's comment offers Hide on Instagram; once Instagram says done it greys with Unhide", async () => {
+    const hide = vi.spyOn(replyApiClient, "setCommentHidden").mockResolvedValue({ comment: { id: "m1", hidden: true } });
+    view(commentThread());
+    fireEvent.click(screen.getByRole("button", { name: "Hide on Instagram" }));
+    expect(hide).toHaveBeenCalledWith("o1", "c1", "m1", true);
+    await waitFor(() => expect(screen.getByText("Hidden on Instagram")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Unhide" })).toBeTruthy();
+  });
+
+  it("Unhide asks Instagram to show it again", async () => {
+    const unhide = vi.spyOn(replyApiClient, "setCommentHidden").mockResolvedValue({ comment: { id: "m1", hidden: false } });
+    view(commentThread({}, [message({ body: "Rude", hidden: true })]));
+    fireEvent.click(screen.getByRole("button", { name: "Unhide" }));
+    expect(unhide).toHaveBeenCalledWith("o1", "c1", "m1", false);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Hide on Instagram" })).toBeTruthy());
+  });
+
+  it("is offered only on a person's comment in a thread whose platform declares it", () => {
+    view(commentThread({ actions: [] }));
+    expect(screen.queryByRole("button", { name: "Hide on Instagram" })).toBeNull();
+  });
+
+  it("a DM has no Hide, and the shop's own reply has none either", () => {
+    view(commentThread({ kind: "DM", privateReply: null }, [message(), message({ id: "m2", direction: "OUT", author: "MEMBER", memberId: "u1", state: "SENT", body: "Hi" })]));
+    expect(screen.queryByRole("button", { name: "Hide on Instagram" })).toBeNull();
+  });
+});
+
+describe("answering a comment in public or by one DM (inbox-instagram ux journeys 2, 3)", () => {
+  it("Public reply is chosen first and says everyone can see it", () => {
+    view(commentThread());
+    expect(screen.getByRole("radio", { name: "Public reply" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("Everyone can see this reply")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Reply$/ })).toBeTruthy();
+  });
+
+  it("Private DM sends one DM, then the comment shows Answered by DM linking to it", async () => {
+    const send = vi.spyOn(replyApiClient, "privateReply").mockResolvedValue({
+      reply: { message: { id: "d1", state: "QUEUED", sendAfter: null } as never, conversationId: "dm1" },
+    });
+    view(commentThread());
+    fireEvent.click(screen.getByRole("radio", { name: "Private DM" }));
+    expect(screen.getByText("Sends one DM to @ayesha. Instagram allows one per comment.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Your DM" }), { target: { value: "Sent you the price" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Send DM/ }));
+    });
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0][2]).toMatchObject({ text: "Sent you the price" });
+    const link = await screen.findByRole("link", { name: /Answered by DM/ });
+    expect(link.getAttribute("href")).toBe("/org/o1/inbox/dm1");
+  });
+
+  it("once a DM went, Private DM explains instead of offering another", () => {
+    view(commentThread({ privateReply: { sentAt: NOW, conversationId: "dm1", closesAt: null } }));
+    fireEvent.click(screen.getByRole("radio", { name: "Private DM" }));
+    expect(screen.getByText("You've already sent a DM for this comment.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Your DM" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Answered by DM/ }).getAttribute("href")).toBe("/org/o1/inbox/dm1");
+  });
+
+  it("after seven days Private DM says private replies have closed", () => {
+    view(commentThread({ privateReply: { sentAt: null, conversationId: null, closesAt: new Date(Date.now() - 1000).toISOString() } }));
+    fireEvent.click(screen.getByRole("radio", { name: "Private DM" }));
+    expect(screen.getByText("Private replies close 7 days after a comment.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Your DM" })).toBeNull();
+  });
+
+  it("a thread whose platform has no private reply shows no switch", () => {
+    view(commentThread({ actions: [] }));
+    expect(screen.queryByRole("radio", { name: "Private DM" })).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ import { formatTime } from "@/lib/format";
 import { ROUTES } from "@server/shared/routes";
 import { INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE } from "@server/inbox/inbox.types";
 import type { InboxPlatform, MessageDTO } from "@server/inbox/inbox-view.types";
-import { KIND_NAME, PLATFORM_NAME, RETRYABLE_ERRORS, THREAD_COPY, notSentAction, notSentReason } from "./inbox-copy";
+import { COMMENT_COPY, KIND_NAME, PLATFORM_NAME, RETRYABLE_ERRORS, THREAD_COPY, notSentAction, notSentReason } from "./inbox-copy";
 import { inboxApiClient } from "./inboxApiClient";
 import { useHoldCountdown } from "./useHoldCountdown";
 import { VoiceNote } from "./voice-note";
@@ -142,6 +142,7 @@ export function MessageBubble({
   names,
   onUndo,
   onRetry,
+  hide,
 }: {
   orgId: string;
   platform: InboxPlatform;
@@ -149,6 +150,8 @@ export function MessageBubble({
   names: Record<string, string>;
   onUndo: (id: string) => void;
   onRetry: (id: string) => void;
+  /** Hide and Unhide on the platform, for a person's comment where the platform offers it (inbox-instagram D4). */
+  hide?: { busy: boolean; set: (id: string, hidden: boolean) => void };
 }) {
   const out = message.direction === MESSAGE_DIRECTION.OUT;
   const app = PLATFORM_NAME[platform];
@@ -162,6 +165,7 @@ export function MessageBubble({
           out ? "ml-10 bg-primary/10 text-foreground" : "mr-10 bg-muted text-foreground",
           message.state === MESSAGE_STATE.HELD && "opacity-50",
           pending && message.state !== MESSAGE_STATE.HELD && "opacity-60",
+          message.hidden && "opacity-50",
         )}
       >
         <Body orgId={orgId} platform={platform} message={message} app={app} />
@@ -175,6 +179,17 @@ export function MessageBubble({
             <span aria-hidden>·</span>
             <OutState orgId={orgId} message={message} app={app} onUndo={() => onUndo(message.id)} onRetry={() => onRetry(message.id)} />
           </>
+        )}
+        {hide && !out && message.hidden && (
+          <>
+            <span aria-hidden>·</span>
+            <span>{COMMENT_COPY.hidden(app)}</span>
+          </>
+        )}
+        {hide && !out && (
+          <Button variant="link" size="sm" className="px-2 font-semibold" pending={hide.busy} onClick={() => hide.set(message.id, !message.hidden)}>
+            {message.hidden ? COMMENT_COPY.unhide : hide.busy ? COMMENT_COPY.hiding : COMMENT_COPY.hide(app)}
+          </Button>
         )}
       </p>
     </li>

@@ -5,11 +5,14 @@ import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/shared/states/ErrorState";
-import { INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION } from "@server/inbox/inbox.types";
+import { CONVERSATION_ACTION } from "@server/channels/conversation-source.types";
+import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION } from "@server/inbox/inbox.types";
+import { REPLY_BOX } from "@server/inbox/inbox-view.types";
 import type { ShareableRequestDTO, SupportShareDTO } from "@server/inbox/inbox-privacy.types";
 import type { MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
+import { CommentReply } from "./comment-reply";
 import { DetailsSheet } from "./details-sheet";
-import { SHARE_COPY, THREAD_COPY } from "./inbox-copy";
+import { COMMENT_COPY, SHARE_COPY, THREAD_COPY } from "./inbox-copy";
 import { dayOf, personOf, untilOf } from "./inbox-format";
 import { MessageBubble } from "./message-bubble";
 import { ReplyBox } from "./reply-box";
@@ -19,6 +22,8 @@ import { useReplyBox } from "./useReplyBox";
 import { TemplatePicker } from "./template-picker";
 import { useTemplatePicker } from "./useTemplatePicker";
 import { useSupportShare } from "./useSupportShare";
+import { useCommentHidden } from "./useCommentHidden";
+import { usePrivateReply } from "./usePrivateReply";
 import { useThread } from "./useThread";
 
 interface ThreadViewProps {
@@ -90,6 +95,13 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, h
     }),
   );
 
+  const hiding = useCommentHidden(orgId, conversation.id, (id, hidden) => thread.patchLocal(id, { hidden }));
+  const dm = usePrivateReply(orgId, conversation.id);
+  const comment = conversation.kind === CONVERSATION_KIND.COMMENT;
+  const canHide = comment && conversation.actions.includes(CONVERSATION_ACTION.HIDE_COMMENT);
+  const live = conversation.reply.state !== REPLY_BOX.DISCONNECTED && conversation.reply.state !== REPLY_BOX.NOT_READY;
+  const privately = comment && live && conversation.privateReply && conversation.actions.includes(CONVERSATION_ACTION.PRIVATE_REPLY) ? conversation.privateReply : null;
+
   useChangeFeed(orgId, { after: initial.after, conversationId: conversation.id, messagesAfter: initial.messagesAfter }, thread.applyChanges);
 
   // Newest at the foot, scrolled there; an older page loading above keeps its place.
@@ -141,6 +153,7 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, h
                 names={names}
                 onUndo={(id) => void reply.undo.mutate(id).catch(() => undefined)}
                 onRetry={(id) => void reply.retry.mutate(id).catch(() => undefined)}
+                hide={canHide ? { busy: hiding.busy === message.id, set: hiding.set } : undefined}
               />
             </Fragment>
           );
@@ -152,7 +165,18 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, h
       <div ref={foot} />
 
       <div className="sticky bottom-tabbar z-10 bg-background pb-2 md:bottom-0">
-        <ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} templates={<TemplatePicker orgId={orgId} picker={templates} />} />
+        {privately ? (
+          <CommentReply
+            orgId={orgId}
+            platform={conversation.platform}
+            who={conversation.personHandle ? `@${conversation.personHandle}` : personOf(conversation)}
+            state={privately}
+            dm={dm}
+            publicBox={<ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} sendLabel={COMMENT_COPY.reply} />}
+          />
+        ) : (
+          <ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} templates={<TemplatePicker orgId={orgId} picker={templates} />} />
+        )}
       </div>
     </div>
   );
