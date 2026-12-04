@@ -34,6 +34,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/audience/lists/[id]/members": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/audience/imports": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/audience/imports/preview": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/audience/first-offer": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/campaigns": { feature: FEATURE.SOCIAL_SELLING },
   "PATCH /api/org/[orgId]/campaigns/[id]": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/campaigns/[id]/review": { feature: FEATURE.SOCIAL_SELLING },
@@ -263,6 +264,10 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "campaigns.run": {
     feature: FEATURE.SOCIAL_SELLING,
     how: "Queued only by a campaign's send, schedule or a late one's Send now, behind a Social selling route (whatsapp-campaigns D3, Q13); each send it makes goes through the port.",
+  },
+  "audience.first-offer": {
+    feature: FEATURE.SOCIAL_SELLING,
+    how: "Queued only by Send first offer behind a Social selling route, and by itself for the next morning (audience D5); each send it makes goes through the port.",
   },
   "campaigns.wa-send": {
     core: "Takes a send the port already admitted (consent, how-often, spend) to Meta, as inbox.send finishes a reply already pressed; a shop's connection is checked at the call, and settling what Meta charged must happen whatever the plan.",

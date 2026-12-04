@@ -161,6 +161,16 @@ export const audienceService = {
     return contactRepository.claimFirstOffer(orgId, contactId, new Date(), tx);
   },
 
+  /** Gives a claim back in the release's transaction when its held first offer is skipped there (Q34). */
+  async unclaimFirstOffer(orgId: string, contactId: string, tx?: Prisma.TransactionClient): Promise<void> {
+    await contactRepository.unclaimFirstOffer(orgId, contactId, tx);
+  },
+
+  /** Whether a claimed first offer may still go, when a send held at the spending limit is released (Q33). */
+  async holdsFirstOffer(orgId: string, contactId: string, tx?: Prisma.TransactionClient): Promise<boolean> {
+    return contactRepository.holdsFirstOffer(orgId, contactId, tx);
+  },
+
   /**
    * A person's deletion request (D6, Q10): their contact at every shop goes, with its consents and
    * history, and a stop marker per sender that held them is left, so no upload re-adds them. Idempotent.

@@ -11,12 +11,15 @@ The campaigns shapes other domains call. Rules, the error envelope and paginatio
 The WhatsApp send port (`server/campaigns/campaigns.types.ts`, D1, Q12).
 **`whatsAppSendService.deliverByWhatsApp(input)`** takes **`DeliverByWhatsAppInput`** (`orgId`, `contactId`,
 `template`: `{ name, language }` with `language` one of `TEMPLATE_LANGUAGE`, `values`: the template's blanks as a
-JSON object, `purpose`: one of `SEND_PURPOSE` (MARKETING, UTILITY), `sourceRef`, `idempotencyKey`) and answers
+JSON object, `purpose`: one of `SEND_PURPOSE` (MARKETING, UTILITY, FIRST_OFFER), `sourceRef`, `idempotencyKey`,
+optional `quickReplies`: payloads for the template's quick-reply buttons by index, kept on the row and sent with it) and answers
 **`DeliverAnswer`**: `{ outcome: SENT_QUEUED, sendId, estimatePaise }`, `{ outcome: SKIPPED, sendId, reason }` with
-`reason` one of `SKIP_REASON` (NOT_OPTED_IN, STOPPED, NO_CHANNEL, HOW_OFTEN, NO_TEMPLATE, FELL_TO_EMAIL), or `{ outcome: HELD, sendId, reason,
+`reason` one of `SKIP_REASON` (NOT_OPTED_IN, STOPPED, NO_CHANNEL, HOW_OFTEN, NO_TEMPLATE, FELL_TO_EMAIL, ALREADY_OFFERED), or `{ outcome: HELD, sendId, reason,
 tellShop }` with `reason` one of `HELD_REASON` (LIMIT, LIMIT_NOT_SET); `tellShop` is true on the month's first hold at
 the limit. A repeated `idempotencyKey` for the shop answers the first call's outcome. A UTILITY send skips the
-how-often rule only. The send goes in the shop's approved, unarchived template of that `name`: the buyer's language,
+how-often rule only. A FIRST_OFFER send (audience Q33) asks no consent: after the template and how-often it takes the
+contact's once-ever `claimFirstOffer` in the transaction (a release from Send held asks `holdsFirstOffer`), skipped
+`ALREADY_OFFERED`, or `STOPPED` for a stopped contact, when it cannot; otherwise it is marketing (touch, spend). The send goes in the shop's approved, unarchived template of that `name`: the buyer's language,
 else `template.language`, else English (R7); none is SKIPPED `NO_TEMPLATE`. It is priced and reserved at that
 template's `category` as Meta last said, not at `purpose` (Q14). **`whatsAppCounts(orgId, contactId)`** answers **`TouchCounts`** (`today`, `week`): marketing
 touches in the IST day and the IST week from Monday, across channels.

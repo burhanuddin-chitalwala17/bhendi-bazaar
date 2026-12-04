@@ -24,6 +24,8 @@ STOP. A shop's id on another shop's contact is 404. **`history(orgId, contactId,
 `firstOfferAt` (D5, Q11): only the shop's own contact with no WhatsApp answer for that shop. The first offer's buttons
 carry **`firstOfferPayload(answer, contactId)`** (`FO_YES:<id>`, `FO_STOP:<id>`, `FIRST_OFFER_ANSWER`), read back by
 **`parseFirstOfferPayload`**, which answers `null` for anything else (`server/audience/first-offer.ts`).
+**`holdsFirstOffer(orgId, contactId, tx?)`** answers whether a claim taken still stands (`firstOfferAt` set, no WhatsApp
+answer since): campaigns asks it when Send held releases a first offer (audience Q33).
 **`forgetPerson(PersonRef)`** (`phoneE164` and/or `bsuid`) deletes the person's contact at every shop with its
 consents and history, leaves a stop marker per sender that held them on each channel, and answers **`ForgetResult`**
 (`contacts`, `markers`); idempotent. **`forgottenAmong(sender, phonesE164)`** answers the subset a deletion request
@@ -80,6 +82,19 @@ bulk `parseSheet`) and an optional `columns` **`ColumnMatch`** (`audience-import
 **`start`** keeps the valid rows on a **`ContactImport`** and enqueues **`audience.import-contacts`**, which adds them
 500 at a time as Not yet contacts (source `UPLOAD`), skipping anyone forgotten, never touching consent.
 **`forOrg(orgId)`** answers **`ContactImportDTO[]`** for "From file".
+
+**First offer** (unit 5; `first-offer.types.ts`, `firstOfferService` in `first-offer.service.ts`; D5, A6, Q33, Q34).
+`POST /api/org/[orgId]/audience/first-offer` takes `{ productId, count }` (`audience-first-offer.schema.ts`) and answers
+201 **`FirstOfferRunDTO`** (`id`, `state` RUNNING|DONE, `total`, `sent`, `yes`, `stop`, `noAnswer`); 409 when WhatsApp
+is not connected, the limit step is unanswered, the `bb_first_offer` starter is not approved, no one is left, more
+qualify than `count`, or a run is going; 404 for a product not the shop's or not on sale. **`view(orgId)`** answers
+**`FirstOfferDTO`** (`eligible`, the latest `run`, `connected`, `blocked` one of `FIRST_OFFER_BLOCK`, `pricePaise`,
+`estimatePaise`, `usedPaise`, `limitPaise`, `doneBy`, `products`, `preview`). The run's job **`audience.first-offer
+{ orgId, runId }`** sends up to `FIRST_OFFER_PER_DAY` (100) an IST day through `deliverByWhatsApp` (purpose
+`FIRST_OFFER`, `sourceRef` `first-offer:<runId>`, key `first-offer:<runId>:<contactId>:<IST day>`, quick replies
+`FO_YES:<id>`, `FO_STOP:<id>`), never past `total`, then re-enqueues itself for the next IST morning; a lost
+connection or template ends it. **`holdsFirstOffer`** and **`unclaimFirstOffer(orgId, contactId, tx?)`** serve the
+port's release of a held first offer.
 
 **Back-in-stock requests** (product-answers unit 2, D5, Q3). **`audienceService.recordBackInStockRequest(BackInStockRequestInput)`**
 (`consent.types.ts`: `{ orgId, productId, platform, personKey, evidence: { messageId, at } }`) keeps one

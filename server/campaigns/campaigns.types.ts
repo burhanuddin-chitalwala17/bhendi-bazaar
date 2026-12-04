@@ -6,6 +6,11 @@ export const SEND_PURPOSE = {
   MARKETING: "MARKETING",
   /** An order update: skips the how-often rule, never consent or spend (R1, parent Q40). */
   UTILITY: "UTILITY",
+  /**
+   * A shop's one first offer to a Not yet contact (audience Q33): admitted on its once-ever claim in place of
+   * consent, and otherwise marketing (how-often, a touch, spend at the template's category).
+   */
+  FIRST_OFFER: "FIRST_OFFER",
 } as const;
 export type SendPurpose = (typeof SEND_PURPOSE)[keyof typeof SEND_PURPOSE];
 
@@ -28,6 +33,9 @@ export const ORDER_UPDATE_SOURCE = "order-update:";
 
 /** The starter an order update goes in (order-updates R2, whatsapp-sending Q26). */
 export const ORDER_UPDATE_TEMPLATE = "bb_order_update";
+
+/** The starter a first offer goes in (audience D5): its two quick replies are Yes and Stop, in that order. */
+export const FIRST_OFFER_TEMPLATE = "bb_first_offer";
 
 /** This IST month's order updates on WhatsApp (order-updates R1): sends Meta took, and what Meta has charged so far. */
 export interface OrderUpdateMonthDTO {
@@ -62,6 +70,8 @@ export const SKIP_REASON = {
   NO_TEMPLATE: "NO_TEMPLATE",
   /** Held at the spending limit, then withdrawn because the message went by email instead (hub-marketing D1, Q3). */
   FELL_TO_EMAIL: "FELL_TO_EMAIL",
+  /** A first offer to someone who already had theirs, or has answered the shop on WhatsApp (audience Q33). */
+  ALREADY_OFFERED: "ALREADY_OFFERED",
 } as const;
 export type SkipReason = (typeof SKIP_REASON)[keyof typeof SKIP_REASON];
 export const isSkipReason = (v: string | null): v is SkipReason => Object.values(SKIP_REASON).some((r) => r === v);
@@ -213,6 +223,8 @@ export interface DeliverByWhatsAppInput {
   sourceRef: string;
   /** The caller's key: a repeat answers the first call's outcome and writes nothing. */
   idempotencyKey: string;
+  /** Payloads for the template's quick-reply buttons, in order; each comes back on the tap (audience Q33). */
+  quickReplies?: string[];
 }
 
 export type DeliverAnswer =

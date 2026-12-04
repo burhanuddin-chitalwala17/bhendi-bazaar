@@ -42,7 +42,7 @@ connect-whatsapp U2 · consent-core U2 · inbox-core U5 · inbox-instagram U2 ·
 ai-images/social-posts U2 · whatsapp-status-kit U1 · order-updates U1. Each unit's `after …` mark in its TRD's
 Delivery list is the source of truth; recompute after every unit lands.
 
-## Pending (52 units)
+## Pending (53 units)
 
 | Unit | Delivery | After |
 |---|---|---|
@@ -61,6 +61,7 @@ Delivery list is the source of truth; recompute after every unit lands.
 | audience U2 | Checkout box and store button (behaviour) | after consent-core U2 |
 | audience U3 | Lists (filter and picked) | after U1 |
 | audience U4 | Files and first offer | after U1, consent-core U3 and whatsapp-sending U3 |
+| audience U5 | First offer and Grow card | after U4 |
 | comment-automations U1 | Model, matcher, sink, claim and send (behaviour) | after inbox-instagram U2, inbox-core U3, checkout-links U1 and post-composer U1 |
 | comment-automations U2 | Default-on hook, activity, pause | after U1 and post-composer U2 |
 | comment-automations U3 | Composer panel and shop-wide rule UI | after U2, post-composer U4 and enquiry-autoreplies U3 |

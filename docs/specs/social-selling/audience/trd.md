@@ -82,6 +82,7 @@ productId, startedAt, sentToday, dayStartedAt, state)`; order columns `offersCon
 2. **after consent-core U2 (the inbound YES opts in; `recordOptIn` from U1)** — Checkout box and store button (behaviour).
 3. **after U1** — Lists (filter and picked).
 4. **after U1, consent-core U3 (the first-offer claim) and whatsapp-sending U3 (`deliverByWhatsApp` and the first-offer template)** — Files and first offer.
+5. **after U4** — First offer and Grow card (Q33, Q34): the port's FIRST_OFFER purpose and quick-reply payloads, `FirstOfferRun`, the 100-a-day job, cost line, counts.
 
 ## Open questions
 None.

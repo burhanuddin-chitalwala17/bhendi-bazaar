@@ -18,6 +18,21 @@ import {
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
+/**
+ * Who a first offer goes to (consent-core Q11, audience Q34): a phone or file contact never offered one, with no
+ * WhatsApp answer to the shop, still on the phone, and reachable there.
+ */
+function firstOfferWhere(orgId: string): Prisma.ContactWhereInput {
+  return {
+    orgId,
+    firstOfferAt: null,
+    removedFromPhoneAt: null,
+    source: { in: [CONTACT_SOURCE.PHONE_SYNC, CONTACT_SOURCE.UPLOAD] },
+    OR: [{ phoneE164: { not: null } }, { bsuid: { not: null } }],
+    consents: { none: { sender: orgId, channel: CONSENT_CHANNEL.WHATSAPP } },
+  };
+}
+
 /** A shop's contacts under one chip and search (audience R1): its own consents only, as sender. */
 export function audienceWhere(orgId: string, chip: AudienceChip, q?: string): Prisma.ContactWhereInput {
   const mine = { sender: orgId };
@@ -169,9 +184,48 @@ export const contactRepository = {
     // One statement: Postgres re-checks "firstOfferAt" IS NULL on the locked row, so of racing claims one wins.
     const count = await db.$executeRaw`
       UPDATE "Contact" SET "firstOfferAt" = ${at}
-      WHERE "id" = ${contactId} AND "orgId" = ${orgId} AND "firstOfferAt" IS NULL
+      WHERE "id" = ${contactId} AND "orgId" = ${orgId} AND "firstOfferAt" IS NULL AND "removedFromPhoneAt" IS NULL
+        AND ("phoneE164" IS NOT NULL OR "bsuid" IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM "Consent" c WHERE c."contactId" = "Contact"."id" AND c."sender" = ${orgId} AND c."channel" = ${CONSENT_CHANNEL.WHATSAPP})`;
     return count === 1;
+  },
+
+  /** Gives a claim back when its held send was skipped on release, so the contact is offered later (Q34). */
+  async unclaimFirstOffer(orgId: string, contactId: string, db: Db = prisma): Promise<void> {
+    await db.contact.updateMany({ where: { id: contactId, orgId, firstOfferAt: { not: null } }, data: { firstOfferAt: null } });
+  },
+
+  /** Whether a first offer's claim still stands for a release from the spending limit (Q33): taken, and no WhatsApp answer since. */
+  async holdsFirstOffer(orgId: string, contactId: string, db: Db = prisma): Promise<boolean> {
+    const count = await db.contact.count({
+      where: { id: contactId, orgId, firstOfferAt: { not: null }, consents: { none: { sender: orgId, channel: CONSENT_CHANNEL.WHATSAPP } } },
+    });
+    return count === 1;
+  },
+
+  /** The shop's phone and file contacts a first offer may still go to, by id after `afterId` (D5, consent-core Q11). */
+  async firstOfferCandidates(orgId: string, afterId: string | null, take: number, db: Db = prisma): Promise<{ id: string; name: string | null }[]> {
+    return db.contact.findMany({
+      where: { ...firstOfferWhere(orgId), ...(afterId ? { id: { gt: afterId } } : {}) },
+      orderBy: { id: "asc" },
+      take,
+      select: { id: true, name: true },
+    });
+  },
+
+  async countFirstOfferCandidates(orgId: string, db: Db = prisma): Promise<number> {
+    return db.contact.count({ where: firstOfferWhere(orgId) });
+  },
+
+  /**
+   * The contacts claimed since `from` (each claim commits with its send row, so these are the sends), and how many
+   * of them are now opted in and stopped on WhatsApp (A6).
+   */
+  async firstOfferAnswers(orgId: string, from: Date, db: Db = prisma): Promise<{ claimed: number; yes: number; stop: number }> {
+    const claimed = { orgId, firstOfferAt: { gte: from } };
+    const answered = (state: ConsentState) => db.contact.count({ where: { ...claimed, consents: { some: { sender: orgId, channel: CONSENT_CHANNEL.WHATSAPP, state } } } });
+    const [all, yes, stop] = await Promise.all([db.contact.count({ where: claimed }), answered(CONSENT_STATE.OPTED_IN), answered(CONSENT_STATE.STOPPED)]);
+    return { claimed: all, yes, stop };
   },
 
   /** Every shop's contact for one person, by phone or business-scoped id (D6). */

@@ -103,6 +103,7 @@ async function send(row: WhatsAppSendJobRow, now: Date): Promise<void> {
     name: row.templateName,
     language: LANGUAGE_CODE[row.language as TemplateLanguage] ?? "en",
     values: namedValues(row.values),
+    quickReplies: row.quickReplies,
     callbackRef: row.id,
   });
   switch (outcome.outcome) {

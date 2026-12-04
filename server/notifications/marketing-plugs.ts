@@ -32,6 +32,8 @@ const WHATSAPP_SKIP: Record<SkipReason, PlugOutcome> = {
   [SKIP_REASON.HOW_OFTEN]: skip(MARKETING_SKIP.OVER_LIMIT),
   // No approved template to say it in: email can still carry it.
   [SKIP_REASON.NO_TEMPLATE]: skip(MARKETING_SKIP.NO_CHANNEL, DELIVERY_CHANNEL.EMAIL),
+  // Only a first offer is skipped so (audience Q33), and the hub sends none; kept so the table stays total.
+  [SKIP_REASON.ALREADY_OFFERED]: skip(MARKETING_SKIP.NOT_OPTED_IN, DELIVERY_CHANNEL.EMAIL),
 };
 const HELD_SKIP: Record<HeldReason, MarketingSkip> = {
   [HELD_REASON.LIMIT]: MARKETING_SKIP.SPEND_LIMIT,
@@ -44,6 +46,7 @@ const EMAIL_SKIP: Record<SkipReason, PlugOutcome> = {
   [SKIP_REASON.FELL_TO_EMAIL]: skip(MARKETING_SKIP.SPEND_LIMIT),
   [SKIP_REASON.HOW_OFTEN]: skip(MARKETING_SKIP.OVER_LIMIT),
   [SKIP_REASON.NO_TEMPLATE]: skip(MARKETING_SKIP.NO_CHANNEL),
+  [SKIP_REASON.ALREADY_OFFERED]: skip(MARKETING_SKIP.NOT_OPTED_IN),
 };
 
 const renderMarketing = (event: MarketingEvent, contactId: string) =>

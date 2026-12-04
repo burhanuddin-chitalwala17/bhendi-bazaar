@@ -18,7 +18,8 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 
 ## Rules
 - **Every send goes through `whatsAppSendService.deliverByWhatsApp`** (D1). Consent, how-often and spend are
-  checked in one transaction; a utility send skips only how-often.
+  checked in one transaction; a utility send skips only how-often. A first offer (audience Q34) takes its once-ever claim
+  in place of consent, after the template and how-often, so a skip leaves it unclaimed; Send held asks the claim still holds.
 - **How-often counts under the buyer's advisory lock** (`marketing-touch.repository.ts`), and a touch is written
   only by a queued marketing send or an admitted marketing email (hub-marketing D2), so no race passes the rule.
 - **Spend is reserved by one conditional statement** (`messaging-spend.repository.ts`): two senders at the limit

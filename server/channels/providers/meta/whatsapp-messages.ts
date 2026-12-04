@@ -17,6 +17,8 @@ export interface TemplateMessage {
   language: string;
   /** The template's named blanks, in the template's order. */
   values: ReadonlyArray<{ name: string; text: string }>;
+  /** Payloads for the template's quick-reply buttons, by index: a tap carries its payload back. */
+  quickReplies?: ReadonlyArray<string>;
   /** Our row id: Meta echoes it on every status (ADR-0090). */
   callbackRef: string;
 }
@@ -24,6 +26,13 @@ export interface TemplateMessage {
 /** The body Meta's `/messages` takes for one template message. */
 export function templateBody(message: TemplateMessage): Record<string, unknown> {
   const recipient = "phone" in message.to ? { to: message.to.phone } : { recipient: message.to.bsuid };
+  const components: Array<Record<string, unknown>> = [];
+  if (message.values.length > 0) {
+    components.push({ type: "body", parameters: message.values.map((v) => ({ type: "text", parameter_name: v.name, text: v.text })) });
+  }
+  (message.quickReplies ?? []).forEach((payload, index) =>
+    components.push({ type: "button", sub_type: "quick_reply", index: String(index), parameters: [{ type: "payload", payload }] }),
+  );
   return {
     messaging_product: "whatsapp",
     recipient_type: "individual",
@@ -33,9 +42,7 @@ export function templateBody(message: TemplateMessage): Record<string, unknown> 
     template: {
       name: message.name,
       language: { code: message.language },
-      ...(message.values.length > 0
-        ? { components: [{ type: "body", parameters: message.values.map((v) => ({ type: "text", parameter_name: v.name, text: v.text })) }] }
-        : {}),
+      ...(components.length > 0 ? { components } : {}),
     },
   };
 }

@@ -890,6 +890,7 @@ model Org {
   contacts           Contact[]
   contactLists       ContactList[]
   contactImports     ContactImport[]
+  firstOfferRuns     FirstOfferRun[]
   posts              Post[]
   conversations      Conversation[]
   checkoutLinks      CheckoutLink[]
@@ -3096,6 +3097,31 @@ model ContactImport {
   @@index([orgId, createdAt])
 }
 
+/// A shop's first offer to its Not yet contacts (audience D5, R8, Q20, Q34): up to 100 a day, each contact once ever.
+/// One RUNNING run per shop (a partial unique index in the migration).
+model FirstOfferRun {
+  id          String    @id @default(cuid())
+  orgId       String
+  org         Org       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// The product the offer names, and its name as sent.
+  productId   String
+  productName String
+  /// `FIRST_OFFER_STATE`: RUNNING, DONE.
+  state       String    @default("RUNNING")
+  /// How many the shop confirmed at Send; the run never sends past it.
+  total       Int
+  /// Sends the port queued for this run.
+  sent        Int       @default(0)
+  /// The IST day `sentToday` counts, "YYYY-MM-DD".
+  day         String
+  sentToday   Int       @default(0)
+  startedById String
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([orgId, startedAt])
+}
+
 /// Who a file named, for a list's "From file" condition (audience Q17, Q30).
 model ContactImportMember {
   importId  String
@@ -4020,6 +4046,8 @@ model WhatsAppSend {
   purpose           String
   sourceRef         String
   idempotencyKey    String
+  /// Payloads for the template's quick-reply buttons, in order (a first offer's `FO_YES:<contact>`, audience Q33).
+  quickReplies      String[]  @default([])
   /// `WA_SEND_STATE`; pinned by a CHECK in the migration.
   state             String
   /// `SKIP_REASON` or `HELD_REASON`, by state.

@@ -67,6 +67,13 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "Reads the shop's file with catalog's bulk `parseSheet` (the one hardened sheet reader, bulk-catalog-upload Q1) and hands audience " +
       "plain rows; subscriptions is the route's Social selling lock. Audience itself imports no catalog code (audience D3).",
   },
+  "server/audience/first-offer.service.ts": {
+    domains: ["campaigns", "catalog", "channels"],
+    why:
+      "A shop's first offer (audience D5, Q33): every send goes through campaigns' one door and is priced by its " +
+      "template and spend; the offer names one of the shop's products and its name (catalog), and a run waits while " +
+      "WhatsApp is not connected (channels' readiness). Each is one public read; who is offered and when stays here.",
+  },
   "server/notifications/audience-rules.ts": {
     domains: ["audience", "bidding", "identity", "wishlist"],
     why:

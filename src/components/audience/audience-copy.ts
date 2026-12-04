@@ -1,6 +1,7 @@
-import { formatCount } from "@/lib/format";
+import { formatCount, formatCurrency, formatDate } from "@/lib/format";
 import { CONSENT_SOURCE, CONTACT_SOURCE, type ConsentSource, type ConsentState, type ContactSource } from "@server/audience/consent.types";
 import { CONSENT_STATE } from "@server/audience/consent.types";
+import type { FirstOfferBlock } from "@server/audience/first-offer.types";
 import { AUDIENCE_CHIP, PHONE_CONTACTS, type AudienceChip, type PhoneContactsDTO } from "@server/audience/audience-view.types";
 
 /** The Customers page's words (social-selling/audience ux.md copy deck; consent-core ux.md vocabulary). */
@@ -144,4 +145,46 @@ export const IMPORT_COPY = {
   added: (n: number) => `${formatCount(n)} added. Send them a first offer to ask if they'd like your offers.`,
   addFailed: "We couldn't add these contacts. Try again.",
   cancel: "Cancel",
+} as const;
+
+/** "about ₹268": a whole-rupee estimate, rounded up in paise so it never reads lower than the charge. */
+const aboutRupees = (paise: number) => formatCurrency(paise + ((100 - (paise % 100)) % 100));
+const weekday = (day: string) => formatDate(`${day}T12:00:00+05:30`, { weekday: "short" });
+
+/** The Grow card and the first offer (ux.md journeys 2, 7, 8; audience Q34 for the words building added). */
+export const GROW_COPY = {
+  title: "Grow your list",
+  dismiss: "Hide",
+  checkout: "Buyers can tick a box at checkout (on for every shop)",
+  storeButtonOn: "Get offers on WhatsApp shows on your shop page · On",
+  storeButtonOff: "Get offers on WhatsApp shows on your shop page once WhatsApp is connected",
+  offerTo: (n: number) => `Send a first offer to your ${formatCount(n)} phone contacts`,
+  newContacts: (n: number) => `${formatCount(n)} new contacts`,
+  send: "Send first offer",
+  allHad: "Your phone contacts have had their first offer.",
+  progress: (sent: number, total: number, yes: number, stop: number) =>
+    `First offer · ${formatCount(sent)} of ${formatCount(total)} sent · ${formatCount(yes)} said yes · ${formatCount(stop)} said stop`,
+  done: (yes: number, stop: number, noAnswer: number) =>
+    `First offer · ${formatCount(yes)} said yes · ${formatCount(stop)} said stop · ${formatCount(noAnswer)} no answer`,
+} as const;
+
+export const FIRST_OFFER_UI_COPY = {
+  title: "Send first offer",
+  close: "Close",
+  product: "Product",
+  previewLabel: "What they'll see",
+  once: "Each contact gets this once. Those who tap Yes join your list; no answer means we won't message them again.",
+  cost: (n: number, pricePaise: number, estimatePaise: number) => `${formatCount(n)} × about ${formatCurrency(pricePaise)} · about ${aboutRupees(estimatePaise)}`,
+  month: (usedPaise: number, limitPaise: number) => `${formatCurrency(usedPaise)} of ${formatCurrency(limitPaise)} used this month`,
+  pace: (doneBy: string) => `Up to 100 a day, so WhatsApp keeps your number's quality high · done by ${weekday(doneBy)}`,
+  sendTo: (n: number, estimatePaise: number) => `Send to ${formatCount(n)} · about ${aboutRupees(estimatePaise)}`,
+  starting: "Starting…",
+  started: "Your first offer is going out.",
+  blocked: {
+    NOT_CONNECTED: "Connect WhatsApp to send a first offer.",
+    LIMIT_NOT_SET: "Set a monthly spending limit before your first offer.",
+    NO_TEMPLATE: "Your first-offer message is still with WhatsApp for review.",
+    NO_PRODUCT: "Add a product first: the offer names one.",
+  } satisfies Record<FirstOfferBlock, string>,
+  fix: { NOT_CONNECTED: "Connect WhatsApp", LIMIT_NOT_SET: "Set a limit", NO_TEMPLATE: "See templates", NO_PRODUCT: "Add a product" } satisfies Record<FirstOfferBlock, string>,
 } as const;

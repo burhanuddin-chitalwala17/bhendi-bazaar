@@ -22,6 +22,7 @@ const SELECT = {
 const JOB = {
   ...SELECT,
   values: true,
+  quickReplies: true,
   attempts: true,
   spendMonth: true,
   settledAt: true,
@@ -102,6 +103,7 @@ export const whatsAppSendRepository = {
       purpose: string;
       sourceRef: string;
       idempotencyKey: string;
+      quickReplies: string[];
     } & Admitted,
   ): Promise<WhatsAppSendRow> {
     return tx.whatsAppSend.create({ data: send, select: SELECT });

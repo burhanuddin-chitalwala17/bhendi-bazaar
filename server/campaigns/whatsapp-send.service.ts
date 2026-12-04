@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { audienceService } from "@server/audience/audience.service";
-import { CONSENT_CHANNEL } from "@server/audience/consent.types";
+import { CONSENT_CHANNEL, MAY_REASON } from "@server/audience/consent.types";
 import { recordAdminAction } from "@server/shared/audit/audit.service";
 import { isUniqueViolation } from "@server/shared/constraint";
 import { NotFoundError } from "@server/shared/domain-error";
@@ -42,30 +42,54 @@ type Admission = Admitted & { tellShop: boolean };
 const skipped = (reason: SkipReason, language: string): Admission => ({ state: WA_SEND_STATE.SKIPPED, reason, estimatePaise: 0, spendMonth: null, language, tellShop: false });
 const held = (reason: HeldReason, language: string, tellShop = false): Admission => ({ state: WA_SEND_STATE.HELD, reason, estimatePaise: 0, spendMonth: null, language, tellShop });
 
+/** Why a first offer was not admitted: a STOP is said as such, anything else is an offer already had or answered. */
+async function firstOfferRefusal(tx: Prisma.TransactionClient, orgId: string, contactId: string): Promise<SkipReason> {
+  const may = await audienceService.may(orgId, contactId, CONSENT_CHANNEL.WHATSAPP, tx);
+  return !may.yes && may.reason === MAY_REASON.STOPPED ? SKIP_REASON.STOPPED : SKIP_REASON.ALREADY_OFFERED;
+}
+
 /**
  * D1's checks, in one transaction: consent, then the shop's approved template in the buyer's language
  * (R7), then the how-often rule for marketing under the buyer's lock, then the spend reservation at the
- * template's category (Q14). Only a queued marketing send writes a touch.
+ * template's category (Q14). Only a queued marketing send writes a touch. A first offer (audience Q33)
+ * takes its once-ever claim in place of consent, after the template and how-often, so a skip there leaves
+ * the contact unclaimed; a release (`released`) asks that the claim is still held instead.
  */
 async function admit(
   tx: Prisma.TransactionClient,
-  send: { orgId: string; contactId: string; purpose: SendPurpose; sourceRef: string; templateName: string; language: string },
+  send: { orgId: string; contactId: string; purpose: SendPurpose; sourceRef: string; templateName: string; language: string; released?: boolean },
   now: Date,
 ): Promise<Admission> {
-  const may = await audienceService.may(send.orgId, send.contactId, CONSENT_CHANNEL.WHATSAPP, tx);
-  if (!may.yes) return skipped(SKIP_FOR_MAY[may.reason], send.language);
+  const firstOffer = send.purpose === SEND_PURPOSE.FIRST_OFFER;
+  if (!firstOffer) {
+    const may = await audienceService.may(send.orgId, send.contactId, CONSENT_CHANNEL.WHATSAPP, tx);
+    if (!may.yes) return skipped(SKIP_FOR_MAY[may.reason], send.language);
+  }
+
+  // A held first offer skipped on release gives its claim back, so the contact's one offer is not spent on nothing.
+  const skipBeforeClaim = async (reason: SkipReason, language: string): Promise<Admission> => {
+    if (firstOffer && send.released) await audienceService.unclaimFirstOffer(send.orgId, send.contactId, tx);
+    return skipped(reason, language);
+  };
 
   const buyer = await audienceService.languageOf(send.orgId, send.contactId, tx);
   const template = await whatsAppTemplateService.approvedFor(send.orgId, send.templateName, [buyer, send.language], tx);
-  if (!template) return skipped(SKIP_REASON.NO_TEMPLATE, send.language);
+  if (!template) return skipBeforeClaim(SKIP_REASON.NO_TEMPLATE, send.language);
   const { language } = template;
 
   const settings = await messagingSettingsService.get(send.orgId, tx);
-  const marketing = send.purpose === SEND_PURPOSE.MARKETING;
+  const marketing = send.purpose !== SEND_PURPOSE.UTILITY;
   if (marketing) {
     await marketingTouchRepository.lock(tx, send.orgId, send.contactId);
     const counts = await marketingTouchRepository.counts(send.orgId, send.contactId, istWindowStarts(now), tx);
-    if (!withinHowOften(counts, settings)) return skipped(SKIP_REASON.HOW_OFTEN, language);
+    if (!withinHowOften(counts, settings)) return skipBeforeClaim(SKIP_REASON.HOW_OFTEN, language);
+  }
+
+  if (firstOffer) {
+    const claimed = send.released
+      ? await audienceService.holdsFirstOffer(send.orgId, send.contactId, tx)
+      : await audienceService.claimFirstOffer(send.orgId, send.contactId, tx);
+    if (!claimed) return skipped(await firstOfferRefusal(tx, send.orgId, send.contactId), language);
   }
 
   if (!settings.limitSet) return held(HELD_REASON.LIMIT_NOT_SET, language);
@@ -120,6 +144,7 @@ export const whatsAppSendService = {
           purpose: input.purpose,
           sourceRef: input.sourceRef,
           idempotencyKey: input.idempotencyKey,
+          quickReplies: input.quickReplies ?? [],
           ...admitted,
         });
         if (row.state === WA_SEND_STATE.QUEUED) await enqueue(tx, waSendSpec, { orgId: row.orgId, sendId: row.id });
@@ -165,7 +190,7 @@ export const whatsAppSendService = {
       for (const row of batch) {
         try {
           const state = await prisma.$transaction(async (tx) => {
-            const { tellShop: _ignored, ...next } = await admit(tx, { ...row, purpose: row.purpose as SendPurpose }, now);
+            const { tellShop: _ignored, ...next } = await admit(tx, { ...row, purpose: row.purpose as SendPurpose, released: true }, now);
             if (next.state === WA_SEND_STATE.HELD) throw new Rollback(true);
             if (!(await whatsAppSendRepository.release(tx, row.id, next))) throw new Rollback(false);
             if (next.state === WA_SEND_STATE.QUEUED) await enqueue(tx, waSendSpec, { orgId: row.orgId, sendId: row.id });

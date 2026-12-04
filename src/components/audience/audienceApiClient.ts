@@ -1,4 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
+import type { StartFirstOfferBody } from "@/lib/validation/schemas/audience-first-offer.schema";
+import type { FirstOfferRunDTO } from "@server/audience/first-offer.types";
 import type { CreateListInput } from "@/lib/validation/schemas/audience-list.schema";
 import type { ColumnMatch, ImportPreviewDTO } from "@server/audience/contact-import.types";
 import type { ListFilter, ListSelection } from "@server/audience/contact-list.types";
@@ -37,5 +39,12 @@ export const importsApiClient = {
   },
   start(orgId: string, file: File, columns: ColumnMatch) {
     return apiRequest<{ import: { id: string; valid: number } }>(`/api/org/${orgId}/audience/imports`, { method: "POST", body: importForm(file, columns) });
+  },
+};
+
+/** Send first offer (audience R8, D5): the run starts and goes up to 100 a day. */
+export const firstOfferApiClient = {
+  start(orgId: string, body: StartFirstOfferBody) {
+    return apiRequest<{ run: FirstOfferRunDTO }>(`/api/org/${orgId}/audience/first-offer`, { method: "POST", body });
   },
 };

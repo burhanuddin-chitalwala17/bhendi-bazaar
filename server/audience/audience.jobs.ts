@@ -6,6 +6,8 @@ import { audienceService } from "./audience.service";
 import { checkoutOptInService } from "./checkout-opt-in.service";
 import { importContactsSpec } from "./contact-import.job";
 import { contactImportService } from "./contact-import.service";
+import { firstOfferSpec } from "./first-offer.job";
+import { firstOfferService } from "./first-offer.service";
 import "./audience.sinks";
 
 /** Consent history past three years, deleted by the daily `social.retention` pass (consent-core D6). */
@@ -27,5 +29,13 @@ export const importContactsJob = registerJob({
   ...importContactsSpec,
   handler: async ({ payload }) => {
     await contactImportService.run(payload.orgId, payload.importId);
+  },
+});
+
+/** A first offer's day: up to 100 sends, then the next morning (audience D5). */
+export const firstOfferJob = registerJob({
+  ...firstOfferSpec,
+  handler: async ({ payload }) => {
+    await firstOfferService.run(payload.orgId, payload.runId);
   },
 });

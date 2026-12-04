@@ -36,4 +36,12 @@ describe("a template message's body (whatsapp-sending D2)", () => {
     expect(body).not.toHaveProperty("to");
     expect(body.template).toEqual({ name: "hello", language: { code: "en" } });
   });
+  it("carries each quick reply's payload by index, after the body (audience Q33)", () => {
+    const body = templateBody({ to: { phone: "91980" }, name: "bb_first_offer", language: "en", values: [{ name: "product", text: "Abaya" }], quickReplies: ["FO_YES:c1", "FO_STOP:c1"], callbackRef: "r" });
+    expect((body.template as { components: unknown[] }).components).toEqual([
+      { type: "body", parameters: [{ type: "text", parameter_name: "product", text: "Abaya" }] },
+      { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: "FO_YES:c1" }] },
+      { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: "FO_STOP:c1" }] },
+    ]);
+  });
 });

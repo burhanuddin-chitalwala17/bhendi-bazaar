@@ -43,3 +43,29 @@ describe("the stop marker's phone hash (consent-core D6)", () => {
     expect(() => phoneHash("09812345678")).toThrow(/E\.164/);
   });
 });
+
+describe("the first offer's run (audience D5, Q33)", () => {
+  it("names the starter campaigns submits, whose quick replies are Yes then Stop, as the payloads are", async () => {
+    const { FIRST_OFFER_TEMPLATE, STARTER_KEY } = await import("@server/campaigns/campaigns.types");
+    const { starterTemplates } = await import("@server/campaigns/templates");
+    const { firstOfferQuickReplies } = await import("@server/audience/first-offer");
+    const starter = starterTemplates().find((t) => t.key === STARTER_KEY.FIRST_OFFER)!;
+    expect(starter.name).toBe(FIRST_OFFER_TEMPLATE);
+    expect(starter.content.buttons.map((b) => b.kind)).toEqual(["QUICK_REPLY", "QUICK_REPLY"]);
+    expect(firstOfferQuickReplies("c1")).toEqual(["FO_YES:c1", "FO_STOP:c1"]);
+  });
+
+  it("keeps the pace the migration's CHECK pins (sentToday <= 100)", async () => {
+    const { FIRST_OFFER_PER_DAY } = await import("@server/audience/first-offer.types");
+    expect(FIRST_OFFER_PER_DAY).toBe(100);
+  });
+
+  it("counts days in IST and picks up the next IST morning", async () => {
+    const { doneByDay, istDay, nextIstMorning } = await import("@server/audience/first-offer");
+    expect(istDay(new Date("2026-12-03T19:00:00Z"))).toBe("2026-12-04");
+    expect(nextIstMorning(new Date("2026-12-03T19:00:00Z")).toISOString()).toBe("2026-12-05T04:30:00.000Z");
+    expect(doneByDay(new Date("2026-12-03T05:00:00Z"), 312, 100)).toBe("2026-12-06");
+    expect(doneByDay(new Date("2026-12-03T05:00:00Z"), 100, 100)).toBe("2026-12-03");
+    expect(doneByDay(new Date("2026-12-03T05:00:00Z"), 0, 100)).toBeNull();
+  });
+});

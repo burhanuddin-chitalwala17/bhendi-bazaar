@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { ContactList } from "@/components/audience/contact-list";
 import { ContactImportSheet } from "@/components/audience/contact-import-sheet";
 import { CustomersTabs } from "@/components/audience/customers-tabs";
+import { GrowCard } from "@/components/audience/grow-card";
 import { AUDIENCE_COPY } from "@/components/audience/audience-copy";
 import { audienceDAL } from "@/data-access-layer/org/audience.dal";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
@@ -25,7 +26,7 @@ const positive = (raw: string | undefined) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** Customers → Audience (social-selling/audience ux.md journey 1, R1, R6, R7). Lists has its own route; Campaigns comes later. */
+/** Customers → Audience (social-selling/audience ux.md journeys 1, 2, 7; R1, R6, R7, R8). Lists has its own route; Campaigns comes later. */
 export default async function CustomersPage({ params, searchParams }: { params: Promise<{ orgId: string }>; searchParams: SearchParams }) {
   const { orgId } = await params;
   const scope = await requireOrgMember(orgId);
@@ -64,7 +65,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
     );
   }
 
-  const { figures, phoneContacts, page, pickedLists } = view;
+  const { figures, phoneContacts, page, pickedLists, firstOffer } = view;
   const empty = q
     ? { title: AUDIENCE_COPY.chips[chip], description: AUDIENCE_COPY.emptySearch }
     : { title: AUDIENCE_COPY.chips[chip], description: chip === AUDIENCE_CHIP.OPTED_IN ? AUDIENCE_COPY.emptyOptedIn : AUDIENCE_COPY.emptyChip };
@@ -79,6 +80,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
         </div>
         <ContactImportSheet orgId={scope.orgId} />
       </div>
+      <GrowCard orgId={scope.orgId} offer={firstOffer} />
       {figures.contacts === 0 ? (
         <EmptyState title={AUDIENCE_COPY.firstUse} description={AUDIENCE_COPY.emptyOptedIn} />
       ) : (
