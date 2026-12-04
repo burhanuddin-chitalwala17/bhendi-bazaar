@@ -14,6 +14,7 @@ import { KIND_NAME, PLATFORM_NAME, RETRYABLE_ERRORS, THREAD_COPY, notSentAction,
 import { inboxApiClient } from "./inboxApiClient";
 import { useHoldCountdown } from "./useHoldCountdown";
 import { VoiceNote } from "./voice-note";
+import { InboxMedia } from "./inbox-media";
 import { OrderCard } from "./order-card";
 import { APP_URL } from "./inbox-format";
 
@@ -62,10 +63,12 @@ function Body({ orgId, platform, message, app }: { orgId: string; platform: Inbo
     );
   }
 
-  const named = kind !== INBOX_MESSAGE_KIND.TEXT ? KIND_NAME[kind] ?? message.label : null;
+  const inline = message.hasAttachment && (kind === INBOX_MESSAGE_KIND.IMAGE || kind === INBOX_MESSAGE_KIND.VIDEO);
+  const named = kind !== INBOX_MESSAGE_KIND.TEXT && !inline ? KIND_NAME[kind] ?? message.label : null;
   const long = (body?.split("\n").length ?? 0) > FOLD_LINES || (body?.length ?? 0) > FOLD_LINES * 60;
   return (
     <div className="flex flex-col gap-1">
+      {inline && <InboxMedia kind={kind} src={inboxApiClient.mediaUrl(orgId, message.id)} />}
       {named && (
         <p className="text-small font-medium">
           {message.hasAttachment ? (
