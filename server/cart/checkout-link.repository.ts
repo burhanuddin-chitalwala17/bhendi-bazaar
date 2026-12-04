@@ -59,6 +59,18 @@ export class CheckoutLinkRepository {
     return [...sent.values()];
   }
 
+  /** The orders links of this shop's for these sources became (inbox-core Q31). */
+  async ordersFrom(orgId: string, refs: ReadonlyArray<{ source: CheckoutLinkSource; sourceRefs: readonly string[] }>): Promise<string[]> {
+    const wanted = refs.filter((r) => r.sourceRefs.length > 0).map((r) => ({ source: r.source, sourceRef: { in: [...r.sourceRefs] } }));
+    if (wanted.length === 0) return [];
+    const links = await prisma.checkoutLink.findMany({
+      where: { orgId, orderId: { not: null }, OR: wanted },
+      select: { orderId: true },
+      distinct: ["orderId"],
+    });
+    return links.flatMap((l) => (l.orderId ? [l.orderId] : []));
+  }
+
   /** The link only when the token and the shop agree: either edited finds nothing (D2). */
   async findByShopAndToken(
     shopHandle: string,

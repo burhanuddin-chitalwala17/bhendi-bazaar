@@ -30,21 +30,26 @@ export const shopBuyersService = {
   },
 
   /**
-   * A buyer's recent paid orders with this shop's parcels, by the number they wrote from (inbox-core Q28). Older
-   * addresses kept the national number, and WhatsApp sends E.164 without its `+`, so each spelling is asked.
+   * A buyer's recent paid orders with this shop's parcels (inbox-core Q28, Q31): by the number they wrote from, and
+   * the orders the chat's checkout links became. Older addresses kept the national number, and WhatsApp sends E.164
+   * without its `+`, so each spelling is asked. `fromLink` when only a link ties the order to the chat: a forwarded
+   * link can be paid by someone else (checkout-links Q9).
    */
-  async recentOrders(orgId: string, phone: string, take = 5): Promise<ShopBuyerOrderDTO[]> {
-    const e164 = normalizePhone(phone) ?? normalizePhone(`+${phone.replace(/^\+/, "")}`);
-    if (!e164) return [];
-    const spellings = [...new Set([e164, e164.slice(1), splitPhone(e164).national])];
-    const rows = await adminOrderRepository.shopOrdersForMobile(orgId, spellings, take);
-    // The shop's own parcels, not the order's summary of every shop's (order-fulfilment D4).
-    return rows.map((row) => ({
-      id: row.id,
-      code: row.code,
-      placedAt: (row.paidAt ?? row.createdAt).toISOString(),
-      status: summariseParcels(row.shipments.map((s) => s.status)) ?? ORDER_STATUS.CONFIRMED,
-    }));
+  async recentOrders(orgId: string, buyer: { phone: string | null; linkOrderIds: readonly string[] }, take = 5): Promise<ShopBuyerOrderDTO[]> {
+    const e164 = buyer.phone ? (normalizePhone(buyer.phone) ?? normalizePhone(`+${buyer.phone.replace(/^\+/, "")}`)) : null;
+    const spellings = e164 ? [...new Set([e164, e164.slice(1), splitPhone(e164).national])] : [];
+    const rows = await adminOrderRepository.shopOrdersForBuyer(orgId, { mobiles: spellings, ids: buyer.linkOrderIds }, take);
+    return rows.map((row) => {
+      const mobile = row.address && typeof row.address === "object" && "mobile" in row.address ? row.address.mobile : null;
+      return {
+        id: row.id,
+        code: row.code,
+        placedAt: (row.paidAt ?? row.createdAt).toISOString(),
+        // The shop's own parcels, not the order's summary of every shop's (order-fulfilment D4).
+        status: summariseParcels(row.shipments.map((s) => s.status)) ?? ORDER_STATUS.CONFIRMED,
+        fromLink: !(typeof mobile === "string" && spellings.includes(mobile)),
+      };
+    });
   },
 
   /**

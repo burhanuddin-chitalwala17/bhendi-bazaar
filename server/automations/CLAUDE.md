@@ -22,7 +22,7 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
 - **A comment is claimed before anything is made for it** (D4, R5): the `CommentMatch` row, inserted with
   `ON CONFLICT DO NOTHING` on the comment id and on one SENT row per (shop, platform post, person), whichever rule sent it. Only the run
   that inserted it, or one resuming a SENT row the inbox never queued, sends; the inbox's dedupe key
-  (`comment:<id>`) makes that resume send once. A throw after the claim releases it, so the drain's retry starts clean.
+  (`comment:<id>`) makes that resume send once; the DM's checkout links are made for that same key, so the inbox finds the orders they became (inbox-core Q31). A throw after the claim releases it, so the drain's retry starts clean.
 - **A post's own rule stands in front of the shop-wide rule, paused or not** (Q1): a paused post rule sends
   nothing; it never falls through to the shop-wide one.
 - **Never answered** (R6): a reply within a thread, the shop's own comment, a comment with no platform post.

@@ -15,10 +15,12 @@ Order creation accepts an optional **`offersConsent: boolean`**, the checkout bo
 
 Order creation answers **409** for a sold-out item since PR-104, where it previously answered 400 for every failure — a client could not tell an unavailable item from a malformed payload. Failures now travel in the one envelope (`toErrorResponse`, ADR-0013). Order **codes** returned in `code` are `BB-` plus eight characters since PR-104 ([ADR-0025](../adr/0025-order-codes-are-random-not-sequential.md)); the older `BB-1042` shape remains valid for ever, and `POST /api/orders/lookup` accepts both.
 
-## social-selling/inbox-core — a chat's recent orders (inbox decisions Q28)
+## social-selling/inbox-core — a chat's recent orders (inbox decisions Q28, Q31)
 
-**`shopBuyersService.recentOrders(orgId, phone, take = 5)`** answers **`ShopBuyerOrderDTO[]`** (`id`, `code`,
-`placedAt` ISO, `status` `OrderStatus` summarised from this shop's own parcels), in `server/checkout/order.types.ts`:
+**`shopBuyersService.recentOrders(orgId, { phone, linkOrderIds }, take = 5)`** answers **`ShopBuyerOrderDTO[]`** (`id`, `code`,
+`placedAt` ISO, `status` `OrderStatus` summarised from this shop's own parcels, `fromLink`), in `server/checkout/order.types.ts`:
 paid orders holding a parcel of this shop whose delivery number is the given one (E.164, E.164 without `+`, or
-national), newest paid first. An unreadable number
-answers none. The inbox's details panel is the reader.
+national) or whose id is among `linkOrderIds` (the orders the chat's checkout links became, inbox Q31), each once,
+newest paid first. `fromLink` is true when only a link ties the order to the chat (no number, or another number: a
+forwarded link, checkout-links Q9). No number and no ids, or an unreadable number and no ids, answers none. The inbox's
+details panel is the reader.

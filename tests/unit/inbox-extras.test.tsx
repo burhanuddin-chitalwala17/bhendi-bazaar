@@ -255,19 +255,24 @@ describe("the details panel's products and orders (inbox-core ux 'Details panel'
         { id: "p1", name: "Blue kurta", archived: false },
         { id: "p2", name: "Old abaya", archived: true },
       ],
-      orders: [{ id: "o9", code: "BB-7KQ2", placedAt: NOW, status: "delivered" }],
+      orders: [
+        { id: "o9", code: "BB-7KQ2", placedAt: NOW, status: "delivered", fromLink: false },
+        { id: "o8", code: "BB-3MZ1", placedAt: NOW, status: "delivered", fromLink: true },
+      ],
       consent: null,
     });
     expect(screen.getByRole("link", { name: "Blue kurta" }).getAttribute("href")).toBe("/org/o1/products/p1");
     expect(screen.getByText("Archived")).toBeTruthy();
     expect(screen.getByRole("link", { name: /BB-7KQ2/ }).getAttribute("href")).toBe("/org/o1/orders/o9");
-    expect(screen.getByText("Delivered")).toBeTruthy();
+    expect(screen.getAllByText("Delivered")).toHaveLength(2);
+    // Only the order a link alone ties to the chat says so: a forwarded link may be someone else's (Q31).
+    expect(screen.getAllByText("Paid from your link")).toHaveLength(1);
   });
 
   it("says when there is nothing to list", () => {
     open({ products: [], orders: [], consent: null });
     expect(screen.getByText("No product named in this chat yet.")).toBeTruthy();
-    expect(screen.getByText("No orders from this number yet.")).toBeTruthy();
+    expect(screen.getByText("No orders from this number or your links yet.")).toBeTruthy();
   });
 
   it("says whether a WhatsApp buyer agreed to offers, in consent-core's words, and nothing where consent decides nothing (Q30)", () => {
@@ -284,10 +289,15 @@ describe("the details panel's products and orders (inbox-core ux 'Details panel'
     expect(screen.queryByText(/agreed to offers|Asked to stop/)).toBeNull();
   });
 
-  it("a chat without a number says orders can't be matched", () => {
+  it("a chat without a number lists its links' orders, and says where they come from when there are none (Q31)", () => {
     render(<DetailsSheet orgId="o1" conversation={row({ kind: "DM" })} details={{ products: [], orders: [], consent: null }} />);
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
-    expect(screen.getByText("Orders show for a chat with a phone number.")).toBeTruthy();
+    expect(screen.getByText("Orders from checkout links you send in this chat show here.")).toBeTruthy();
+    cleanup();
+    render(<DetailsSheet orgId="o1" conversation={row({ kind: "DM" })} details={{ products: [], orders: [{ id: "o7", code: "BB-9PL4", placedAt: NOW, status: "confirmed", fromLink: true }], consent: null }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("link", { name: /BB-9PL4/ }).getAttribute("href")).toBe("/org/o1/orders/o7");
+    expect(screen.getByText("Paid from your link")).toBeTruthy();
   });
 });
 

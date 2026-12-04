@@ -42,10 +42,10 @@ const FREE_REACH = 2;
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
   "server/inbox/inbox-details.service.ts": {
-    domains: ["audience", "catalog", "channels", "checkout"],
+    domains: ["audience", "cart", "catalog", "channels", "checkout"],
     why:
-      "The thread's details panel (inbox-core Q28, Q30) shows what other domains know of the person: the chat's products " +
-      "(catalog), their orders (checkout) and their offers state (audience), asked only where the source sends templates " +
+      "The thread's details panel (inbox-core Q28, Q30, Q31) shows what other domains know of the person: the chat's products " +
+      "(catalog), their orders (checkout, by number and by the orders the chat's checkout links became, from cart) and their offers state (audience), asked only where the source sends templates " +
       "(channels). Each is one public read; the panel composes them and decides nothing.",
   },
   "server/inbox/inbox-view.types.ts": {

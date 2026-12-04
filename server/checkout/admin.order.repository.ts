@@ -342,20 +342,22 @@ export class AdminOrderRepository {
   }
 
   /**
-   * One shop's paid orders whose delivery number is one of these spellings, newest first, with only its
-   * own parcels' states (inbox-core Q28). Scoped by parcel, as `getShopOrder` is, so every row opens there.
+   * One shop's paid orders whose delivery number is one of these spellings or whose id is among these, newest first,
+   * with only its own parcels' states (inbox-core Q28, Q31). Scoped by parcel, as `getShopOrder` is, so every row opens there.
    */
-  async shopOrdersForMobile(orgId: string, mobiles: readonly string[], take: number) {
+  async shopOrdersForBuyer(orgId: string, buyer: { mobiles: readonly string[]; ids: readonly string[] }, take: number) {
+    const which = [...buyer.mobiles.map((mobile) => ({ address: { path: ["mobile"], equals: mobile } })), ...(buyer.ids.length > 0 ? [{ id: { in: [...buyer.ids] } }] : [])];
+    if (which.length === 0) return [];
     return await prisma.order.findMany({
       where: {
         ...VISIBLE_ORDER_WHERE,
         paymentStatus: PAYMENT_STATUS.PAID,
         shipments: { some: { orgId } },
-        OR: mobiles.map((mobile) => ({ address: { path: ["mobile"], equals: mobile } })),
+        OR: which,
       },
       orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
       take,
-      select: { id: true, code: true, paidAt: true, createdAt: true, shipments: { where: { orgId }, select: { status: true } } },
+      select: { id: true, code: true, paidAt: true, createdAt: true, address: true, shipments: { where: { orgId }, select: { status: true } } },
     });
   }
 

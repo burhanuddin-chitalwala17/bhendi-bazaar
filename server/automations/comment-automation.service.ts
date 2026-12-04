@@ -35,27 +35,30 @@ async function ruleFor(orgId: string, postId: string | null): Promise<CommentRul
 }
 
 /** Each product still sold, with a checkout link where one can be made (R8, Q4). Archived ones are dropped. */
-async function productsFor(orgId: string, rule: CommentRuleRow, matchId: string): Promise<DmProduct[]> {
+async function productsFor(orgId: string, rule: CommentRuleRow, dmKey: string): Promise<DmProduct[]> {
   const named = await productService.forMessage(orgId, rule.productIds);
   return await Promise.all(
     named
       .filter((product) => !product.archived)
       .map(async (product) => ({
         name: product.name,
-        buyUrl: await buyUrl(orgId, product.id, matchId),
+        buyUrl: await buyUrl(orgId, product.id, dmKey),
         pageUrl: `${appUrl()}${ROUTES.product(product.slug)}`,
       })),
   );
 }
 
-/** A link refused (held by an auction, the shop closed for sale) leaves the product's page, which says why. */
-async function buyUrl(orgId: string, productId: string, matchId: string): Promise<string | null> {
+/**
+ * A link refused (held by an auction, the shop closed for sale) leaves the product's page, which says why. Made for
+ * the DM's own key, so the inbox finds the orders its links became (inbox-core Q31).
+ */
+async function buyUrl(orgId: string, productId: string, dmKey: string): Promise<string | null> {
   try {
     const link = await checkoutLinkService.create({
       orgId,
       items: [{ productId, quantity: 1 }],
       source: CHECKOUT_LINK_SOURCE.AUTOMATIC,
-      sourceRef: matchId,
+      sourceRef: dmKey,
     });
     return link.url;
   } catch (error) {
@@ -96,7 +99,8 @@ async function sendFor(orgId: string, comment: Comment, rule: CommentRuleRow, ma
     return void (await commentMatchRepository.settle(orgId, matchId, COMMENT_MATCH_OUTCOME.TOO_LATE, null));
   }
 
-  const products = await productsFor(orgId, rule, matchId);
+  const dmKey = `comment:${comment.commentId}`;
+  const products = await productsFor(orgId, rule, dmKey);
   // The DM named products and every one is gone: the shop's words alone would promise a link (R8, Q4).
   if (rule.productIds.length > 0 && products.length === 0) {
     return void (await commentMatchRepository.settle(orgId, matchId, COMMENT_MATCH_OUTCOME.NOTHING_TO_SEND, COMMENT_MATCH_REASON.PRODUCTS_GONE));
@@ -106,7 +110,7 @@ async function sendFor(orgId: string, comment: Comment, rule: CommentRuleRow, ma
     orgId,
     platform: comment.platform,
     commentId: comment.commentId,
-    key: `comment:${comment.commentId}`,
+    key: dmKey,
     text: composeCommentDm(rule.messageTemplate, products),
   });
   switch (reply.outcome) {

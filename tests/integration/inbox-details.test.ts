@@ -97,6 +97,7 @@ describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
   });
 
   afterAll(async () => {
+    await prisma.checkoutLink.deleteMany({ where: { orgId: { in: orgs } } });
     await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
     await prisma.product.deleteMany({ where: { id: { in: productIds } } });
     await prisma.channelConnection.deleteMany({ where: { orgId: { in: orgs } } });
@@ -185,7 +186,85 @@ describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
     expect((await read.of(shop, conversationId)).consent).toBeNull();
   });
 
-  it("a chat with no number has no orders, and another shop cannot read the panel", async () => {
+  /** A message in the chat: the buyer's WhatsApp cart, or an automatic reply sent under its caller's key. */
+  async function message(conversationId: string, what: { cart: true } | { automaticKey: string }): Promise<string> {
+    const id = randomUUID();
+    const cart = "cart" in what;
+    await prisma.message.create({
+      data: {
+        id,
+        conversationId,
+        orgId: shop,
+        direction: cart ? "IN" : "OUT",
+        author: cart ? "PERSON" : "AUTOMATIC",
+        kind: cart ? "CART" : "TEXT",
+        state: cart ? null : "SENT",
+        dedupeKey: cart ? `cart-${id}` : `${shop}:automatic:${what.automaticKey}`,
+        sentAt: new Date(),
+      },
+    });
+    return id;
+  }
+  /** A checkout link of `orgId`'s, made for `sourceRef`, that became `orderId`. */
+  const link = (orgId: string, source: "INBOX_ORDER" | "AUTOMATIC", sourceRef: string, orderId: string | null) =>
+    prisma.checkoutLink.create({
+      data: { token: randomUUID(), orgId, items: [], source, sourceRef, displayPricesPaise: {}, expiresAt: new Date(Date.now() + 86_400_000), orderId },
+    });
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+
+  it("an Instagram chat lists the paid orders its checkout links became, each marked as from a link (Q31)", async () => {
+    const mine = await product(shop);
+    const theirs = await product(other);
+    const conversationId = await thread(null);
+    await prisma.conversation.update({ where: { id: conversationId }, data: { platform: "instagram" } });
+    const elsewhere = await thread(null);
+
+    const cart = await message(conversationId, { cart: true });
+    const answerKey = `${conversationId}:in-1:product`;
+    await message(conversationId, { automaticKey: answerKey });
+    const commentKey = `comment:${randomUUID()}`;
+    await message(conversationId, { automaticKey: commentKey });
+    const elsewhereKey = `${elsewhere}:in-2:product`;
+    await message(elsewhere, { automaticKey: elsewhereKey });
+
+    const fromCart = await order(mine, "+919870000001", true, ago(3));
+    const fromAnswer = await order(mine, "+919870000002", true, ago(2));
+    const fromComment = await order(mine, "+919870000003", true, ago(1));
+    await link(shop, "INBOX_ORDER", cart, fromCart);
+    await link(shop, "AUTOMATIC", answerKey, fromAnswer);
+    await link(shop, "AUTOMATIC", commentKey, fromComment);
+    await link(shop, "AUTOMATIC", commentKey, await order(mine, "+919870000004", false)); // not paid
+    await link(shop, "AUTOMATIC", commentKey, null); // never became one
+    await link(shop, "AUTOMATIC", elsewhereKey, await order(mine, "+919870000005")); // another chat's
+    await link(shop, "INBOX_ORDER", answerKey, await order(mine, "+919870000006")); // the key under another source
+    await link(other, "AUTOMATIC", commentKey, await order(theirs, "+919870000007", true, new Date(), [[other, "packing"]])); // another shop's
+
+    const { orders } = await read.of(shop, conversationId);
+    expect(orders.map((o) => [o.id, o.fromLink])).toEqual([
+      [fromComment, true],
+      [fromAnswer, true],
+      [fromCart, true],
+    ]);
+  });
+
+  it("a WhatsApp chat adds its links' orders to the number's, once each; only another number's is from a link (Q31)", async () => {
+    const mine = await product(shop);
+    const conversationId = await thread("+919871100001");
+    const byNumber = await order(mine, "+919871100001", true, ago(3));
+    const both = await order(mine, "9871100001", true, ago(2));
+    const forwarded = await order(mine, "+919871199999", true, ago(1));
+    const cart = await message(conversationId, { cart: true });
+    await link(shop, "INBOX_ORDER", cart, both);
+    await link(shop, "INBOX_ORDER", cart, forwarded);
+    const { orders } = await read.of(shop, conversationId);
+    expect(orders.map((o) => [o.id, o.fromLink])).toEqual([
+      [forwarded, true],
+      [both, false],
+      [byNumber, false],
+    ]);
+  });
+
+  it("a chat with no number and no links has no orders, and another shop cannot read the panel", async () => {
     const conversationId = await thread(null);
     expect((await read.of(shop, conversationId)).orders).toEqual([]);
     await expect(read.of(other, conversationId)).rejects.toMatchObject({ status: 404 });
