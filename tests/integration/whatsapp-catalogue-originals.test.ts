@@ -1,7 +1,8 @@
 /**
  * An item settled after Done (import Q17, superseding Q16): its WhatsApp original is taken off by the next
  * sync, not the nightly pass; the product stays, a second sync deletes nothing, an item unsettled again is
- * spared, and nothing is sent while Social selling has lapsed or the number is gone.
+ * spared, and nothing is sent while Social selling has lapsed or the number is gone. An item a read links by
+ * its exact id goes the same way (Q18); as does one linked back; one a read found gone is never asked to delete again (Q19).
  */
 import "dotenv/config";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -98,12 +99,12 @@ describe.skipIf(!isDisposableDb)("WhatsApp originals taken off after Done (local
   }
 
   let n = 0;
-  async function aProduct() {
+  async function aProduct(sku?: string) {
     const { prisma } = await import("@server/shared/prisma");
     const name = `wao-${RUN}-${++n}`;
     const product = await prisma.product.create({
       data: {
-        name, slug: name, description: "A real description", price: 49_900, weight: 1,
+        name, slug: name, sku, description: "A real description", price: 49_900, weight: 1,
         thumbnail: "https://cdn.example.invalid/x.jpg", categoryId: fixtures.categoryId, orgId,
         stockLocations: { create: { orgAddressId: fixtures.orgAddressId, quantity: 5 } },
         media: { create: { kind: "IMAGE", ref: `https://cdn.example.invalid/${name}.jpg`, position: 0 } },
@@ -244,5 +245,96 @@ describe.skipIf(!isDisposableDb)("WhatsApp originals taken off after Done (local
     await prisma.channelConnection.update({ where: { id: connectionId }, data: { state: "NEEDS_RECONNECT" } });
     expect(await catalogue.sync(connectionId)).toEqual({ kind: "gone" });
     expect(t.batches()).toHaveLength(batches);
+  });
+
+  it("left off once a read found it gone: nothing is recorded, nothing asked of Meta (Q17)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { t, catalogue } = await afterDone(["WA-10"]);
+    const batches = t.batches().length;
+    const id = await listingId("WA-10");
+    await prisma.channelListing.update({ where: { id }, data: { goneAt: new Date() } });
+    const { channelImportService } = await import("@server/channels/channel-import.service");
+    await channelImportService.leaveOff(orgId, fixtures.userId, id);
+    expect(await prisma.catalogueItem.count({ where: { connectionId, productId: `listing:${id}` } })).toBe(0);
+    expect(await dirtyJobs()).toBe(0);
+    expect(await catalogue.sync(connectionId)).toMatchObject({ kind: "synced", removed: 0 });
+    expect(t.batches()).toHaveLength(batches);
+  });
+
+  it("brought back while a batch carries its delete: the record stays for that batch's answer (Q17)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    await afterDone(["WA-11"]);
+    const id = await listingId("WA-11");
+    const { channelImportService } = await import("@server/channels/channel-import.service");
+    await channelImportService.leaveOff(orgId, fixtures.userId, id);
+    const { CATALOGUE_BATCH_KIND, CATALOGUE_BATCH_STATE, CATALOGUE_ITEM_STATE, CATALOGUE_OP } = await import("@server/channels/whatsapp-catalogue/catalogue.repository");
+    const batch = await prisma.catalogueBatch.create({ data: { connectionId, kind: CATALOGUE_BATCH_KIND.SYNC, state: CATALOGUE_BATCH_STATE.POLLING, itemCount: 1 }, select: { id: true } });
+    await prisma.catalogueItem.update({
+      where: { connectionId_productId: { connectionId, productId: `listing:${id}` } },
+      data: { batchId: batch.id, op: CATALOGUE_OP.DELETE, state: CATALOGUE_ITEM_STATE.PENDING },
+    });
+    await channelImportService.bringBack(orgId, id);
+    expect(await prisma.catalogueItem.findUnique({ where: { connectionId_productId: { connectionId, productId: `listing:${id}` } }, select: { batchId: true } })).toEqual({ batchId: batch.id });
+  });
+
+  it("linked by a read after Done (its id is one of our SKUs): the next sync takes the original off (Q18)", async () => {
+    const { t, catalogue } = await afterDone(["WA-12"]);
+    const batches = t.batches().length;
+    const target = await aProduct(`WA-SKU-${RUN}`);
+    const { prisma } = await import("@server/shared/prisma");
+    await anItem(`WA-SKU-${RUN}`);
+    const items = ["WA-1", "WA-12", `WA-SKU-${RUN}`].map((sku, i) => ({ id: `8${RUN}${i}`, retailer_id: sku, name: `Item ${sku}`, price: "₹499.00" }));
+    vi.stubGlobal("fetch", async (url: string) => {
+      const body = url.includes("/product_catalogs") ? { data: [{ id: CATALOGUE }] } : url.includes(`/${CATALOGUE}/products`) ? { data: items } : null;
+      if (!body) throw new Error(`unexpected call ${url}`);
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    try {
+      const { channelImportService } = await import("@server/channels/channel-import.service");
+      expect(await channelImportService.runRead(connectionId)).toMatchObject({ claimed: true, linked: 1 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    const id = await listingId(`WA-SKU-${RUN}`);
+    expect(await prisma.channelListing.findUniqueOrThrow({ where: { id }, select: { productId: true } })).toEqual({ productId: target });
+    expect(await dirtyJobs()).toBe(1);
+
+    await catalogue.sync(connectionId);
+    expect(t.batches().slice(batches).flat().filter((r) => r.method === "DELETE").map((r) => r.data.id)).toEqual([`WA-SKU-${RUN}`]);
+    expect(await prisma.catalogueItem.findUnique({ where: { connectionId_productId: { connectionId, productId: target } }, select: { retailerId: true, state: true } })).toEqual({ retailerId: target, state: "SENT" });
+  });
+
+  it("linked back after an unlink: recorded again, so the next sync takes the original off (Q18)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    await prisma.orgFeature.upsert({ where: { orgId_feature: { orgId, feature: "channels" } }, create: { orgId, feature: "channels", enabled: true }, update: { enabled: true } });
+    try {
+      await afterDone([]);
+      const target = await aProduct(`WA-BACK-${RUN}`);
+      await anItem(`WA-BACK-${RUN}`);
+      const id = await listingId(`WA-BACK-${RUN}`);
+      await prisma.channelListing.update({ where: { id }, data: { unlinkedAt: new Date(), unlinkedById: fixtures.userId } });
+      const { channelImportService } = await import("@server/channels/channel-import.service");
+      await channelImportService.linkBack(orgId, id);
+      expect(await prisma.channelListing.findUniqueOrThrow({ where: { id }, select: { productId: true } })).toEqual({ productId: target });
+      expect(await prisma.catalogueItem.findUnique({ where: { connectionId_productId: { connectionId, productId: `listing:${id}` } }, select: { retailerId: true } })).toEqual({ retailerId: `WA-BACK-${RUN}` });
+      expect(await dirtyJobs()).toBe(1);
+    } finally {
+      await prisma.orgFeature.deleteMany({ where: { orgId, feature: "channels" } });
+    }
+  });
+
+  it("an original a read found gone after it was recorded is forgotten, not deleted again (Q19)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { t, catalogue } = await afterDone(["WA-13"]);
+    const batches = t.batches().length;
+    const id = await listingId("WA-13");
+    const { channelImportService } = await import("@server/channels/channel-import.service");
+    await channelImportService.leaveOff(orgId, fixtures.userId, id);
+    expect(await prisma.catalogueItem.count({ where: { connectionId, productId: `listing:${id}` } })).toBe(1);
+    // The shop deleted it in the Business app; a read finished before the sync ran.
+    await prisma.channelListing.update({ where: { id }, data: { goneAt: new Date() } });
+    expect(await catalogue.sync(connectionId)).toMatchObject({ kind: "synced", removed: 0 });
+    expect(t.batches()).toHaveLength(batches);
+    expect(await prisma.catalogueItem.count({ where: { connectionId, productId: `listing:${id}` } })).toBe(0);
   });
 });
