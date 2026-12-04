@@ -2,10 +2,12 @@
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Switch } from "@/components/ui/switch";
 import { FIRST_OFFER_STATE, type FirstOfferDTO } from "@server/audience/first-offer.types";
 import { GROW_COPY } from "./audience-copy";
 import { FirstOfferSheet } from "./first-offer-sheet";
 import { useDismissed } from "./useDismissed";
+import { useStoreButton } from "./useStoreButton";
 
 /** The first offer's line (ux.md journeys 7, 8): the offer, its progress or results, and new contacts since. */
 function FirstOfferLine({ orgId, offer }: { orgId: string; offer: FirstOfferDTO }) {
@@ -33,6 +35,17 @@ function FirstOfferLine({ orgId, offer }: { orgId: string; offer: FirstOfferDTO 
   );
 }
 
+/** "Get offers on WhatsApp" on the shop page (ux.md journey 2, Q40): a switch once WhatsApp is connected. */
+function StoreButtonLine({ orgId, initial }: { orgId: string; initial: boolean }) {
+  const { on, set, pending } = useStoreButton(orgId, initial);
+  return (
+    <li className="flex items-center justify-between gap-3">
+      <span id="grow-store-button">{GROW_COPY.storeButton}</span>
+      <Switch checked={on} disabled={pending} aria-labelledby="grow-store-button" onCheckedChange={set} />
+    </li>
+  );
+}
+
 /** Grow your list (ux.md journey 2, audience Q23): the three ways in, until hidden; the first offer's line stays. */
 export function GrowCard({ orgId, offer }: { orgId: string; offer: FirstOfferDTO }) {
   const [dismissed, dismiss] = useDismissed(`bb.grow-card.${orgId}`);
@@ -49,7 +62,7 @@ export function GrowCard({ orgId, offer }: { orgId: string; offer: FirstOfferDTO
       </div>
       <ul className="space-y-2 text-body">
         <li>{GROW_COPY.checkout}</li>
-        <li>{offer.connected ? GROW_COPY.storeButtonOn : GROW_COPY.storeButtonOff}</li>
+        {offer.connected ? <StoreButtonLine orgId={orgId} initial={offer.storeButtonOn} /> : <li>{GROW_COPY.storeButtonOff}</li>}
       </ul>
       <FirstOfferLine orgId={orgId} offer={offer} />
     </section>

@@ -29,7 +29,7 @@ export default async function ShopLayout({
   const banner = shop && access === STOREFRONT_ACCESS.TEAM ? <StorefrontTeamBanner shop={shop.name} /> : null;
   const themed = shop && themedShop(shop);
   if (themed) {
-    const offersHref = await offersOnWhatsAppHref(shop.id);
+    const offersHref = await offersOnWhatsAppHref(shop);
     return <ThemedShell shop={{ ...themed, offersHref }}>{banner}{children}</ThemedShell>;
   }
   return <MarketplaceChrome>{banner}{children}</MarketplaceChrome>;

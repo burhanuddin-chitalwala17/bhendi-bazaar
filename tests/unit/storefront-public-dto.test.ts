@@ -56,6 +56,8 @@ const PUBLIC_PROFILE_FIELDS = [
   "claims",
   "openingHours",
   "storefrontHiddenSections",
+  // Whether the page shows "Get offers on WhatsApp" (audience Q40): the button itself is public.
+  "offersButton",
 ].sort();
 const PUBLIC_IDENTITY_FIELDS = ["id", "handle", "name", "joinedAt"].sort();
 

@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api-client";
+import type { StoreButtonBody } from "@/lib/validation/schemas/audience-store-button.schema";
 import type { StartFirstOfferBody } from "@/lib/validation/schemas/audience-first-offer.schema";
 import type { FirstOfferRunDTO } from "@server/audience/first-offer.types";
 import type { CreateListInput } from "@/lib/validation/schemas/audience-list.schema";
@@ -46,5 +47,12 @@ export const importsApiClient = {
 export const firstOfferApiClient = {
   start(orgId: string, body: StartFirstOfferBody) {
     return apiRequest<{ run: FirstOfferRunDTO }>(`/api/org/${orgId}/audience/first-offer`, { method: "POST", body });
+  },
+};
+
+/** The Grow card's switch for the store page's "Get offers on WhatsApp" (audience Q40). */
+export const storeButtonApiClient = {
+  set(orgId: string, body: StoreButtonBody) {
+    return apiRequest<{ on: boolean }>(`/api/org/${orgId}/audience/store-button`, { method: "PUT", body });
   },
 };

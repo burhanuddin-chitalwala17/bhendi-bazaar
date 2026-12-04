@@ -969,6 +969,8 @@ model OrgProfile {
   returnsPreset ReturnsPreset @default(STANDARD)
   /// One optional line beside the preset, at most 280 letters (org-profile Q19).
   promiseNote   String?       @db.Text
+  /// The store page's "Get offers on WhatsApp", shown while WhatsApp is connected and this is on (audience Q39).
+  offersButton  Boolean       @default(true)
 
   /// The published look (storefront-themes D1, D11): keys into code, parsed on read, so a key
   /// retired from code reads as unthemed. Null theme is today's pages (Q19). `lookVersion` is

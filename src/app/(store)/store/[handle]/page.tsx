@@ -118,7 +118,7 @@ export default async function StorefrontPage({
       offerOnly: true,
       limit: OFFERS_IN_STRIP + 1,
     }),
-    offersOnWhatsAppHref(shop.id),
+    offersOnWhatsAppHref(shop),
   ]);
 
   const products = page.products;

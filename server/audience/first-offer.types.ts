@@ -40,6 +40,8 @@ export interface FirstOfferDTO {
   run: FirstOfferRunDTO | null;
   /** Whether the shop's WhatsApp is connected: the store button shows only then (Q26). */
   connected: boolean;
+  /** The shop's switch for that button (Q39); it shows while this and `connected` both hold. */
+  storeButtonOn: boolean;
   /** What stops Send, first found; null when it may go. */
   blocked: FirstOfferBlock | null;
   /** One message at the starter's category, and `eligible` of them, in paise. */

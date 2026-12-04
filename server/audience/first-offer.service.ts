@@ -4,6 +4,7 @@ import { whatsAppSendService } from "@server/campaigns/whatsapp-send.service";
 import { whatsAppTemplateService } from "@server/campaigns/whatsapp-template.service";
 import { adminOrgService } from "@server/catalog/org.service";
 import { productService } from "@server/catalog/product.service";
+import { offersButtonService } from "@server/catalog/offers-button.service";
 import { whatsAppReady } from "@server/channels/whatsapp-ready.service";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
 import { uniqueViolationFields } from "@server/shared/constraint";
@@ -69,7 +70,7 @@ async function later(orgId: string, runId: string, now: Date): Promise<RunEnd> {
 export const firstOfferService = {
   /** The Grow card's line and the sheet: who is left, the latest run, the cost against the month, what blocks Send. */
   async view(orgId: string, now: Date = new Date()): Promise<FirstOfferDTO> {
-    const [eligible, latest, connected, settings, templates, spend, picker, shop, [first]] = await Promise.all([
+    const [eligible, latest, connected, settings, templates, spend, picker, shop, [first], storeButtonOn] = await Promise.all([
       contactRepository.countFirstOfferCandidates(orgId),
       firstOfferRunRepository.latest(orgId),
       whatsAppReady(orgId),
@@ -79,6 +80,7 @@ export const firstOfferService = {
       productService.listForPicker({ orgId, limit: PRODUCT_CHOICES }),
       shopName(orgId),
       contactRepository.firstOfferCandidates(orgId, null, 1),
+      offersButtonService.isOn(orgId),
     ]);
     const template = templates.find(
       (t) => t.name === FIRST_OFFER_TEMPLATE && t.language === TEMPLATE_LANGUAGE.EN && t.status === TEMPLATE_STATUS.APPROVED && !t.archived,
@@ -96,6 +98,7 @@ export const firstOfferService = {
       eligible,
       run: latest ? await runDTO(latest) : null,
       connected,
+      storeButtonOn,
       blocked,
       pricePaise,
       estimatePaise: pricePaise * eligible,

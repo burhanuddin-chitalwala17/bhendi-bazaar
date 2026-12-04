@@ -88,7 +88,7 @@ bulk `parseSheet`) and an optional `columns` **`ColumnMatch`** (`audience-import
 201 **`FirstOfferRunDTO`** (`id`, `state` RUNNING|DONE, `total`, `sent`, `yes`, `stop`, `noAnswer`); 409 when WhatsApp
 is not connected, the limit step is unanswered, the `bb_first_offer` starter is not approved, no one is left, more
 qualify than `count`, or a run is going; 404 for a product not the shop's or not on sale. **`view(orgId)`** answers
-**`FirstOfferDTO`** (`eligible`, the latest `run`, `connected`, `blocked` one of `FIRST_OFFER_BLOCK`, `pricePaise`,
+**`FirstOfferDTO`** (`eligible`, the latest `run`, `connected`, `storeButtonOn` (the shop's switch for the store button, Q40), `blocked` one of `FIRST_OFFER_BLOCK`, `pricePaise`,
 `estimatePaise`, `usedPaise`, `limitPaise`, `doneBy`, `products`, `preview`). The run's job **`audience.first-offer
 { orgId, runId }`** sends up to `FIRST_OFFER_PER_DAY` (100) an IST day through `deliverByWhatsApp` (purpose
 `FIRST_OFFER`, `sourceRef` `first-offer:<runId>`, key `first-offer:<runId>:<contactId>:<IST day>`, quick replies
