@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { CAMPAIGN_COPY, MAX_CAMPAIGN_PRODUCTS, MAX_RECIPIENTS } from "@server/campaigns/campaign.types";
+import { CAMPAIGN_COPY, MAX_CAMPAIGN_PRODUCTS, MAX_PRODUCT_SEARCH_PAGE, MAX_RECIPIENTS } from "@server/campaigns/campaign.types";
 import { TEMPLATE_BLANK } from "@server/campaigns/campaigns.types";
 
 
@@ -24,3 +24,10 @@ export const campaignEditSchema = campaignDraftSchema.extend({ version: z.number
 
 /** Send now or schedule: the version reviewed and the count on the button (Q3). */
 export const campaignConfirmSchema = z.object({ version: z.number().int().min(1), count: z.number().int().min(1).max(MAX_RECIPIENTS) }).strict();
+
+/** The editor's product search (Q24): a name or SKU fragment and a page, from the query string. */
+export const PRODUCT_SEARCH_MAX_LENGTH = 60;
+export const campaignProductSearchSchema = z.strictObject({
+  q: z.string().trim().min(1).max(PRODUCT_SEARCH_MAX_LENGTH),
+  page: z.coerce.number().int().min(1).max(MAX_PRODUCT_SEARCH_PAGE).default(1),
+});

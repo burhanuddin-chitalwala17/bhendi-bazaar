@@ -31,6 +31,22 @@ export const productMessageRepository = {
     });
   },
 
+  /** A page of the shop's unarchived products among `productIds` whose name or SKU holds `term`, by name (whatsapp-campaigns Q24). */
+  async searchAmong(orgId: string, productIds: readonly string[], term: string, skip: number, take: number) {
+    if (productIds.length === 0) return { products: [], total: 0 };
+    const where = {
+      orgId,
+      id: { in: [...productIds] },
+      archivedAt: null,
+      OR: [{ name: { contains: term, mode: "insensitive" as const } }, { sku: { contains: term, mode: "insensitive" as const } }],
+    };
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({ where, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }], skip, take }),
+      prisma.product.count({ where }),
+    ]);
+    return { products, total };
+  },
+
   /** A shop's own products by slug, for a product link a buyer sent (product-answers D1). */
   async idsBySlug(orgId: string, slugs: readonly string[]) {
     if (slugs.length === 0) return [];

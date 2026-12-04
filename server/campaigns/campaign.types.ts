@@ -8,6 +8,18 @@ export interface CampaignProductDTO {
   onWhatsApp: boolean;
 }
 
+/** How many matches one page of the editor's product search holds. */
+export const CAMPAIGN_PRODUCT_PAGE = 30;
+/** The last page a search reaches: past 3,000 matches the shop narrows the term instead. */
+export const MAX_PRODUCT_SEARCH_PAGE = 100;
+
+/** One page of the editor's product search, by name or SKU, over the live WhatsApp catalogue (whatsapp-campaigns Q24). */
+export interface CampaignProductPageDTO {
+  products: CampaignProductDTO[];
+  total: number;
+  nextPage: number | null;
+}
+
 /** A campaign's life (whatsapp-campaigns D1, Q13). Editable in DRAFT and SCHEDULED; an edit returns it to DRAFT. */
 export const CAMPAIGN_STATE = {
   DRAFT: "DRAFT",

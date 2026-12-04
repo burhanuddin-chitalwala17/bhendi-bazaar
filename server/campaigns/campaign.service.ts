@@ -19,6 +19,9 @@ import {
   type CampaignReportDTO,
   type CampaignDTO,
   type CampaignProductDTO,
+  type CampaignProductPageDTO,
+  CAMPAIGN_PRODUCT_PAGE,
+  MAX_PRODUCT_SEARCH_PAGE,
   type CampaignReviewDTO,
   type CampaignState,
 } from "./campaign.types";
@@ -64,9 +67,10 @@ async function found(orgId: string, id: string): Promise<CampaignRow> {
   return row;
 }
 
-/** A shop's campaigns (social-selling/whatsapp-campaigns R1–R3, R7, D1–D3). Every member sees every one (R7). */
-/** How many catalogue products the editor offers, newest first (Q23); search is parked. */
+/** How many catalogue products the editor offers, newest first, before a search (Q23, Q24). */
 const PRODUCT_CHOICES = 100;
+
+/** A shop's campaigns (social-selling/whatsapp-campaigns R1–R3, R7, D1–D3). Every member sees every one (R7). */
 
 export const campaignService = {
   /**
@@ -81,6 +85,18 @@ export const campaignService = {
     return products
       .filter((p) => there.has(p.id) ? !p.archived : picked.includes(p.id))
       .map((p) => ({ id: p.id, name: p.name, onWhatsApp: there.has(p.id) && !p.archived }));
+  },
+
+  /** One page of the shop's products live in its WhatsApp catalogue whose name or SKU holds `term` (whatsapp-campaigns Q24). */
+  async searchProducts(orgId: string, term: string, page: number): Promise<CampaignProductPageDTO> {
+    const ids = await whatsAppPort.productIdsOnWhatsApp(orgId);
+    const skip = (page - 1) * CAMPAIGN_PRODUCT_PAGE;
+    const found = await productService.searchAmong(orgId, ids, term, { skip, take: CAMPAIGN_PRODUCT_PAGE });
+    return {
+      products: found.products.map((p) => ({ id: p.id, name: p.name, onWhatsApp: true })),
+      total: found.total,
+      nextPage: skip + found.products.length < found.total && page < MAX_PRODUCT_SEARCH_PAGE ? page + 1 : null,
+    };
   },
 
   async list(orgId: string): Promise<CampaignDTO[]> {

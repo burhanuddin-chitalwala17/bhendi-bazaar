@@ -12,6 +12,7 @@ type Classification = { readonly feature: Feature } | { readonly core: string };
 
 const CH = { feature: FEATURE.CHANNELS } as const;
 const ENH = { feature: FEATURE.IMAGE_ENHANCEMENT } as const;
+const SS = { feature: FEATURE.SOCIAL_SELLING } as const;
 
 const FREE = "Part of running a shop on Bhendi Bazaar, which stays free (feature-access Q2).";
 const STOREFRONT_BUILD = "Building the storefront stays free so it is ready when switched on (Q18); only showing it is locked.";
@@ -36,14 +37,15 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/audience/imports/preview": { feature: FEATURE.SOCIAL_SELLING },
   "POST /api/org/[orgId]/audience/first-offer": { feature: FEATURE.SOCIAL_SELLING },
   "PUT /api/org/[orgId]/audience/store-button": { feature: FEATURE.SOCIAL_SELLING },
-  "POST /api/org/[orgId]/campaigns": { feature: FEATURE.SOCIAL_SELLING },
-  "PATCH /api/org/[orgId]/campaigns/[id]": { feature: FEATURE.SOCIAL_SELLING },
-  "POST /api/org/[orgId]/campaigns/[id]/review": { feature: FEATURE.SOCIAL_SELLING },
-  "POST /api/org/[orgId]/campaigns/[id]/send": { feature: FEATURE.SOCIAL_SELLING },
-  "POST /api/org/[orgId]/campaigns/[id]/schedule": { feature: FEATURE.SOCIAL_SELLING },
-  "POST /api/org/[orgId]/campaigns/[id]/stop": { feature: FEATURE.SOCIAL_SELLING },
-  "POST /api/org/[orgId]/campaigns/[id]/cancel": { feature: FEATURE.SOCIAL_SELLING },
-  "POST /api/org/[orgId]/campaigns/[id]/resume": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/campaigns": SS,
+  "GET /api/org/[orgId]/campaigns/products": SS,
+  "PATCH /api/org/[orgId]/campaigns/[id]": SS,
+  "POST /api/org/[orgId]/campaigns/[id]/review": SS,
+  "POST /api/org/[orgId]/campaigns/[id]/send": SS,
+  "POST /api/org/[orgId]/campaigns/[id]/schedule": SS,
+  "POST /api/org/[orgId]/campaigns/[id]/stop": SS,
+  "POST /api/org/[orgId]/campaigns/[id]/cancel": SS,
+  "POST /api/org/[orgId]/campaigns/[id]/resume": SS,
   "POST /api/org/[orgId]/inbox/conversations/[id]/support-share": { feature: FEATURE.SOCIAL_SELLING },
   "DELETE /api/org/[orgId]/inbox/conversations/[id]/support-share": { core: "Stopping a share is the shop's privacy, whatever the plan (inbox-core R14)." },
   "GET /api/org/[orgId]/inbox/privacy": { core: "Who has opened a shop's chats is its to see whatever the plan (inbox-core R14)." },
@@ -199,8 +201,8 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "PUT /api/org/[orgId]/messaging/limit": { core: "A limit only restrains what the shop spends; setting it is never locked (whatsapp-sending R2)." },
   "PUT /api/org/[orgId]/messaging/hours": { core: "Shop hours are read by Instagram replies too, so they stay editable unconnected (whatsapp-sending ux.md: Not connected)." },
   "PUT /api/org/[orgId]/messaging/advanced": { core: "Advanced only narrows what goes out; every send it governs is itself behind Social selling (whatsapp-sending R8)." },
-  "POST /api/org/[orgId]/messaging/send-held": { feature: FEATURE.SOCIAL_SELLING },
-  "POST /api/org/[orgId]/messaging/templates": { feature: FEATURE.SOCIAL_SELLING },
+  "POST /api/org/[orgId]/messaging/send-held": SS,
+  "POST /api/org/[orgId]/messaging/templates": SS,
   "DELETE /api/org/[orgId]/messaging/templates/[id]": { core: "Archiving is always allowed: a lock never keeps a template live at WhatsApp (whatsapp-sending Q7)." },
   "GET /api/org/[orgId]/notifications": { core: "What needs the shop is told to every member, whatever the plan (notifications-core R3)." },
   "PUT /api/org/[orgId]/notifications/order-updates": { core: "The shop's own order updates to its buyers; WhatsApp is reached only once connected, which Social selling gates (order-updates R1)." },

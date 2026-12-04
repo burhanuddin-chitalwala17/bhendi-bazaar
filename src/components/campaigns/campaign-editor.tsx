@@ -83,7 +83,7 @@ export function CampaignEditor({ orgId, campaign, templates, lists, products }: 
           <SectionHeader title={CAMPAIGNS_UI_COPY.sections.products} />
           {/* Shown while products are picked too, so a switch to a message without the button can take them off. */}
           {(template && hasProducts(template.content)) || productIds.length > 0 ? (
-            <CampaignProducts products={products} value={productIds} onChange={(next) => setValue("productIds", next, { shouldDirty: true })} error={errors.productIds?.message} />
+            <CampaignProducts orgId={orgId} products={products} value={productIds} onChange={(next) => setValue("productIds", next, { shouldDirty: true })} error={errors.productIds?.message} />
           ) : (
             <p className="text-small text-muted-foreground">{CAMPAIGNS_UI_COPY.productsNeedMessage}</p>
           )}

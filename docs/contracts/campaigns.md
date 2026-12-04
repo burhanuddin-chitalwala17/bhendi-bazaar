@@ -92,6 +92,9 @@ STOPPED, DONE, LATE, CANCELLED; `RECIPIENT_STATE`: PENDING, SENT, SKIPPED, FAILE
 products template with none, and any product not in the shop's live WhatsApp catalogue (whatsapp-campaigns Q23).
 `campaignService.productChoices(orgId, picked?)` answers **`CampaignProductDTO[]`** (`id`, `name`, `onWhatsApp`): the
 newest 100 products in that catalogue, and the draft's picked ones, those no longer there with `onWhatsApp` false.
+`campaignService.searchProducts(orgId, term, page)` answers **`CampaignProductPageDTO`** (`products`, `total`,
+`nextPage` or null): 30 at a time, by name, of the shop's unarchived products in that catalogue whose name or SKU holds
+the term (Q24); `GET /api/org/[orgId]/campaigns/products?q=&page=` (Social selling) answers it.
 
 The run (unit 2, D4, Q3, Q13, Q21): `campaigns.run` claims recipients PENDING → SENT, 20 at a time, under the campaign's
 row lock, never past `confirmedCount` (SENT and held count), then asks `deliverByWhatsApp` (purpose MARKETING, `sourceRef`

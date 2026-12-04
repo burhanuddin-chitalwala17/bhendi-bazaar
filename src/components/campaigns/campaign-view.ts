@@ -1,6 +1,6 @@
 import type { StatusTone } from "@/components/shared/badges/StatusBadge";
 import { blanksOf } from "@server/campaigns/templates";
-import { CAMPAIGN_STATE, type CampaignState } from "@server/campaigns/campaign.types";
+import { CAMPAIGN_STATE, type CampaignProductDTO, type CampaignState } from "@server/campaigns/campaign.types";
 import { TEMPLATE_BLANK } from "@server/campaigns/campaigns.types";
 
 const TONES: Record<CampaignState, StatusTone> = {
@@ -31,3 +31,22 @@ export const toLocalInput = (iso: string | null): string =>
   iso ? new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 16) : "";
 
 export const isSending = (state: CampaignState) => state === CAMPAIGN_STATE.SENDING;
+
+/**
+ * The Products rows (Q24): picked ones are never hidden by a search, so they come first; `results` null is no search.
+ * A picked product `known` cannot name was deleted from the shop: the editor offers to remove it instead.
+ */
+export function productRows(
+  value: readonly string[],
+  known: ReadonlyMap<string, CampaignProductDTO>,
+  offered: readonly CampaignProductDTO[],
+  results: readonly CampaignProductDTO[] | null,
+): CampaignProductDTO[] {
+  const named = (ids: readonly string[]) => ids.flatMap((id) => known.get(id) ?? []);
+  if (!results) {
+    const offeredIds = new Set(offered.map((p) => p.id));
+    return [...named(value.filter((id) => !offeredIds.has(id))), ...offered];
+  }
+  const picked = new Set(value);
+  return [...named(value), ...results.filter((p) => !picked.has(p.id))];
+}

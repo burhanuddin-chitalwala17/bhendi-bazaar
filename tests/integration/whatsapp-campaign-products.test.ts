@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
 import { approveTemplate } from "../helpers/whatsapp-templates";
+import { CAMPAIGN_PRODUCT_PAGE } from "@server/campaigns/campaign.types";
 
 describe.skipIf(!isDisposableDb)("whatsapp campaign products (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
@@ -29,11 +30,11 @@ describe.skipIf(!isDisposableDb)("whatsapp campaign products (local db)", () => 
   let n = 0;
   let calls: Array<{ orgId: string; message: { products?: { title: string; retailerIds: string[] } } }> = [];
 
-  const product = async () => {
-    const name = `${stamp}-p${++n}`;
+  const product = async (extra: { name?: string; sku?: string; orgId?: string; archivedAt?: Date } = {}) => {
+    const slug = `${stamp}-p${++n}`;
     return (
       await prisma.product.create({
-        data: { name, slug: name, description: "d", price: 49_900, weight: 1, thumbnail: "https://cdn.example.invalid/x.jpg", categoryId: fixtures.categoryId, orgId: shop },
+        data: { name: extra.name ?? slug, slug, sku: extra.sku, archivedAt: extra.archivedAt, description: "d", price: 49_900, weight: 1, thumbnail: "https://cdn.example.invalid/x.jpg", categoryId: fixtures.categoryId, orgId: extra.orgId ?? shop },
         select: { id: true },
       })
     ).id;
@@ -197,6 +198,45 @@ describe.skipIf(!isDisposableDb)("whatsapp campaign products (local db)", () => 
       expect(await campaigns.productChoices(shop)).toEqual([]);
     } finally {
       await prisma.whatsAppCatalogue.update({ where: { connectionId }, data: { state: "LIVE" } });
+    }
+  });
+
+  it("searches the live catalogue by name or SKU, a page at a time, never another shop's or one left out (Q24)", async () => {
+    const word = `kurta${stamp}`;
+    const byName = await product({ name: `Blue ${word.toUpperCase()} cotton` });
+    const bySku = await product({ name: `${stamp} plain`, sku: `SKU-${word}-1` });
+    const refused = await product({ name: `Red ${word}` });
+    const archived = await product({ name: `Old ${word}`, archivedAt: new Date() });
+    const other = (await prisma.org.create({ data: { code: `${stamp}X`.toUpperCase(), handle: `${stamp}x`, name: "Other", email: `${stamp}x@example.invalid` }, select: { id: true } })).id;
+    const theirs = await product({ name: `Their ${word}`, orgId: other });
+    try {
+      await Promise.all([item(byName, "SENT"), item(bySku, "SENT"), item(refused, "REFUSED"), item(archived, "SENT"), item(theirs, "SENT")]);
+      const found = await campaigns.searchProducts(shop, word, 1);
+      expect(found.products.map((p) => p.id).sort()).toEqual([byName, bySku].sort());
+      expect(found).toMatchObject({ total: 2, nextPage: null });
+      expect(found.products.every((p) => p.onWhatsApp)).toBe(true);
+
+      const many = [];
+      for (let i = 0; i < CAMPAIGN_PRODUCT_PAGE; i++) many.push(await product({ name: `Many ${word} ${String(i).padStart(2, "0")}` }));
+      await Promise.all(many.map((id) => item(id, "SENT")));
+      const first = await campaigns.searchProducts(shop, `many ${word}`, 1);
+      expect(first).toMatchObject({ total: CAMPAIGN_PRODUCT_PAGE, nextPage: null });
+      const pageOne = await campaigns.searchProducts(shop, word, 1);
+      expect(pageOne.products).toHaveLength(CAMPAIGN_PRODUCT_PAGE);
+      expect(pageOne).toMatchObject({ total: CAMPAIGN_PRODUCT_PAGE + 2, nextPage: 2 });
+      const pageTwo = await campaigns.searchProducts(shop, word, 2);
+      expect(pageTwo).toMatchObject({ nextPage: null });
+      expect(new Set([...pageOne.products, ...pageTwo.products].map((p) => p.id)).size).toBe(CAMPAIGN_PRODUCT_PAGE + 2);
+
+      await prisma.whatsAppCatalogue.update({ where: { connectionId }, data: { state: "SETTLING" } });
+      try {
+        expect(await campaigns.searchProducts(shop, word, 1)).toEqual({ products: [], total: 0, nextPage: null });
+      } finally {
+        await prisma.whatsAppCatalogue.update({ where: { connectionId }, data: { state: "LIVE" } });
+      }
+    } finally {
+      await prisma.product.deleteMany({ where: { orgId: other } });
+      await prisma.org.delete({ where: { id: other } });
     }
   });
 

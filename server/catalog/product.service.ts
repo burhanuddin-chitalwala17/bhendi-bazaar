@@ -356,6 +356,11 @@ export class ProductService {
     });
   }
 
+  /** A page of the shop's unarchived products among `productIds`, by name or SKU (whatsapp-campaigns Q24). */
+  async searchAmong(orgId: string, productIds: readonly string[], term: string, page: { skip: number; take: number }): Promise<{ products: Array<{ id: string; name: string }>; total: number }> {
+    return await productMessageRepository.searchAmong(orgId, productIds, term, page.skip, page.take);
+  }
+
   /** A shop's own products by the slugs in a link a buyer sent (product-answers D1); unknown slugs are dropped. */
   async idsBySlug(orgId: string, slugs: readonly string[]): Promise<Map<string, string>> {
     return new Map((await productMessageRepository.idsBySlug(orgId, slugs)).map((r) => [r.slug, r.id]));

@@ -328,6 +328,8 @@ held), `not-sent` with a `SOCIAL_ERROR` and `retryAfterSeconds`, or `uncertain`.
 **`whatsAppPort.onWhatsApp(orgId, productIds | null, take?)`** answers `{ productId, retailerId }[]`: the products a
 message can show now, in the order asked (at most 30), or the newest `take` with null. Only items Meta took (Sent, or an
 update on its way to one) in a connected number's live catalogue count; a read, never Meta.
+**`whatsAppPort.productIdsOnWhatsApp(orgId)`** answers every such product id, unordered, for campaigns' product search
+(whatsapp-campaigns Q24).
 
 **`channelConnectionService.whatsAppContactSync(orgId)`** answers **`WhatsAppContactSyncDTO`** (`coexistence`: the
 number stays on the WhatsApp Business app; `settingUp`; `syncStartedAt`: when its one contact sync began) for the

@@ -39,6 +39,13 @@ export interface PlannedItem {
   leftOut: string | null;
 }
 
+/** Sent, or an update on its way to an item Meta took before; an unsettled listing is none (whatsapp-sending Q32). */
+const onWhatsAppWhere = (connectionId: string) => ({
+  connectionId,
+  NOT: { productId: { startsWith: "listing:" } },
+  OR: [{ state: CATALOGUE_ITEM_STATE.SENT }, { state: CATALOGUE_ITEM_STATE.PENDING, op: CATALOGUE_OP.UPSERT, lastSentAt: { not: null } }],
+});
+
 export const catalogueRepository = {
   async catalogueOf(connectionId: string) {
     return await prisma.whatsAppCatalogue.findUnique({ where: { connectionId } });
@@ -116,16 +123,16 @@ export const catalogueRepository = {
    */
   async onWhatsApp(connectionId: string, productIds: readonly string[] | null, take: number): Promise<Array<{ productId: string; retailerId: string }>> {
     return await prisma.catalogueItem.findMany({
-      where: {
-        connectionId,
-        ...(productIds ? { productId: { in: [...productIds] } } : {}),
-        NOT: { productId: { startsWith: "listing:" } },
-        OR: [{ state: CATALOGUE_ITEM_STATE.SENT }, { state: CATALOGUE_ITEM_STATE.PENDING, op: CATALOGUE_OP.UPSERT, lastSentAt: { not: null } }],
-      },
+      where: { ...onWhatsAppWhere(connectionId), ...(productIds ? { productId: { in: [...productIds] } } : {}) },
       select: { productId: true, retailerId: true },
       orderBy: [{ updatedAt: "desc" }, { productId: "asc" }],
       take,
     });
+  },
+
+  /** Every product a buyer can open in a message now, for a search the catalogue side narrows (whatsapp-campaigns Q24). */
+  async productIdsOnWhatsApp(connectionId: string): Promise<string[]> {
+    return (await prisma.catalogueItem.findMany({ where: onWhatsAppWhere(connectionId), select: { productId: true } })).map((r) => r.productId);
   },
 
   /** Every item's state and why it is left out, for the bulk page's groups (bulk-publish D4). */

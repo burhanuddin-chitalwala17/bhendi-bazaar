@@ -46,8 +46,8 @@ const CENSUS: Record<string, { reads: number; note: string }> = {
       "Unfiltered — `orgsOf` (whatsapp-catalogue D3): a stock move on an archived product still marks its shop's catalogue, which then takes it off",
   },
   "server/catalog/product-message.read.repository.ts": {
-    reads: 4,
-    note: "deliberate — `forMessage` (comment-automations D4, R8) returns archivedAt so an automatic DM drops an archived product by name rather than never knowing the rule named it; `idsBySlug` and `forAnswer` (product-answers D1, D3) see archived products too, and their caller drops them (`onSale` false, `live`), with `forAnswer`'s family-members read filtered to unarchived members; all scoped to the shop's own products",
+    reads: 6,
+    note: "deliberate — `forMessage` (comment-automations D4, R8) returns archivedAt so an automatic DM drops an archived product by name rather than never knowing the rule named it; `idsBySlug` and `forAnswer` (product-answers D1, D3) see archived products too, and their caller drops them (`onSale` false, `live`), with `forAnswer`'s family-members read filtered to unarchived members; `searchAmong` (whatsapp-campaigns Q24, a page and its count) excludes archived itself; all scoped to the shop's own products",
   },
   "server/analytics/dashboard.repository.ts": {
     reads: 1,
