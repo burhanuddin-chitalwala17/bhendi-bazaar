@@ -16,7 +16,7 @@ export const socialOwnersRepository = {
   async forOrg(orgId: string) {
     return await prisma.channelConnection.findMany({
       where: { orgId, channel: { in: Object.values(SOCIAL_PLATFORM) } },
-      select: { channel: true, state: true },
+      select: { channel: true, state: true, externalUsername: true },
       orderBy: { channel: "asc" },
     });
   },

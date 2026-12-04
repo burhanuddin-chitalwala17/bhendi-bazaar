@@ -113,6 +113,8 @@ export interface ReplyBoxDTO {
 export interface InboxTabDTO {
   platform: InboxPlatform;
   connected: boolean;
+  /** The shop's @username on the platform, without the @ (Q28); null where it has none or none is known. */
+  handle: string | null;
 }
 
 export interface ThreadDTO {

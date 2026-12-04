@@ -252,9 +252,13 @@ export const inboxRead = {
    */
   async tabs(orgId: string): Promise<InboxTabDTO[]> {
     const [connections, platforms] = await Promise.all([socialOwners.platformsOf(orgId), conversationRepository.platforms(orgId)]);
-    const connected = new Map(connections.map((c) => [c.platform as string, c.connected]));
+    const byPlatform = new Map(connections.map((c) => [c.platform as string, c]));
     const held = new Set(platforms);
-    return FACT_PLATFORMS.filter((p) => connected.has(p) || held.has(p)).map((platform) => ({ platform, connected: connected.get(platform) ?? false }));
+    return FACT_PLATFORMS.filter((p) => byPlatform.has(p) || held.has(p)).map((platform) => ({
+      platform,
+      connected: byPlatform.get(platform)?.connected ?? false,
+      handle: byPlatform.get(platform)?.handle ?? null,
+    }));
   },
 
   /**

@@ -17,6 +17,8 @@ export interface SocialOwner {
 export interface SocialPlatformState {
   platform: SocialPlatform;
   connected: boolean;
+  /** The account's @username where the platform has one (Instagram), without the @; null otherwise. */
+  handle: string | null;
 }
 
 /** A social connection that has stood as it is long enough for retention to act (inbox-core D10). */
@@ -55,7 +57,7 @@ export const socialOwners = {
   /** The social platforms a shop holds a connection for, connected or not: a disconnected one's chats stay readable (R13). */
   async platformsOf(orgId: string): Promise<SocialPlatformState[]> {
     const rows = await socialOwnersRepository.forOrg(orgId);
-    return rows.map((row) => ({ platform: row.channel as SocialPlatform, connected: row.state === CONNECTION_STATE.CONNECTED }));
+    return rows.map((row) => ({ platform: row.channel as SocialPlatform, connected: row.state === CONNECTION_STATE.CONNECTED, handle: row.externalUsername }));
   },
 
   /** Connections disconnected, or on their present account, since at least `before`. */

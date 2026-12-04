@@ -34,6 +34,7 @@ export const INBOX_COPY = {
   connect: "Connect",
   emptyConnectedTitle: "No messages yet",
   emptyConnectedBody: (platform: string) => `When someone messages you on ${platform}, it appears here. Only you and your team see these chats.`,
+  emptyConnectedBodyHandle: (handle: string) => `When someone messages @${handle}, it appears here. Only you and your team see these chats.`,
   emptyFilter: { "needs-you": "Nothing needs you. 🎉", unread: "All read.", auto: "No automatic answers yet." },
   clearFilter: "Clear filter",
   loadError: "Couldn't load your messages.",

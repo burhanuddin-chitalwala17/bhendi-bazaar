@@ -195,3 +195,7 @@ that stored width, or null.
 — `id`, `name`, `archived` — from the chat's product context through catalog's `productService.forMessage`; `orders`:
 checkout's `ShopBuyerOrderDTO[]` by the chat's phone number, none without one); 404 for another shop's chat. The thread
 page reads it once; `ThreadView` takes it as `details`.
+
+**`InboxTabDTO`** gains `handle` (the shop's @username on the platform without the @, null where none is known: WhatsApp
+has none), so the first-use line says "When someone messages @handle". Channels' `socialOwners.platformsOf` answers
+`handle` on each `SocialPlatformState` from the connection's `externalUsername`.

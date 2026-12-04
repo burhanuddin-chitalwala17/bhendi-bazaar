@@ -110,7 +110,7 @@ export default async function InboxPage({ params, searchParams }: { params: Prom
         ]}
       />
       {page ? (
-        <InboxList key={`${tab}:${filterKey}`} orgId={scope.orgId} platform={tab} filter={filter} initial={page} />
+        <InboxList key={`${tab}:${filterKey}`} orgId={scope.orgId} platform={tab} filter={filter} handle={tabs.find((t) => t.platform === tab)?.handle ?? null} initial={page} />
       ) : (
         <ErrorState description={INBOX_COPY.loadError} action={{ label: INBOX_COPY.tryAgain, href: ROUTES.org.inbox(scope.orgId, tab, filterKey) }} />
       )}

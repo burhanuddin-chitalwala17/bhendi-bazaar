@@ -16,6 +16,7 @@ import { MessageBubble } from "@/components/inbox/message-bubble";
 import { ThreadView } from "@/components/inbox/thread-view";
 import { replyApiClient } from "@/components/inbox/replyApiClient";
 import { DetailsSheet } from "@/components/inbox/details-sheet";
+import { InboxList } from "@/components/inbox/inbox-list";
 import type { ConversationRowDTO, MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
 
 const NOW = new Date().toISOString();
@@ -269,5 +270,18 @@ describe("the details panel's products and orders (inbox-core ux 'Details panel'
     render(<DetailsSheet orgId="o1" conversation={row({ kind: "DM" })} details={{ products: [], orders: [] }} />);
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("Orders show for a chat with a phone number.")).toBeTruthy();
+  });
+});
+
+describe("the first-use line names the account (inbox-core ux 'First use, connected')", () => {
+  const empty = { rows: [], next: null, after: "0", notes: [] };
+  it("says @handle where the platform gives one", () => {
+    render(<InboxList orgId="o1" platform="instagram" filter={undefined} handle="niqab.boutique" initial={empty} />);
+    expect(screen.getByText("When someone messages @niqab.boutique, it appears here. Only you and your team see these chats.")).toBeTruthy();
+  });
+
+  it("names the platform where there is no handle", () => {
+    render(<InboxList orgId="o1" platform="whatsapp" filter={undefined} handle={null} initial={empty} />);
+    expect(screen.getByText("When someone messages you on WhatsApp, it appears here. Only you and your team see these chats.")).toBeTruthy();
   });
 });

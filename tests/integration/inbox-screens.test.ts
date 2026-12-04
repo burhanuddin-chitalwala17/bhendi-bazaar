@@ -118,8 +118,20 @@ describe.skipIf(!isDisposableDb)("inbox screens (local db)", () => {
   });
 
   it("a tab per connected platform, none for a shop with nothing connected (R1)", async () => {
-    expect(await read.tabs(orgId)).toEqual([{ platform: "whatsapp", connected: true }]);
+    expect(await read.tabs(orgId)).toEqual([{ platform: "whatsapp", connected: true, handle: null }]);
     expect(await read.tabs(otherOrgId)).toEqual([]);
+  });
+
+  it("a tab names the account people write to, so the first-use line says @handle (inbox-core Q28)", async () => {
+    const ig = await prisma.channelConnection.create({
+      data: { orgId: otherOrgId, channel: "instagram", state: "CONNECTED", accessToken: "sealed-placeholder", externalAccountId: `IG-H-${RUN}`, externalUsername: "niqab.boutique" },
+      select: { id: true },
+    });
+    try {
+      expect(await read.tabs(otherOrgId)).toEqual([{ platform: "instagram", connected: true, handle: "niqab.boutique" }]);
+    } finally {
+      await prisma.channelConnection.delete({ where: { id: ig.id } });
+    }
   });
 
   it("the reply box says what the source allows: free, a person for days, a template since free replies ended (spec A3)", async () => {
@@ -145,7 +157,7 @@ describe.skipIf(!isDisposableDb)("inbox screens (local db)", () => {
     const { conversationId } = await thread(wa);
     await prisma.channelConnection.update({ where: { id: wa }, data: { state: "NEEDS_RECONNECT" } });
     expect((await read.thread(orgId, conversationId)).conversation.reply.state).toBe("disconnected");
-    expect(await read.tabs(orgId)).toEqual([{ platform: "whatsapp", connected: false }]);
+    expect(await read.tabs(orgId)).toEqual([{ platform: "whatsapp", connected: false, handle: null }]);
 
     await prisma.channelConnection.update({ where: { id: wa }, data: { state: "CONNECTED" } });
     const { resetConversationSources, registerConversationSource } = await import("@server/channels/conversation-source.service");

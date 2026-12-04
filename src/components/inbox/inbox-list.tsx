@@ -23,6 +23,8 @@ interface InboxListProps {
   orgId: string;
   platform: InboxPlatform;
   filter: InboxFilter | undefined;
+  /** The shop's @username on this platform, for the first-use line (Q28). */
+  handle: string | null;
   initial: { rows: ConversationRowDTO[]; next: string | null; after: string; notes: InboxTabNote[] };
 }
 
@@ -30,7 +32,7 @@ interface InboxListProps {
  * A tab's conversations (R1, R2, R4a, R11): rows 30 at a time, search by name or handle, and live
  * changes from the feed held behind "N new" so nothing moves under the thumb (ux "Stale").
  */
-export function InboxList({ orgId, platform, filter, initial }: InboxListProps) {
+export function InboxList({ orgId, platform, filter, handle, initial }: InboxListProps) {
   const router = useRouter();
   const list = useConversationList(orgId, platform, filter, initial);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -99,7 +101,7 @@ export function InboxList({ orgId, platform, filter, initial }: InboxListProps) 
             action={{ label: INBOX_COPY.clearFilter, href: ROUTES.org.inbox(orgId, platform, "all") }}
           />
         ) : (
-          <EmptyState title={INBOX_COPY.emptyConnectedTitle} description={INBOX_COPY.emptyConnectedBody(PLATFORM_NAME[platform])} />
+          <EmptyState title={INBOX_COPY.emptyConnectedTitle} description={handle ? INBOX_COPY.emptyConnectedBodyHandle(handle) : INBOX_COPY.emptyConnectedBody(PLATFORM_NAME[platform])} />
         )
       ) : (
         <ul className="flex flex-col">

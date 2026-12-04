@@ -359,3 +359,6 @@ ticks the checklist's catalogue step once the first send has finished (as a sett
 Meta's reason, up to 100 products each, named only when the shop's own). `POST …/whatsapp/catalogue/sync` (Social
 selling) answers **`CatalogueSyncNowDTO`** `{ result: "queued" | "not_live", queuedAt }` (`queuedAt` the server's
 clock); one waiting sync per number a minute. `?part=line` on the GET reads the line alone, for polls.
+
+**`SocialPlatformState`** (`socialOwners.platformsOf`) gains `handle`: the connection's `externalUsername` (the Instagram
+@username without the @), null otherwise (inbox-core decisions Q28).

@@ -102,7 +102,7 @@ describe("the list and the menu (A1)", () => {
   });
 
   it("opens the tab needing the shop, on Needs you; All is asked for by name", () => {
-    const tabs = [{ platform: "instagram" as const, connected: true }, { platform: "whatsapp" as const, connected: true }];
+    const tabs = [{ platform: "instagram" as const, connected: true, handle: null }, { platform: "whatsapp" as const, connected: true, handle: null }];
     const counts = { menu: 2, platforms: [{ platform: "whatsapp" as const, needsYou: 1, unread: 1 }] };
     expect(pickTab(tabs, counts, undefined)).toBe("whatsapp");
     expect(pickTab(tabs, counts, "instagram")).toBe("instagram");
