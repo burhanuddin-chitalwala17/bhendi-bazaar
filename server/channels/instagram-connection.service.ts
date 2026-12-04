@@ -204,12 +204,18 @@ export function instagramConnectionService(login: InstagramLogin = instagramLogi
      * kept as Disconnected with who and when. Free, as every disconnect is.
      */
     async disconnect(orgId: string, userId: string, now = new Date()): Promise<void> {
+      const confirmed = await channelConnectionRepository.find(orgId, CHANNEL);
       const row = await channelConnectionRepository.secretsFor(orgId, CHANNEL);
-      if (!row || row.state === CONNECTION_STATE.DISCONNECTED) throw new NotFoundError("Connection");
+      if (!confirmed || !row || row.state === CONNECTION_STATE.DISCONNECTED) throw new NotFoundError("Connection");
       // Before the token goes: it is the only thing that can ask Instagram to stop sending.
       if (row.accessToken) await login.unsubscribe(decryptSecret(row.accessToken)).catch((error: unknown) => log("unsubscribe", row.id, error));
       // The update waits on a renewal's row lock, then deletes what it wrote.
-      await prisma.$transaction(async (tx) => {
+      const reconnected = await prisma.$transaction(async (tx) => {
+        // Only a connect moves connectedAt; a renewal's new token is still the connection the shop confirmed (Q20).
+        await channelConnectionRepository.lockSecrets(tx, row.id);
+        const locked = await channelConnectionRepository.find(orgId, CHANNEL, tx);
+        if (!locked || locked.state === CONNECTION_STATE.DISCONNECTED) throw new NotFoundError("Connection");
+        if (locked.connectedAt?.getTime() !== confirmed.connectedAt?.getTime()) return true;
         const done = await channelConnectionRepository.disconnect(tx, orgId, CHANNEL, userId, now);
         if (!done) throw new NotFoundError("Connection");
         await recordAdminActionIn(tx, {
@@ -219,7 +225,14 @@ export function instagramConnectionService(login: InstagramLogin = instagramLogi
           resourceId: done.id,
           metadata: { orgId, channel: CHANNEL },
         });
+        return false;
       });
+      if (reconnected) {
+        // Our unsubscribe under the old token stopped the account's webhooks, the fresh connection's too.
+        const live = await liveToken(orgId);
+        if (live) await resubscribe(live);
+        throw new NotFoundError("Connection");
+      }
     },
   };
 }

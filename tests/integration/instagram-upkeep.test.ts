@@ -258,6 +258,55 @@ describe.skipIf(!isDisposableDb)("Instagram upkeep (local db)", () => {
     expect(await row()).toMatchObject({ state: "DISCONNECTED", accessToken: null });
   });
 
+  it("A7: a reconnect that lands while Instagram is asked to unsubscribe is not disconnected (connect-instagram Q20)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { encryptSecret } = await import("@server/shared/crypto");
+    const { NotFoundError } = await import("@server/shared/domain-error");
+    const { channelConnectionRepository } = await import("@server/channels/channel-connection.repository");
+    const t = healthy({
+      "/me/subscribed_apps": async () => {
+        // The shop signs in again in another tab between the disconnect's read and its write.
+        if (t.calls.length === 1) {
+          await prisma.$transaction((tx) =>
+            channelConnectionRepository.connectSocial(tx, {
+              orgId,
+              channel: "instagram",
+              externalAccountId: IG_ID,
+              username: "zarahijab",
+              accountKind: "BUSINESS",
+              accessToken: encryptSecret(NEW_TOKEN),
+              accessTokenExpiresAt: new Date(Date.now() + 60 * DAY),
+              userId,
+              now: new Date(),
+            }),
+          );
+        }
+        return { status: 200, body: { success: true } };
+      },
+    });
+    await expect((await service(t)).disconnect(orgId, userId)).rejects.toThrow(NotFoundError);
+    expect(await row()).toMatchObject({ state: "CONNECTED", disconnectedAt: null });
+    expect(await tokenOf()).toBe(NEW_TOKEN);
+    // The unsubscribe under the old token stopped the account's webhooks; the fresh connection asks again.
+    expect(t.calls.at(-1)).toMatchObject({ method: "POST", token: NEW_TOKEN, url: expect.stringContaining("/me/subscribed_apps") });
+  });
+
+  it("A7: of two disconnects that read the row together, the second is refused and audits nothing", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { NotFoundError } = await import("@server/shared/domain-error");
+    let ig: Awaited<ReturnType<typeof service>> | null = null;
+    const t = healthy({
+      "/me/subscribed_apps": async () => {
+        if (t.calls.length === 1) await ig!.disconnect(orgId, userId);
+        return { status: 200, body: { success: true } };
+      },
+    });
+    ig = await service(t);
+    await expect(ig.disconnect(orgId, userId)).rejects.toThrow(NotFoundError);
+    expect(await row()).toMatchObject({ state: "DISCONNECTED", accessToken: null });
+    expect(await prisma.adminLog.count({ where: { resourceId: id, action: "channel.disconnect" } })).toBe(1);
+  });
+
   it("R8: a renewal that read the row before Instagram's removal landed renews nothing", async () => {
     const stale = await secretsRow();
     const { channelConnectionRepository } = await import("@server/channels/channel-connection.repository");
