@@ -32,6 +32,15 @@ export const consentRepository = {
     return row && isConsentState(row.state) ? row.state : null;
   },
 
+  /** The stored state and when it began, or null for Not yet. */
+  async standing(contactId: string, sender: Sender, channel: ConsentChannel): Promise<{ state: ConsentState; since: Date } | null> {
+    const row = await prisma.consent.findUnique({
+      where: { contactId_sender_channel: { contactId, sender, channel } },
+      select: { state: true, since: true },
+    });
+    return row && isConsentState(row.state) ? { state: row.state, since: row.since } : null;
+  },
+
   /** Whether this chat message already changed this shop's consent: a drain may hand it again (D3). Call under `lock`. */
   async recordedFromMessage(tx: Prisma.TransactionClient, contactId: string, orgId: string, messageId: string): Promise<boolean> {
     const rows = await tx.$queryRaw<unknown[]>`

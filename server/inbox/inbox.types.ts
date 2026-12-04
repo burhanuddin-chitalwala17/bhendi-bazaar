@@ -92,6 +92,12 @@ export type NeedsYouReason = (typeof NEEDS_YOU_REASON)[keyof typeof NEEDS_YOU_RE
 /** An automatic reply's dedupe key, from its caller's own key: a re-run sends once. */
 export const automaticKey = (orgId: string, key: string) => `${orgId}:automatic:${key}`;
 
+/** Who a WhatsApp chat is with, as audience keys a contact: the scoped id, or the E.164 key and the number given. */
+export function chatPerson(thread: { personKey: string; personPhone: string | null }): { bsuid: string | null; phoneE164: string | null } {
+  const byNumber = thread.personKey.startsWith("+");
+  return { bsuid: byNumber ? null : thread.personKey, phoneE164: byNumber ? thread.personKey : thread.personPhone };
+}
+
 export const messageKey = (orgId: string, platform: string, messageId: string) => `${orgId}:${platform}:${messageId}`;
 
 /** What tied a chat to products (product-answers D1, Q1): only something concrete, never a guess. */

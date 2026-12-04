@@ -8,15 +8,17 @@ import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/shared/badges/StatusBadge";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { HANDOFF_WIDE, HandoffSheet } from "@/components/shared/overlays/handoff-sheet";
+import { chatConsentLine } from "@/components/audience/audience-copy";
 import { orderChip } from "@/components/order/console/order-status";
 import { formatDate } from "@/lib/format";
+import { indiaDay } from "@server/shared/india-time";
 import { ROUTES } from "@server/shared/routes";
 import type { ConversationDetailsDTO, ConversationRowDTO } from "@server/inbox/inbox-view.types";
 import { CONVERSATION_KIND } from "@server/inbox/inbox.types";
 import { DETAILS_COPY, PLATFORM_NAME, THREAD_COPY } from "./inbox-copy";
 import { personOf } from "./inbox-format";
 
-/** Who the person is, where they wrote from, what the chat is about and what they bought (ux "Details panel"; R2, Q28). */
+/** Who the person is, where they wrote from, whether they agreed to offers, what the chat is about and what they bought (ux "Details panel"; R2, Q28, Q30). */
 export function DetailsBody({ orgId, conversation, details }: { orgId: string; conversation: ConversationRowDTO; details: ConversationDetailsDTO }) {
   const rows: Array<[string, string | null]> = [
     [THREAD_COPY.person, personOf(conversation)],
@@ -38,6 +40,9 @@ export function DetailsBody({ orgId, conversation, details }: { orgId: string; c
             : [],
         )}
       </dl>
+      {details.consent && (
+        <p className="text-small text-muted-foreground">{chatConsentLine(details.consent.state, details.consent.since ? indiaDay(new Date(details.consent.since)) : null)}</p>
+      )}
       {conversation.kind === CONVERSATION_KIND.COMMENT && <p className="text-small text-muted-foreground">{THREAD_COPY.comment}</p>}
 
       <section className="flex flex-col gap-2">

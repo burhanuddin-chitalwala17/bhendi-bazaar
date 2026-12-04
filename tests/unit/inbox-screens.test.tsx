@@ -73,7 +73,7 @@ const threadOf = (over: Partial<ThreadDTO["conversation"]> = {}, messages: Messa
   messagesAfter: "1",
 });
 const view = (initial: ReturnType<typeof threadOf>) =>
-  render(<ThreadView orgId="o1" memberId="u1" initial={initial} names={{ u1: "Farida" }} share={null} requests={[]} details={{ products: [], orders: [] }} header={<h1>Ayesha</h1>} />);
+  render(<ThreadView orgId="o1" memberId="u1" initial={initial} names={{ u1: "Farida" }} share={null} requests={[]} details={{ products: [], orders: [], consent: null }} header={<h1>Ayesha</h1>} />);
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();

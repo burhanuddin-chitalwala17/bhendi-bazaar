@@ -50,9 +50,8 @@ describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
   };
 
   /** A buyer writes in on WhatsApp from this number. */
-  async function thread(personPhone: string | null): Promise<string> {
+  async function thread(personPhone: string | null, personKey = `p-${randomUUID()}`): Promise<string> {
     const { inboxIntake } = await import("@server/inbox/inbox-intake.service");
-    const personKey = `p-${randomUUID()}`;
     await inboxIntake.messages(
       [
         {
@@ -146,6 +145,44 @@ describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
     await prisma.order.update({ where: { id: split }, data: { status: "confirmed" } });
     const { orders } = await read.of(shop, await thread("+919833300003"));
     expect(orders).toEqual([expect.objectContaining({ id: split, status: "delivered" })]);
+  });
+
+  /** A contact of `orgId`'s, opted in on WhatsApp at `at`, then stopped at `stopAt` when given. */
+  async function contact(orgId: string, keys: { phoneE164?: string; bsuid?: string }, at: Date | null, stopAt?: Date): Promise<string> {
+    const { id } = await prisma.contact.create({ data: { orgId, ...keys, source: "CHAT" }, select: { id: true } });
+    const { audienceService } = await import("@server/audience/audience.service");
+    const input = { sender: orgId, contactId: id, channel: "WHATSAPP" as const, evidence: { fixture: stamp } };
+    if (at) {
+      await audienceService.recordOptIn({ ...input, source: "CHECKOUT_BOX" });
+      await prisma.consent.update({ where: { contactId_sender_channel: { contactId: id, sender: orgId, channel: "WHATSAPP" } }, data: { since: at } });
+    }
+    if (stopAt) {
+      await audienceService.recordStop({ ...input, source: "CHAT_KEYWORD" });
+      await prisma.consent.update({ where: { contactId_sender_channel: { contactId: id, sender: orgId, channel: "WHATSAPP" } }, data: { since: stopAt } });
+    }
+    return id;
+  }
+
+  it("says the buyer agreed to offers on WhatsApp, and since when (inbox-whatsapp journey 5; Q30)", async () => {
+    const agreed = new Date("2026-11-22T06:00:00Z");
+    await contact(shop, { phoneE164: "+919844400004" }, agreed);
+    expect((await read.of(shop, await thread("+919844400004"))).consent).toEqual({ state: "OPTED_IN", since: agreed.toISOString() });
+  });
+
+  it("says a buyer asked to stop, and when; a contact found by its WhatsApp id first", async () => {
+    const stopped = new Date("2026-11-24T15:42:00Z");
+    const bsuid = `IN.${randomUUID()}`;
+    await contact(shop, { bsuid }, new Date("2026-11-01T00:00:00Z"), stopped);
+    await contact(shop, { phoneE164: "+919855500005" }, new Date("2026-11-02T00:00:00Z"));
+    expect((await read.of(shop, await thread("+919855500005", bsuid))).consent).toEqual({ state: "STOPPED", since: stopped.toISOString() });
+  });
+
+  it("is Not yet with no contact, or only another shop's, and says nothing on a thread that sends no template", async () => {
+    await contact(other, { phoneE164: "+919866600006" }, new Date());
+    const conversationId = await thread("+919866600006");
+    expect((await read.of(shop, conversationId)).consent).toEqual({ state: null, since: null });
+    await prisma.conversation.update({ where: { id: conversationId }, data: { platform: "instagram" } });
+    expect((await read.of(shop, conversationId)).consent).toBeNull();
   });
 
   it("a chat with no number has no orders, and another shop cannot read the panel", async () => {

@@ -58,6 +58,16 @@ export const CONTACT_SOURCE_WORD: Record<ContactSource, string> = {
   [CONTACT_SOURCE.STORE_BUTTON]: "Get offers button",
 };
 
+/** consent-core ux.md "The vocabulary": what Not yet and Stopped mean, on tap. */
+const NOT_YET_MEANS = "Hasn't agreed to offers. You can reply when they message you.";
+const stoppedMeans = (on: string | null) => `Asked to stop${on ? ` on ${on}` : ""}. Only they can opt back in.`;
+
+/** A WhatsApp chat's buyer in the inbox details panel (inbox-whatsapp journey 5; inbox-core Q30); `on` is the day the state began. */
+export function chatConsentLine(state: ConsentState | null, on: string | null): string {
+  if (state === CONSENT_STATE.OPTED_IN) return `Agreed to offers${on ? ` · ${on}` : ""}`;
+  return state === CONSENT_STATE.STOPPED ? stoppedMeans(on) : NOT_YET_MEANS;
+}
+
 /** A contact's page (ux.md journey 5; consent-core ux.md History). */
 export const CONTACT_COPY = {
   back: "Customers",
@@ -70,8 +80,8 @@ export const CONTACT_COPY = {
   historyEmpty: "No consent yet. They're Not yet on every channel.",
   showAll: "Show all",
   orderUpdates: "Order updates still reach them.",
-  notYetMeans: (channel: string) => `${channel}: Hasn't agreed to offers. You can reply when they message you.`,
-  stoppedMeans: (channel: string, on: string | null) => `${channel}: Asked to stop${on ? ` on ${on}` : ""}. Only they can opt back in.`,
+  notYetMeans: (channel: string) => `${channel}: ${NOT_YET_MEANS}`,
+  stoppedMeans: (channel: string, on: string | null) => `${channel}: ${stoppedMeans(on)}`,
 } as const;
 
 const HISTORY_SOURCE: Record<ConsentSource, (change: "OPT_IN" | "STOP") => string> = {

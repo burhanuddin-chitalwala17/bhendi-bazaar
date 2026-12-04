@@ -49,7 +49,7 @@ current-state projection) and `StopMarker` (what a deletion request leaves), and
 | `consent.types.ts` | The closed sets, `MayAnswer`, the DTOs |
 | `consent-rules.ts` | `answerMay`, `nextConsent`: the pure rules |
 | `audience-view.service.ts`, `audience-view.types.ts` | The Customers page's reads: figures, chips, the masked rows, a contact, the phone's contacts line, and Show, audited in its own transaction (audience R1, R6, R7) |
-| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `languageOf`, `whatsAppAddress`, `storeButtonText`, `storeButton`, `claimFirstOffer`, `holdsFirstOffer`, `recordBackInStockRequest`, `forgetRequests`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
+| `audience.service.ts` | `may`, `recordOptIn`, `recordStop`, `history`, `isShopContact`, `languageOf`, `whatsAppAddress`, `whatsAppConsentForChat`, `storeButtonText`, `storeButton`, `claimFirstOffer`, `holdsFirstOffer`, `recordBackInStockRequest`, `forgetRequests`, `forgetPerson`, `forgottenAmong`, `isForgottenBsuid`, `retention` |
 | `first-offer.ts` | The first offer's button payloads, IST days and pace: pure |
 | `first-offer.types.ts`, `first-offer.service.ts`, `first-offer.job.ts` | The first offer (audience D5, A6): `view` for the Grow card and sheet, `start`, and the `audience.first-offer` job's day |
 | `first-offer-run.repository.ts` | The one repository of `FirstOfferRun` |

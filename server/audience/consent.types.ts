@@ -94,6 +94,16 @@ export interface ConsentChangeResult {
   state: ConsentState | null;
 }
 
+/**
+ * A WhatsApp chat's buyer as the inbox details panel says it (inbox-whatsapp journey 5, inbox-core Q30): their state
+ * with this shop and since when; both null is Not yet, which is also a buyer the shop holds no contact for.
+ */
+export interface ChatConsentDTO {
+  state: ConsentState | null;
+  /** ISO time the state began. */
+  since: string | null;
+}
+
 /** One line of a contact's history, newest first (ux.md: History). */
 export interface ConsentHistoryEntryDTO {
   channel: ConsentChannel;

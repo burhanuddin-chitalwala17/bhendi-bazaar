@@ -3,7 +3,7 @@
  * Instagram comment actions (Hide, Unhide, Public reply or Private DM, Answered by DM).
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 // The library's own grid is media-library's; here only what a pick hands the box matters.
 vi.mock("@/components/product/media-library-picker", () => ({
@@ -111,7 +111,7 @@ const commentThread = (over: Partial<ThreadDTO["conversation"]> = {}, messages: 
   messagesAfter: "1",
 });
 const view = (initial: ReturnType<typeof commentThread>) =>
-  render(<ThreadView orgId="o1" memberId="u1" initial={initial} names={{}} share={null} requests={[]} details={{ products: [], orders: [] }} header={<h1>Ayesha</h1>} />);
+  render(<ThreadView orgId="o1" memberId="u1" initial={initial} names={{}} share={null} requests={[]} details={{ products: [], orders: [], consent: null }} header={<h1>Ayesha</h1>} />);
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -256,6 +256,7 @@ describe("the details panel's products and orders (inbox-core ux 'Details panel'
         { id: "p2", name: "Old abaya", archived: true },
       ],
       orders: [{ id: "o9", code: "BB-7KQ2", placedAt: NOW, status: "delivered" }],
+      consent: null,
     });
     expect(screen.getByRole("link", { name: "Blue kurta" }).getAttribute("href")).toBe("/org/o1/products/p1");
     expect(screen.getByText("Archived")).toBeTruthy();
@@ -264,13 +265,27 @@ describe("the details panel's products and orders (inbox-core ux 'Details panel'
   });
 
   it("says when there is nothing to list", () => {
-    open({ products: [], orders: [] });
+    open({ products: [], orders: [], consent: null });
     expect(screen.getByText("No product named in this chat yet.")).toBeTruthy();
     expect(screen.getByText("No orders from this number yet.")).toBeTruthy();
   });
 
+  it("says whether a WhatsApp buyer agreed to offers, in consent-core's words, and nothing where consent decides nothing (Q30)", () => {
+    open({ products: [], orders: [], consent: { state: "OPTED_IN", since: "2026-11-22T06:00:00.000Z" } });
+    expect(screen.getByText("Agreed to offers · 22 Nov")).toBeTruthy();
+    cleanup();
+    open({ products: [], orders: [], consent: { state: "STOPPED", since: "2026-11-24T18:42:00.000Z" } });
+    expect(screen.getByText("Asked to stop on 25 Nov. Only they can opt back in.")).toBeTruthy();
+    cleanup();
+    open({ products: [], orders: [], consent: { state: null, since: null } });
+    expect(screen.getByText("Hasn't agreed to offers. You can reply when they message you.")).toBeTruthy();
+    cleanup();
+    open({ products: [], orders: [], consent: null });
+    expect(screen.queryByText(/agreed to offers|Asked to stop/)).toBeNull();
+  });
+
   it("a chat without a number says orders can't be matched", () => {
-    render(<DetailsSheet orgId="o1" conversation={row({ kind: "DM" })} details={{ products: [], orders: [] }} />);
+    render(<DetailsSheet orgId="o1" conversation={row({ kind: "DM" })} details={{ products: [], orders: [], consent: null }} />);
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("Orders show for a chat with a phone number.")).toBeTruthy();
   });

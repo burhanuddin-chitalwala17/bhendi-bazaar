@@ -213,7 +213,7 @@ export const conversationRepository = {
 
   /** What the details panel asks of a chat: who wrote, by number, and what it is about. */
   async detailsOf(orgId: string, id: string) {
-    return prisma.conversation.findFirst({ where: { id, orgId }, select: { personPhone: true, productContext: true } });
+    return prisma.conversation.findFirst({ where: { id, orgId }, select: { platform: true, kind: true, personKey: true, personPhone: true, productContext: true } });
   },
 
   /** Read for the whole shop (Q3), only if nothing newer than what the member saw has arrived. Answers whether it moved. */

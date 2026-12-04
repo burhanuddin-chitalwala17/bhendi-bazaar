@@ -15,6 +15,7 @@ import {
   CONSENT_CHANNEL,
   PLATFORM_SENDER,
   type BackInStockRequestInput,
+  type ChatConsentDTO,
   type ConsentChange,
   type ConsentChangeInput,
   type ConsentChangeResult,
@@ -144,7 +145,14 @@ export const audienceService = {
     return contactRepository.idForChat(orgId, person);
   },
 
-    /** Where WhatsApp reaches the shop's contact (whatsapp-sending D2); null when it is not the shop's. */
+  /** The chat's buyer's WhatsApp offers state with this shop and since when (inbox-core Q30); Not yet without a contact. */
+  async whatsAppConsentForChat(orgId: string, person: { bsuid: string | null; phoneE164: string | null }): Promise<ChatConsentDTO> {
+    const contactId = await contactRepository.idForChat(orgId, person);
+    const standing = contactId ? await consentRepository.standing(contactId, orgId, CONSENT_CHANNEL.WHATSAPP) : null;
+    return standing ? { state: standing.state, since: standing.since.toISOString() } : { state: null, since: null };
+  },
+
+  /** Where WhatsApp reaches the shop's contact (whatsapp-sending D2); null when it is not the shop's. */
   async whatsAppAddress(orgId: string, contactId: string): Promise<{ phoneE164: string | null; bsuid: string | null } | null> {
     return contactRepository.whatsAppAddress(orgId, contactId);
   },

@@ -106,3 +106,8 @@ requests through the `audience` forgetter (`forgetRequests`). Read by notificati
 
 `audienceService.contactForChat(orgId, { bsuid, phoneE164 })` answers the shop's contact a WhatsApp chat is with (the
 scoped id's first, else the number's), or null. A read: it fills and makes nothing.
+
+`audienceService.whatsAppConsentForChat(orgId, { bsuid, phoneE164 })` answers **`ChatConsentDTO`** (`consent.types.ts`:
+`state` — `CONSENT_STATE` or null — and `since`, the ISO time that state began, or null): that contact's WhatsApp consent with
+this shop. Both null is Not yet, as is a chat the shop holds no contact for. It names no contact and no number. Read by
+the inbox details panel (inbox-core Q30).

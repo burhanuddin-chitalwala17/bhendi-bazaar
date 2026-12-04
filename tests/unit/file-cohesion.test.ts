@@ -41,6 +41,19 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "server/inbox/inbox-details.service.ts": {
+    domains: ["audience", "catalog", "channels", "checkout"],
+    why:
+      "The thread's details panel (inbox-core Q28, Q30) shows what other domains know of the person: the chat's products " +
+      "(catalog), their orders (checkout) and their offers state (audience), asked only where the source sends templates " +
+      "(channels). Each is one public read; the panel composes them and decides nothing.",
+  },
+  "server/inbox/inbox-view.types.ts": {
+    domains: ["audience", "channels", "checkout"],
+    why:
+      "What the inbox's screens read carries other domains' DTOs as they are (inbox-core Q28, Q30): a source's actions " +
+      "and notes (channels), a buyer's orders (checkout) and their offers state (audience). Type-only, so no call crosses.",
+  },
   "src/data-access-layer/org/campaigns.dal.ts": {
     domains: ["audience", "campaigns", "catalog"],
     why:

@@ -13,7 +13,7 @@ import { seal } from "@server/shared/seal/seal";
 import type { TemplateReplyInput } from "@/lib/validation/schemas/inbox-reply.schema";
 import { conversationReplies, conversationRepository, type ReplyTarget } from "./conversation.repository";
 import { INBOX_SEND_COPY, type TemplateReplyDTO } from "./inbox-send.types";
-import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE, type MessageState } from "./inbox.types";
+import { chatPerson, CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE, type MessageState } from "./inbox.types";
 import { messageRepository, outboxRepository, type SendRow } from "./message.repository";
 
 /**
@@ -23,12 +23,6 @@ import { messageRepository, outboxRepository, type SendRow } from "./message.rep
 
 /** A template refused before campaigns was asked: the shop holds no contact for this buyer (Q13). */
 const NO_CONTACT = SKIP_REASON.NOT_OPTED_IN;
-
-/** Who a WhatsApp chat is with, as audience keys a contact: the scoped id, or the E.164 key and the number given. */
-function chatPerson(target: Pick<ReplyTarget, "personKey" | "personPhone">): { bsuid: string | null; phoneE164: string | null } {
-  const byNumber = target.personKey.startsWith("+");
-  return { bsuid: byNumber ? null : target.personKey, phoneE164: byNumber ? target.personKey : target.personPhone };
-}
 
 /** The templates this thread may send, filled with the buyer's and the shop's names (inbox-whatsapp D3). */
 async function choicesFor(orgId: string, target: ReplyTarget): Promise<ChatTemplateDTO[]> {

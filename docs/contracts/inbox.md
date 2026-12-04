@@ -193,7 +193,8 @@ that stored width, or null.
 
 **`inboxDetails.of(orgId, conversationId)`** (`server/inbox/inbox-details.service.ts`) answers **`ConversationDetailsDTO`** (`products`: `DetailsProductDTO[]`
 — `id`, `name`, `archived` — from the chat's product context through catalog's `productService.forMessage`; `orders`:
-checkout's `ShopBuyerOrderDTO[]` by the chat's phone number, none without one). A member's reply to a comment with a
+checkout's `ShopBuyerOrderDTO[]` by the chat's phone number, none without one; `consent`: audience's `ChatConsentDTO`
+through `whatsAppConsentForChat` on a DM whose source sends templates, null elsewhere — inbox-core Q30). A member's reply to a comment with a
 `mediaId` is refused 400 on `mediaId`; 404 for another shop's chat. The thread
 page reads it once; `ThreadView` takes it as `details`.
 

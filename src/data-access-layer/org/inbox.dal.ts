@@ -51,13 +51,13 @@ export const inboxDAL = {
     }
   },
 
-  /** The details panel's products and orders (Q28); empty on a failed read, so the thread still opens. */
+  /** The details panel's products, orders and offers line (Q28, Q30); empty on a failed read, so the thread still opens. */
   async details(orgId: string, conversationId: string): Promise<ConversationDetailsDTO> {
     try {
       return await inboxDetails.of(orgId, conversationId);
     } catch (error) {
       console.error("[Inbox] details read failed:", error instanceof Error ? error.name : error);
-      return { products: [], orders: [] };
+      return { products: [], orders: [], consent: null };
     }
   },
 

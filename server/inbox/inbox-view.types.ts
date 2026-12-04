@@ -1,6 +1,7 @@
 import type { ConversationAction, InboxTabNote } from "@server/channels/conversation-source.types";
 import type { FactPlatform } from "@server/shared/social-events/facts";
 import type { ShopBuyerOrderDTO } from "@server/checkout/order.types";
+import type { ChatConsentDTO } from "@server/audience/consent.types";
 import { REPLY_WINDOW } from "@server/channels/conversation-source.types";
 import type { ConversationKind, InboxMessageKind, MessageAuthor, MessageDirection, MessageState, ProductContext } from "./inbox.types";
 
@@ -146,6 +147,8 @@ export interface DetailsProductDTO {
 export interface ConversationDetailsDTO {
   products: DetailsProductDTO[];
   orders: ShopBuyerOrderDTO[];
+  /** The buyer's offers state with the shop (Q30); null on a thread that sends no template, where consent decides nothing. */
+  consent: ChatConsentDTO | null;
 }
 
 /** The shop's post a comment thread opens with (Q29): social's `PlatformPostDTO`, as the inbox shows it. */
