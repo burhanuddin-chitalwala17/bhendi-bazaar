@@ -175,14 +175,15 @@ export const REPLY_COPY = {
   pickerDescription: "A photo from your library goes with this reply.",
 } as const;
 
-/** The details panel's products and orders (ux "Details panel"; Q28). */
+/** The details panel's products and orders (ux "Details panel"; Q28, Q31). */
 export const DETAILS_COPY = {
   products: "Products",
   noProducts: "No product named in this chat yet.",
   archived: "Archived",
   orders: "Recent orders",
-  noOrders: "No orders from this number yet.",
-  noNumber: "Orders show for a chat with a phone number.",
+  noOrders: "No orders from this number or your links yet.",
+  noNumber: "Orders from checkout links you send in this chat show here.",
+  fromLink: "Paid from your link",
   order: (code: string, date: string) => `${code} · ${date}`,
 } as const;
 

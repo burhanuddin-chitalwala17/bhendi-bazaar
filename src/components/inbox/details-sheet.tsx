@@ -18,7 +18,7 @@ import { CONVERSATION_KIND } from "@server/inbox/inbox.types";
 import { DETAILS_COPY, PLATFORM_NAME, THREAD_COPY } from "./inbox-copy";
 import { personOf } from "./inbox-format";
 
-/** Who the person is, where they wrote from, whether they agreed to offers, what the chat is about and what they bought (ux "Details panel"; R2, Q28, Q30). */
+/** Who the person is, where they wrote from, whether they agreed to offers, what the chat is about and what they bought (ux "Details panel"; R2, Q28, Q30, Q31). */
 export function DetailsBody({ orgId, conversation, details }: { orgId: string; conversation: ConversationRowDTO; details: ConversationDetailsDTO }) {
   const rows: Array<[string, string | null]> = [
     [THREAD_COPY.person, personOf(conversation)],
@@ -65,19 +65,21 @@ export function DetailsBody({ orgId, conversation, details }: { orgId: string; c
 
       <section className="flex flex-col gap-2">
         <SectionHeader as="h3" title={DETAILS_COPY.orders} />
-        {!conversation.personPhone ? (
-          <p className="text-small text-muted-foreground">{DETAILS_COPY.noNumber}</p>
-        ) : details.orders.length === 0 ? (
-          <p className="text-small text-muted-foreground">{DETAILS_COPY.noOrders}</p>
+        {details.orders.length === 0 ? (
+          <p className="text-small text-muted-foreground">{conversation.personPhone ? DETAILS_COPY.noOrders : DETAILS_COPY.noNumber}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {details.orders.map((order) => {
               const chip = orderChip(order.status);
               return (
                 <li key={order.id} className="flex items-center justify-between gap-2 text-small">
-                  <Link href={ROUTES.org.order(orgId, order.id)} prefetch={false} className="text-primary underline">
-                    {DETAILS_COPY.order(order.code, formatDate(order.placedAt, { day: "numeric", month: "short" }))}
-                  </Link>
+                  <div className="flex flex-col">
+                    <Link href={ROUTES.org.order(orgId, order.id)} prefetch={false} className="text-primary underline">
+                      {DETAILS_COPY.order(order.code, formatDate(order.placedAt, { day: "numeric", month: "short" }))}
+                    </Link>
+                    {/* A forwarded link may be paid by someone else (checkout-links Q9): never claimed as this person's. */}
+                    {order.fromLink ? <span className="text-caption text-muted-foreground">{DETAILS_COPY.fromLink}</span> : null}
+                  </div>
                   <StatusBadge tone={chip.tone} dot>{chip.label}</StatusBadge>
                 </li>
               );

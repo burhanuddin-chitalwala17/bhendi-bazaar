@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import { MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE, statesBelow, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
+import { INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE, statesBelow, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 
 /** The one writer of `Message` (Invariant 5): stored once by its dedupe key (R12), its state only ever raised (D2). */
 
@@ -124,6 +124,21 @@ export const messageRepository = {
       where: { orgId, conversationId, ...where },
       select: { id: true, direction: true, platformMessageId: true, sentAt: true, hidden: true },
     });
+  },
+
+  /**
+   * What a checkout link sent in this thread was made for (inbox-core Q31): the buyer's carts (an order card's link)
+   * and the keys automatic replies went under (a product answer's or a comment DM's link).
+   */
+  async linkSourcesIn(orgId: string, conversationId: string, automaticPrefix: string): Promise<{ cartIds: string[]; automaticKeys: string[] }> {
+    const [carts, automatic] = await Promise.all([
+      prisma.message.findMany({ where: { orgId, conversationId, kind: INBOX_MESSAGE_KIND.CART }, select: { id: true } }),
+      prisma.message.findMany({
+        where: { orgId, conversationId, author: MESSAGE_AUTHOR.AUTOMATIC, dedupeKey: { startsWith: automaticPrefix } },
+        select: { dedupeKey: true },
+      }),
+    ]);
+    return { cartIds: carts.map((m) => m.id), automaticKeys: automatic.map((m) => m.dedupeKey.slice(automaticPrefix.length)) };
   },
 
   /** The platform hid or showed the comment (inbox-instagram D4): stored as it now is. Answers its conversation. */

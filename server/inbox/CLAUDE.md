@@ -38,7 +38,7 @@ A shop's conversations on its social platforms, and every message in them: what 
 | `inbox-intake.service.ts` | Facts into conversations and messages, one transaction per fact |
 | `inbox.sinks.ts`, `inbox.jobs.ts` | The sinks, the jobs and the forgetter, registered when the worker imports `inbox.jobs.ts` |
 | `inbox-read.service.ts`, `inbox-view.types.ts` | What members read: list, search, thread with its reply box's state, read state, counts, the change feed (unit 2), the tabs and a message's file (unit 5); a member's library picture answers as its stored copy's address (Q28) |
-| `inbox-details.service.ts` | The thread's details panel: the chat's products through catalog, the buyer's recent orders through checkout (Q28), their offers state through audience (Q30) |
+| `inbox-details.service.ts` | The thread's details panel: the chat's products through catalog, the buyer's recent orders through checkout, by number and by the orders its checkout links became through cart (Q28, Q31), their offers state through audience (Q30) |
 | `inbox-post.service.ts` | The post a comment thread opens with, through social's `postService.onPlatform` (Q29) |
 | `conversation.repository.ts` | The one writer of `Conversation` (`conversationCare`: Needs you, waiting, retention) |
 | `inbox-waiting.service.ts` | Needs you, the waiting sweep and its still-open check |

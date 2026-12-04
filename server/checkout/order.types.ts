@@ -125,6 +125,8 @@ export interface ShopBuyerOrderDTO {
   code: string;
   placedAt: string;
   status: OrderStatus;
+  /** Tied to the chat only by a checkout link sent there, not the buyer's number: a forwarded link may be someone else's (inbox-core Q31). */
+  fromLink: boolean;
 }
 
 export interface OrderItem {

@@ -167,7 +167,7 @@ describe.skipIf(!isDisposableDb)("comment-to-DM (local db)", () => {
     expect(text).toMatch(new RegExp(`Buy now: http://localhost:3000/c/ca${RUN}/[A-Za-z0-9_-]{22}`));
     expect(text).toContain(`See details: http://localhost:3000/product/${abaya.slug}`);
     expect(await matchOf(fact.commentId)).toMatchObject({ outcome: "SENT", messageId: dms[0]!.id, postId: post.postId, ruleId: post.ruleId });
-    const link = await prisma.checkoutLink.findFirstOrThrow({ where: { orgId, sourceRef: (await matchOf(fact.commentId))!.id } });
+    const link = await prisma.checkoutLink.findFirstOrThrow({ where: { orgId, sourceRef: `comment:${fact.commentId}` } });
     expect(link.source).toBe("AUTOMATIC");
 
     // No public reply unless the rule asks for one (Q4: off by default).
@@ -227,7 +227,7 @@ describe.skipIf(!isDisposableDb)("comment-to-DM (local db)", () => {
     await drain([fact]);
     expect(await dmsTo(fact.personKey)).toHaveLength(0);
     expect((await matchOf(fact.commentId))?.outcome).toBe("TOO_LATE");
-    expect(await prisma.checkoutLink.count({ where: { orgId, sourceRef: (await matchOf(fact.commentId))!.id } })).toBe(0);
+    expect(await prisma.checkoutLink.count({ where: { orgId, sourceRef: `comment:${fact.commentId}` } })).toBe(0);
   });
 
   it("the shop's own comments, replies within a thread and other words are never answered (R3, R6)", async () => {

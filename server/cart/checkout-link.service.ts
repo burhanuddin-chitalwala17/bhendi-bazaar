@@ -190,6 +190,11 @@ export class CheckoutLinkService {
     return await checkoutLinkRepository.sentFor(orgId, source, sourceRefs);
   }
 
+  /** The orders this shop's links for these sources became, paid or not (inbox-core Q31). */
+  async ordersFrom(orgId: string, refs: ReadonlyArray<{ source: CheckoutLinkSource; sourceRefs: readonly string[] }>): Promise<string[]> {
+    return await checkoutLinkRepository.ordersFrom(orgId, refs);
+  }
+
   /** The order these links' lines became, recorded in the order's own transaction (D5). */
   async recordOrderIn(tx: Prisma.TransactionClient, orderId: string, marks: readonly OrderLinkMark[]): Promise<void> {
     if (marks.length === 0) return;
