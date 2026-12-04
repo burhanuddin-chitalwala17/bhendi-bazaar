@@ -17,6 +17,8 @@ import { ThreadView } from "@/components/inbox/thread-view";
 import { replyApiClient } from "@/components/inbox/replyApiClient";
 import { DetailsSheet } from "@/components/inbox/details-sheet";
 import { InboxList } from "@/components/inbox/inbox-list";
+import { ListPane } from "@/components/inbox/list-pane";
+import { inboxApiClient } from "@/components/inbox/inboxApiClient";
 import type { ConversationRowDTO, MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
 
 const NOW = new Date().toISOString();
@@ -283,5 +285,38 @@ describe("the first-use line names the account (inbox-core ux 'First use, connec
   it("names the platform where there is no handle", () => {
     render(<InboxList orgId="o1" platform="whatsapp" filter={undefined} handle={null} initial={empty} />);
     expect(screen.getByText("When someone messages you on WhatsApp, it appears here. Only you and your team see these chats.")).toBeTruthy();
+  });
+});
+
+describe("side by side from lg: and xl: (inbox-core ux Screens, 'Phone / tablet / desktop')", () => {
+  const widths = (desktop: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: desktop && query === "(min-width: 1024px)", addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("on a desktop the thread page shows the tab's list beside it, the open chat marked", async () => {
+    widths(true);
+    const list = vi.spyOn(inboxApiClient, "list").mockResolvedValue({ rows: [row({ id: "c1" }), row({ id: "c2", personName: "Bilal" })], next: null, after: "1", notes: [] });
+    vi.spyOn(inboxApiClient, "changes").mockResolvedValue(null);
+    render(<ListPane orgId="o1" platform="instagram" current="c1" />);
+    expect(list).toHaveBeenCalledWith("o1", { platform: "instagram" });
+    const open = await screen.findByRole("link", { current: "page" });
+    expect(open.getAttribute("href")).toBe("/org/o1/inbox/c1");
+    expect(screen.getByRole("link", { name: /Bilal/ }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("on a phone it asks for nothing and draws nothing: the list is its own page", () => {
+    widths(false);
+    const list = vi.spyOn(inboxApiClient, "list");
+    const { container } = render(<ListPane orgId="o1" platform="instagram" current="c1" />);
+    expect(list).not.toHaveBeenCalled();
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("the details sit in a third pane from xl:, the ⓘ sheet below it", () => {
+    view(commentThread({ kind: "DM", actions: [], privateReply: null }));
+    const pane = screen.getByRole("complementary", { name: "Details" });
+    expect(pane.className).toContain("hidden");
+    expect(pane.className).toContain("xl:block");
+    expect(screen.getByRole("button", { name: "Details" }).parentElement?.className).toContain("xl:hidden");
   });
 });

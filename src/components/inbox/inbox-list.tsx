@@ -25,6 +25,8 @@ interface InboxListProps {
   filter: InboxFilter | undefined;
   /** The shop's @username on this platform, for the first-use line (Q28). */
   handle: string | null;
+  /** The chat open beside the list (Q28), marked. */
+  current?: string;
   initial: { rows: ConversationRowDTO[]; next: string | null; after: string; notes: InboxTabNote[] };
 }
 
@@ -32,7 +34,7 @@ interface InboxListProps {
  * A tab's conversations (R1, R2, R4a, R11): rows 30 at a time, search by name or handle, and live
  * changes from the feed held behind "N new" so nothing moves under the thumb (ux "Stale").
  */
-export function InboxList({ orgId, platform, filter, handle, initial }: InboxListProps) {
+export function InboxList({ orgId, platform, filter, handle, current, initial }: InboxListProps) {
   const router = useRouter();
   const list = useConversationList(orgId, platform, filter, initial);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -107,7 +109,7 @@ export function InboxList({ orgId, platform, filter, handle, initial }: InboxLis
         <ul className="flex flex-col">
           {rows.map((row) => (
             <li key={row.id}>
-              <ConversationRow orgId={orgId} row={row} />
+              <ConversationRow orgId={orgId} row={row} active={row.id === current} />
             </li>
           ))}
         </ul>
