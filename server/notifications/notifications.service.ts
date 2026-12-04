@@ -101,6 +101,11 @@ class NotificationsService {
     return notificationRepository.eventExists(eventKey, tx);
   }
 
+  /** Which of these keys were already written: a sweep's one read for a page of candidates (order-updates Q10). */
+  async writtenAmong(eventKeys: readonly string[]): Promise<Set<string>> {
+    return notificationRepository.eventKeysAmong(eventKeys);
+  }
+
   /**
    * Send one delivery through its channel's plug. Settled rows are skipped; the row id is the provider's
    * idempotency key, so a twin job cannot email twice. A throw is recorded, without a body, then rethrown.

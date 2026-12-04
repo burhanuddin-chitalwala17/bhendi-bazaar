@@ -266,6 +266,18 @@ export class OrderRepository {
     };
   }
 
+  /** A page of paid orders whose payment landed in [after, before), by id after `afterId`: the receipt sweep's candidates (order-updates Q10). */
+  async paidBetween(after: Date, before: Date, afterId: string | null, take: number): Promise<string[]> {
+    const rows = await prisma.order.findMany({
+      // A wholly cancelled order is past being confirmed to its buyer.
+      where: { paymentStatus: PAYMENT_STATUS.PAID, status: { not: ORDER_STATUS.CANCELLED }, paidAt: { gte: after, lt: before }, ...(afterId ? { id: { gt: afterId } } : {}) },
+      select: { id: true },
+      orderBy: { id: "asc" },
+      take,
+    });
+    return rows.map((r) => r.id);
+  }
+
   /**
    * The single write path to `paymentStatus: PAYMENT_STATUS.PAID` (ADR-0005). A conditional
    * update, not read-then-write: two confirmations racing (webhook and browser

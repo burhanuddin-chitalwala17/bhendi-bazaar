@@ -69,29 +69,39 @@ export async function onPaymentConfirmed(orderId: string): Promise<void> {
 
   // The receipt and each shop's "confirmed", on the hub (order-updates D1). This transition is reached once per
   // order, and the event keys make a repeat harmless as well. The worker sends; a failure here unwinds nothing.
-  if (!order.address) return;
   try {
-    const { resolveBuyerEmail } = await import("@server/checkout/buyer-contact");
-    const recipientEmail = await resolveBuyerEmail(order.address, order.userId);
-    if (!recipientEmail) {
-      // Order creation requires an email for guests and falls back to the account email for signed-in buyers,
-      // so this should be unreachable: if it fires, an order got through with no way to tell the buyer.
-      console.error(`[onPaymentConfirmed] order ${order.code} has no resolvable email — confirmation not sent`);
-      return;
-    }
-    const shopIds = [...new Set(order.shipments.map((s) => s.orgId))];
-    if (!shopIds.length) return;
-    const { notificationsService } = await import("@server/notifications/notifications.service");
-    const { NOTIFICATION_AUDIENCE, ORDER_EVENT_KIND } = await import("@server/notifications/notification.types");
-    const toBuyer = { audience: NOTIFICATION_AUDIENCE.BUYER, recipientRef: recipientEmail, facts: { orderId } };
-    await prisma.$transaction(async (tx) => {
-      // One receipt per order; it names the first parcel's shop because an event belongs to one (Q7).
-      await notificationsService.emit(tx, { ...toBuyer, kind: ORDER_EVENT_KIND.RECEIPT, orgId: shopIds[0], eventKey: `order:${orderId}:receipt` });
-      for (const orgId of shopIds) {
-        await notificationsService.emit(tx, { ...toBuyer, kind: ORDER_EVENT_KIND.CONFIRMED, orgId, eventKey: `order:${orderId}:confirmed:${orgId}` });
-      }
-    });
+    await writeOrderEvents(order);
   } catch (error) {
-    console.error(`[onPaymentConfirmed] receipt not written for order ${orderId}`, error);
+    console.error(`[onPaymentConfirmed] receipt not written for order ${orderId} — the receipt sweep will pick it up`, error);
   }
+}
+
+export const receiptKey = (orderId: string) => `order:${orderId}:receipt`;
+
+type PaidOrder = NonNullable<Awaited<ReturnType<typeof orderRepository.findById>>>;
+
+/** The receipt once per order and "confirmed" once per shop, in one transaction; false when there is no one to tell. */
+export async function writeOrderEvents(order: PaidOrder): Promise<boolean> {
+  if (!order.address) return false;
+  const { resolveBuyerEmail } = await import("@server/checkout/buyer-contact");
+  const recipientEmail = await resolveBuyerEmail(order.address, order.userId);
+  if (!recipientEmail) {
+    // Order creation requires an email for guests and falls back to the account email for signed-in buyers,
+    // so this should be unreachable: if it fires, an order got through with no way to tell the buyer.
+    console.error(`[onPaymentConfirmed] order ${order.code} has no resolvable email — confirmation not sent`);
+    return false;
+  }
+  const shopIds = [...new Set(order.shipments.map((s) => s.orgId))];
+  if (!shopIds.length) return false;
+  const { notificationsService } = await import("@server/notifications/notifications.service");
+  const { NOTIFICATION_AUDIENCE, ORDER_EVENT_KIND } = await import("@server/notifications/notification.types");
+  const toBuyer = { audience: NOTIFICATION_AUDIENCE.BUYER, recipientRef: recipientEmail, facts: { orderId: order.id } };
+  await prisma.$transaction(async (tx) => {
+    // One receipt per order; it names the first parcel's shop because an event belongs to one (Q7).
+    await notificationsService.emit(tx, { ...toBuyer, kind: ORDER_EVENT_KIND.RECEIPT, orgId: shopIds[0], eventKey: receiptKey(order.id) });
+    for (const orgId of shopIds) {
+      await notificationsService.emit(tx, { ...toBuyer, kind: ORDER_EVENT_KIND.CONFIRMED, orgId, eventKey: `order:${order.id}:confirmed:${orgId}` });
+    }
+  });
+  return true;
 }

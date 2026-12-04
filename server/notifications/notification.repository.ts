@@ -27,6 +27,12 @@ export class NotificationRepository {
     return (await tx.notificationEvent.count({ where: { eventKey } })) > 0;
   }
 
+  async eventKeysAmong(eventKeys: readonly string[]): Promise<Set<string>> {
+    if (eventKeys.length === 0) return new Set();
+    const rows = await prisma.notificationEvent.findMany({ where: { eventKey: { in: [...eventKeys] } }, select: { eventKey: true } });
+    return new Set(rows.map((r) => r.eventKey));
+  }
+
   /** Answers only the rows this call wrote, so only those are sent (hub Q3). */
   async insertDeliveries(data: Prisma.DeliveryCreateManyInput[], tx: HubDb) {
     if (data.length === 0) return [];

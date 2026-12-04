@@ -165,4 +165,39 @@ describe.skipIf(!isDisposableDb)("order receipt through the hub (local db)", () 
     // No channel carries "confirmed" until the WhatsApp plug (unit 2): the receipt is today's only email.
     expect(confirmed.flatMap((e) => e.deliveries)).toEqual([]);
   });
+
+  it("Q10: a paid order whose events a crash lost gets exactly one receipt from the sweep; a second sweep adds none", async () => {
+    const { sweepMissingReceipts } = await import("@server/checkout/receipt-sweep");
+    const now = new Date();
+    const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+    const lost = await aPaidOrder(`BB-S${String(RUN).slice(-6)}`);
+    const tooNew = await aPaidOrder(`BB-N${String(RUN).slice(-6)}`);
+    const tooOld = await aPaidOrder(`BB-O${String(RUN).slice(-6)}`);
+    const cancelled = await aPaidOrder(`BB-X${String(RUN).slice(-6)}`);
+    await prisma.order.update({ where: { id: cancelled.orderId }, data: { paidAt: minutesAgo(30), status: "cancelled" } });
+    // Paid, but onPaymentConfirmed never wrote its events (the crash).
+    await prisma.order.update({ where: { id: lost.orderId }, data: { paidAt: minutesAgo(30) } });
+    await prisma.order.update({ where: { id: tooNew.orderId }, data: { paidAt: minutesAgo(2) } });
+    await prisma.order.update({ where: { id: tooOld.orderId }, data: { paidAt: minutesAgo(3 * 24 * 60) } });
+    const paymentBefore = await prisma.order.findMany({ where: { id: { in: [lost.orderId, tooNew.orderId, tooOld.orderId] } }, select: { id: true, paymentStatus: true, paidAt: true }, orderBy: { id: "asc" } });
+    const of = async (orderId: string) =>
+      prisma.notificationEvent.findMany({ where: { eventKey: { contains: orderId } }, include: { deliveries: true }, orderBy: { eventKey: "asc" } });
+
+    const first = await sweepMissingReceipts(now);
+    expect(first.written).toBeGreaterThanOrEqual(1);
+    const events = await of(lost.orderId);
+    expect(events.filter((e) => e.kind === "order-receipt").map((e) => [e.eventKey, e.deliveries.length])).toEqual([[`order:${lost.orderId}:receipt`, 1]]);
+    expect(events.filter((e) => e.kind === "order-confirmed").map((e) => e.orgId).sort()).toEqual([lost.orgId, lost.otherOrgId].sort());
+    expect(await of(tooNew.orderId)).toEqual([]);
+    expect(await of(tooOld.orderId)).toEqual([]);
+    expect(await of(cancelled.orderId)).toEqual([]);
+
+    const second = await sweepMissingReceipts(now);
+    const again = await of(lost.orderId);
+    expect(again.map((e) => [e.eventKey, e.deliveries.map((d) => d.id)])).toEqual(events.map((e) => [e.eventKey, e.deliveries.map((d) => d.id)]));
+    expect(second.written).toBe(0);
+    expect(await prisma.delivery.count({ where: { eventKey: `order:${lost.orderId}:receipt` } })).toBe(1);
+    // Payment state is only read.
+    expect(await prisma.order.findMany({ where: { id: { in: [lost.orderId, tooNew.orderId, tooOld.orderId] } }, select: { id: true, paymentStatus: true, paidAt: true }, orderBy: { id: "asc" } })).toEqual(paymentBefore);
+  });
 });
