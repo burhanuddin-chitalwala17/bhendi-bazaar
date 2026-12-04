@@ -8,7 +8,7 @@ import {
   type BulkRunDTO,
   type BulkSendResultDTO,
 } from "@server/channels/bulk-publish.types";
-import type { ListingSource } from "@server/channels/channel-connection.types";
+import { CARD_STATE, isListingSource, type ChannelsOverviewDTO, type ListingSource } from "@server/channels/channel-connection.types";
 import { ROUTES } from "@server/shared/routes";
 import { CHANNEL } from "@server/shared/channels";
 import { SOCIAL_PLATFORM } from "@server/channels/social/types";
@@ -94,4 +94,13 @@ export function sendAnswer(result: BulkSendResultDTO, label: string): SendAnswer
     case BULK_SEND_REFUSAL.PAGES_NOT_CHOSEN: return { kind: "pages", text: BULK.pagesFirst };
     case BULK_SEND_REFUSAL.NOT_CONNECTED: return { kind: "reconnect", text: BULK.notConnected(label) };
   }
+}
+
+/** The Products page's picker (Q8): exactly the channels whose card offers the bulk page, in card order. */
+export function bulkEntryChannels(overview: Pick<ChannelsOverviewDTO, "cards" | "whatsapp">): { channel: ListingSource; label: string }[] {
+  const listed = overview.cards.flatMap((card) =>
+    isListingSource(card.channel) && card.state === CARD_STATE.CONNECTED ? [{ channel: card.channel, label: card.label }] : [],
+  );
+  const wa = overview.whatsapp;
+  return wa?.state === CARD_STATE.CONNECTED ? [...listed, { channel: SOCIAL_PLATFORM.WHATSAPP, label: wa.label }] : listed;
 }

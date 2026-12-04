@@ -3,7 +3,7 @@
 - **Status:** Signed off 2026-11-23
 - **Verified:** 2026-11-22
 - **Prototype:** [prototypes/connect.html](../prototypes/connect.html), section "Your WhatsApp catalogue"
-- **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux-patterns](../ux-patterns.md), [bulk-publish ux](../../bulk-publish/ux.md)
+- **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux-patterns](../ux-patterns.md), bulk-publish ux (`a01d0ae1:docs/specs/bulk-publish/ux.md`)
 
 > Automatic by design: the shop never edits the catalogue. Its whole surface is one line on the
 > WhatsApp card, a details view of what is left out or refused, and the fix-many flow bulk-publish

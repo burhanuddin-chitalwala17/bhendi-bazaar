@@ -2,7 +2,7 @@ import { BULK_FIX, type BulkFix } from "@server/channels/bulk-publish.types";
 
 import { NO_NEW_HERE } from "./platform-listing-copy";
 
-/** Every string the bulk page shows, as signed off in docs/specs/bulk-publish/ux.md (Copy deck). */
+/** Every string the bulk page shows, as signed off in a01d0ae1:docs/specs/bulk-publish/ux.md (Copy deck). This file is now the source (ADR-0073). */
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -11,6 +11,7 @@ export { LISTING_SOURCE_LABELS as SOURCE_LABEL } from "@server/channels/channel-
 export const BULK = {
   entry: "Publish many",
   whatsappEntry: "Fix what's left out",
+  productsEntry: "Put on a channel",
   title: (label: string) => `Put your products on ${label}`,
   whatsappTitle: "Fix what's left out of WhatsApp",
   bar: (c: { there: number; ready: number; needsFix: number; leftOut: number }) =>
