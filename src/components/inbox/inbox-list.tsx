@@ -43,8 +43,9 @@ export function InboxList({ orgId, platform, filter, handle, current, initial }:
 
   useChangeFeed(orgId, { after: initial.after }, (changes) => {
     list.applyChanges(changes.conversations);
-    // The menu's count is the layout's: read again so it follows what changed (A1).
-    if (changes.conversations.length > 0) router.refresh();
+    // The menu's count is the layout's: read again so it follows what changed (A1). Beside a thread
+    // (Q28) a refresh would re-read the whole thread page each poll, so the count waits for navigation.
+    if (changes.conversations.length > 0 && current === undefined) router.refresh();
   });
 
   const closeSearch = () => {

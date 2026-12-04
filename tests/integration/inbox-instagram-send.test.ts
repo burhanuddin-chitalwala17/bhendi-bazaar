@@ -210,6 +210,17 @@ describe.skipIf(!isDisposableDb)("Instagram private replies and hiding (local db
     await expect(send.privateReply(orgId, memberId, conversationId, dm())).rejects.toThrow("Only a comment can be answered by DM.");
   });
 
+  it("a public comment reply takes words only: a picture is refused before anything is queued (inbox-core Q28)", async () => {
+    const c = await comment();
+    const before = await prisma.message.count({ where: { orgId, conversationId: c.conversationId } });
+    await expect(send.send(orgId, memberId, c.conversationId, { clientId: randomUUID(), text: "Here", mediaId: "any-asset" })).rejects.toMatchObject({
+      status: 400,
+      field: "mediaId",
+      message: "A reply to a comment can't carry a picture.",
+    });
+    expect(await prisma.message.count({ where: { orgId, conversationId: c.conversationId } })).toBe(before);
+  });
+
   it("another shop cannot answer the comment", async () => {
     const c = await comment();
     await expect(send.privateReply(otherOrgId, memberId, c.conversationId, dm())).rejects.toThrow("This conversation isn't in your inbox.");

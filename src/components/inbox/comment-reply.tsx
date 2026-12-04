@@ -43,14 +43,13 @@ export function CommentReply({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={COMMENT_COPY.switchLabel}>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={COMMENT_COPY.switchLabel}>
         {([MODE.PUBLIC, MODE.PRIVATE] as const).map((option) => (
           <Button
             key={option}
             type="button"
-            role="radio"
             size="sm"
-            aria-checked={mode === option}
+            aria-pressed={mode === option}
             variant={mode === option ? "secondary" : "outline"}
             onClick={() => setMode(option)}
           >

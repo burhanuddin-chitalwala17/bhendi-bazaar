@@ -28,7 +28,8 @@ describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
     productIds.push(id);
     return id;
   };
-  const order = async (productId: string, mobile: string, paid = true, at = new Date()) => {
+  /** An order with one parcel per shop named, each in its own state. */
+  const order = async (productId: string, mobile: string, paid = true, at = new Date(), parcels: Array<[string, string]> = [[shop, "packing"]]) => {
     const { id } = await prisma.order.create({
       data: {
         code: `DT-${stamp}-${++n}`,
@@ -38,6 +39,9 @@ describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
         paidAt: paid ? at : null,
         createdAt: at,
         items: { create: [{ productId, quantity: 1, unitPrice: 10_000 }] },
+        shipments: {
+          create: parcels.map(([orgId, status], i) => ({ code: `DT-${stamp}-${n}-SH${i + 1}`, orgId, status, fromPincode: "400003", fromCity: "Mumbai", fromState: "MH", shippingCost: 0 })),
+        },
       },
       select: { id: true },
     });
@@ -123,7 +127,7 @@ describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
     const e164 = await order(mine, "+919822200002", true, new Date(Date.now() - 2 * 86_400_000));
     const national = await order(mine, "9822200002", true, new Date(Date.now() - 86_400_000));
     await order(mine, "+919822200002", false); // not paid
-    await order(theirs, "+919822200002"); // another shop's
+    await order(theirs, "+919822200002", true, new Date(), [[other, "packing"]]); // another shop's
     await order(mine, "+919822200099"); // someone else
     // WhatsApp gives the number without its +.
     const conversationId = await thread("919822200002");
@@ -131,6 +135,17 @@ describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
     expect(orders.map((o) => o.id)).toEqual([national, e164]);
     expect(orders[0]).toMatchObject({ status: "confirmed" });
     expect(products).toEqual([]);
+  });
+
+  it("an order split across shops shows this shop's own parcels' state, not the whole order's", async () => {
+    const mine = await product(shop);
+    const split = await order(mine, "+919833300003", true, new Date(), [
+      [shop, "delivered"],
+      [other, "packing"],
+    ]);
+    await prisma.order.update({ where: { id: split }, data: { status: "confirmed" } });
+    const { orders } = await read.of(shop, await thread("+919833300003"));
+    expect(orders).toEqual([expect.objectContaining({ id: split, status: "delivered" })]);
   });
 
   it("a chat with no number has no orders, and another shop cannot read the panel", async () => {

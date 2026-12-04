@@ -18,6 +18,7 @@ Order creation answers **409** for a sold-out item since PR-104, where it previo
 ## social-selling/inbox-core — a chat's recent orders (inbox decisions Q28)
 
 **`shopBuyersService.recentOrders(orgId, phone, take = 5)`** answers **`ShopBuyerOrderDTO[]`** (`id`, `code`,
-`placedAt` ISO, `status` `OrderStatus`), in `server/checkout/order.types.ts`: this shop's paid, uncancelled orders
-whose delivery number is the given one (E.164, E.164 without `+`, or national), newest first. An unreadable number
+`placedAt` ISO, `status` `OrderStatus` summarised from this shop's own parcels), in `server/checkout/order.types.ts`:
+paid orders holding a parcel of this shop whose delivery number is the given one (E.164, E.164 without `+`, or
+national), newest paid first. An unreadable number
 answers none. The inbox's details panel is the reader.

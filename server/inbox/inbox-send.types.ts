@@ -37,6 +37,7 @@ export const INBOX_SEND_COPY = {
   platformNotReady: "Replies to this platform aren't open yet.",
   windowShut: "The platform doesn't allow a reply here right now.",
   mediaNotInLibrary: "Pick a picture from your library.",
+  noPictureOnComment: "A reply to a comment can't carry a picture.",
   alreadySent: "Too late to undo: it has gone.",
   notFailed: "Only a message that wasn't sent can be tried again.",
   notAComment: "Only a comment can be answered by DM.",

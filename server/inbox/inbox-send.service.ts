@@ -318,6 +318,8 @@ export const inboxSendService = {
     const target = await conversationReplies.target(orgId, conversationId);
     if (!target) throw new NotFoundError(INBOX_SEND_COPY.conversationNotFound);
     assertCanReply(target);
+    // Instagram refuses an image on a public comment reply.
+    if (input.mediaId && target.kind === CONVERSATION_KIND.COMMENT) throw new DomainError(INBOX_SEND_COPY.noPictureOnComment, { field: "mediaId" });
     if (input.mediaId && !(await mediaAssetService.findReadyImage(orgId, { assetId: input.mediaId }))) {
       throw new DomainError(INBOX_SEND_COPY.mediaNotInLibrary, { field: "mediaId" });
     }

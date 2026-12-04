@@ -148,9 +148,10 @@ describe("hiding a comment on Instagram (inbox-instagram ux journey 4)", () => {
 });
 
 describe("answering a comment in public or by one DM (inbox-instagram ux journeys 2, 3)", () => {
-  it("Public reply is chosen first and says everyone can see it", () => {
+  it("Public reply is chosen first, says everyone can see it, and offers no picture (Instagram refuses one)", () => {
     view(commentThread());
-    expect(screen.getByRole("radio", { name: "Public reply" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Add a picture" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Public reply" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Everyone can see this reply")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Reply$/ })).toBeTruthy();
   });
@@ -160,7 +161,7 @@ describe("answering a comment in public or by one DM (inbox-instagram ux journey
       reply: { message: { id: "d1", state: "QUEUED", sendAfter: null } as never, conversationId: "dm1" },
     });
     view(commentThread());
-    fireEvent.click(screen.getByRole("radio", { name: "Private DM" }));
+    fireEvent.click(screen.getByRole("button", { name: "Private DM" }));
     expect(screen.getByText("Sends one DM to @ayesha. Instagram allows one per comment.")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Your DM" }), { target: { value: "Sent you the price" } });
     await act(async () => {
@@ -174,7 +175,7 @@ describe("answering a comment in public or by one DM (inbox-instagram ux journey
 
   it("once a DM went, Private DM explains instead of offering another", () => {
     view(commentThread({ privateReply: { sentAt: NOW, conversationId: "dm1", closesAt: null } }));
-    fireEvent.click(screen.getByRole("radio", { name: "Private DM" }));
+    fireEvent.click(screen.getByRole("button", { name: "Private DM" }));
     expect(screen.getByText("You've already sent a DM for this comment.")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Your DM" })).toBeNull();
     expect(screen.getByRole("link", { name: /Answered by DM/ }).getAttribute("href")).toBe("/org/o1/inbox/dm1");
@@ -182,14 +183,14 @@ describe("answering a comment in public or by one DM (inbox-instagram ux journey
 
   it("after seven days Private DM says private replies have closed", () => {
     view(commentThread({ privateReply: { sentAt: null, conversationId: null, closesAt: new Date(Date.now() - 1000).toISOString() } }));
-    fireEvent.click(screen.getByRole("radio", { name: "Private DM" }));
+    fireEvent.click(screen.getByRole("button", { name: "Private DM" }));
     expect(screen.getByText("Private replies close 7 days after a comment.")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Your DM" })).toBeNull();
   });
 
   it("a thread whose platform has no private reply shows no switch", () => {
     view(commentThread({ actions: [] }));
-    expect(screen.queryByRole("radio", { name: "Private DM" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Private DM" })).toBeNull();
   });
 });
 

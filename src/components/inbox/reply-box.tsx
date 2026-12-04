@@ -49,6 +49,7 @@ export function ReplyBox({
   box,
   templates,
   sendLabel = REPLY_COPY.send,
+  picture = true,
 }: {
   orgId: string;
   platform: InboxPlatform;
@@ -58,6 +59,8 @@ export function ReplyBox({
   templates?: React.ReactNode;
   /** A comment's public answer says Reply (inbox-instagram ux journey 2). */
   sendLabel?: string;
+  /** The 📷: not on a comment, whose public reply is words only. */
+  picture?: boolean;
 }) {
   const note = replyNote(reply, platform);
   const text = box.watch("text") ?? "";
@@ -104,7 +107,7 @@ export function ReplyBox({
     <form onSubmit={box.onSubmit} className="flex flex-col gap-2 border-t border-border pt-3" noValidate>
       {note && <p role="note" className="text-small text-muted-foreground">{note}</p>}
       {reply.state === REPLY_BOX.TEMPLATE_ONLY && templates}
-      {reply.state === REPLY_BOX.TEMPLATE_ONLY ? (
+      {reply.state === REPLY_BOX.TEMPLATE_ONLY || !picture ? (
         <div className="flex items-end gap-2">{field}</div>
       ) : (
         <ReplyPicture orgId={orgId} box={box}>{field}</ReplyPicture>

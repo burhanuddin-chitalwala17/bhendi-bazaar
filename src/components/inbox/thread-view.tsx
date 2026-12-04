@@ -99,7 +99,7 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, d
   const hiding = useCommentHidden(orgId, conversation.id, (id, hidden) => thread.patchLocal(id, { hidden }));
   const dm = usePrivateReply(orgId, conversation.id);
   const comment = conversation.kind === CONVERSATION_KIND.COMMENT;
-  const canHide = comment && conversation.actions.includes(CONVERSATION_ACTION.HIDE_COMMENT);
+  const canHide = comment && conversation.reply.state !== REPLY_BOX.DISCONNECTED && conversation.actions.includes(CONVERSATION_ACTION.HIDE_COMMENT);
   const live = conversation.reply.state !== REPLY_BOX.DISCONNECTED && conversation.reply.state !== REPLY_BOX.NOT_READY;
   const privately = comment && live && conversation.privateReply && conversation.actions.includes(CONVERSATION_ACTION.PRIVATE_REPLY) ? conversation.privateReply : null;
 
@@ -176,10 +176,10 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, d
               who={conversation.personHandle ? `@${conversation.personHandle}` : personOf(conversation)}
               state={privately}
               dm={dm}
-              publicBox={<ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} sendLabel={COMMENT_COPY.reply} />}
+              publicBox={<ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} sendLabel={COMMENT_COPY.reply} picture={false} />}
             />
           ) : (
-            <ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} templates={<TemplatePicker orgId={orgId} picker={templates} />} />
+            <ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} picture={!comment} templates={<TemplatePicker orgId={orgId} picker={templates} />} />
           )}
         </div>
       </div>

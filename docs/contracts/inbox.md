@@ -186,14 +186,15 @@ Product-answers unit 3 adds **`inboxRead.rows(orgId, ids)`**: the `ConversationR
 ## social-selling/inbox-core — the deferred extras (decisions Q28)
 
 `GET …/inbox/messages/{id}/media` for a member's reply with a library picture answers **302** to the picture's
-stored 800-wide copy (ADR-0075), `Cache-Control: private`; 404 once it left the library. A buyer's file is unchanged
+stored 800-wide copy (ADR-0075), `Cache-Control: private, max-age=300`; 404 once it left the library. A buyer's file is unchanged
 (bytes through the platform). `inboxRead.media` answers `{ location }` for the first, `{ bytes, mimeType }` for the
 second. Catalog's `mediaAssetService` gains `readyImageUrl(orgId, assetId, width)`: a ready photograph of this org's at
 that stored width, or null.
 
 **`inboxDetails.of(orgId, conversationId)`** (`server/inbox/inbox-details.service.ts`) answers **`ConversationDetailsDTO`** (`products`: `DetailsProductDTO[]`
 — `id`, `name`, `archived` — from the chat's product context through catalog's `productService.forMessage`; `orders`:
-checkout's `ShopBuyerOrderDTO[]` by the chat's phone number, none without one); 404 for another shop's chat. The thread
+checkout's `ShopBuyerOrderDTO[]` by the chat's phone number, none without one). A member's reply to a comment with a
+`mediaId` is refused 400 on `mediaId`; 404 for another shop's chat. The thread
 page reads it once; `ThreadView` takes it as `details`.
 
 **`InboxTabDTO`** gains `handle` (the shop's @username on the platform without the @, null where none is known: WhatsApp

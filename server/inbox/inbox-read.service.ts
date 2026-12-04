@@ -6,9 +6,6 @@ import { conversationCare, conversationReplies, conversationRepository, type Con
 import { automaticContext, automaticCounts, messageRepository, outboxRepository, type MessageRow } from "./message.repository";
 import { socialOwners } from "@server/channels/social-owners.service";
 import { mediaAssetService } from "@server/catalog/media-asset.service";
-
-/** A reply's picture shows in a bubble at most a phone wide: the 800 copy (ADR-0075). */
-const REPLY_PICTURE_WIDTH = 800;
 import { FACT_PLATFORMS } from "@server/shared/social-events/facts";
 import { automaticKey, CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE, messageKey, productContext, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 import {
@@ -31,6 +28,9 @@ import {
   type PrivateReplyStateDTO,
   type ThreadDTO,
 } from "./inbox-view.types";
+
+/** A reply's picture shows in a bubble at most a phone wide: the 800 copy (ADR-0075). */
+const REPLY_PICTURE_WIDTH = 800;
 
 /**
  * What a shop's members read of its inbox (inbox-core unit 2): the list, a thread, read state,
