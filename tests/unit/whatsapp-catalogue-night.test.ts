@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { untilNightSlot } from "@server/channels/whatsapp-catalogue/catalogue-sync.service";
+import { untilNightSlot } from "@server/channels/whatsapp-catalogue/night-slot";
 
 describe("the nightly pass's slot (whatsapp-catalogue D5)", () => {
   const at = (now: Date, id: string) => new Date(now.getTime() + untilNightSlot(id, now) * 1_000);

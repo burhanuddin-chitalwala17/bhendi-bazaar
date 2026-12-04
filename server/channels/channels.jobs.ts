@@ -229,11 +229,11 @@ export const catalogueSyncJob = registerJob({
   },
 });
 
-/** whatsapp-catalogue-import's Done: the settled catalogue replaced by our products (import D4). A busy number or a batch still with Meta throws, so the queue tries again. */
+/** whatsapp-catalogue-import's Done: the settled catalogue replaced by our products (import D4). A busy number or a batch still with Meta throws, so the queue tries again; the last try reopens the settle first (import Q14). */
 export const catalogueReplaceJob = registerJob({
   ...catalogueReplaceSpec,
-  handler: async ({ jobId, payload }) => {
-    const outcome = await whatsappCatalogue.handOver(payload.connectionId, new Date(), payload.skipped === true);
+  handler: async ({ jobId, payload, lastTry }) => {
+    const outcome = await whatsappCatalogue.handOver(payload.connectionId, new Date(), payload.skipped === true, lastTry === true);
     console.log(`[jobs] channels.catalogue-replace ${jobId}: ${JSON.stringify({ connection: payload.connectionId, ...outcome })}`);
   },
 });

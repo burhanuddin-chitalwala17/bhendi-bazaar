@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { productService } from "@server/catalog/product.service";
 import { loadPriceContext, resolveProductPrice } from "@server/promotions/price-context";
@@ -29,6 +29,7 @@ import {
   type PlannedItem,
 } from "./catalogue.repository";
 import { buildCatalogueItem, catalogueItemHash, type CatalogueProduct } from "./item";
+import { DAY_SECONDS, FULL_AGAIN_AFTER_MS, untilNightSlot } from "./night-slot";
 
 /**
  * The WhatsApp catalogue made, attached and kept a copy of the shop's live products (whatsapp-catalogue
@@ -86,22 +87,6 @@ function onMeta(listings: ReadonlyArray<{ id: string; sku: string; productId: st
 /** `tracked` false: an item on WhatsApp that is no product of ours, deleted with no row kept (D5). */
 type Planned = PlannedItem & { request: CatalogueRequest; tracked: boolean };
 
-/** The nightly pass falls between 01:00 and 05:00 in India (19:30–23:30 UTC), each number at its own minute (D5). */
-const NIGHT_START_UTC_MINUTES = 19 * 60 + 30;
-const NIGHT_SECONDS = 4 * 3_600;
-const DAY_SECONDS = 86_400;
-/** Longer than the night's window, shorter than a day. */
-const FULL_AGAIN_AFTER_MS = 12 * 3_600_000;
-
-/** Seconds from `now` to the number's next slot in the night, spread by a hash of its id. */
-export function untilNightSlot(connectionId: string, now: Date): number {
-  const offset = createHash("sha256").update(connectionId).digest().readUInt32BE(0) % NIGHT_SECONDS;
-  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  let at = midnight + (NIGHT_START_UTC_MINUTES * 60 + offset) * 1_000;
-  if (at <= now.getTime()) at += DAY_SECONDS * 1_000;
-  return Math.ceil((at - now.getTime()) / 1_000);
-}
-
 /** At most one waiting sync per number a minute. */
 async function requestSync(orgId: string, connectionId: string, afterSeconds: number): Promise<void> {
   await enqueueLater(prisma, catalogueSyncSpec, { orgId, connectionId }, { afterSeconds, onePerSeconds: 60, slot: connectionId });
@@ -117,6 +102,8 @@ export function whatsappCatalogueService(
     if (!row || row.state !== CONNECTION_STATE.CONNECTED || !row.accessToken || !row.externalBusinessId || !row.externalPhoneId) return null;
     return { id: row.id, orgId: row.orgId, businessId: row.externalBusinessId, phoneId: row.externalPhoneId, token: decryptSecret(row.accessToken) };
   }
+
+  type Shop = NonNullable<Awaited<ReturnType<typeof live>>>;
 
   async function lost(id: string, now: Date): Promise<void> {
     const reason = CONNECTION_ERROR.REVOKED;
@@ -227,8 +214,9 @@ export function whatsappCatalogueService(
       const full = kind === CATALOGUE_BATCH_KIND.FULL;
       const { planned, leftOut, forget } = await plan(shop, now, renew, full);
       if (full) {
-        // Anything WhatsApp holds that this pass does not send is not one of the shop's live items (Q4, spec A4).
-        const ours = new Set(planned.map((p) => p.retailerId));
+        // Anything WhatsApp holds that this pass does not send is not one of the shop's live items (Q4, spec A4),
+        // save an item the shop has yet to settle; one settled since Done goes here (import Q16).
+        const ours = new Set([...planned.map((p) => p.retailerId), ...(await catalogueRepository.unsettledIds(shop.id))]);
         for (const retailerId of new Set(await api.retailerIds(shop.token, catalogue.catalogueId))) {
           if (ours.has(retailerId)) continue;
           planned.push({ productId: retailerId, retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: null, request: { method: "DELETE", data: { id: retailerId } }, tracked: false });
@@ -267,20 +255,41 @@ export function whatsappCatalogueService(
     }
   }
 
+  /** One holder of the number's catalogue lane, so two callers never make two catalogues side by side. */
+  async function underLane<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const holder = randomUUID();
+    if (!(await connectionLaneRepository.claim(id, LANE.CATALOGUE, holder, LEASE_SECONDS))) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-busy");
+    try {
+      return await run();
+    } finally {
+      await connectionLaneRepository.release(id, LANE.CATALOGUE, holder);
+    }
+  }
+
+  /** The account's attached catalogue, or ours made and attached, kept live. */
+  async function adopt(shop: Shop, attached: string | undefined): Promise<void> {
+    const catalogueId = attached ?? (await api.ensureOurs(shop.token, shop.businessId));
+    if (!attached) await api.attach(shop.token, shop.businessId, catalogueId);
+    await catalogueRepository.keep(shop.id, { catalogueId, phoneId: shop.phoneId, state: CATALOGUE_STATE.LIVE });
+  }
+
   /**
    * Done's hand-over: the shop's settled items recorded under their own WhatsApp ids, the catalogue live
    * and switched on, then one REPLACE sync puts our products in and takes the left-off items out together.
    * A retry after the hand-over only syncs.
    */
-  async function handOver(connectionId: string, now: Date): Promise<SyncOutcome> {
+  async function handOver(connectionId: string, now: Date, skipped: boolean): Promise<SyncOutcome> {
     const shop = await live(connectionId);
     if (!shop) return { kind: "gone" };
     if (!(await socialPlan.can(shop.orgId))) return { kind: "locked" };
     const kept = await catalogueRepository.catalogueOf(shop.id);
-    // Begin, queued with the connect, has not run yet: the queue asks again.
-    if (!kept || kept.phoneId !== shop.phoneId) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-not-begun");
-    if (kept.state === CATALOGUE_STATE.SETTLING) {
+    const begun = kept?.phoneId === shop.phoneId;
+    // Begin, queued with the connect, has not run yet: the queue asks again. Skip needs no count, the very
+    // read begin may have been refused, so it keeps the catalogue itself (import Q15).
+    if (!begun && !skipped) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-not-begun");
+    if (!begun || kept.state === CATALOGUE_STATE.SETTLING) {
       try {
+        if (!begun) await underLane(shop.id, async () => adopt(shop, (await api.attached(shop.token, shop.businessId))[0]));
         await api.turnOn(shop.token, shop.phoneId);
       } catch (error) {
         if (error instanceof MetaError && error.code === SOCIAL_ERROR.AUTH) {
@@ -289,7 +298,7 @@ export function whatsappCatalogueService(
         }
         throw error;
       }
-      await catalogueRepository.handOver(shop.id, onMeta(await catalogueRepository.settledListings(shop.id)));
+      if (begun) await catalogueRepository.handOver(shop.id, onMeta(await catalogueRepository.settledListings(shop.id)));
     }
     const outcome = await retried(() => sync(connectionId, CATALOGUE_BATCH_KIND.REPLACE, now));
     if (outcome.kind === "busy") throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-busy");
@@ -311,23 +320,23 @@ export function whatsappCatalogueService(
       const shop = await live(connectionId);
       if (!shop) return "gone";
       if (!(await socialPlan.can(shop.orgId))) return "locked";
-      // Under the lane, so a second begin (the daily ask) cannot make a second catalogue beside this one.
-      const holder = randomUUID();
-      if (!(await connectionLaneRepository.claim(shop.id, LANE.CATALOGUE, holder, LEASE_SECONDS))) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-busy");
       try {
-        const kept = await catalogueRepository.catalogueOf(shop.id);
-        if (kept?.phoneId === shop.phoneId && kept.state === CATALOGUE_STATE.SETTLING) return "settling";
-        if (kept?.phoneId !== shop.phoneId) {
-          const [attached] = await api.attached(shop.token, shop.businessId);
-          if (attached && (await api.itemCount(shop.token, attached)) > 0) {
-            await catalogueRepository.keep(shop.id, { catalogueId: attached, phoneId: shop.phoneId, state: CATALOGUE_STATE.SETTLING });
-            return "settling";
+        // Under the lane, so a second begin (the daily ask) cannot make a second catalogue beside this one.
+        const settling = await underLane(shop.id, async () => {
+          const kept = await catalogueRepository.catalogueOf(shop.id);
+          if (kept?.phoneId === shop.phoneId && kept.state === CATALOGUE_STATE.SETTLING) return true;
+          if (kept?.phoneId !== shop.phoneId) {
+            const [attached] = await api.attached(shop.token, shop.businessId);
+            if (attached && (await api.itemCount(shop.token, attached)) > 0) {
+              await catalogueRepository.keep(shop.id, { catalogueId: attached, phoneId: shop.phoneId, state: CATALOGUE_STATE.SETTLING });
+              return true;
+            }
+            await adopt(shop, attached);
           }
-          const catalogueId = attached ?? (await api.ensureOurs(shop.token, shop.businessId));
-          if (!attached) await api.attach(shop.token, shop.businessId, catalogueId);
-          await catalogueRepository.keep(shop.id, { catalogueId, phoneId: shop.phoneId, state: CATALOGUE_STATE.LIVE });
-        }
-        await api.turnOn(shop.token, shop.phoneId);
+          await api.turnOn(shop.token, shop.phoneId);
+          return false;
+        });
+        if (settling) return "settling";
       } catch (error) {
         if (error instanceof MetaError && error.code === SOCIAL_ERROR.AUTH) {
           await lost(shop.id, now);
@@ -337,8 +346,6 @@ export function whatsappCatalogueService(
         // Refused for good: the daily ask begins it again (askMissing), so nothing is half kept.
         log("begin", shop.id, error);
         return "failed";
-      } finally {
-        await connectionLaneRepository.release(shop.id, LANE.CATALOGUE, holder);
       }
       await requestSync(shop.orgId, shop.id, 0);
       return "queued";
@@ -360,12 +367,18 @@ export function whatsappCatalogueService(
     /**
      * `channels.catalogue-replace`, whatsapp-catalogue-import's Done (import D4, Q2). Ended without a sync (plan
      * lapsed, number lost): the settle reopens, so Done can be tapped again rather than read "Updating" for ever;
-     * a Skip's reopens unreadable, where Skip was (import D6).
+     * a Skip's reopens unreadable, where Skip was (import D6). So does a throw on the queue's last try (import Q14).
      */
-    async handOver(connectionId: string, now = new Date(), skipped = false): Promise<SyncOutcome> {
-      const outcome = await handOver(connectionId, now);
-      const reopen = skipped ? SETTLE_STATE.UNREADABLE : SETTLE_STATE.OPEN;
-      if (outcome.kind !== "synced") await channelConnectionRepository.moveSettle(connectionId, SETTLE_STATE.PUSHING, reopen);
+    async handOver(connectionId: string, now = new Date(), skipped = false, lastTry = false): Promise<SyncOutcome> {
+      const reopen = () => channelConnectionRepository.moveSettle(connectionId, SETTLE_STATE.PUSHING, skipped ? SETTLE_STATE.UNREADABLE : SETTLE_STATE.OPEN);
+      let outcome: SyncOutcome;
+      try {
+        outcome = await handOver(connectionId, now, skipped);
+      } catch (error) {
+        if (lastTry) await reopen();
+        throw error;
+      }
+      if (outcome.kind !== "synced") await reopen();
       return outcome;
     },
 

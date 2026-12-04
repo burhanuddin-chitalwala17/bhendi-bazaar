@@ -22,7 +22,7 @@ import {
   JOBS_SWITCHES,
 } from "@server/shared/jobs/jobs.config";
 import { registeredSchedules, startSchedules } from "@server/shared/jobs/jobs.schedule";
-import { startWorkLoops } from "@server/shared/jobs/jobs.work";
+import { isLastTry, startWorkLoops } from "@server/shared/jobs/jobs.work";
 // Job registrations. Each domain adds its `*.jobs.ts` here and nowhere else.
 import "@server/shared/jobs/ping.job";
 import "@server/catalog/media.jobs";
@@ -71,7 +71,7 @@ async function main() {
 
   await startWorkLoops(boss, JOBS_QUEUE, async (job) => {
     const { definition, payload } = resolveJob(job.data);
-    await definition.handler({ jobId: job.id, payload });
+    await definition.handler({ jobId: job.id, payload, lastTry: isLastTry(job) });
   });
 
   const beat = async () => {

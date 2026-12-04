@@ -171,6 +171,12 @@ export const catalogueRepository = {
     });
   },
 
+  /** The shop's own WhatsApp ids not settled yet: they stay on WhatsApp as they are until settled (import ux "Refused", Q16). */
+  async unsettledIds(connectionId: string): Promise<string[]> {
+    const rows = await prisma.channelListing.findMany({ where: { connectionId, goneAt: null, productId: null, leftOffAt: null }, select: { sku: true } });
+    return rows.map((r) => r.sku);
+  },
+
   /**
    * Done's hand-over (import D4), once: the shop's settled items recorded as on WhatsApp under their own
    * ids, so the next sync updates or takes them off, and the catalogue live, in one transaction.

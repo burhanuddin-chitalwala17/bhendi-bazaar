@@ -33,6 +33,11 @@ export function wakeOneLoopPerJob(): void {
   };
 }
 
+/** pg-boss counts a try when it hands the job over, so at the limit a throw fails the job for good. */
+export function isLastTry(job: { retryCount?: number; retryLimit?: number }): boolean {
+  return job.retryCount !== undefined && job.retryLimit !== undefined && job.retryCount >= job.retryLimit;
+}
+
 /**
  * The worker's fetch loops: one per slot, each fetching again at once after it ran a job. pg-boss
  * otherwise waits out its poll after every fetch, and a burst enqueued in one transaction wakes it
@@ -42,7 +47,7 @@ export function wakeOneLoopPerJob(): void {
 export async function startWorkLoops(
   boss: Pick<PgBoss, "work" | "notifyWorker">,
   queue: string,
-  handle: (job: { id: string; data: unknown }) => Promise<void>,
+  handle: (job: { id: string; data: unknown; retryCount?: number; retryLimit?: number }) => Promise<void>,
   slots = JOBS_LOCAL_CONCURRENCY,
 ): Promise<string[]> {
   wakeOneLoopPerJob();
@@ -57,6 +62,8 @@ export async function startWorkLoops(
       queue,
       {
         localConcurrency: 1,
+        // retryCount and retryLimit, so a handler knows its last try.
+        includeMetadata: true,
         groupConcurrency: JOBS_GROUP_CONCURRENCY,
         pollingIntervalSeconds: JOBS_INTERVALS.pollingIntervalSeconds,
         notifyPollingIntervalSeconds: JOBS_INTERVALS.notifyPollingIntervalSeconds,

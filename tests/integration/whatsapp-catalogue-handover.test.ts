@@ -291,4 +291,66 @@ describe.skipIf(!isDisposableDb)("WhatsApp catalogue Done hand-over (local db)",
     const { prisma } = await import("@server/shared/prisma");
     expect(await prisma.catalogueItem.findMany({ where: { connectionId }, select: { retailerId: true, state: true } })).toEqual([{ retailerId: "WA-1", state: "SENT" }]);
   });
+
+  it("a hand-over still failing on the queue's last try reopens the settle, Done's to OPEN and Skip's to unreadable (import Q14)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { MetaError } = await import("@server/channels/providers/meta/errors");
+    const { whatsappSettle } = await import("@server/channels/whatsapp-catalogue/settle-done.service");
+    // Begin never ran: every try throws "not begun".
+    const catalogue = await service(meta());
+    await whatsappSettle.done(orgId);
+    await expect(catalogue.handOver(connectionId, new Date(), false, false)).rejects.toThrow(MetaError);
+    expect(await settleState()).toBe("PUSHING");
+    await expect(catalogue.handOver(connectionId, new Date(), false, true)).rejects.toThrow(MetaError);
+    expect(await settleState()).toBe("OPEN");
+
+    // Skip's last try: the lane is held, so even Skip's own keeping of the catalogue cannot run.
+    await prisma.channelConnection.update({ where: { id: connectionId }, data: { settleState: "UNREADABLE" } });
+    await whatsappSettle.skip(orgId);
+    await prisma.connectionLane.create({ data: { connectionId, lane: "catalogue", holder: "someone-else", leaseUntil: new Date(Date.now() + 60_000) } });
+    try {
+      await expect(catalogue.handOver(connectionId, new Date(), true, true)).rejects.toThrow(MetaError);
+      expect(await settleState()).toBe("UNREADABLE");
+    } finally {
+      await prisma.connectionLane.deleteMany({ where: { connectionId } });
+    }
+  });
+
+  it("Skip goes through when Meta refused begin's own count read: the attached catalogue is kept live and our products sent (import Q15)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const ours = await aProduct();
+    await prisma.channelConnection.update({ where: { id: connectionId }, data: { settleState: "UNREADABLE" } });
+    const t = meta({ [`/${CATALOGUE}?`]: { status: 403, body: { error: { code: 10, message: "no permission" } } } });
+    const catalogue = await service(t);
+    expect(await catalogue.begin(connectionId)).toBe("failed");
+    expect(await prisma.whatsAppCatalogue.findUnique({ where: { connectionId } })).toBeNull();
+
+    const { whatsappSettle } = await import("@server/channels/whatsapp-catalogue/settle-done.service");
+    await whatsappSettle.skip(orgId);
+    expect(await catalogue.handOver(connectionId, new Date(), true)).toMatchObject({ kind: "synced" });
+    expect(await prisma.whatsAppCatalogue.findUnique({ where: { connectionId }, select: { catalogueId: true, state: true } })).toEqual({ catalogueId: CATALOGUE, state: "LIVE" });
+    expect(t.batches().map((b) => b.map((r) => [r.method, r.data.id]))).toEqual([[["UPDATE", ours]]]);
+    expect(t.calls.some((c) => c.url.includes("whatsapp_commerce_settings"))).toBe(true);
+    expect(await settleState()).toBe("DONE");
+  });
+
+  it("the nightly pass spares items still to settle and takes off one settled after Done (import Q16, ux 'Refused')", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const matched = await aProduct();
+    const ours = await aProduct();
+    await anItem("WA-1", { productId: matched });
+    await anItem("WA-3");
+    await anItem("WA-5");
+    const t = meta({ [`/${CATALOGUE}/products`]: { status: 200, body: { data: [{ retailer_id: "WA-1" }, { retailer_id: ours }, { retailer_id: "WA-3" }, { retailer_id: "WA-5" }, { retailer_id: "STRAY" }] } } });
+    const catalogue = await settling(t);
+    const { whatsappSettle } = await import("@server/channels/whatsapp-catalogue/settle-done.service");
+    await whatsappSettle.done(orgId);
+    expect(await catalogue.handOver(connectionId)).toMatchObject({ kind: "synced" });
+    // Settled after Done: left off here, so its WhatsApp original goes.
+    await prisma.channelListing.updateMany({ where: { connectionId, sku: "WA-5" }, data: { leftOffAt: new Date(), leftOffById: fixtures.userId } });
+
+    expect(await catalogue.full(connectionId)).toMatchObject({ kind: "synced" });
+    const deleted = t.batches().at(-1)!.filter((r) => r.method === "DELETE").map((r) => r.data.id).sort();
+    expect(deleted).toEqual(["STRAY", "WA-5"]);
+  });
 });
