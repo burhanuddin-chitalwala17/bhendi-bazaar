@@ -9,7 +9,7 @@ import { consentRepository } from "./consent.repository";
 import { contactRepository } from "./contact.repository";
 import { backInStockRepository } from "./back-in-stock.repository";
 import { bsuidHash, isE164, phoneHash } from "./phone-hash";
-import { stopMarkerRepository } from "./stop-marker.repository";
+import { FORGET_LOCK_TIMEOUT_MS, stopMarkerRepository } from "./stop-marker.repository";
 import {
   CONSENT_CHANGE,
   CONSENT_CHANNEL,
@@ -189,6 +189,7 @@ export const audienceService = {
   async forgetPerson(person: PersonRef): Promise<ForgetResult> {
     if (!person.phoneE164 && !person.bsuid) throw new DomainError("A deletion request names a phone or a WhatsApp id");
     return prisma.$transaction(async (tx) => {
+      await stopMarkerRepository.holdAgainstForget(tx, "exclusive");
       // A business-scoped id is one shop's; the phones it leads to find the person at every other shop.
       const first = await contactRepository.findPerson({ phoneE164s: present(person.phoneE164), bsuids: present(person.bsuid) }, tx);
       const contacts = await contactRepository.findPerson({ phoneE164s: present(person.phoneE164, ...first.map((c) => c.phoneE164)), bsuids: present(person.bsuid, ...first.map((c) => c.bsuid)) }, tx);
@@ -204,16 +205,17 @@ export const audienceService = {
       );
       const left = await stopMarkerRepository.leave(tx, markers, new Date());
       return { contacts: await contactRepository.deleteMany(ids, tx), markers: left };
-    });
+    }, { timeout: FORGET_LOCK_TIMEOUT_MS });
   },
 
   /**
    * The phones among these a deletion request removed from this sender: an upload or a phone sync
-   * skips them (R8). A number not in E.164 is never marked, so it is not answered.
+   * skips them (R8). A number not in E.164 is never marked, so it is not answered. A caller that then adds
+   * contacts reads on its transaction after `holdAgainstForget` (Q39).
    */
-  async forgottenAmong(sender: Sender, phonesE164: string[]): Promise<Set<string>> {
+  async forgottenAmong(sender: Sender, phonesE164: string[], tx?: Prisma.TransactionClient): Promise<Set<string>> {
     const byHash = new Map(phonesE164.filter(isE164).map((phone) => [phoneHash(phone), phone]));
-    const marked = await stopMarkerRepository.markedAmong(sender, [...byHash.keys()]);
+    const marked = await stopMarkerRepository.markedAmong(sender, [...byHash.keys()], tx);
     return new Set([...marked].map((hash) => byHash.get(hash)!));
   },
 

@@ -3,7 +3,7 @@
  * never reviving a STOP or a forgotten person, and named by a list's "From file" (R4, A3, D3, Q15, Q30).
  */
 import "dotenv/config";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { isDisposableDb } from "../helpers/test-db";
 
@@ -19,6 +19,7 @@ describe.skipIf(!isDisposableDb)("audience imports (local db)", () => {
   const e164 = (i: number) => `+91${mobile(i)}`;
   let shop: string;
   let other: string;
+  let racing = "";
 
   // 196 valid numbers and 4 that are not (A3).
   const rows: { cells: Record<string, string> }[] = [
@@ -47,8 +48,8 @@ describe.skipIf(!isDisposableDb)("audience imports (local db)", () => {
   });
 
   afterAll(async () => {
-    await prisma.org.deleteMany({ where: { id: { in: [shop, other] } } });
-    await prisma.stopMarker.deleteMany({ where: { sender: shop } });
+    await prisma.org.deleteMany({ where: { id: { in: [shop, other, racing] } } });
+    await prisma.stopMarker.deleteMany({ where: { sender: { in: [shop, racing] } } });
   });
 
   it("previews 200 rows as 196 valid and 4 skipped, with the stopped named and five masked rows (spec A3)", async () => {
@@ -102,5 +103,34 @@ describe.skipIf(!isDisposableDb)("audience imports (local db)", () => {
     await audience.recordOptIn({ sender: shop, contactId: outside.id, channel: "WHATSAPP", source: "CHAT_KEYWORD", evidence: { messageId: `${stamp}-out` } });
     expect(await lists.countFilter(shop, { ...none, importId: id })).toBe(1);
     expect(await lists.countFilter(other, { ...none, importId: id })).toBe(0);
+  });
+
+  it("Q39: a deletion request landing between a page's marker read and its upsert does not leave the person re-added", async () => {
+    racing = (await prisma.org.create({ data: { code: `${stamp}R`.toUpperCase(), handle: `${stamp}r`, name: "Race Shop", email: `${stamp}r@example.invalid` }, select: { id: true } })).id;
+    await prisma.contact.create({ data: { orgId: racing, phoneE164: e164(900), source: "CHAT" } });
+    const file = { headers: ["phone"], rows: [{ cells: { phone: mobile(900) } }] };
+    const { id } = await imports.start(racing, "race.csv", file, null);
+
+    // The deletion request starts the moment the page has read the markers; the page goes on only once the
+    // request has finished or is waiting on a lock, so without the lock it always lands first.
+    const read = audience.forgottenAmong.bind(audience);
+    let forget: Promise<unknown> | null = null;
+    const blocked = async () =>
+      (await prisma.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*)::bigint AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`)[0].n > BigInt(0);
+    const spy = vi.spyOn(audience, "forgottenAmong").mockImplementation(async (...args) => {
+      const marked = await read(...args);
+      let done = false;
+      forget = audience.forgetPerson({ phoneE164: e164(900) }).finally(() => { done = true; });
+      while (!done && !(await blocked())) await new Promise((r) => setTimeout(r, 10));
+      return marked;
+    });
+    try {
+      await imports.run(racing, id);
+    } finally {
+      spy.mockRestore();
+    }
+    await forget;
+    expect(await prisma.contact.count({ where: { orgId: racing, phoneE164: e164(900) } })).toBe(0);
+    expect(await audience.forgottenAmong(racing, [e164(900)])).toEqual(new Set([e164(900)]));
   });
 });

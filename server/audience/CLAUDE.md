@@ -38,7 +38,9 @@ current-state projection) and `StopMarker` (what a deletion request leaves), and
   100 an IST day (`reserveSlot`, one statement), and one runs per shop at a time (a partial unique index).
 - **A deletion request leaves only stop markers** (D6, Q10): the phone as an HMAC under `CONTACT_HASH_KEY`, which is
   never rotated. **Anything that creates a contact from an upload or a phone sync checks `forgottenAmong` or
-  `isForgottenBsuid` first.** Consent history past three years after its contact's last change is deleted by the
+  `isForgottenBsuid` first,** reading on its transaction after
+  `stopMarkerRepository.holdAgainstForget(tx, "shared")`, which a deletion request holds exclusively, so none lands
+  between the check and the write (Q39). Consent history past three years after its contact's last change is deleted by the
   daily retention pass, except the event a STOP stands on (Q16).
 
 ## Structure

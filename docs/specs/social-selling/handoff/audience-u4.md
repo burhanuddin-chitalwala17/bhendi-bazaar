@@ -30,7 +30,7 @@
   replay adds nothing either way.
 - Review: the page's transaction needed a timeout (500 rows ≈ 1,500 statements). Figures move once the job has run, not
   with the toast (Q32). A deletion request landing between the page's marker read and its upsert could still re-add
-  that one person (narrow; not closed).
+  that one person (narrow; closed by audience Q39).
 
 ## How to verify
 `npx vitest run tests/integration/audience-imports.test.ts tests/unit/contact-import.test.ts` (7), `npm run gate`; full

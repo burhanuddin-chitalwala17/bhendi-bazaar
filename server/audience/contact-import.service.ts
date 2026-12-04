@@ -17,6 +17,7 @@ import {
   type ImportPreviewDTO,
 } from "./contact-import.types";
 import { contactRepository } from "./contact.repository";
+import { stopMarkerRepository } from "./stop-marker.repository";
 
 /** A sheet as the bulk reader hands it over: lower-cased headers and each row's cells by header. */
 export interface ImportSheet {
@@ -71,8 +72,10 @@ export const contactImportService = {
     const rows = z.array(importRowSchema).parse(found.rows);
     for (let at = 0; at < rows.length; at += IMPORT_PAGE) {
       const page = rows.slice(at, at + IMPORT_PAGE);
-      const forgotten = await audienceService.forgottenAmong(orgId, page.map((r) => r.phone));
       await prisma.$transaction(async (tx) => {
+        // Read under the deletion lock, so a request cannot land between this read and the upserts (Q39).
+        await stopMarkerRepository.holdAgainstForget(tx, "shared");
+        const forgotten = await audienceService.forgottenAmong(orgId, page.map((r) => r.phone), tx);
         const ids: string[] = [];
         for (const row of page) if (!forgotten.has(row.phone)) ids.push(await contactRepository.fromUpload(orgId, row, tx));
         await contactImportRepository.addMembers(importId, ids, tx);

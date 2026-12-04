@@ -10,6 +10,7 @@ import { audienceService } from "./audience.service";
 import { carriesShopCode, CONSENT_REPLY_COPY, KEYWORD, LANGUAGE_OF, languageOfText, readKeyword, type Keyword } from "./consent-keywords";
 import { consentRepository } from "./consent.repository";
 import { contactRepository } from "./contact.repository";
+import { FORGET_LOCK_TIMEOUT_MS, stopMarkerRepository } from "./stop-marker.repository";
 import {
   CONSENT_CHANNEL,
   CONSENT_SOURCE,
@@ -165,9 +166,11 @@ export const audienceIntake = {
         await removeFromPhone(orgId, phone, fact.occurredAt);
         continue;
       }
-      // A deletion request's marker keeps a forgotten person out of the phone book (D6).
-      if ((await audienceService.forgottenAmong(orgId, [phone])).size > 0) continue;
-      await contactRepository.syncFromPhone(orgId, phone, fact.name);
+      // A deletion request's marker keeps a forgotten person out of the phone book (D6), read under its lock (Q39).
+      await prisma.$transaction(async (tx) => {
+        await stopMarkerRepository.holdAgainstForget(tx, "shared");
+        if ((await audienceService.forgottenAmong(orgId, [phone], tx)).size === 0) await contactRepository.syncFromPhone(orgId, phone, fact.name, tx);
+      }, { timeout: FORGET_LOCK_TIMEOUT_MS });
     }
   },
 };
