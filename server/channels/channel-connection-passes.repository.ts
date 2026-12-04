@@ -1,7 +1,7 @@
 import { prisma } from "@server/shared/prisma";
 
 import { CONNECTION_STATE } from "./channel-connection.types";
-import { MARKETPLACES, SECRETS, type OrdersCheckRow, type SecretRow } from "./channel-connection.repository";
+import { MARKETPLACES, SECRETS, type OrdersCheckRow, type SecretRow } from "./channel-connection.read.repository";
 import { STOCK_SYNC } from "./channel-stock.types";
 import { SOCIAL_PLATFORM, type SocialPlatform } from "./social/types";
 
