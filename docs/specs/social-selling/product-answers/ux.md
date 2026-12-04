@@ -1,7 +1,7 @@
 # UX — social-selling/product-answers
 
 - **Status:** Signed off 2026-11-23
-- **Verified:** 2026-11-22
+- **Verified:** 2026-12-04
 - **Prototype:** [prototypes/converse.html](../prototypes/converse.html), sections "What a buyer sees", "Inbox"
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [enquiry-autoreplies ux](../enquiry-autoreplies/ux.md), [inbox-core ux](../inbox-core/ux.md), [checkout-links ux](../../checkout-links/ux.md)
 
@@ -57,4 +57,4 @@
 ## Sign-off
 Signed off by the owner on 2026-11-23, after the senior UX review ([ux-review](../ux-review.md)) and the final cross-feature check.
 
-The "Need you" list and the "all answered ✓" wording were added in unit 3 under [Q9](decisions.md) (Claude · reversible, 2026-12-04) and await the owner's look.
+The "Need you" list and the "all answered ✓" wording were added in unit 3 under [Q9](decisions.md) (Claude · reversible, 2026-12-04); signed off by the owner on 2026-12-04.

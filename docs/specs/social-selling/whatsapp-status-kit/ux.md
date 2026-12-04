@@ -1,7 +1,7 @@
 # UX — social-selling/whatsapp-status-kit
 
 - **Status:** Signed off 2026-11-23
-- **Verified:** 2026-12-01
+- **Verified:** 2026-12-04
 - **Prototype:** [prototypes/post.html](../prototypes/post.html), section "Status, on time"
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux-patterns](../ux-patterns.md), [post-composer ux](../post-composer/ux.md), [notifications-core ux](../../notification-hub/notifications-core/ux.md)
 
@@ -56,3 +56,5 @@
 
 ## Sign-off
 Signed off by the owner on 2026-11-23, after the senior UX review ([ux-review](../ux-review.md)) and the final cross-feature check.
+
+The "Not due yet" row and the lines the copy deck lacked were added in unit 2 under [Q16](decisions.md) (Claude · reversible, 2026-12-04); signed off by the owner on 2026-12-04.
