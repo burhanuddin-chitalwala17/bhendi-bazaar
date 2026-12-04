@@ -18,6 +18,8 @@ import {
   POST_LIST_PAGE_SIZE,
   POST_TAB,
   POST_TABS,
+  POST_EXCERPT_MAX,
+  type PlatformPostDTO,
   type PostDestinationKind,
   type PostDestinationState,
   type PostListPageDTO,
@@ -117,6 +119,22 @@ export const postsRead = {
   async counts(orgId: string): Promise<PostTabCounts> {
     const counts = await Promise.all(POST_TABS.map((tab) => postRepository.countTab(orgId, tab)));
     return Object.fromEntries(POST_TABS.map((tab, i) => [tab, counts[i]])) as PostTabCounts;
+  },
+
+  /** The shop's post a comment is on, by the platform's id (inbox-core Q29); null for one made in the platform's own app. */
+  async onPlatform(orgId: string, platformId: string): Promise<PlatformPostDTO | null> {
+    const row = await postDestinationRepository.onPlatform(orgId, platformId);
+    if (!row) return null;
+    const media = await mediaOf(orgId, row.post.mediaIds);
+    // By code point, so an emoji at the cut is never split in half.
+    const line = Array.from(row.post.caption.split("\n").find((l) => l.trim())?.trim() ?? "");
+    return {
+      postId: row.post.id,
+      picture: media.find((m) => m.src)?.src ?? null,
+      excerpt: line.length > POST_EXCERPT_MAX ? `${line.slice(0, POST_EXCERPT_MAX - 1).join("").trimEnd()}…` : line.join(""),
+      publishedAt: row.publishedAt?.toISOString() ?? null,
+      permalink: row.permalink,
+    };
   },
 
   /** The rows' first pictures, by id (ux.md Posts page "Success"). */

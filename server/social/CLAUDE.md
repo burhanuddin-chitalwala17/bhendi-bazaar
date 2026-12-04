@@ -1,6 +1,6 @@
 # CLAUDE.md — social domain
 
-- **Verified:** 2026-12-02
+- **Verified:** 2026-12-04
 - **Covers:** `server/social/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/social-selling/post-composer/](../../docs/specs/social-selling/post-composer/); every decision is in its `decisions.md`, and the architecture in [social-selling's trd.md](../../docs/specs/social-selling/trd.md).
@@ -37,7 +37,7 @@ A shop's posts: composed once from its library, its caption and the products it 
 | `status-handoff.plug.ts`, `status-handoff.service.ts` | The WhatsApp Status plug, and the shop's "I've posted it" and Mark as skipped, the handoff page's read (caption, 9:16 files, the shop's Ready queue) and the bell's still-due check (whatsapp-status-kit) |
 | `post-release.service.ts` | `connection ready`'s offer, the shop's release of waiting, held and late posts and a failed place's Publish now (Q22), the bell's still-held check (D5, D6, D8) |
 | `post-sweep.ts` | The sweep queued after each post's time (Q17) |
-| `posts.read.ts` | The Posts page's tabs, counts, weeks and waiting counts (D5, D9); the post detail, its pictures, and the composer's places (unit 4) |
+| `posts.read.ts` | The Posts page's tabs, counts, weeks and waiting counts (D5, D9); the post detail, its pictures, and the composer's places (unit 4); the post a comment is on, for the inbox (inbox-core Q29) |
 | `post-caption.service.ts` | A post's caption from content: write, price changes, Update price (ai-images/social-posts D3, D4) |
 | `social.jobs.ts` | Handlers; only the worker imports it |
 | `post.repository.ts` | The one writer of `Post` |

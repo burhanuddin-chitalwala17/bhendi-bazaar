@@ -36,13 +36,15 @@ interface ThreadViewProps {
   details: ConversationDetailsDTO;
   /** The page's own title and back link, drawn by the server. */
   header: React.ReactNode;
+  /** A comment thread's post (Q29), drawn by the server above the messages. */
+  top?: React.ReactNode;
 }
 
 /**
  * A conversation (ux "The thread"; R2, R3, R5–R9): messages oldest first with day dividers, the
  * handover line, live changes from the feed, and the reply box at the foot.
  */
-export function ThreadView({ orgId, memberId, initial, names, share, requests, details, header }: ThreadViewProps) {
+export function ThreadView({ orgId, memberId, initial, names, share, requests, details, header, top }: ThreadViewProps) {
   const router = useRouter();
   const thread = useThread(orgId, initial, () => router.refresh());
   const sharing = useSupportShare(orgId, initial.conversation.id, share);
@@ -131,6 +133,8 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, d
             </Button>
           </p>
         )}
+
+        {top}
 
         {thread.older && (
           <Button variant="ghost" size="sm" className="self-center" pending={thread.loadingOlder} onClick={() => void thread.loadOlder()}>

@@ -200,3 +200,10 @@ page reads it once; `ThreadView` takes it as `details`.
 **`InboxTabDTO`** gains `handle` (the shop's @username on the platform without the @, null where none is known: WhatsApp
 has none), so the first-use line says "When someone messages @handle". Channels' `socialOwners.platformsOf` answers
 `handle` on each `SocialPlatformState` from the connection's `externalUsername`.
+
+## social-selling/inbox-core — the post on top of a comment thread (decisions Q29)
+
+**`inboxPost.of(orgId, { kind, postRef })`** (`server/inbox/inbox-post.service.ts`) answers a **`ThreadPostDTO`** (`inbox-view.types.ts`; the fields of social's `PlatformPostDTO`)
+for a comment thread whose `postRef` is one of the shop's posts, read through `postService.onPlatform`; null for a DM, a
+comment naming no post, or a post made in the platform's own app. The thread page reads it once and draws it above the
+messages; null on a comment thread reads "A post on Instagram", with no link. No route.

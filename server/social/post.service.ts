@@ -13,6 +13,7 @@ import { sweepAfter } from "./post-sweep";
 import { captionProblem, postShape, scheduleTimeProblem } from "./post-rules";
 import { postDestinationRepository } from "./post-destination.repository";
 import { postRepository, type PostContent, type PostRow } from "./post.repository";
+import { postsRead } from "./posts.read";
 import {
   POST_COPY,
   POST_DESTINATION_KIND,
@@ -20,6 +21,7 @@ import {
   POST_MEDIA_KIND,
   POST_SHAPE,
   POST_STATE,
+  type PlatformPostDTO,
   type PostDestinationKind,
   type PostDestinationState,
   type PostDraftDTO,
@@ -161,6 +163,11 @@ export const postService = {
   /** Which of the shop's posts a platform post is, and the products it names; null for one made in the platform's own app. */
   async byPlatformPost(orgId: string, platformId: string): Promise<{ id: string; productIds: string[] } | null> {
     return await postDestinationRepository.postByPlatformId(orgId, platformId);
+  },
+
+  /** What a comment thread shows of the post it is on (inbox-core Q29); null for one made in the platform's own app. */
+  async onPlatform(orgId: string, platformId: string): Promise<PlatformPostDTO | null> {
+    return await postsRead.onPlatform(orgId, platformId);
   },
 
   /** The products a shop posted most recently, newest first (product-answers D4). */

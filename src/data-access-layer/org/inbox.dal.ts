@@ -2,6 +2,7 @@ import { adminOrgService } from "@server/catalog/org.service";
 import { inboxPrivacy } from "@server/inbox/inbox-privacy.service";
 import { inboxRead } from "@server/inbox/inbox-read.service";
 import { inboxDetails } from "@server/inbox/inbox-details.service";
+import { inboxPost } from "@server/inbox/inbox-post.service";
 import type { ShareableRequestDTO, SupportShareDTO } from "@server/inbox/inbox-privacy.types";
 import type {
   ConversationDetailsDTO,
@@ -11,6 +12,7 @@ import type {
   InboxPlatform,
   InboxTabDTO,
   ThreadDTO,
+  ThreadPostDTO,
 } from "@server/inbox/inbox-view.types";
 import { requestService } from "@server/requests/request.service";
 import { SHOP_STATE } from "@server/requests/request.types";
@@ -56,6 +58,16 @@ export const inboxDAL = {
     } catch (error) {
       console.error("[Inbox] details read failed:", error instanceof Error ? error.name : error);
       return { products: [], orders: [] };
+    }
+  },
+
+  /** The post a comment thread opens with (Q29); null on a failed read, which shows as a post made in the app. */
+  async post(orgId: string, conversation: InboxThreadView["conversation"]): Promise<ThreadPostDTO | null> {
+    try {
+      return await inboxPost.of(orgId, conversation);
+    } catch (error) {
+      console.error("[Inbox] post read failed:", error instanceof Error ? error.name : error);
+      return null;
     }
   },
 

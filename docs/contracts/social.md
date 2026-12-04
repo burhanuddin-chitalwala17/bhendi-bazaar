@@ -85,3 +85,10 @@ what it had. **`PostDraftDTO`** gains `fields` (each destination's stored fields
 
 Product-answers unit 2 adds **`postService.recentProductIds(orgId, posts)`**: the products of the shop's `posts` most
 recently published destinations, newest first, each once (which-one's candidates, product-answers D4).
+
+## social-selling/inbox-core (decisions Q29)
+
+**`postService.onPlatform(orgId, platformId)`** answers a **`PlatformPostDTO`** for the shop's destination the
+platform published under that id: `postId`, `picture` (the first of its library items still ready, a video's poster;
+as stored, for `next/image`; null when none is), `excerpt` (the caption's first line with words in it, cut by character at `POST_EXCERPT_MAX` 120
+with "…"), `publishedAt` (ISO or null) and `permalink` (or null). Null when no destination of the shop has that id.

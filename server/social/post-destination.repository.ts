@@ -57,6 +57,14 @@ export const postDestinationRepository = {
     return row?.post ?? null;
   },
 
+  /** The same, with what a comment thread shows of it (inbox-core Q29). */
+  async onPlatform(orgId: string, platformId: string, db: Pick<typeof prisma, "postDestination"> = prisma) {
+    return await db.postDestination.findFirst({
+      where: { platformId, post: { orgId } },
+      select: { permalink: true, publishedAt: true, post: { select: { id: true, caption: true, mediaIds: true } } },
+    });
+  },
+
   /** The products of a shop's most recently published posts, newest first, each once (product-answers D4). */
   async recentProductIds(orgId: string, posts: number, db: Pick<typeof prisma, "postDestination"> = prisma): Promise<string[]> {
     const rows = await db.postDestination.findMany({

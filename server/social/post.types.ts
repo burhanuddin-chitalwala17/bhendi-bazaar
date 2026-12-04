@@ -217,6 +217,22 @@ export interface PostDetailDTO {
   cancelledBy: string | null;
 }
 
+/** How much of a caption's first line a comment thread's post header shows (inbox-core Q29). */
+export const POST_EXCERPT_MAX = 120;
+
+/** One of the shop's posts as a comment thread shows it on top (inbox-core Q29), found by the platform's id. */
+export interface PlatformPostDTO {
+  postId: string;
+  /** The first picture still in the library (a video's poster), as stored; null when none is. */
+  picture: string | null;
+  /** The caption's first line, cut at `POST_EXCERPT_MAX`. */
+  excerpt: string;
+  /** When this place went out, ISO; null when it was never marked. */
+  publishedAt: string | null;
+  /** The post on the platform; null when the platform gave none. */
+  permalink: string | null;
+}
+
 /** What the composer needs to know of the shop: each place connected or not (Q13), and its last post's places (ux.md First use). */
 export interface PostComposerContextDTO {
   connected: Record<PostDestinationKind, boolean>;

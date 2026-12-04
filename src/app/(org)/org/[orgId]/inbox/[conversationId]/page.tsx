@@ -5,10 +5,12 @@ import { PageHeader } from "@/components/shared/page-shell";
 import { ThreadView } from "@/components/inbox/thread-view";
 import { INBOX_COPY, PLATFORM_NAME, THREAD_COPY } from "@/components/inbox/inbox-copy";
 import { ListPane } from "@/components/inbox/list-pane";
+import { ThreadPost } from "@/components/inbox/thread-post";
 import { personOf } from "@/components/inbox/inbox-format";
 import { inboxDAL } from "@/data-access-layer/org/inbox.dal";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
 import { ROUTES } from "@server/shared/routes";
+import { CONVERSATION_KIND } from "@server/inbox/inbox.types";
 
 export const metadata = { title: ORG_PAGE_TITLES.inboxThread, robots: { index: false, follow: false } };
 
@@ -21,11 +23,12 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ or
 
   const thread = await inboxDAL.thread(scope.orgId, conversationId);
   if (!thread) notFound();
-  const [names, share, requests, details] = await Promise.all([
+  const [names, share, requests, details, post] = await Promise.all([
     inboxDAL.memberNames(scope.orgId),
     inboxDAL.shareOf(scope.orgId, conversationId),
     inboxDAL.shareableRequests(scope.orgId),
     inboxDAL.details(scope.orgId, conversationId),
+    inboxDAL.post(scope.orgId, thread.conversation),
   ]);
   const { conversation } = thread;
 
@@ -43,6 +46,7 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ or
           share={share}
           requests={requests}
           details={details}
+          top={conversation.kind === CONVERSATION_KIND.COMMENT ? <ThreadPost orgId={scope.orgId} platform={conversation.platform} post={post} /> : null}
           header={
             <PageHeader
               help="inbox"

@@ -148,6 +148,17 @@ export interface ConversationDetailsDTO {
   orders: ShopBuyerOrderDTO[];
 }
 
+/** The shop's post a comment thread opens with (Q29): social's `PlatformPostDTO`, as the inbox shows it. */
+export interface ThreadPostDTO {
+  postId: string;
+  /** The first picture still in the library (a video's poster), as stored; null when none is. */
+  picture: string | null;
+  /** The caption's first line with words in it, cut short. */
+  excerpt: string;
+  publishedAt: string | null;
+  permalink: string | null;
+}
+
 export interface PlatformCountsDTO {
   platform: InboxPlatform;
   needsYou: number;

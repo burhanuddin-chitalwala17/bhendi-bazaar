@@ -186,6 +186,18 @@ export const DETAILS_COPY = {
   order: (code: string, date: string) => `${code} · ${date}`,
 } as const;
 
+/** The post a comment thread opens with (inbox-instagram ux "Comment thread"; inbox-core Q29). */
+export const THREAD_POST_COPY = {
+  label: "The post",
+  picture: "The post's picture",
+  noCaption: "No caption",
+  posted: (date: string) => `Posted ${date}`,
+  seePost: "See post",
+  openOn: (app: string) => `Open on ${app}`,
+  notOurs: (app: string) => `A post on ${app}`,
+  notOursLine: (app: string) => `Posted from the ${app} app, so it shows there.`,
+} as const;
+
 /** A comment thread's platform actions (inbox-instagram ux journeys 2–4, copy deck). */
 export const COMMENT_COPY = {
   switchLabel: "Answer",
