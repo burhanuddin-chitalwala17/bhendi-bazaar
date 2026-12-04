@@ -9,6 +9,7 @@ import type { ListingAttributes } from "./providers/listing-read";
 import { STOCK_SYNC } from "./channel-stock.types";
 
 /** A fill whose read failed is queued again a week later, never daily (marketplace-facts Q36). */
+type Tx = Prisma.TransactionClient;
 const FILL_RETRY_MS = 7 * 86_400_000;
 
 /**
@@ -143,8 +144,8 @@ export const channelListingRepository = {
    * The owner leaves an unsettled listing off Bhendi Bazaar (product-merge Q9), with why when it is
    * "we have no type for this" (marketplace-facts Q6).
    */
-  async leaveOff(id: string, orgId: string, userId: string, now: Date, reason: LeftOffReason | null = null): Promise<boolean> {
-    const result = await prisma.channelListing.updateMany({
+  async leaveOff(id: string, orgId: string, userId: string, now: Date, reason: LeftOffReason | null = null, db: Tx = prisma): Promise<boolean> {
+    const result = await db.channelListing.updateMany({
       where: { id, orgId, productId: null, leftOffAt: null },
       data: { leftOffAt: now, leftOffById: userId, leftOffReason: reason },
     });
@@ -152,8 +153,8 @@ export const channelListingRepository = {
   },
 
   /** Back to the to-do, where a read may link it by SKU again (Q9). */
-  async bringBack(id: string, orgId: string): Promise<boolean> {
-    const result = await prisma.channelListing.updateMany({
+  async bringBack(id: string, orgId: string, db: Tx = prisma): Promise<boolean> {
+    const result = await db.channelListing.updateMany({
       where: { id, orgId, leftOffAt: { not: null } },
       data: { leftOffAt: null, leftOffById: null, leftOffReason: null },
     });
@@ -177,8 +178,8 @@ export const channelListingRepository = {
   },
 
   /** The owner unlinks: the row returns to Not linked and is never linked again by a read (Q5). */
-  async unlink(id: string, orgId: string, userId: string, now: Date): Promise<boolean> {
-    const result = await prisma.channelListing.updateMany({
+  async unlink(id: string, orgId: string, userId: string, now: Date, db: Tx = prisma): Promise<boolean> {
+    const result = await db.channelListing.updateMany({
       where: { id, orgId, productId: { not: null } },
       data: { productId: null, linkSource: null, linkedAt: null, unlinkedAt: now, unlinkedById: userId },
     });
@@ -269,7 +270,7 @@ export const channelListingRepository = {
    * second settle of the same listings waits here, then finds them taken and is told so, before it
    * makes a product of its own. The count is the verdict.
    */
-  async lockUnsettled(tx: Prisma.TransactionClient, ids: readonly string[], orgId: string): Promise<number> {
+  async lockUnsettled(tx: Tx, ids: readonly string[], orgId: string): Promise<number> {
     const rows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM "ChannelListing"
       WHERE id IN (${Prisma.join([...ids])}) AND "orgId" = ${orgId} AND "productId" IS NULL AND "leftOffAt" IS NULL
@@ -282,7 +283,7 @@ export const channelListingRepository = {
    * linked or left off meanwhile is not touched, and the short count rolls the settle back (D4).
    */
   async settleLink(
-    tx: Prisma.TransactionClient,
+    tx: Tx,
     ids: readonly string[],
     orgId: string,
     productId: string,
@@ -297,7 +298,7 @@ export const channelListingRepository = {
 
   /** Photos about to be copied from this listing (D6). */
   async startPhotoCopy(
-    tx: Prisma.TransactionClient | typeof prisma,
+    tx: Tx | typeof prisma,
     id: string,
     total: number,
     mode: string | null,
@@ -617,7 +618,7 @@ export const channelListingRepository = {
    * page named (family-merge D3). A second save of the same group waits here and finds them taken.
    */
   async lockForFamily(
-    tx: Prisma.TransactionClient,
+    tx: Tx,
     rows: ReadonlyArray<{ id: string; productId: string | null }>,
     orgId: string,
   ): Promise<number> {

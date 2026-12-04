@@ -24,6 +24,7 @@ import {
   CATALOGUE_ITEM_STATE,
   CATALOGUE_OP,
   CATALOGUE_STATE,
+  LISTING_ITEM,
   catalogueRepository,
   type CatalogueBatchKind,
   type PlannedItem,
@@ -73,15 +74,6 @@ async function retried(run: () => Promise<SyncOutcome>): Promise<SyncOutcome> {
     if (error instanceof StillRunning || error instanceof LeaseLost) throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-batch-running");
     throw error;
   }
-}
-
-/**
- * What Done finds on WhatsApp: a matched item under its own id, updated as its product by the sync (one
- * listing per product and connection, by the table's key); a left-off one under its listing's id, so the
- * sync's "no longer live" takes it off in the same batch.
- */
-function onMeta(listings: ReadonlyArray<{ id: string; sku: string; productId: string | null }>) {
-  return listings.map(({ id, sku, productId }) => ({ productId: productId ?? `listing:${id}`, retailerId: sku }));
 }
 
 /** `tracked` false: an item on WhatsApp that is no product of ours, deleted with no row kept (D5). */
@@ -161,6 +153,7 @@ export function whatsappCatalogueService(
     const planned: Planned[] = [];
     const leftOut: Array<{ productId: string; reason: string }> = [];
     const seen = new Set<string>();
+    const productIds = new Set<string>();
     let afterId: string | null = null;
     for (;;) {
       await renew();
@@ -173,6 +166,7 @@ export function whatsappCatalogueService(
         const row = had.get(productId);
         // An item the shop settled onto this product keeps its WhatsApp id, so old chats' links open (import R4).
         const retailerId = row?.retailerId ?? productId;
+        productIds.add(retailerId);
         if (verdict.kind === "item") {
           const hash = catalogueItemHash(verdict.item);
           // The nightly pass resends every item, so a field edited in the Business app is put back (Q4).
@@ -188,10 +182,14 @@ export function whatsappCatalogueService(
     }
     // Archived, or the shop withdrawn: off WhatsApp (spec R3).
     const gone = await catalogueRepository.itemsNotIn(shop.id, seen);
-    for (const row of gone.filter((r) => MAY_BE_ON_META.has(r.state))) {
+    // An original recorded to take off but unsettled again, or whose id a product of ours now holds, stays (import Q17).
+    const unsettled = new Set(await catalogueRepository.unsettledIds(shop.id));
+    const spared = gone.filter((r) => r.productId.startsWith(LISTING_ITEM) && (unsettled.has(r.retailerId) || productIds.has(r.retailerId)));
+    const spare = new Set(spared.map((r) => r.productId));
+    for (const row of gone.filter((r) => MAY_BE_ON_META.has(r.state) && !spare.has(r.productId))) {
       planned.push({ productId: row.productId, retailerId: row.retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: null, request: { method: "DELETE", data: { id: row.retailerId } }, tracked: true });
     }
-    return { planned, leftOut, forget: gone.filter((r) => r.state === CATALOGUE_ITEM_STATE.LEFT_OUT).map((r) => r.productId) };
+    return { planned, leftOut, forget: [...gone.filter((r) => r.state === CATALOGUE_ITEM_STATE.LEFT_OUT).map((r) => r.productId), ...spare] };
   }
 
   async function sync(connectionId: string, kind: CatalogueBatchKind, now: Date): Promise<SyncOutcome> {
@@ -298,7 +296,7 @@ export function whatsappCatalogueService(
         }
         throw error;
       }
-      if (begun) await catalogueRepository.handOver(shop.id, onMeta(await catalogueRepository.settledListings(shop.id)));
+      if (begun) await catalogueRepository.handOver(shop.id);
     }
     const outcome = await retried(() => sync(connectionId, CATALOGUE_BATCH_KIND.REPLACE, now));
     if (outcome.kind === "busy") throw new MetaError(SOCIAL_ERROR.UNAVAILABLE, "wa.catalogue-busy");

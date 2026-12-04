@@ -38,6 +38,7 @@ import { connectionPassesRepository } from "./channel-connection-passes.reposito
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService, isStalled } from "./channel-connection.service";
 import { channelListingRepository, type ListingFilter, type ListingRow } from "./channel-listing.repository";
+import { keepOriginal, takeOffOriginals } from "./whatsapp-catalogue/originals";
 import { indexBySkuKey, mostSimilar, productForListing, skuKey, suggestGroups } from "./listing-match";
 import { listingReadSpec } from "./listing-read.job";
 import { channelLocationService } from "./channel-location.service";
@@ -381,7 +382,10 @@ export const channelImportService = {
   /** The owner leaves an unsettled listing off Bhendi Bazaar (product-merge Q9). */
   async leaveOff(orgId: string, userId: string, id: string, reason: LeftOffReason | null = null): Promise<void> {
     await this.assertPlanFor(orgId, [(await channelListingRepository.find(id, orgId))?.channel ?? ""]);
-    if (!(await channelListingRepository.leaveOff(id, orgId, userId, new Date(), reason))) throw new NotFoundError("Unsettled listing");
+    await prisma.$transaction(async (tx) => {
+      if (!(await channelListingRepository.leaveOff(id, orgId, userId, new Date(), reason, tx))) throw new NotFoundError("Unsettled listing");
+      await takeOffOriginals(tx, orgId, [id]);
+    });
   },
 
   /** "Not one item" on a suggested group (family-merge Q21). */
@@ -393,7 +397,10 @@ export const channelImportService = {
   /** Back to the to-do (Q9). */
   async bringBack(orgId: string, id: string): Promise<void> {
     await this.assertPlanFor(orgId, [(await channelListingRepository.find(id, orgId))?.channel ?? ""]);
-    if (!(await channelListingRepository.bringBack(id, orgId))) throw new NotFoundError("Left-off listing");
+    await prisma.$transaction(async (tx) => {
+      if (!(await channelListingRepository.bringBack(id, orgId, tx))) throw new NotFoundError("Left-off listing");
+      await keepOriginal(tx, id);
+    });
   },
 
   async listing(orgId: string, id: string): Promise<ChannelListingDTO> {
@@ -418,7 +425,10 @@ export const channelImportService = {
   /** The owner unlinks (Q5): back to Not linked, and never linked again by a read. */
   async unlink(orgId: string, userId: string, id: string): Promise<void> {
     await channelPlan.assert(orgId);
-    if (!(await channelListingRepository.unlink(id, orgId, userId, new Date()))) throw new NotFoundError("Linked listing");
+    await prisma.$transaction(async (tx) => {
+      if (!(await channelListingRepository.unlink(id, orgId, userId, new Date(), tx))) throw new NotFoundError("Linked listing");
+      await keepOriginal(tx, id);
+    });
   },
 
   /** Restore the SKU match the owner removed (Q16), and only that one. */

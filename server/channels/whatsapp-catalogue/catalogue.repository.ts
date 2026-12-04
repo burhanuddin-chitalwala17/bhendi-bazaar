@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
 import { CONNECTION_STATE } from "../channel-connection.types";
 import { SHOWN_LEFT_OUT } from "./catalogue-view.types";
@@ -12,6 +13,9 @@ export type CatalogueState = (typeof CATALOGUE_STATE)[keyof typeof CATALOGUE_STA
 
 export const CATALOGUE_ITEM_STATE = { SENT: "SENT", PENDING: "PENDING", REFUSED: "REFUSED", LEFT_OUT: "LEFT_OUT" } as const;
 export type CatalogueItemState = (typeof CATALOGUE_ITEM_STATE)[keyof typeof CATALOGUE_ITEM_STATE];
+
+/** The item a settled WhatsApp original is recorded as until it is taken off (import Q9, Q17). */
+export const LISTING_ITEM = "listing:";
 
 export const CATALOGUE_OP = { UPSERT: "UPSERT", DELETE: "DELETE" } as const;
 export type CatalogueOp = (typeof CATALOGUE_OP)[keyof typeof CATALOGUE_OP];
@@ -42,7 +46,7 @@ export interface PlannedItem {
 /** Sent, or an update on its way to an item Meta took before; an unsettled listing is none (whatsapp-sending Q32). */
 const onWhatsAppWhere = (connectionId: string) => ({
   connectionId,
-  NOT: { productId: { startsWith: "listing:" } },
+  NOT: { productId: { startsWith: LISTING_ITEM } },
   OR: [{ state: CATALOGUE_ITEM_STATE.SENT }, { state: CATALOGUE_ITEM_STATE.PENDING, op: CATALOGUE_OP.UPSERT, lastSentAt: { not: null } }],
 });
 
@@ -111,7 +115,7 @@ export const catalogueRepository = {
   async productsFor(connectionId: string, retailerIds: readonly string[]): Promise<Map<string, string>> {
     if (retailerIds.length === 0) return new Map();
     const rows = await prisma.catalogueItem.findMany({
-      where: { connectionId, retailerId: { in: [...retailerIds] }, NOT: { productId: { startsWith: "listing:" } } },
+      where: { connectionId, retailerId: { in: [...retailerIds] }, NOT: { productId: { startsWith: LISTING_ITEM } } },
       select: { productId: true, retailerId: true },
     });
     return new Map(rows.map((row) => [row.retailerId, row.productId]));
@@ -187,15 +191,6 @@ export const catalogueRepository = {
     });
   },
 
-  /** The WhatsApp items the shop settled and the last read still saw (spec hazard: Done acts on what is there). Earliest link first. */
-  async settledListings(connectionId: string) {
-    return await prisma.channelListing.findMany({
-      where: { connectionId, goneAt: null, OR: [{ productId: { not: null } }, { leftOffAt: { not: null } }] },
-      select: { id: true, sku: true, productId: true },
-      orderBy: [{ linkedAt: "asc" }, { id: "asc" }],
-    });
-  },
-
   /** The shop's own WhatsApp ids not settled yet: they stay on WhatsApp as they are until settled (import ux "Refused", Q16). */
   async unsettledIds(connectionId: string): Promise<string[]> {
     const rows = await prisma.channelListing.findMany({ where: { connectionId, goneAt: null, productId: null, leftOffAt: null }, select: { sku: true } });
@@ -203,19 +198,52 @@ export const catalogueRepository = {
   },
 
   /**
-   * Done's hand-over (import D4), once: the shop's settled items recorded as on WhatsApp under their own
-   * ids, so the next sync updates or takes them off, and the catalogue live, in one transaction.
+   * Done's hand-over (import D4), once, in one transaction: the catalogue live, then the settled items the last
+   * read still saw recorded as on WhatsApp: a matched one under its own id as its product, a left-off one as
+   * `listing:<id>`, so the next sync updates or takes them off. Read after the catalogue row is taken, so a
+   * Leave off racing it is recorded here or by `recordOriginals`, never by neither (import Q17).
    */
-  async handOver(connectionId: string, onMeta: ReadonlyArray<{ productId: string; retailerId: string }>): Promise<boolean> {
+  async handOver(connectionId: string): Promise<boolean> {
     return await prisma.$transaction(async (tx) => {
       const moved = await tx.whatsAppCatalogue.updateMany({ where: { connectionId, state: CATALOGUE_STATE.SETTLING }, data: { state: CATALOGUE_STATE.LIVE } });
       if (moved.count === 0) return false;
+      const settled = await tx.channelListing.findMany({
+        where: { connectionId, goneAt: null, OR: [{ productId: { not: null } }, { leftOffAt: { not: null } }] },
+        select: { id: true, sku: true, productId: true },
+        orderBy: [{ linkedAt: "asc" }, { id: "asc" }],
+      });
+      // Earliest link first: skipDuplicates keeps one item per product (one listing per product and connection).
       await tx.catalogueItem.createMany({
-        data: onMeta.map((i) => ({ connectionId, productId: i.productId, retailerId: i.retailerId, state: CATALOGUE_ITEM_STATE.SENT })),
+        data: settled.map((l) => ({ connectionId, productId: l.productId ?? `${LISTING_ITEM}${l.id}`, retailerId: l.sku, state: CATALOGUE_ITEM_STATE.SENT })),
         skipDuplicates: true,
       });
       return true;
     });
+  },
+
+  /**
+   * Settled after Done (import Q17): each WhatsApp original recorded as on WhatsApp under `listing:<id>`, as Done
+   * records its left-off ones, so the next sync takes it off. Only into a live catalogue (before, Done's own batch
+   * does it), never an id an item of ours already uses. Answers how many were recorded.
+   */
+  async recordOriginals(tx: Prisma.TransactionClient, listingIds: readonly string[]): Promise<number> {
+    if (listingIds.length === 0) return 0;
+    // Waits for a hand-over holding the catalogue row, so this reads it LIVE after, or the hand-over reads this listing.
+    await tx.$queryRaw`SELECT 1 FROM "WhatsAppCatalogue" WHERE "connectionId" IN (SELECT "connectionId" FROM "ChannelListing" WHERE "id" = ANY(${[...listingIds]}::text[])) FOR SHARE`;
+    return await tx.$executeRaw`
+      INSERT INTO "CatalogueItem" ("id", "connectionId", "productId", "retailerId", "state", "updatedAt")
+      SELECT gen_random_uuid()::text, l."connectionId", ${LISTING_ITEM}::text || l."id", l."sku", ${CATALOGUE_ITEM_STATE.SENT}, timezone('UTC', now())
+      FROM "ChannelListing" l
+      JOIN "WhatsAppCatalogue" c ON c."connectionId" = l."connectionId" AND c."state" = ${CATALOGUE_STATE.LIVE}
+      WHERE l."id" = ANY(${[...listingIds]}::text[]) AND l."goneAt" IS NULL
+        AND (l."productId" IS NOT NULL OR l."leftOffAt" IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM "CatalogueItem" i WHERE i."connectionId" = l."connectionId" AND i."retailerId" = l."sku")
+      ON CONFLICT ("connectionId", "productId") DO NOTHING`;
+  },
+
+  /** Unsettled again before its sync (Bring back, Unlink): the original stays, unless a batch already carries it (import Q17). */
+  async keepOriginal(tx: Prisma.TransactionClient, listingId: string): Promise<void> {
+    await tx.catalogueItem.deleteMany({ where: { productId: `${LISTING_ITEM}${listingId}`, batchId: null } });
   },
 
   /** What the Listings page says after Done: items WhatsApp took and items it refused (import ux "Retryable error"). */

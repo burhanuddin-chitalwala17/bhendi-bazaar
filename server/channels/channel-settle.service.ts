@@ -28,6 +28,7 @@ import {
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelListingRepository } from "./channel-listing.repository";
+import { takeOffOriginals } from "./whatsapp-catalogue/originals";
 import { channelFactsService } from "./channel-facts.service";
 import { mostSimilar, skuKey } from "./listing-match";
 import { copyablePhotos } from "./listing-photos";
@@ -299,6 +300,7 @@ export const channelSettleService = {
         }
         // Two members, or two taps: the second finds the rows taken and rolls back its product.
         if (linked !== input.listingIds.length) throw new TakenMeanwhile();
+        await takeOffOriginals(tx, orgId, input.listingIds);
 
         if (factFill) await productService.fillFromMarketplace(orgId, productId, factFill, tx);
         // Then each listing, re-read on the worker, fills what is still empty: details, and a paired listing's facts (D7).
