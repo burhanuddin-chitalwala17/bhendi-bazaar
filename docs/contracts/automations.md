@@ -43,9 +43,12 @@ which the schedule route imports: a commentable post naming a product gets a rul
   `PUT /api/org/{orgId}/comment-rules/shop-wide` (Auto-replies) take `commentRuleSaveSchema` (`version` — null for the
   first save, which makes the rule — `keyword`, `messageTemplate` ≤1,000, `publicReply`, `publicReplyText` ≤300 or
   null, `paused`) and answer `{ rule: CommentRuleDTO }`. A post rule's products are the post's as stored, never the
-  request's; the shop-wide rule names none (decisions Q21, Q22). 409 when stale or when a first save finds a rule
-  already made; 404 for another shop's post. Both need Social selling. **`ShopWideRuleDTO`** (`rule | null`,
-  `suggested`) is what the Auto-replies page reads for it.
+  request's (decisions Q21). The shop-wide save takes `shopWideRuleSaveSchema`, the same plus `productIds` (≤10, the
+  shop's pick, may be empty); an id that is not one of the shop's products is 400 on `productIds`, an archived one is
+  dropped (Q24).
+  409 when stale or when a first save finds a rule already made; 404 for another shop's post. Both need Social
+  selling. **`ShopWideRuleDTO`** (`rule | null`, `suggested`, `products` — the picked ones still sold, `{ id, name }`)
+  is what the Auto-replies page reads for it.
 
 Inbox reads added for it: **`inboxRead.commentAnswers(orgId, [{ commentId, messageId }])`** answering a map of
 **`CommentAnswerDTO`** (`server/inbox/inbox-view.types.ts`) and **`inboxRead.stillSending(orgId, messageIds)`**

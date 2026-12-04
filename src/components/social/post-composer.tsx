@@ -16,7 +16,8 @@ import { ActionBar } from "@/components/shared/action-bar";
 import { TaskDialog } from "@/components/shared/overlays/task-dialog";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { MediaLibraryPicker } from "@/components/product/media-library-picker";
-import { CommentRulePanel } from "@/components/automations/comment-rule-panel";
+import { CommentRulePanel, commentRuleOn } from "@/components/automations/comment-rule-panel";
+import { CaptionKeywordHint } from "@/components/automations/caption-keyword-hint";
 import { useComposerCommentRule, type ComposerCommentRule } from "@/components/automations/useCommentRule";
 import { COMMENT_RULES_COPY } from "@/components/automations/comment-rules-copy";
 import type { MediaAssetDto } from "@server/catalog/media-library.types";
@@ -336,6 +337,9 @@ export function PostComposer({ orgId, initial, context, productSearchPath, initi
                 aria-invalid={problem("caption") ? true : undefined}
                 aria-describedby={problem("caption") ? `${captionId}-error` : undefined}
               />
+              {commentable && (
+                <CaptionKeywordHint caption={content.caption} keyword={comments.settings.keyword} on={commentRuleOn(comments, productNames.length)} onAdd={captionWritten} />
+              )}
               <CaptionPriceNote orgId={orgId} postId={initial?.post.id ?? null} caption={content.caption} flush={draft.flush} adopt={draft.adopt} />
               {captionCounter(content.caption) && <p className="text-caption tabular-nums text-muted-foreground">{captionCounter(content.caption)}</p>}
               {problem("caption") && (

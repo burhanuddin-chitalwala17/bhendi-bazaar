@@ -492,6 +492,7 @@ describe.skipIf(!isDisposableDb)("comment-to-DM (local db)", () => {
         paused: false,
         ...over,
       });
+      const shopWords = (over: Parameters<typeof words>[0] = {}, productIds: string[] = []) => ({ ...words(over), productIds });
 
       it("a draft's panel makes its rule with the post's products; scheduling keeps it as the shop wrote it (spec A1, Q21)", async () => {
         const abaya = await product("Panel abaya");
@@ -528,7 +529,7 @@ describe.skipIf(!isDisposableDb)("comment-to-DM (local db)", () => {
 
       it("the shop-wide rule saved from Auto-replies answers a comment on a post made in the Instagram app (spec A3, R2, Q22)", async () => {
         const before = await rules.shopWide(orgId);
-        const saved = await rules.saveShopWide(orgId, words({ version: before.rule?.version ?? null, keyword: "ANYPOST", messageTemplate: "Our shop 👇 https://shop.test" }));
+        const saved = await rules.saveShopWide(orgId, shopWords({ version: before.rule?.version ?? null, keyword: "ANYPOST", messageTemplate: "Our shop 👇 https://shop.test" }));
         expect(saved).toMatchObject({ postId: null, keyword: "ANYPOST", messageTemplate: "Our shop 👇 https://shop.test" });
         expect((await rules.shopWide(orgId)).rule).toMatchObject({ id: saved.id });
 
@@ -538,14 +539,44 @@ describe.skipIf(!isDisposableDb)("comment-to-DM (local db)", () => {
         expect(await dmText(dm!.id)).toBe("Our shop 👇 https://shop.test");
       });
 
+      it("the shop-wide rule names the products the shop picked: only its own, an archived one dropped (ux journey 4, Q24)", async () => {
+        const abaya = await product("Shop-wide abaya");
+        const gone = await product("Shop-wide gone");
+        await prisma.product.update({ where: { id: gone.id }, data: { archivedAt: new Date() } });
+        const theirs = await prisma.product.create({
+          data: { name: "Not ours", slug: `ca-x-${randomUUID()}`, description: "fixture", price: 100, thumbnail: "https://example.invalid/x.webp", weight: 0.5, categoryId: fx.categoryId, orgId: fx.orgId },
+          select: { id: true },
+        });
+        const before = await rules.shopWide(orgId);
+        const version = before.rule?.version ?? null;
+        for (const refused of [[theirs.id], [abaya.id, theirs.id], ["no-such-product"]]) {
+          await expect(rules.saveShopWide(orgId, shopWords({ version, keyword: "PICKED" }, refused))).rejects.toMatchObject({ status: 400, field: "productIds" });
+        }
+        expect((await rules.shopWide(orgId)).rule?.version ?? null).toBe(version);
+
+        // A duplicate is one pick; one archived since it was picked is dropped, not refused, so a retry can land.
+        const saved = await rules.saveShopWide(orgId, shopWords({ version, keyword: "PICKED", messageTemplate: "Our pick 👇" }, [abaya.id, abaya.id, gone.id]));
+        expect(await prisma.commentRule.findUnique({ where: { id: saved.id }, select: { productIds: true } })).toEqual({ productIds: [abaya.id] });
+        expect((await rules.shopWide(orgId)).products).toEqual([{ id: abaya.id, name: "Shop-wide abaya" }]);
+
+        const fact = commentFact(`app-media-${randomUUID()}`, "picked");
+        await drain([fact]);
+        const [dm] = await dmsTo(fact.personKey);
+        expect(await dmText(dm!.id)).toContain(`/product/${abaya.slug}`);
+        // A product archived after the pick is not shown as picked (R8).
+        await prisma.product.update({ where: { id: abaya.id }, data: { archivedAt: new Date() } });
+        expect((await rules.shopWide(orgId)).products).toEqual([]);
+        await prisma.product.deleteMany({ where: { id: theirs.id } });
+      });
+
       it("a shop with no shop-wide rule is offered words with its shop's link; its first save makes the one rule (R2, Q22)", async () => {
         const other = await prisma.org.create({ data: { code: `CA2-${RUN}`, handle: `ca2${RUN}`, name: "Other shop", email: `ca2-${RUN}@example.invalid` }, select: { id: true } });
         try {
           const offered = await rules.shopWide(other.id);
           expect(offered.rule).toBeNull();
-          const first = await rules.saveShopWide(other.id, words({ messageTemplate: offered.suggested }));
+          const first = await rules.saveShopWide(other.id, shopWords({ messageTemplate: offered.suggested }));
           expect(first).toMatchObject({ postId: null, version: 0 });
-          await expect(rules.saveShopWide(other.id, words())).rejects.toMatchObject({ name: "ConflictError" });
+          await expect(rules.saveShopWide(other.id, shopWords())).rejects.toMatchObject({ name: "ConflictError" });
           expect(await prisma.commentRule.count({ where: { orgId: other.id } })).toBe(1);
         } finally {
           await prisma.commentRule.deleteMany({ where: { orgId: other.id } });

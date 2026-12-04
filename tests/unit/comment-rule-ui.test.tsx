@@ -4,6 +4,8 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-li
 import { CommentRulePanel } from "@/components/automations/comment-rule-panel";
 import { CommentActivitySection, ACTIVITY_SHOWN } from "@/components/automations/comment-activity-section";
 import { ShopWideRuleSection } from "@/components/automations/shop-wide-rule-section";
+import { CaptionKeywordHint } from "@/components/automations/caption-keyword-hint";
+import { COMPOSER_COPY } from "@/components/social/social-copy";
 import { useComposerCommentRule } from "@/components/automations/useCommentRule";
 import { COMMENT_RULES_COPY as COPY } from "@/components/automations/comment-rules-copy";
 import { ApiError } from "@/lib/api-error";
@@ -26,6 +28,8 @@ const rule = (over: Partial<CommentRuleDTO> = {}): CommentRuleDTO => ({
   version: 2,
   ...over,
 });
+
+const picker = { searchPath: "/api/org/org-1/promotions/products", initial: [{ id: "p2", name: "Kaftan" }] };
 
 beforeEach(() => {
   for (const fn of Object.values(client)) fn.mockReset();
@@ -206,13 +210,64 @@ describe("the post's activity (ux 'Post activity')", () => {
 describe("the shop-wide rule (ux journey 4)", () => {
   it("off until turned on; on makes the one rule with the offered words (spec A3, R2, Q22)", async () => {
     client.saveShopWide.mockResolvedValue({ rule: rule({ postId: null, messageTemplate: "Here's our shop 👇 https://shop.test", version: 0 }) });
-    render(<ShopWideRuleSection orgId="org-1" initial={{ rule: null, suggested: "Here's our shop 👇 https://shop.test" }} />);
+    render(<ShopWideRuleSection orgId="org-1" initial={{ rule: null, suggested: "Here's our shop 👇 https://shop.test", products: [] }} picker={picker} />);
     expect(screen.getByText(COPY.shopWideLine)).toBeInTheDocument();
     expect(screen.queryByLabelText(COPY.keyword)).toBeNull();
     fireEvent.click(screen.getByRole("switch", { name: COPY.shopWideTitle }));
     expect(screen.getByLabelText(COPY.keyword)).toHaveValue("SHOP");
     await waitFor(() =>
-      expect(client.saveShopWide).toHaveBeenCalledWith("org-1", { version: null, keyword: "SHOP", messageTemplate: "Here's our shop 👇 https://shop.test", publicReply: false, publicReplyText: null, paused: false }),
+      expect(client.saveShopWide).toHaveBeenCalledWith("org-1", { version: null, keyword: "SHOP", messageTemplate: "Here's our shop 👇 https://shop.test", publicReply: false, publicReplyText: null, paused: false, productIds: [] }),
     );
+  });
+
+  it("its own products: picked from the shop's, saved with its words; removing one saves again (ux journey 4, Q24)", async () => {
+    const saved = rule({ postId: null, messageTemplate: "Our pick 👇", version: 3 });
+    client.saveShopWide.mockResolvedValue({ rule: { ...saved, version: 4 } });
+    render(<ShopWideRuleSection orgId="org-1" initial={{ rule: saved, suggested: saved.messageTemplate, products: [{ id: "p1", name: "Abaya" }] }} picker={picker} />);
+    expect(screen.getByText(COPY.shopWideProducts)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: COMPOSER_COPY.removeProduct("Abaya") }));
+    await waitFor(() => expect(client.saveShopWide).toHaveBeenCalledWith("org-1", expect.objectContaining({ version: 3, messageTemplate: "Our pick 👇", productIds: [] })));
+    fireEvent.click(screen.getByRole("button", { name: COMPOSER_COPY.addProducts }));
+    fireEvent.click(await screen.findByLabelText("Kaftan"));
+    await waitFor(() => expect(client.saveShopWide).toHaveBeenLastCalledWith("org-1", expect.objectContaining({ version: 4, productIds: ["p2"] })));
+  });
+
+  it("a page read after its own save keeps the pick; a newer one after a 409 replaces it (Q24)", async () => {
+    const saved = rule({ postId: null, version: 3 });
+    client.saveShopWide.mockResolvedValue({ rule: { ...saved, version: 4 } });
+    const shown = (products: Array<{ id: string; name: string }>, version: number) => (
+      <ShopWideRuleSection orgId="org-1" initial={{ rule: { ...saved, version }, suggested: saved.messageTemplate, products }} picker={picker} />
+    );
+    const { rerender } = render(shown([{ id: "p1", name: "Abaya" }], 3));
+    fireEvent.click(screen.getByRole("button", { name: COMPOSER_COPY.removeProduct("Abaya") }));
+    await waitFor(() => expect(client.saveShopWide).toHaveBeenCalledTimes(1));
+    // The refresh that follows its own save still carries the old pick: what the shop holds stays.
+    rerender(shown([{ id: "p1", name: "Abaya" }], 4));
+    expect(screen.queryByRole("button", { name: COMPOSER_COPY.removeProduct("Abaya") })).toBeNull();
+    rerender(shown([{ id: "p3", name: "Kurta" }], 6));
+    expect(screen.getByRole("button", { name: COMPOSER_COPY.removeProduct("Kurta") })).toBeInTheDocument();
+  });
+
+  it("none picked says its DM carries the shop's link (ux journey 4)", () => {
+    render(<ShopWideRuleSection orgId="org-1" initial={{ rule: rule({ postId: null }), suggested: "x", products: [] }} picker={picker} />);
+    expect(screen.getByText(COPY.shopWideNoProducts)).toBeInTheDocument();
+  });
+});
+
+describe("the caption helper (ux journey 1)", () => {
+  it("offers 'Comment SHOP for the link' while the rule is on and the caption doesn't say it; adding appends it", () => {
+    const onAdd = vi.fn();
+    const { rerender, container } = render(<CaptionKeywordHint caption="New in 🌙" keyword="SHOP" on onAdd={onAdd} />);
+    fireEvent.click(screen.getByRole("button", { name: COPY.addToCaption("SHOP") }));
+    expect(onAdd).toHaveBeenCalledWith("New in 🌙\n\nComment SHOP for the link");
+    rerender(<CaptionKeywordHint caption="" keyword="SHOP" on onAdd={onAdd} />);
+    fireEvent.click(screen.getByRole("button", { name: COPY.addToCaption("SHOP") }));
+    expect(onAdd).toHaveBeenLastCalledWith("Comment SHOP for the link");
+    rerender(<CaptionKeywordHint caption="Comment shop 👇 for the link" keyword="SHOP" on onAdd={onAdd} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<CaptionKeywordHint caption="New in" keyword="SHOP" on={false} onAdd={onAdd} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<CaptionKeywordHint caption="New in" keyword="SHOP NOW" on onAdd={onAdd} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

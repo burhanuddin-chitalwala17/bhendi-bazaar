@@ -11,6 +11,11 @@ import type { useCommentRule } from "./useCommentRule";
 
 type Rule = ReturnType<typeof useCommentRule>;
 
+/** Whether the post's rule will answer: a rule made, or a product named to make it, and not paused. */
+export function commentRuleOn(rule: Rule, productCount: number): boolean {
+  return !(productCount === 0 && rule.rule === null) && !rule.settings.paused;
+}
+
 /**
  * The composer's Comment-to-DM panel (ux "Composer panel"; R1, Q12): folded with its state, open with the keyword,
  * the DM and the public reply. Hidden unless the post goes to the Instagram feed; with no product and no rule yet it
@@ -35,7 +40,7 @@ export function CommentRulePanel({
   const [explain, setExplain] = useState(false);
   const { settings, change, touch } = rule;
   const noProduct = productNames.length === 0 && rule.rule === null;
-  const on = !noProduct && !settings.paused;
+  const on = commentRuleOn(rule, productNames.length);
 
   const seen = useRef(productKey);
   useEffect(() => {

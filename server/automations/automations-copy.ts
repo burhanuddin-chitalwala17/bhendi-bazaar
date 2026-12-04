@@ -13,6 +13,8 @@ export const AUTOMATIONS_COPY = {
   /** The shop-wide rule's first words (decisions Q22): it names no products, so its link is the shop's. */
   shopWideDm: (storeUrl: string | null): string => (storeUrl ? `Here's our shop 👇 ${storeUrl}` : "Here's what you asked about 👇"),
   ruleNotFound: "This post has no comment-to-DM.",
+  /** A picked id that is not one of the shop's products (decisions Q24). */
+  productNotYours: "Pick from your shop's own products.",
   stale: "This was changed elsewhere. Here it is as it is now.",
   /** `{name}` when the platform gave none, `{shop}` when the shop has no profile yet. */
   nameFallback: "there",

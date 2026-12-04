@@ -1,12 +1,12 @@
 import { productService } from "@server/catalog/product.service";
 import { shopDetailsService } from "@server/catalog/shop-details.service";
 import { appUrl } from "@server/shared/app-url";
-import { ConflictError, NotFoundError } from "@server/shared/domain-error";
+import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { ROUTES } from "@server/shared/routes";
 import { postService } from "@server/social/post.service";
 import type { AfterScheduleWrite, ScheduledPost } from "@server/social/after-schedule";
 import { AUTOMATIONS_COPY } from "./automations-copy";
-import { DEFAULT_KEYWORD, type CommentRuleDTO, type CommentRuleSaveInput, type ShopWideRuleDTO } from "./automations.types";
+import { DEFAULT_KEYWORD, type CommentRuleDTO, type CommentRuleSaveInput, type ShopWideRuleDTO, type ShopWideRuleSaveInput } from "./automations.types";
 import { commentRuleRepository, type CommentRuleRow, type RuleSettings } from "./comment-rule.repository";
 
 /** A post's rule: made on by default when it is scheduled (D2, Q12), paused and resumed by the shop (D5, R9). */
@@ -72,13 +72,23 @@ export const commentRuleService = {
   /** The shop-wide section (R2): its rule, or the words it would start with. */
   async shopWide(orgId: string): Promise<ShopWideRuleDTO> {
     const row = await commentRuleRepository.shopWide(orgId);
-    if (row) return { rule: toRuleDto(row), suggested: row.messageTemplate };
-    return { rule: null, suggested: AUTOMATIONS_COPY.shopWideDm(await storeUrlOf(orgId)) };
+    if (!row) return { rule: null, suggested: AUTOMATIONS_COPY.shopWideDm(await storeUrlOf(orgId)), products: [] };
+    // An archived product is never named (R8), so it is not shown as picked either; the next save drops it.
+    const products = (await productService.forMessage(orgId, row.productIds)).filter((p) => !p.archived).map(({ id, name }) => ({ id, name }));
+    return { rule: toRuleDto(row), suggested: row.messageTemplate, products };
   },
 
-  /** The shop-wide rule names no products (decisions Q22): a rule naming none sends its words (Q4). */
-  async saveShopWide(orgId: string, input: CommentRuleSaveInput): Promise<CommentRuleDTO> {
-    return await save(orgId, null, input, [], () => commentRuleRepository.shopWide(orgId));
+  /**
+   * The shop-wide save (R2, decisions Q24): its products are the shop's pick, so an id that is not one of the shop's
+   * own refuses the save; one archived since the pick is dropped (R8), so a retry cannot fail for ever. None picked
+   * sends its words only (Q4).
+   */
+  async saveShopWide(orgId: string, input: ShopWideRuleSaveInput): Promise<CommentRuleDTO> {
+    const ids = [...new Set(input.productIds)];
+    const owned = await productService.forMessage(orgId, ids);
+    if (owned.length !== ids.length) throw new DomainError(AUTOMATIONS_COPY.productNotYours, { field: "productIds" });
+    const sold = owned.filter((p) => !p.archived).map((p) => p.id);
+    return await save(orgId, null, input, sold, () => commentRuleRepository.shopWide(orgId));
   },
 };
 

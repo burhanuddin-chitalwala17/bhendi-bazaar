@@ -1,3 +1,5 @@
+import { POST_PRODUCTS_MAX } from "@server/social/post.types";
+
 /** Comment-to-DM (social-selling/comment-automations): the closed sets, limits and words. */
 
 /** What became of a comment a rule matched (D1; Q11). Pinned by a CHECK in the migration. */
@@ -25,6 +27,8 @@ export const DEFAULT_KEYWORD = "SHOP";
 /** Instagram's text cap (Q4). */
 export const COMMENT_DM_MAX = 1_000;
 export const PUBLIC_REPLY_MAX = 300;
+/** How many products the shop-wide rule may name: as many as a post, whose picker it uses (decisions Q24). */
+export const SHOP_WIDE_PRODUCTS_MAX = POST_PRODUCTS_MAX;
 /** A refused save's words, beside its field (ux "Refused"). */
 export const COMMENT_RULE_ERRORS = {
   keyword: "One word, like SHOP or PRICE.",
@@ -63,6 +67,8 @@ export interface CommentRuleDTO {
 export interface ShopWideRuleDTO {
   rule: CommentRuleDTO | null;
   suggested: string;
+  /** The products it names that are still sold, in the shop's order (decisions Q24); none sends its words only. */
+  products: Array<{ id: string; name: string }>;
 }
 
 /** One match in a post's activity (Q11): its outcome, and the comment and DM as the inbox has them (Q16). */
@@ -97,4 +103,9 @@ export interface CommentRuleSaveInput {
   publicReply: boolean;
   publicReplyText: string | null;
   paused: boolean;
+}
+
+/** The shop-wide section's save: the words, and the products the shop picked, checked against its own (decisions Q24). */
+export interface ShopWideRuleSaveInput extends CommentRuleSaveInput {
+  productIds: string[];
 }

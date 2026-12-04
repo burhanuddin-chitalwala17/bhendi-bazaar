@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COMMENT_DM_MAX, COMMENT_RULE_ERRORS, KEYWORD_PATTERN, PUBLIC_REPLY_MAX } from "@server/automations/automations.types";
+import { COMMENT_DM_MAX, COMMENT_RULE_ERRORS, KEYWORD_PATTERN, PUBLIC_REPLY_MAX, SHOP_WIDE_PRODUCTS_MAX } from "@server/automations/automations.types";
 
 /** Pause or Resume (comment-automations D5): only the version the shop saw; the rule's settings are not touched. */
 export const commentRulePauseSchema = z.object({ version: z.number().int().min(0) }).strict();
@@ -17,3 +17,8 @@ export const commentRuleSaveSchema = z
   })
   .strict();
 export type CommentRuleSaveBody = z.infer<typeof commentRuleSaveSchema>;
+
+/** The shop-wide rule's save (R2, decisions Q24): the words, and the ids of the products it names; the service checks they are the shop's. */
+export const shopWideRuleSaveSchema = commentRuleSaveSchema.extend({
+  productIds: z.array(z.string().min(1).max(64)).max(SHOP_WIDE_PRODUCTS_MAX),
+});

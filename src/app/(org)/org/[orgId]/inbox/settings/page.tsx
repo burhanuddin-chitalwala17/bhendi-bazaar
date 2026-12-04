@@ -12,6 +12,7 @@ import { AUTO_REPLIES_COPY } from "@/components/inbox/auto-replies-copy";
 import { INBOX_COPY, PRIVACY_COPY } from "@/components/inbox/inbox-copy";
 import { autoRepliesDAL } from "@/data-access-layer/org/auto-replies.dal";
 import { commentRulesDAL } from "@/data-access-layer/org/comment-rules.dal";
+import { postsDAL } from "@/data-access-layer/org/posts.dal";
 import { ORG_PAGE_TITLES } from "@/app/(org)/org/org-pages-copy";
 import { ROUTES } from "@server/shared/routes";
 import { FEATURE } from "@server/subscriptions/feature-access.types";
@@ -21,9 +22,11 @@ export const metadata = { title: ORG_PAGE_TITLES.inboxSettings, robots: { index:
 const AUTO_REPLIES = "auto-replies";
 
 async function AutoReplies({ orgId }: { orgId: string }) {
-  const [tab, shopWide] = await Promise.all([autoRepliesDAL.tab(orgId), commentRulesDAL.shopWide(orgId)]);
+  const [tab, shopWide, products] = await Promise.all([autoRepliesDAL.tab(orgId), commentRulesDAL.shopWide(orgId), postsDAL.products(orgId)]);
   if (!tab) return <ErrorState description={AUTO_REPLIES_COPY.unavailable} action={{ label: AUTO_REPLIES_COPY.tryAgain, href: ROUTES.org.inboxSettings(orgId, AUTO_REPLIES) }} />;
-  return <AutoRepliesTab orgId={orgId} initial={tab} shopWide={shopWide} />;
+  // The shop-wide rule's picker searches the shop's own products, as the composer's does (comment-automations Q24).
+  const picker = { searchPath: `/api/org/${orgId}/promotions/products`, initial: products.products };
+  return <AutoRepliesTab orgId={orgId} initial={tab} shopWide={shopWide} shopWidePicker={picker} />;
 }
 
 /**

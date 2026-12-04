@@ -48,4 +48,9 @@ export const COMMENT_RULES_COPY = {
   // Shop-wide (ux journey 4).
   shopWideTitle: "Comments on any post",
   shopWideLine: "Posts with their own rule use theirs.",
+  shopWideProducts: "Products in the DM",
+  shopWideNoProducts: "None picked: the DM carries a link to your shop.",
+  // The caption helper (ux journey 1).
+  captionLine: (keyword: string) => `Comment ${keyword} for the link`,
+  addToCaption: (keyword: string) => `Add “Comment ${keyword} for the link”`,
 } as const;

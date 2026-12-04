@@ -35,7 +35,8 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
   for a post with an Instagram feed destination that names a product. A post that has a rule keeps it as the shop left it.
 - **Pause and Resume are a compare-and-set on `version`** (D5): a stale one is 409 and changes nothing; the settings stay.
 - **A save is the shop's words only** (R1, R2, Q21): the first one makes the rule (one per post, one shop-wide, by the
-  partial unique indexes), later ones carry `version`. A post rule's products are read from the post, never the request.
+  partial unique indexes), later ones carry `version`. A post rule's products are read from the post, never the request;
+  the shop-wide rule's are the shop's pick, each id checked against its own products, an archived one dropped (Q24).
 - **A DM's fate is the inbox's** (Q16): the activity reads the message's state and the comment through `inboxRead`, never a copy.
 - **The sink runs after the inbox's** (order 10 > 0, A-D7), so the comment it answers is stored; one that is not
   is a `PermanentFactError`, so it dies rather than stall the account's drain.

@@ -26,7 +26,7 @@ import { ROUTES } from "@server/shared/routes";
 import { AUTO_REPLIES_COPY as COPY } from "./auto-replies-copy";
 import { AutoReplyBubble } from "./auto-reply-bubble";
 import { TryItSheet } from "./try-it-sheet";
-import { ShopWideRuleSection } from "@/components/automations/shop-wide-rule-section";
+import { ShopWideRuleSection, type ShopWidePicker } from "@/components/automations/shop-wide-rule-section";
 import type { ShopWideRuleDTO } from "@server/automations/automations.types";
 import { useAutoReplies } from "./useAutoReplies";
 
@@ -338,11 +338,14 @@ export function AutoRepliesTab({
   orgId,
   initial,
   shopWide = null,
+  shopWidePicker = null,
 }: {
   orgId: string;
   initial: AutoRepliesTabDTO;
   /** Comment-to-DM's rule for any post (comment-automations R2); null when its read failed. */
   shopWide?: ShopWideRuleDTO | null;
+  /** Its products picker (comment-automations Q24). */
+  shopWidePicker?: ShopWidePicker | null;
 }) {
   const replies = useAutoReplies(orgId, initial);
   const { tab } = replies;
@@ -466,8 +469,8 @@ export function AutoRepliesTab({
           </section>
 
           {tab.connected.instagram && <StarterQuestions replies={replies} />}
-          {tab.connected.instagram && shopWide && (
-            <ShopWideRuleSection orgId={orgId} initial={shopWide} />
+          {tab.connected.instagram && shopWide && shopWidePicker && (
+            <ShopWideRuleSection orgId={orgId} initial={shopWide} picker={shopWidePicker} />
           )}
         </div>
       </div>
