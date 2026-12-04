@@ -49,7 +49,8 @@ A shop's conversations on its social platforms, and every message in them: what 
 | `support-grant.repository.ts`, `seal-access.repository.ts` | The one writers of `SupportGrant` and `SealAccess` |
 | `inbox-media.ts` | How a message's file is answered: what is served inline, byte ranges; pure |
 | `message.repository.ts` | The one writer of `Message`; `outboxRepository` there holds an outbound row's conditional steps |
-| `inbox-send.service.ts`, `inbox-send.types.ts`, `inbox-send.job.ts` | Replies: send with a hold, Undo, Try again, `sendAutomatic`, a comment's one private reply by a member or an automation (inbox-instagram D3, comment-automations D4), and the job's `deliver` (D6) |
+| `inbox-send.service.ts`, `inbox-send.types.ts`, `inbox-send.job.ts` | Replies: send with a hold, Undo, Try again, `sendAutomatic`, a comment's one private reply by a member or an automation (inbox-instagram D3, comment-automations D4); `deliver` is re-exposed from `inbox-delivery.service.ts` |
+| `inbox-delivery.service.ts` | The `inbox.send` job's half (D6): release, claim, the platform call and its outcome, the one retry; the steps sending shares |
 | `inbox-template.service.ts` | A template from a WhatsApp thread: the picker's choices and the send through campaigns' door (inbox-whatsapp D3, Q13) |
 | `inbox-order.service.ts`, `inbox-order.types.ts` | A buyer's cart as the order card, priced by cart today, and Send checkout link as the member's held reply (inbox-whatsapp D4, Q14) |
 | `inbox-actions.service.ts`, `inbox-actions.types.ts` | A comment hidden or shown on the platform, stored once it did (inbox-instagram D4) |
