@@ -5,8 +5,12 @@ import { seal } from "@server/shared/seal/seal";
 import { conversationCare, conversationReplies, conversationRepository, type ConversationRow } from "./conversation.repository";
 import { automaticContext, automaticCounts, messageRepository, outboxRepository, type MessageRow } from "./message.repository";
 import { socialOwners } from "@server/channels/social-owners.service";
+import { mediaAssetService } from "@server/catalog/media-asset.service";
+
+/** A reply's picture shows in a bubble at most a phone wide: the 800 copy (ADR-0075). */
+const REPLY_PICTURE_WIDTH = 800;
 import { FACT_PLATFORMS } from "@server/shared/social-events/facts";
-import { automaticKey, CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_STATE, messageKey, productContext, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
+import { automaticKey, CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE, messageKey, productContext, type ConversationKind, type InboxMessageKind, type MessageAuthor, type MessageDirection, type MessageState } from "./inbox.types";
 import {
   CHANGES_PAGE,
   INBOX_PAGE,
@@ -290,9 +294,14 @@ export const inboxRead = {
   },
 
   /** A message's file, fetched through its platform on open (D2, R8); null when it cannot be had. */
-  async media(orgId: string, messageId: string): Promise<{ bytes: Buffer; mimeType: string | null } | null> {
+  async media(orgId: string, messageId: string): Promise<{ bytes: Buffer; mimeType: string | null } | { location: string } | null> {
     const row = await outboxRepository.find(orgId, messageId);
     if (!row?.attachmentRef) return null;
+    // A member's picture is a library asset id (Q5), not the platform's media id: it opens from our store.
+    if (row.direction === MESSAGE_DIRECTION.OUT && row.author === MESSAGE_AUTHOR.MEMBER) {
+      const location = await mediaAssetService.readyImageUrl(orgId, row.attachmentRef, REPLY_PICTURE_WIDTH);
+      return location ? { location } : null;
+    }
     return await conversationSources.fetchMedia(orgId, row.conversation.platform, row.conversation.connectionId, row.attachmentRef);
   },
 

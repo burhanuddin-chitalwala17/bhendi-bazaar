@@ -167,6 +167,11 @@ export const REPLY_COPY = {
   disconnected: (app: string) => `${app} is disconnected. Reconnect to reply.`,
   reconnect: "Reconnect",
   notReady: (app: string) => `Replies to ${app} aren't open here yet.`,
+  addPicture: "Add a picture",
+  removePicture: "Remove the picture",
+  picture: "Picture",
+  pickerTitle: "Add a picture",
+  pickerDescription: "A photo from your library goes with this reply.",
 } as const;
 
 /** A comment thread's platform actions (inbox-instagram ux journeys 2–4, copy deck). */

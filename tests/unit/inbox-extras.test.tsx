@@ -5,6 +5,11 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+// The library's own grid is media-library's; here only what a pick hands the box matters.
+vi.mock("@/components/product/media-library-picker", () => ({
+  MediaLibraryPicker: ({ open, onPick }: { open: boolean; onPick: (asset: { id: string; ref: string; kind: string }) => void }) =>
+    open ? <button type="button" onClick={() => onPick({ id: "a1", ref: "https://media.example.invalid/p.jpg", kind: "IMAGE" })}>pick a1</button> : null,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/org/o1/inbox" }));
 
 import { MessageBubble } from "@/components/inbox/message-bubble";
@@ -181,5 +186,54 @@ describe("answering a comment in public or by one DM (inbox-instagram ux journey
   it("a thread whose platform has no private reply shows no switch", () => {
     view(commentThread({ actions: [] }));
     expect(screen.queryByRole("radio", { name: "Private DM" })).toBeNull();
+  });
+});
+
+describe("a picture from the library in a reply (inbox-core ux 'The reply box')", () => {
+  const dm = (over: Partial<ThreadDTO["conversation"]> = {}) => commentThread({ kind: "DM", actions: [], privateReply: null, ...over });
+
+  it("📷 opens the library; the picked picture goes with the reply, words or none", async () => {
+    const send = vi.spyOn(replyApiClient, "send").mockResolvedValue({ message: { id: "r1", state: "HELD", sendAfter: new Date(Date.now() + 7000).toISOString() } });
+    view(dm());
+    fireEvent.click(screen.getByRole("button", { name: "Add a picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "pick a1" }));
+    expect(screen.getByRole("button", { name: "Remove the picture" })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+    });
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0][2]).toMatchObject({ text: "", mediaId: "a1" });
+    // The box is empty again once it went.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove the picture" })).toBeNull());
+  });
+
+  it("Remove takes the picture out before Send", () => {
+    view(dm());
+    fireEvent.click(screen.getByRole("button", { name: "Add a picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "pick a1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove the picture" }));
+    expect(screen.queryByRole("button", { name: "Remove the picture" })).toBeNull();
+  });
+
+  it("Undo puts the picture back in the box with the words", async () => {
+    vi.spyOn(replyApiClient, "send").mockResolvedValue({ message: { id: "r1", state: "HELD", sendAfter: new Date(Date.now() + 7000).toISOString() } });
+    vi.spyOn(replyApiClient, "undo").mockResolvedValue({ reply: { text: "This one", mediaId: "a1" } });
+    view(dm());
+    fireEvent.click(screen.getByRole("button", { name: "Add a picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "pick a1" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Your reply" }), { target: { value: "This one" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove the picture" })).toBeTruthy());
+    expect((screen.getByRole("textbox", { name: "Your reply" }) as HTMLTextAreaElement).value).toBe("This one");
+  });
+
+  it("a box that only takes a template offers no picture", () => {
+    view(dm({ platform: "whatsapp", reply: { state: "template_only", closesAt: null, freeEndedAt: NOW } }));
+    expect(screen.queryByRole("button", { name: "Add a picture" })).toBeNull();
   });
 });

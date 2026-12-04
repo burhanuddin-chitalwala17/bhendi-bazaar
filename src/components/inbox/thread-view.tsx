@@ -50,17 +50,17 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, h
   const newest = messages.at(-1)?.id;
 
   const reply = useReplyBox(orgId, conversation.id, {
-    sent: (sent, text) => {
+    sent: (sent, text, mediaId) => {
       const local: MessageDTO = {
         id: sent.id,
         direction: MESSAGE_DIRECTION.OUT,
         author: MESSAGE_AUTHOR.MEMBER,
         memberId,
-        kind: INBOX_MESSAGE_KIND.TEXT,
+        kind: mediaId ? INBOX_MESSAGE_KIND.IMAGE : INBOX_MESSAGE_KIND.TEXT,
         label: null,
-        body: text,
+        body: text || null,
         location: null,
-        hasAttachment: false,
+        hasAttachment: mediaId !== null,
         refersTo: null,
         hidden: false,
         state: sent.state,

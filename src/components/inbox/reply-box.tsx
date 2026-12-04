@@ -13,6 +13,7 @@ import { REPLY_BOX, type InboxPlatform, type ReplyBoxDTO } from "@server/inbox/i
 import { PLATFORM_NAME, REPLY_COPY } from "./inbox-copy";
 import { APP_URL } from "./inbox-format";
 import type { useReplyBox } from "./useReplyBox";
+import { ReplyPicture } from "./reply-picture";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -79,27 +80,35 @@ export function ReplyBox({
     );
   }
 
+  const field = (
+    <>
+      <Textarea
+        {...box.register("text")}
+        placeholder={REPLY_COPY.placeholder}
+        aria-label={REPLY_COPY.label}
+        aria-invalid={Boolean(error) || over}
+        rows={1}
+        className="max-h-40 min-h-11 flex-1"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void box.onSubmit(event);
+        }}
+      />
+      <Button type="submit" size="lg" pending={box.isSubmitting}>
+        <Icon name="send" size="sm" />
+        {sendLabel}
+      </Button>
+    </>
+  );
+
   return (
     <form onSubmit={box.onSubmit} className="flex flex-col gap-2 border-t border-border pt-3" noValidate>
       {note && <p role="note" className="text-small text-muted-foreground">{note}</p>}
       {reply.state === REPLY_BOX.TEMPLATE_ONLY && templates}
-      <div className="flex items-end gap-2">
-        <Textarea
-          {...box.register("text")}
-          placeholder={REPLY_COPY.placeholder}
-          aria-label={REPLY_COPY.label}
-          aria-invalid={Boolean(error) || over}
-          rows={1}
-          className="max-h-40 min-h-11 flex-1"
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void box.onSubmit(event);
-          }}
-        />
-        <Button type="submit" size="lg" pending={box.isSubmitting}>
-          <Icon name="send" size="sm" />
-          {sendLabel}
-        </Button>
-      </div>
+      {reply.state === REPLY_BOX.TEMPLATE_ONLY ? (
+        <div className="flex items-end gap-2">{field}</div>
+      ) : (
+        <ReplyPicture orgId={orgId} box={box}>{field}</ReplyPicture>
+      )}
       <div className="flex items-start justify-between gap-2 text-caption">
         <span role="alert" className="text-destructive">{error}</span>
         {text.length > REPLY_TEXT_MAX * 0.8 && (

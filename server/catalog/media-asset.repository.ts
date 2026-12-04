@@ -121,7 +121,7 @@ export class MediaAssetRepository {
         objectKey: { not: null },
         ...(source.assetId ? { id: source.assetId } : { ref: source.ref ?? undefined }),
       },
-      select: { id: true, ref: true, width: true, height: true },
+      select: { id: true, ref: true, width: true, height: true, objectKey: true },
     });
   }
 

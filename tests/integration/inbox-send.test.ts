@@ -76,6 +76,7 @@ describe.skipIf(!isDisposableDb)("inbox send (local db)", () => {
   afterAll(async () => {
     await prisma.$executeRawUnsafe(`DELETE FROM pgboss.job WHERE data->'payload'->>'orgId' = ANY($1::text[])`, orgs);
     await prisma.channelConnection.deleteMany({ where: { orgId: { in: orgs } } });
+    await prisma.mediaAsset.deleteMany({ where: { orgId: { in: orgs } } });
     await prisma.orgDataKey.deleteMany({ where: { orgId: { in: orgs } } });
     await prisma.org.deleteMany({ where: { id: { in: orgs } } });
     await prisma.user.deleteMany({ where: { id: { in: users } } });
@@ -376,6 +377,25 @@ describe.skipIf(!isDisposableDb)("inbox send (local db)", () => {
       status: 400,
       field: "mediaId",
     });
+  });
+
+  it("inbox-core Q28: the shop's own picture opens from its library at a stored width, for the shop only", async () => {
+    process.env.R2_PUBLIC_BASE_URL ??= "https://media.example.invalid";
+    const { publicUrlFor } = await import("@server/catalog/object-store");
+    const { inboxRead } = await import("@server/inbox/inbox-read.service");
+    const objectKey = `orgs/${orgId}/reply-${RUN}.jpg`;
+    const asset = await prisma.mediaAsset.create({
+      data: { orgId, kind: "IMAGE", state: "READY", source: "UPLOAD", ref: publicUrlFor(objectKey), objectKey, mimeType: "image/jpeg", bytes: 1 },
+      select: { id: true },
+    });
+    const conversationId = await thread();
+    const held = await send.send(orgId, memberId, conversationId, { clientId: randomUUID(), text: "", mediaId: asset.id });
+    expect(await inboxRead.media(orgId, held.id)).toEqual({ location: publicUrlFor(`orgs/${orgId}/reply-${RUN}.w800.webp`) });
+    // Another shop cannot open it.
+    expect(await inboxRead.media(otherOrgId, held.id)).toBeNull();
+    // Retired from the library: nothing to open.
+    await prisma.mediaAsset.update({ where: { id: asset.id }, data: { state: "RETIRED" } });
+    expect(await inboxRead.media(orgId, held.id)).toBeNull();
   });
 
   it("sendAutomatic: an automatic reply goes at once, without a hold, leaving Needs you as it was", async () => {

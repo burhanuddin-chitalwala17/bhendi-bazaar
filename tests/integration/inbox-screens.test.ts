@@ -160,8 +160,8 @@ describe.skipIf(!isDisposableDb)("inbox screens (local db)", () => {
   it("a voice note's file comes through the platform, for the shop only and while connected (spec A4)", async () => {
     const { messageId } = await thread(wa, { voice: true });
     const media = await read.media(orgId, messageId);
-    expect(media?.mimeType).toBe("audio/ogg");
-    expect(media?.bytes.toString()).toBe("OggS-voice");
+    expect(media && "bytes" in media ? media.mimeType : null).toBe("audio/ogg");
+    expect(media && "bytes" in media ? media.bytes.toString() : null).toBe("OggS-voice");
     expect(fetched).toHaveLength(1);
 
     expect(await read.media(otherOrgId, messageId)).toBeNull();

@@ -182,3 +182,11 @@ shared post, comment DM). False when the chat is not this shop's DM. `AutomaticR
 Product-answers unit 2 adds **`PRODUCT_CONTEXT_SOURCE.PICKED`**: the buyer tapped the product among which-one's buttons.
 Product-answers unit 3 adds **`inboxRead.rows(orgId, ids)`**: the `ConversationRowDTO`s of the shop's chats among
 `ids`, newest first; another shop's or a deleted one is absent.
+
+## social-selling/inbox-core — the deferred extras (decisions Q28)
+
+`GET …/inbox/messages/{id}/media` for a member's reply with a library picture answers **302** to the picture's
+stored 800-wide copy (ADR-0075), `Cache-Control: private`; 404 once it left the library. A buyer's file is unchanged
+(bytes through the platform). `inboxRead.media` answers `{ location }` for the first, `{ bytes, mimeType }` for the
+second. Catalog's `mediaAssetService` gains `readyImageUrl(orgId, assetId, width)`: a ready photograph of this org's at
+that stored width, or null.

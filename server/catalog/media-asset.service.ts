@@ -1,4 +1,4 @@
-import { hasWidthCopies, widthPathFor } from "@server/catalog/image-widths";
+import { hasWidthCopies, widthPathFor, type DeliveryWidth } from "@server/catalog/image-widths";
 import sharp from "sharp";
 import { ConflictError, DomainError, ForbiddenError, NotFoundError } from "@server/shared/domain-error";
 import { MediaAssetKind, MediaAssetSource, MediaAssetState } from "@prisma/client";
@@ -421,6 +421,13 @@ export const mediaAssetService = {
    */
   async findReadyImage(orgId: string, source: { assetId?: string | null; ref?: string | null }) {
     return await mediaAssetRepository.findReadyImage(orgId, source);
+  },
+
+  /** A ready photograph's address at a stored width (ADR-0075), for a surface the image loader can't reach: the inbox's media route. */
+  async readyImageUrl(orgId: string, assetId: string, width: DeliveryWidth): Promise<string | null> {
+    const asset = await mediaAssetRepository.findReadyImage(orgId, { assetId });
+    if (!asset) return null;
+    return asset.objectKey && hasWidthCopies(asset.objectKey) ? publicUrlFor(widthPathFor(asset.objectKey, width)) : asset.ref;
   },
 
   /** Ready library assets by id, as the library shows them: a post's strip and rows (post-composer U4). */

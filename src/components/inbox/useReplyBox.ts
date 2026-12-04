@@ -18,7 +18,7 @@ export function useReplyBox(
   orgId: string,
   conversationId: string,
   on: {
-    sent: (message: SentReplyDTO, text: string) => void;
+    sent: (message: SentReplyDTO, text: string, mediaId: string | null) => void;
     moved: (messageId: string, state: SentReplyDTO["state"]) => void;
   },
 ) {
@@ -28,7 +28,7 @@ export function useReplyBox(
     toastErrors: false,
     submit: async (reply) => {
       const { message } = await replyApiClient.send(orgId, conversationId, reply);
-      on.sent(message, reply.text);
+      on.sent(message, reply.text, reply.mediaId ?? null);
       return message;
     },
     onSuccess: () => form.reset(fresh()),
@@ -40,7 +40,7 @@ export function useReplyBox(
       on.moved(messageId, MESSAGE_STATE.CANCELLED);
       // A draft typed during the hold stays (ux "Stale"); the undone text goes before it.
       const draft = form.getValues("text").trim();
-      form.reset(fresh(draft ? `${reply.text}\n${draft}` : reply.text));
+      form.reset({ ...fresh(draft ? `${reply.text}\n${draft}` : reply.text), ...(reply.mediaId ? { mediaId: reply.mediaId } : {}) });
       return reply;
     },
   );
