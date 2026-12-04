@@ -57,7 +57,7 @@
     "exceljs": "^4.4.0",
     "fflate": "0.8.3",
     "libphonenumber-js": "^1.13.13",
-    "next": "16.4.3",
+    "next": "^16.5.0",
     "next-auth": "^4.24.13",
     "pg": "^8.23.1",
     "pg-boss": "^12.34.0",
