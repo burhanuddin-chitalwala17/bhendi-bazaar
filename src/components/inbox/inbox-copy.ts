@@ -174,6 +174,17 @@ export const REPLY_COPY = {
   pickerDescription: "A photo from your library goes with this reply.",
 } as const;
 
+/** The details panel's products and orders (ux "Details panel"; Q28). */
+export const DETAILS_COPY = {
+  products: "Products",
+  noProducts: "No product named in this chat yet.",
+  archived: "Archived",
+  orders: "Recent orders",
+  noOrders: "No orders from this number yet.",
+  noNumber: "Orders show for a chat with a phone number.",
+  order: (code: string, date: string) => `${code} · ${date}`,
+} as const;
+
 /** A comment thread's platform actions (inbox-instagram ux journeys 2–4, copy deck). */
 export const COMMENT_COPY = {
   switchLabel: "Answer",

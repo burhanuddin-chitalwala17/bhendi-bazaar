@@ -1,8 +1,10 @@
 import { adminOrgService } from "@server/catalog/org.service";
 import { inboxPrivacy } from "@server/inbox/inbox-privacy.service";
 import { inboxRead } from "@server/inbox/inbox-read.service";
+import { inboxDetails } from "@server/inbox/inbox-details.service";
 import type { ShareableRequestDTO, SupportShareDTO } from "@server/inbox/inbox-privacy.types";
 import type {
+  ConversationDetailsDTO,
   ConversationPageDTO,
   InboxCountsDTO,
   InboxFilter,
@@ -44,6 +46,16 @@ export const inboxDAL = {
     } catch (error) {
       if (isDomainError(error) && error.status === 404) return null;
       throw error;
+    }
+  },
+
+  /** The details panel's products and orders (Q28); empty on a failed read, so the thread still opens. */
+  async details(orgId: string, conversationId: string): Promise<ConversationDetailsDTO> {
+    try {
+      return await inboxDetails.of(orgId, conversationId);
+    } catch (error) {
+      console.error("[Inbox] details read failed:", error instanceof Error ? error.name : error);
+      return { products: [], orders: [] };
     }
   },
 

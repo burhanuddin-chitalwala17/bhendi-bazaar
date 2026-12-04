@@ -20,10 +20,11 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ or
 
   const thread = await inboxDAL.thread(scope.orgId, conversationId);
   if (!thread) notFound();
-  const [names, share, requests] = await Promise.all([
+  const [names, share, requests, details] = await Promise.all([
     inboxDAL.memberNames(scope.orgId),
     inboxDAL.shareOf(scope.orgId, conversationId),
     inboxDAL.shareableRequests(scope.orgId),
+    inboxDAL.details(scope.orgId, conversationId),
   ]);
   const { conversation } = thread;
 
@@ -35,6 +36,7 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ or
       names={names}
       share={share}
       requests={requests}
+      details={details}
       header={
         <PageHeader
           help="inbox"

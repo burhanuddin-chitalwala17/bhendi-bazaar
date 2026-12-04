@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 import { MessageBubble } from "@/components/inbox/message-bubble";
 import { ThreadView } from "@/components/inbox/thread-view";
 import { replyApiClient } from "@/components/inbox/replyApiClient";
+import { DetailsSheet } from "@/components/inbox/details-sheet";
 import type { ConversationRowDTO, MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
 
 const NOW = new Date().toISOString();
@@ -107,7 +108,7 @@ const commentThread = (over: Partial<ThreadDTO["conversation"]> = {}, messages: 
   messagesAfter: "1",
 });
 const view = (initial: ReturnType<typeof commentThread>) =>
-  render(<ThreadView orgId="o1" memberId="u1" initial={initial} names={{}} share={null} requests={[]} header={<h1>Ayesha</h1>} />);
+  render(<ThreadView orgId="o1" memberId="u1" initial={initial} names={{}} share={null} requests={[]} details={{ products: [], orders: [] }} header={<h1>Ayesha</h1>} />);
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -235,5 +236,38 @@ describe("a picture from the library in a reply (inbox-core ux 'The reply box')"
   it("a box that only takes a template offers no picture", () => {
     view(dm({ platform: "whatsapp", reply: { state: "template_only", closesAt: null, freeEndedAt: NOW } }));
     expect(screen.queryByRole("button", { name: "Add a picture" })).toBeNull();
+  });
+});
+
+describe("the details panel's products and orders (inbox-core ux 'Details panel')", () => {
+  const open = (details: Parameters<typeof DetailsSheet>[0]["details"]) => {
+    render(<DetailsSheet orgId="o1" conversation={row({ kind: "DM", platform: "whatsapp", personPhone: "+919800000001" })} details={details} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  };
+
+  it("lists the products the chat is about and the buyer's recent orders, each linking to the shop's page", () => {
+    open({
+      products: [
+        { id: "p1", name: "Blue kurta", archived: false },
+        { id: "p2", name: "Old abaya", archived: true },
+      ],
+      orders: [{ id: "o9", code: "BB-7KQ2", placedAt: NOW, status: "delivered" }],
+    });
+    expect(screen.getByRole("link", { name: "Blue kurta" }).getAttribute("href")).toBe("/org/o1/products/p1");
+    expect(screen.getByText("Archived")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /BB-7KQ2/ }).getAttribute("href")).toBe("/org/o1/orders/o9");
+    expect(screen.getByText("Delivered")).toBeTruthy();
+  });
+
+  it("says when there is nothing to list", () => {
+    open({ products: [], orders: [] });
+    expect(screen.getByText("No product named in this chat yet.")).toBeTruthy();
+    expect(screen.getByText("No orders from this number yet.")).toBeTruthy();
+  });
+
+  it("a chat without a number says orders can't be matched", () => {
+    render(<DetailsSheet orgId="o1" conversation={row({ kind: "DM" })} details={{ products: [], orders: [] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByText("Orders show for a chat with a phone number.")).toBeTruthy();
   });
 });

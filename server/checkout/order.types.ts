@@ -119,6 +119,14 @@ export const VISIBLE_ORDER_WHERE = {
 /** Money that arrived and stands: paid, not cancelled, not abandoned. Both set `status`, hence `AND`. */
 export const REVENUE_ORDER_WHERE = { AND: [PAID_ORDER_WHERE, VISIBLE_ORDER_WHERE] };
 
+/** A buyer's order as a shop's chat with them lists it (inbox-core Q28): which order, when, and how far along. */
+export interface ShopBuyerOrderDTO {
+  id: string;
+  code: string;
+  placedAt: string;
+  status: OrderStatus;
+}
+
 export interface OrderItem {
   productId: string;
   productName: string;

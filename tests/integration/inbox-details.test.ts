@@ -1,0 +1,141 @@
+/**
+ * The thread's details panel (inbox-core ux "Details panel"; decisions Q28): the products a chat is tied to,
+ * read through catalog, and the buyer's recent paid orders from this shop, read through checkout by number.
+ */
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+
+describe.skipIf(!isDisposableDb)("inbox details panel (local db)", () => {
+  let prisma: typeof import("@server/shared/prisma").prisma;
+  let read: typeof import("@server/inbox/inbox-details.service").inboxDetails;
+  const stamp = `idt${Date.now().toString(36)}`;
+  const orgs: string[] = [];
+  const orderIds: string[] = [];
+  const productIds: string[] = [];
+  let shop = "";
+  let other = "";
+  let wa = "";
+  let categoryId = "";
+  let n = 0;
+
+  const product = async (orgId: string, archived = false) => {
+    const { id } = await prisma.product.create({
+      data: { name: `D ${stamp} ${++n}`, slug: `d-${stamp}-${n}`, description: "fixture", price: 10_000, thumbnail: "https://example.invalid/d.webp", categoryId, orgId, archivedAt: archived ? new Date() : null },
+      select: { id: true },
+    });
+    productIds.push(id);
+    return id;
+  };
+  const order = async (productId: string, mobile: string, paid = true, at = new Date()) => {
+    const { id } = await prisma.order.create({
+      data: {
+        code: `DT-${stamp}-${++n}`,
+        address: { fullName: "Buyer", mobile, addressLine1: "1", city: "Mumbai", state: "MH", pincode: "400003", country: "India" },
+        paymentStatus: paid ? "paid" : "pending",
+        status: paid ? "confirmed" : "pending_payment",
+        paidAt: paid ? at : null,
+        createdAt: at,
+        items: { create: [{ productId, quantity: 1, unitPrice: 10_000 }] },
+      },
+      select: { id: true },
+    });
+    orderIds.push(id);
+    return id;
+  };
+
+  /** A buyer writes in on WhatsApp from this number. */
+  async function thread(personPhone: string | null): Promise<string> {
+    const { inboxIntake } = await import("@server/inbox/inbox-intake.service");
+    const personKey = `p-${randomUUID()}`;
+    await inboxIntake.messages(
+      [
+        {
+          kind: "inbound-message",
+          key: `ev-${randomUUID()}`,
+          connectionId: wa,
+          platform: "whatsapp",
+          occurredAt: new Date(),
+          personKey,
+          personScopedId: null,
+          personName: "Ayesha",
+          personHandle: null,
+          personPhone,
+          messageId: `wamid-${randomUUID()}`,
+          messageKind: "text",
+          text: "Hello",
+          attachments: [],
+          replyTo: null,
+          buttonPayload: null,
+          storyRef: null,
+          productRetailerId: null,
+          referral: null,
+          unsupportedLabel: null,
+          coordinates: null,
+        },
+      ],
+      true,
+    );
+    const c = await prisma.conversation.findFirst({ where: { connectionId: wa, personKey }, select: { id: true } });
+    return c!.id;
+  }
+
+  beforeAll(async () => {
+    ({ prisma } = await import("@server/shared/prisma"));
+    ({ inboxDetails: read } = await import("@server/inbox/inbox-details.service"));
+    categoryId = (await ensureFixtures()).categoryId;
+    for (const tag of ["a", "b"]) {
+      const org = await prisma.org.create({ data: { code: `${stamp}${tag}`.toUpperCase(), handle: `${stamp}${tag}`, name: "Details shop", email: `${stamp}${tag}@example.invalid` }, select: { id: true } });
+      orgs.push(org.id);
+    }
+    [shop, other] = orgs;
+    wa = (await prisma.channelConnection.create({ data: { orgId: shop, channel: "whatsapp", state: "CONNECTED", accessToken: "sealed-placeholder", externalAccountId: `WA-${stamp}` }, select: { id: true } })).id;
+  });
+
+  afterAll(async () => {
+    await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
+    await prisma.product.deleteMany({ where: { id: { in: productIds } } });
+    await prisma.channelConnection.deleteMany({ where: { orgId: { in: orgs } } });
+    await prisma.orgDataKey.deleteMany({ where: { orgId: { in: orgs } } });
+    await prisma.org.deleteMany({ where: { id: { in: orgs } } });
+  });
+
+  it("lists the chat's products in the order named, an archived one marked, another shop's never", async () => {
+    const kurta = await product(shop);
+    const old = await product(shop, true);
+    const theirs = await product(other);
+    const conversationId = await thread("+919811100001");
+    await prisma.conversation.update({
+      where: { id: conversationId },
+      data: { productContext: { productIds: [old, theirs, kurta], source: "catalogue_item", at: new Date().toISOString() } },
+    });
+    const { products } = await read.of(shop, conversationId);
+    expect(products.map((p) => [p.id, p.archived])).toEqual([
+      [old, true],
+      [kurta, false],
+    ]);
+  });
+
+  it("lists the buyer's recent paid orders from this shop, matched by number however the address spelled it", async () => {
+    const mine = await product(shop);
+    const theirs = await product(other);
+    const e164 = await order(mine, "+919822200002", true, new Date(Date.now() - 2 * 86_400_000));
+    const national = await order(mine, "9822200002", true, new Date(Date.now() - 86_400_000));
+    await order(mine, "+919822200002", false); // not paid
+    await order(theirs, "+919822200002"); // another shop's
+    await order(mine, "+919822200099"); // someone else
+    // WhatsApp gives the number without its +.
+    const conversationId = await thread("919822200002");
+    const { orders, products } = await read.of(shop, conversationId);
+    expect(orders.map((o) => o.id)).toEqual([national, e164]);
+    expect(orders[0]).toMatchObject({ status: "confirmed" });
+    expect(products).toEqual([]);
+  });
+
+  it("a chat with no number has no orders, and another shop cannot read the panel", async () => {
+    const conversationId = await thread(null);
+    expect((await read.of(shop, conversationId)).orders).toEqual([]);
+    await expect(read.of(other, conversationId)).rejects.toMatchObject({ status: 404 });
+  });
+});

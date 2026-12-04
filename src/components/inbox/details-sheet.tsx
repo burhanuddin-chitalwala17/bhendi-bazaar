@@ -1,18 +1,23 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { StatusBadge } from "@/components/shared/badges/StatusBadge";
+import { SectionHeader } from "@/components/shared/SectionHeader";
 import { HANDOFF_WIDE, HandoffSheet } from "@/components/shared/overlays/handoff-sheet";
-import type { ConversationRowDTO } from "@server/inbox/inbox-view.types";
+import { orderChip } from "@/components/order/console/order-status";
+import { formatDate } from "@/lib/format";
+import { ROUTES } from "@server/shared/routes";
+import type { ConversationDetailsDTO, ConversationRowDTO } from "@server/inbox/inbox-view.types";
 import { CONVERSATION_KIND } from "@server/inbox/inbox.types";
-import { PLATFORM_NAME, THREAD_COPY } from "./inbox-copy";
+import { DETAILS_COPY, PLATFORM_NAME, THREAD_COPY } from "./inbox-copy";
 import { personOf } from "./inbox-format";
 
-/** The thread's ⓘ (ux "Details panel"): who the person is and where they wrote from (R2). */
-export function DetailsSheet({ conversation }: { conversation: ConversationRowDTO }) {
-  const [open, setOpen] = useState(false);
+/** Who the person is, where they wrote from, what the chat is about and what they bought (ux "Details panel"; R2, Q28). */
+export function DetailsBody({ orgId, conversation, details }: { orgId: string; conversation: ConversationRowDTO; details: ConversationDetailsDTO }) {
   const rows: Array<[string, string | null]> = [
     [THREAD_COPY.person, personOf(conversation)],
     [THREAD_COPY.handle, conversation.personHandle ? `@${conversation.personHandle}` : null],
@@ -20,18 +25,7 @@ export function DetailsSheet({ conversation }: { conversation: ConversationRowDT
     [THREAD_COPY.platform, PLATFORM_NAME[conversation.platform]],
   ];
   return (
-    <HandoffSheet
-      open={open}
-      onOpenChange={setOpen}
-      wide={HANDOFF_WIDE.SIDE}
-      title={THREAD_COPY.details}
-      closeLabel={THREAD_COPY.detailsClose}
-      trigger={
-        <Button variant="ghost" shape="icon" size="lg" aria-label={THREAD_COPY.details}>
-          <Icon name="info" size="md" />
-        </Button>
-      }
-    >
+    <div className="flex flex-col gap-5">
       <dl className="flex flex-col gap-2 text-small">
         {rows.flatMap(([label, value]) =>
           value
@@ -45,6 +39,68 @@ export function DetailsSheet({ conversation }: { conversation: ConversationRowDT
         )}
       </dl>
       {conversation.kind === CONVERSATION_KIND.COMMENT && <p className="text-small text-muted-foreground">{THREAD_COPY.comment}</p>}
+
+      <section className="flex flex-col gap-2">
+        <SectionHeader as="h3" title={DETAILS_COPY.products} />
+        {details.products.length === 0 ? (
+          <p className="text-small text-muted-foreground">{DETAILS_COPY.noProducts}</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {details.products.map((product) => (
+              <li key={product.id} className="flex items-center gap-2 text-small">
+                <Link href={ROUTES.org.product(orgId, product.id)} prefetch={false} className="min-w-0 truncate text-primary underline">
+                  {product.name}
+                </Link>
+                {product.archived && <StatusBadge tone="neutral">{DETAILS_COPY.archived}</StatusBadge>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <SectionHeader as="h3" title={DETAILS_COPY.orders} />
+        {!conversation.personPhone ? (
+          <p className="text-small text-muted-foreground">{DETAILS_COPY.noNumber}</p>
+        ) : details.orders.length === 0 ? (
+          <p className="text-small text-muted-foreground">{DETAILS_COPY.noOrders}</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {details.orders.map((order) => {
+              const chip = orderChip(order.status);
+              return (
+                <li key={order.id} className="flex items-center justify-between gap-2 text-small">
+                  <Link href={ROUTES.org.order(orgId, order.id)} prefetch={false} className="text-primary underline">
+                    {DETAILS_COPY.order(order.code, formatDate(order.placedAt, { day: "numeric", month: "short" }))}
+                  </Link>
+                  <StatusBadge tone={chip.tone} dot>{chip.label}</StatusBadge>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** The thread's ⓘ: the details as a sheet, below `xl:` where there is no third pane. */
+export function DetailsSheet({ orgId, conversation, details }: { orgId: string; conversation: ConversationRowDTO; details: ConversationDetailsDTO }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <HandoffSheet
+      open={open}
+      onOpenChange={setOpen}
+      wide={HANDOFF_WIDE.SIDE}
+      title={THREAD_COPY.details}
+      closeLabel={THREAD_COPY.detailsClose}
+      trigger={
+        <Button variant="ghost" shape="icon" size="lg" aria-label={THREAD_COPY.details}>
+          <Icon name="info" size="md" />
+        </Button>
+      }
+    >
+      <DetailsBody orgId={orgId} conversation={conversation} details={details} />
     </HandoffSheet>
   );
 }

@@ -1,5 +1,6 @@
 import { orderRepository } from "@server/checkout/order.repository";
-import { normalizePhone } from "@server/shared/phone";
+import { normalizePhone, splitPhone } from "@server/shared/phone";
+import type { OrderStatus, ShopBuyerOrderDTO } from "@server/checkout/order.types";
 
 const field = (address: unknown, key: "mobile" | "email"): string | null => {
   if (!address || typeof address !== "object" || !(key in address)) return null;
@@ -24,5 +25,17 @@ export const shopBuyersService = {
       if (email) emails.add(email.toLowerCase());
     }
     return { phones: [...phones], emails: [...emails] };
+  },
+
+  /**
+   * A buyer's recent paid orders from this shop, by the number they wrote from (inbox-core Q28). Older
+   * addresses kept the national number, and WhatsApp sends E.164 without its `+`, so each spelling is asked.
+   */
+  async recentOrders(orgId: string, phone: string, take = 5): Promise<ShopBuyerOrderDTO[]> {
+    const e164 = normalizePhone(phone) ?? normalizePhone(`+${phone.replace(/^\+/, "")}`);
+    if (!e164) return [];
+    const spellings = [...new Set([e164, e164.slice(1), splitPhone(e164).national])];
+    const rows = await orderRepository.paidForBuyerMobile(orgId, spellings, take);
+    return rows.map((row) => ({ id: row.id, code: row.code, placedAt: row.createdAt.toISOString(), status: row.status as OrderStatus }));
   },
 };

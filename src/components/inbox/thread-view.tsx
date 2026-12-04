@@ -9,7 +9,7 @@ import { CONVERSATION_ACTION } from "@server/channels/conversation-source.types"
 import { CONVERSATION_KIND, INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION } from "@server/inbox/inbox.types";
 import { REPLY_BOX } from "@server/inbox/inbox-view.types";
 import type { ShareableRequestDTO, SupportShareDTO } from "@server/inbox/inbox-privacy.types";
-import type { MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
+import type { ConversationDetailsDTO, MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
 import { CommentReply } from "./comment-reply";
 import { DetailsSheet } from "./details-sheet";
 import { COMMENT_COPY, SHARE_COPY, THREAD_COPY } from "./inbox-copy";
@@ -33,6 +33,7 @@ interface ThreadViewProps {
   names: Record<string, string>;
   share: SupportShareDTO | null;
   requests: readonly ShareableRequestDTO[];
+  details: ConversationDetailsDTO;
   /** The page's own title and back link, drawn by the server. */
   header: React.ReactNode;
 }
@@ -41,7 +42,7 @@ interface ThreadViewProps {
  * A conversation (ux "The thread"; R2, R3, R5–R9): messages oldest first with day dividers, the
  * handover line, live changes from the feed, and the reply box at the foot.
  */
-export function ThreadView({ orgId, memberId, initial, names, share, requests, header }: ThreadViewProps) {
+export function ThreadView({ orgId, memberId, initial, names, share, requests, details, header }: ThreadViewProps) {
   const router = useRouter();
   const thread = useThread(orgId, initial, () => router.refresh());
   const sharing = useSupportShare(orgId, initial.conversation.id, share);
@@ -114,7 +115,7 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, h
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">{header}</div>
         <div className="flex shrink-0 items-center">
-          <DetailsSheet conversation={conversation} />
+          <DetailsSheet orgId={orgId} conversation={conversation} details={details} />
           <ShareSheet orgId={orgId} requests={requests} sharing={sharing} />
         </div>
       </div>

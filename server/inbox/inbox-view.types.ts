@@ -1,5 +1,6 @@
 import type { ConversationAction, InboxTabNote } from "@server/channels/conversation-source.types";
 import type { FactPlatform } from "@server/shared/social-events/facts";
+import type { ShopBuyerOrderDTO } from "@server/checkout/order.types";
 import { REPLY_WINDOW } from "@server/channels/conversation-source.types";
 import type { ConversationKind, InboxMessageKind, MessageAuthor, MessageDirection, MessageState, ProductContext } from "./inbox.types";
 
@@ -127,6 +128,22 @@ export interface ThreadDTO {
   messages: MessageDTO[];
   /** Pass back as `before` for older messages; null when the thread starts here. */
   older: string | null;
+}
+
+/** A product the chat is about (product-answers D1), as the details panel lists it. */
+export interface DetailsProductDTO {
+  id: string;
+  name: string;
+  archived: boolean;
+}
+
+/**
+ * The thread's details panel beyond the person (inbox-core ux "Details panel"; Q28): the products the chat
+ * is tied to, and the buyer's recent orders from the shop, matched by the number they wrote from.
+ */
+export interface ConversationDetailsDTO {
+  products: DetailsProductDTO[];
+  orders: ShopBuyerOrderDTO[];
 }
 
 export interface PlatformCountsDTO {

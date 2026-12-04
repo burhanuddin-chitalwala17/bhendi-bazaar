@@ -190,3 +190,8 @@ stored 800-wide copy (ADR-0075), `Cache-Control: private`; 404 once it left the 
 (bytes through the platform). `inboxRead.media` answers `{ location }` for the first, `{ bytes, mimeType }` for the
 second. Catalog's `mediaAssetService` gains `readyImageUrl(orgId, assetId, width)`: a ready photograph of this org's at
 that stored width, or null.
+
+**`inboxDetails.of(orgId, conversationId)`** (`server/inbox/inbox-details.service.ts`) answers **`ConversationDetailsDTO`** (`products`: `DetailsProductDTO[]`
+— `id`, `name`, `archived` — from the chat's product context through catalog's `productService.forMessage`; `orders`:
+checkout's `ShopBuyerOrderDTO[]` by the chat's phone number, none without one); 404 for another shop's chat. The thread
+page reads it once; `ThreadView` takes it as `details`.

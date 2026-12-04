@@ -10,6 +10,7 @@ import {
   ORDER_STATUS,
   VISIBLE_ORDER_WHERE,
   PAYMENT_STATUS,
+  REVENUE_ORDER_WHERE,
   statusesBelow,
   type OrderStatus,
 } from "@server/checkout/order.types";
@@ -194,6 +195,19 @@ export class OrderRepository {
       select: { address: true },
     });
     return rows.map((row) => row.address);
+  }
+
+  /** A shop's paid orders whose delivery number is one of these spellings, newest first (inbox-core Q28). */
+  async paidForBuyerMobile(orgId: string, mobiles: readonly string[], take: number) {
+    return await prisma.order.findMany({
+      where: {
+        AND: [REVENUE_ORDER_WHERE, { items: { some: { product: { orgId } } } }],
+        OR: mobiles.map((mobile) => ({ address: { path: ["mobile"], equals: mobile } })),
+      },
+      orderBy: { createdAt: "desc" },
+      take,
+      select: { id: true, code: true, createdAt: true, status: true },
+    });
   }
 
   /**

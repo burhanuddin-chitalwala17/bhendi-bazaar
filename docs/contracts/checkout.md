@@ -14,3 +14,10 @@ Order creation (`create-with-shipments`) accepts **unpriced lines** — `{ produ
 Order creation accepts an optional **`offersConsent: boolean`**, the checkout box (social-selling/audience D1, Q8); the order stores it with the server's wording version (`CHECKOUT_CONSENT_VERSION`), never one the request names. When a ticked order's payment is confirmed, checkout enqueues the shared job **`audience.checkout-opt-in`** (`server/shared/jobs/checkout-opt-in.job.ts`: `orderId`, `shops`, `phone`, `email`, `name`, `version`, `tickedAt`).
 
 Order creation answers **409** for a sold-out item since PR-104, where it previously answered 400 for every failure — a client could not tell an unavailable item from a malformed payload. Failures now travel in the one envelope (`toErrorResponse`, ADR-0013). Order **codes** returned in `code` are `BB-` plus eight characters since PR-104 ([ADR-0025](../adr/0025-order-codes-are-random-not-sequential.md)); the older `BB-1042` shape remains valid for ever, and `POST /api/orders/lookup` accepts both.
+
+## social-selling/inbox-core — a chat's recent orders (inbox decisions Q28)
+
+**`shopBuyersService.recentOrders(orgId, phone, take = 5)`** answers **`ShopBuyerOrderDTO[]`** (`id`, `code`,
+`placedAt` ISO, `status` `OrderStatus`), in `server/checkout/order.types.ts`: this shop's paid, uncancelled orders
+whose delivery number is the given one (E.164, E.164 without `+`, or national), newest first. An unreadable number
+answers none. The inbox's details panel is the reader.
