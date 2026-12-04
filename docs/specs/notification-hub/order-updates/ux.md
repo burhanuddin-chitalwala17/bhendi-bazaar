@@ -5,12 +5,12 @@
 - **Prototype:** [social-selling/prototypes/notify.html](../../social-selling/prototypes/notify.html), sections "Settings", "What a buyer gets"
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [whatsapp-sending ux](../../social-selling/whatsapp-sending/ux.md)
 
-> One switch with its price beside it. Buyers who agreed get order confirmed, shipped and delivered
-> on WhatsApp, where they actually look; the receipt and everyone else stay on email as today.
+> One switch with its price beside it. Buyers who agreed get order confirmed, shipped, delivered, cancelled
+> and refunded on WhatsApp (Q13), where they actually look; the receipt and everyone else stay on email as today.
 
 ## Journeys
 1. **Turn it on (A1).** Shop details → **Notifications** → card **Order updates on WhatsApp** · Off
-   → body "Buyers who agreed to WhatsApp get confirmed, shipped and delivered there. About ₹0.12 a
+   → body "Buyers who agreed to WhatsApp get confirmed, shipped, delivered, cancelled and refunded there. About ₹0.12 a
    message, billed by Meta. Everyone else gets email, as now." → **Turn on** (pending) → On, and the
    card adds "This month · 84 sent · ₹10.08".
 2. **Not connected.** The card reads "Connect WhatsApp to send order updates there." with

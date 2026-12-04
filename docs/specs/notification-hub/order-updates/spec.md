@@ -31,7 +31,7 @@ on WhatsApp.
 - R5 — Order updates never count against the global cap or WhatsApp's frequency cap; they do count
   toward the shop's spend (social-selling Q40).
 - R6 — Every existing order and parcel email, for shops, admins and buyers, is sent through the hub
-  with its words unchanged; cancellations and refunds stay on email (Q4).
+  with its words unchanged; cancellations and refunds also go on WhatsApp with the switch on (Q13; was: stay on email, Q4).
 
 ## Hazards the TRD must answer
 - **A WhatsApp update delivered at minute 16:** the email already gone, so the buyer hears twice.
@@ -47,7 +47,7 @@ on WhatsApp.
 ## Scope
 - **Outcome:** order news reaches buyers where they look, at the shop's choice and cost.
 - **In:** R1–R6, tested by A1–A4.
-- **Later:** cancellations and refunds on WhatsApp.
+- **Later:** none (cancellations and refunds on WhatsApp moved In by the owner, Q13).
 
 ## Open questions
 None.

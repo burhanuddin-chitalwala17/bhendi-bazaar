@@ -34,6 +34,19 @@ export const ORDER_UPDATE_SOURCE = "order-update:";
 /** The starter an order update goes in (order-updates R2, whatsapp-sending Q26). */
 export const ORDER_UPDATE_TEMPLATE = "bb_order_update";
 
+/** The events an order update tells, each with its own starter (order-updates Q12); the generic one stands in until it is approved. */
+export const ORDER_UPDATE_EVENT = {
+  CONFIRMED: "CONFIRMED",
+  SHIPPED: "SHIPPED",
+  DELIVERED: "DELIVERED",
+  CANCELLED: "CANCELLED",
+  REFUNDED: "REFUNDED",
+} as const;
+export type OrderUpdateEvent = (typeof ORDER_UPDATE_EVENT)[keyof typeof ORDER_UPDATE_EVENT];
+
+/** Blanks only our order-update starters hold, filled by the hub; never offered to a shop's own template (Q5). */
+export const ORDER_BLANK = { ORDER_CODE: "ORDER_CODE", TRACKING_LINK: "TRACKING_LINK" } as const;
+
 /** The starter a first offer goes in (audience D5): its two quick replies are Yes and Stop, in that order. */
 export const FIRST_OFFER_TEMPLATE = "bb_first_offer";
 
@@ -157,7 +170,21 @@ export const STARTER_KEY = {
   FIRST_OFFER: "first_offer",
   /** A multi-product message: its one button opens the products the send names (whatsapp-sending Q32). */
   PRODUCTS: "products",
+  ORDER_CONFIRMED: "order_confirmed",
+  ORDER_SHIPPED: "order_shipped",
+  ORDER_DELIVERED: "order_delivered",
+  ORDER_CANCELLED: "order_cancelled",
+  ORDER_REFUNDED: "order_refunded",
 } as const;
+
+/** Each order update's own starter, by Meta's name (order-updates Q12). */
+export const ORDER_UPDATE_TEMPLATES: Record<OrderUpdateEvent, string> = {
+  CONFIRMED: `bb_${STARTER_KEY.ORDER_CONFIRMED}`,
+  SHIPPED: `bb_${STARTER_KEY.ORDER_SHIPPED}`,
+  DELIVERED: `bb_${STARTER_KEY.ORDER_DELIVERED}`,
+  CANCELLED: `bb_${STARTER_KEY.ORDER_CANCELLED}`,
+  REFUNDED: `bb_${STARTER_KEY.ORDER_REFUNDED}`,
+};
 export type StarterKey = (typeof STARTER_KEY)[keyof typeof STARTER_KEY];
 
 /** A button a shop may put on its own template (Q5). */

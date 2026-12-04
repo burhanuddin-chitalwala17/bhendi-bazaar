@@ -143,7 +143,7 @@ describe.skipIf(!isDisposableDb)("order updates on WhatsApp, else email (local d
   });
 
   afterAll(async () => {
-    await dropTemplates(prisma, shop, [C.ORDER_UPDATE_TEMPLATE]);
+    await dropTemplates(prisma, shop, [C.ORDER_UPDATE_TEMPLATE, ...Object.values(C.ORDER_UPDATE_TEMPLATES)]);
     vi.restoreAllMocks();
     await reset();
     await prisma.adminLog.deleteMany({ where: { resourceId: shop, action: { startsWith: "MESSAGING_" } } });
@@ -235,6 +235,60 @@ describe.skipIf(!isDisposableDb)("order updates on WhatsApp, else email (local d
       "receipt email SENT",
     ]);
     expect(sends.map((s) => s.to)).toEqual([b.email]);
+  });
+
+  it("says each event in its own starter once approved, and the generic one until then (Q12)", async () => {
+    await approveTemplate(prisma, shop, C.ORDER_UPDATE_TEMPLATES.CONFIRMED, "EN", "UTILITY");
+    await approveTemplate(prisma, shop, C.ORDER_UPDATE_TEMPLATES.SHIPPED, "EN", "UTILITY");
+    await approveTemplate(prisma, shop, C.ORDER_UPDATE_TEMPLATES.DELIVERED, "EN", "MARKETING");
+    try {
+      const b = await buyer(true);
+      const base = { orgId: shop, audience: N.NOTIFICATION_AUDIENCE.BUYER, recipientRef: b.email };
+      const facts = { orderId: b.orderId, orderCode: b.code, parcelCode: `${b.code}-SH1`, orgId: shop, shopName: "Fixture shop", city: "Pune", since: new Date().toISOString() };
+      await emit({ ...base, kind: N.ORDER_EVENT_KIND.CONFIRMED, facts: { orderId: b.orderId }, eventKey: `${stamp}:${b.orderId}:confirmed` });
+      await emit({ ...base, kind: K.NOTICE_KIND.BOOKED_BUYER, facts: { ...facts, trackingUrl: "https://track.example.invalid/1" }, eventKey: `${stamp}:${b.orderId}:shipped` });
+      // A second parcel booked with no tracking link has nothing for the shipped starter's link: generic.
+      await emit({ ...base, kind: K.NOTICE_KIND.BOOKED_BUYER, facts: { ...facts, parcelCode: `${b.code}-SH2` }, eventKey: `${stamp}:${b.orderId}:untracked` });
+      await emit({ ...base, kind: K.NOTICE_KIND.DELIVERED, facts, eventKey: `${stamp}:${b.orderId}:delivered` });
+      await drain();
+
+      const rows = await prisma.whatsAppSend.findMany({ where: { orgId: shop, contactId: b.contactId }, select: { templateName: true, values: true, idempotencyKey: true } });
+      const byKind = async (suffix: string) => {
+        const d = (await deliveries(b.email)).find((x) => x.eventKey.endsWith(`:${suffix}`) && x.channel === "whatsapp")!;
+        return rows.find((r) => r.idempotencyKey === `delivery-${d.id}`)!;
+      };
+      expect(await byKind("confirmed")).toMatchObject({ templateName: C.ORDER_UPDATE_TEMPLATES.CONFIRMED, values: { order_code: b.code, shop_name: expect.any(String) } });
+      expect(await byKind("shipped")).toMatchObject({ templateName: C.ORDER_UPDATE_TEMPLATES.SHIPPED, values: { order_code: b.code, shop_name: "Fixture shop", tracking_link: "https://track.example.invalid/1" } });
+      expect(await byKind("untracked")).toMatchObject({ templateName: C.ORDER_UPDATE_TEMPLATE, values: { product: b.code } });
+      // Delivered's own starter Meta approved as marketing: the generic one says it at utility's price.
+      expect(await byKind("delivered")).toMatchObject({ templateName: C.ORDER_UPDATE_TEMPLATE, values: { customer_name: "Asha", product: b.code } });
+    } finally {
+      await dropTemplates(prisma, shop, [C.ORDER_UPDATE_TEMPLATES.CONFIRMED, C.ORDER_UPDATE_TEMPLATES.SHIPPED, C.ORDER_UPDATE_TEMPLATES.DELIVERED]);
+    }
+  });
+
+  it("sends cancelled and refund started on WhatsApp too, falling to their emails when not delivered (owner, Q13)", async () => {
+    await approveTemplate(prisma, shop, C.ORDER_UPDATE_TEMPLATES.CANCELLED, "EN", "UTILITY");
+    try {
+      const b = await buyer(true);
+      const base = { orgId: shop, audience: N.NOTIFICATION_AUDIENCE.BUYER, recipientRef: b.email };
+      const facts = { orderId: b.orderId, orderCode: b.code, parcelCode: `${b.code}-SH1`, orgId: shop, shopName: "Fixture shop", city: "Pune", since: new Date().toISOString(), refundPaise: 10_000 };
+      await emit({ ...base, kind: K.NOTICE_KIND.CANCELLED_BUYER, facts, eventKey: `${stamp}:${b.orderId}:${K.NOTICE_KIND.CANCELLED_BUYER}` });
+      await emit({ ...base, kind: K.NOTICE_KIND.REFUND_STARTED_BUYER, facts, eventKey: `${stamp}:${b.orderId}:${K.NOTICE_KIND.REFUND_STARTED_BUYER}` });
+      await drain();
+
+      expect(await byEvent(b.email)).toEqual(["cancelled_buyer whatsapp SENT", "refund_started_buyer whatsapp SENT"]);
+      const names = (await prisma.whatsAppSend.findMany({ where: { orgId: shop, contactId: b.contactId }, select: { templateName: true } })).map((r) => r.templateName).sort();
+      expect(names).toEqual([C.ORDER_UPDATE_TEMPLATES.CANCELLED, C.ORDER_UPDATE_TEMPLATE].sort());
+      expect(sends).toHaveLength(0);
+
+      // Neither delivered in 15 minutes: each email follows.
+      await drain("notify.wa-fallback");
+      await drain();
+      expect(await byEvent(b.email)).toEqual(["cancelled_buyer email SENT", "cancelled_buyer whatsapp SENT", "refund_started_buyer email SENT", "refund_started_buyer whatsapp SENT"]);
+    } finally {
+      await dropTemplates(prisma, shop, [C.ORDER_UPDATE_TEMPLATES.CANCELLED]);
+    }
   });
 
   it("shows the card as not connected, and refuses turning it on, until WhatsApp is connected (R1, ux: Not connected)", async () => {

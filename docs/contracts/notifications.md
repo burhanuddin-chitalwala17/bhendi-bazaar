@@ -16,9 +16,11 @@ real happening, so emitting it again is the same event and tells nobody twice; `
 or key (no spaces, at most 64 characters), never a message body. A parcel notice's facts are instead its
 `parcelNoticeData` snapshot and it names its `shipmentId` (notifications-core D6, Q15). The
 emitter never names a channel: `policy.ts` decides. With the shop's `orderUpdatesOnWhatsApp` on, a `BUYER` event of
-`order-confirmed`, `booked_buyer` or `delivered` is one `whatsapp` delivery instead (order-updates D2, D3): a utility send
-in the `bb_order_update` starter; whatever stops it falls to email (confirmed: to nothing, the receipt carried it, Q8),
-and `notify.wa-fallback` emails a shipped or delivered update not delivered 15 minutes on. Called inside the emitter's transaction, so the event and
+`order-confirmed`, `booked_buyer`, `delivered`, `cancelled_buyer` or `refund_started_buyer` is one `whatsapp` delivery
+instead (order-updates D2, D3, Q13): a utility send in the event's own starter (`ORDER_UPDATE_TEMPLATES`, blanks
+`order_code`, `shop_name`, and `tracking_link` for shipped) once Meta approved it, else in the generic `bb_order_update`
+(Q12); whatever stops it falls to email (confirmed: to nothing, the receipt carried it, Q8), and `notify.wa-fallback`
+emails any other update not delivered 15 minutes on. Called inside the emitter's transaction, so the event and
 its deliveries commit or roll back with the business row.
 
 **A marketing kind's words** — `marketing-messages.ts`: one table, per `MARKETING_KIND`, of a render taking

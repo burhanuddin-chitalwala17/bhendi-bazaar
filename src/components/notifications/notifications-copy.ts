@@ -80,7 +80,7 @@ export const NOTIFICATIONS_UI_COPY = {
   /** order-updates ux.md copy deck. */
   orderUpdates: {
     title: "Order updates on WhatsApp",
-    body: (price: string) => `Buyers who agreed to WhatsApp get confirmed, shipped and delivered there. About ₹${price} a message, billed by Meta. Everyone else gets email, as now.`,
+    body: (price: string) => `Buyers who agreed to WhatsApp get confirmed, shipped, delivered, cancelled and refunded there. About ₹${price} a message, billed by Meta. Everyone else gets email, as now.`,
     notConnected: "Connect WhatsApp to send order updates there.",
     connect: "Connect WhatsApp",
     turnOn: "Turn on",

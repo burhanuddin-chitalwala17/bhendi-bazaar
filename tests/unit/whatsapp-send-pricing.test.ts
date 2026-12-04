@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { templateBody } from "@server/channels/providers/meta/whatsapp-messages";
 import { actualPaise, namedValues } from "@server/campaigns/whatsapp-delivery.service";
 import { WHATSAPP_RATES } from "@server/campaigns/rates";
-import { STARTER_KEY } from "@server/campaigns/campaigns.types";
+import { ORDER_UPDATE_TEMPLATES, STARTER_KEY } from "@server/campaigns/campaigns.types";
 import { hasProducts, metaDefinition, PRODUCT_SECTION_TITLE, starterTemplates } from "@server/campaigns/templates";
 
 const RATE = WHATSAPP_RATES.paisePerMessage;
@@ -76,5 +76,21 @@ describe("the products starter (whatsapp-sending Q32)", () => {
       expect(def.components.at(-1)).toEqual({ type: "BUTTONS", buttons: [{ type: "MPM", text: t.content.buttons[0].text }] });
     }
     expect(Object.values(PRODUCT_SECTION_TITLE).every((title) => title.length <= 24)).toBe(true);
+  });
+});
+
+describe("the per-event order-update starters (order-updates Q12)", () => {
+  it("are utility, one per event in English and Hindi, with no blank at either edge and a sample for every blank", () => {
+    const names = Object.values(ORDER_UPDATE_TEMPLATES);
+    const starters = starterTemplates("2026-12-04").filter((t) => names.includes(t.name));
+    expect(starters).toHaveLength(names.length * 2);
+    for (const t of starters) {
+      expect(t.category).toBe("UTILITY");
+      expect(t.content.footer).toBeNull();
+      expect(t.content.body).not.toMatch(/^\{\{|\}\}$/);
+      const body = metaDefinition(t).components.find((c) => c.type === "BODY") as { example?: { body_text_named_params: Array<{ param_name: string; example: string }> } };
+      for (const p of body.example?.body_text_named_params ?? []) expect(p.example).not.toBe(p.param_name.toUpperCase());
+    }
+    expect(starters.find((t) => t.name === ORDER_UPDATE_TEMPLATES.SHIPPED && t.language === "EN")?.content.body).toMatch(/^Shipped 🚚 Track: \{\{TRACKING_LINK\}\}/);
   });
 });

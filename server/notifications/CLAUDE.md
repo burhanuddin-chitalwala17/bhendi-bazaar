@@ -21,9 +21,10 @@ and wording: `notice.types.ts`, `templates/parcelNoticeEmail.ts`; sent by the em
 order and `order-confirmed` once per shop after the paid transition; facts are the order id, and the email plug reads
 the order through checkout's `order-receipt.service` when it sends. Only the receipt is an email (R4). Shipped and delivered are the parcel notices `booked_buyer` and `delivered`.
 
-**Order updates go on WhatsApp when the shop says so** (order-updates D2, D3, Q8). `emit` reads the shop's switch for a
-buyer's confirmed, shipped or delivered; on, the one delivery is `whatsapp`, sent by `order-update-plug.ts` as a UTILITY
-send in `bb_order_update` to the buyer's contact found by email. Anything that stops it falls to email (confirmed falls to
+**Order updates go on WhatsApp when the shop says so** (order-updates D2, D3, Q8, Q12, Q13). `emit` reads the shop's switch
+for a buyer's confirmed, shipped, delivered, cancelled or refund started; on, the one delivery is `whatsapp`, sent by
+`order-update-plug.ts` as a UTILITY send in the event's own starter once approved, else `bb_order_update`, to the buyer's
+contact found by email. Anything that stops it falls to email (confirmed falls to
 nothing: the receipt is its email). A send Meta took is settled SENT with `notify.wa-fallback` queued in the same
 transaction for 15 minutes on; not DELIVERED or READ by then, the email row is written. A late delivery does not unsend it.
 

@@ -1,6 +1,7 @@
 import type { TemplateDefinition } from "@server/channels/whatsapp-port.service";
 import {
   CAMPAIGNS_COPY,
+  ORDER_BLANK,
   MESSAGE_CATEGORY,
   STARTER_KEY,
   TEMPLATE_BLANK,
@@ -37,6 +38,8 @@ const SAMPLE: Record<string, string> = {
   [TEMPLATE_BLANK.PRODUCT]: "Black nidha abaya",
   [TEMPLATE_BLANK.PRICE]: "₹2,200",
   [TEMPLATE_BLANK.PRODUCT_LINK]: "https://bhendibazaar.com/p/abaya",
+  [ORDER_BLANK.ORDER_CODE]: "BB-7KQ2",
+  [ORDER_BLANK.TRACKING_LINK]: "https://www.delhivery.com/track/package/1234567890",
 };
 
 const BLANK = /\{\{\s*([A-Za-z_]+)\s*\}\}/g;
@@ -164,6 +167,7 @@ interface Starter {
 }
 
 const M = MESSAGE_CATEGORY.MARKETING;
+const U = MESSAGE_CATEGORY.UTILITY;
 
 const STARTERS: readonly Starter[] = [
   {
@@ -196,6 +200,48 @@ const STARTERS: readonly Starter[] = [
     body: {
       EN: "Hi {{CUSTOMER_NAME}}, there is an update on your order of {{PRODUCT}} from {{SHOP_NAME}}. Open your order for the details.",
       HI: "नमस्ते {{CUSTOMER_NAME}}, {{SHOP_NAME}} से आपके {{PRODUCT}} के ऑर्डर पर नई जानकारी है। ब्योरे के लिए अपना ऑर्डर खोलें।",
+    },
+  },
+  // Per-event order updates (order-updates Q12): ux.md's words, each naming the order and the shop. No blank ends a
+  // body: Meta refuses a parameter at either edge.
+  {
+    key: STARTER_KEY.ORDER_CONFIRMED,
+    category: U,
+    body: {
+      EN: "Your order {{ORDER_CODE}} from {{SHOP_NAME}} is confirmed ✓ We'll message you here when it ships.",
+      HI: "आपका ऑर्डर {{ORDER_CODE}}, {{SHOP_NAME}} से, कन्फ़र्म हो गया है ✓ भेजे जाने पर हम आपको यहाँ बताएँगे।",
+    },
+  },
+  {
+    key: STARTER_KEY.ORDER_SHIPPED,
+    category: U,
+    body: {
+      EN: "Shipped 🚚 Track: {{TRACKING_LINK}} for your order {{ORDER_CODE}} from {{SHOP_NAME}}.",
+      HI: "भेज दिया गया 🚚 ट्रैक करें: {{TRACKING_LINK}} पर, आपके ऑर्डर {{ORDER_CODE}} के लिए, {{SHOP_NAME}} से।",
+    },
+  },
+  {
+    key: STARTER_KEY.ORDER_DELIVERED,
+    category: U,
+    body: {
+      EN: "Delivered. Enjoy! 🌙 Your order {{ORDER_CODE}} from {{SHOP_NAME}} has arrived.",
+      HI: "डिलीवर हो गया। आनंद लें! 🌙 {{SHOP_NAME}} से आपका ऑर्डर {{ORDER_CODE}} पहुँच गया है।",
+    },
+  },
+  {
+    key: STARTER_KEY.ORDER_CANCELLED,
+    category: U,
+    body: {
+      EN: "Your items from {{SHOP_NAME}} in order {{ORDER_CODE}} were cancelled. Any refund due is on its way to you.",
+      HI: "ऑर्डर {{ORDER_CODE}} में {{SHOP_NAME}} से आपके आइटम रद्द कर दिए गए हैं। जो भी रिफ़ंड बनता है, वह आपको भेजा जा रहा है।",
+    },
+  },
+  {
+    key: STARTER_KEY.ORDER_REFUNDED,
+    category: U,
+    body: {
+      EN: "Your refund for order {{ORDER_CODE}} from {{SHOP_NAME}} has started. It reaches your account in 5–7 working days.",
+      HI: "ऑर्डर {{ORDER_CODE}} ({{SHOP_NAME}}) का आपका रिफ़ंड शुरू हो गया है। यह 5–7 कामकाजी दिनों में आपके खाते में पहुँचेगा।",
     },
   },
   {
