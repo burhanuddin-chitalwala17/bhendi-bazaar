@@ -23,7 +23,7 @@
 
 ## Surprises
 - Review: Q22–Q24 were retired ids (renumbered to Q25–Q28); a STOP sent while paying must beat the tick, so the
-  cutoff is the order's creation, not `paidAt`. A failed enqueue is only logged; a sweep is parked in Q27.
+  cutoff is the order's creation, not `paidAt`. A failed enqueue is only logged; a sweep is parked in Q27. Closed: the hourly opt-in sweep, Q38.
 - `order.service.ts` sits at the 25 KB cap; a stale "Flow" comment was cut to make room.
 - Tests were written alongside the code rather than strictly first; each guard was mutation-tested.
 

@@ -4,7 +4,7 @@
  * worker would, from its queue row.
  */
 import "dotenv/config";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isDisposableDb } from "../helpers/test-db";
 
 const RUN = Date.now();
@@ -105,6 +105,60 @@ describe.skipIf(!isDisposableDb)("checkout box opt-in (local db)", () => {
     }
   });
 
+  it("Q38: a hand-over lost at payment is queued by the sweep once; one handed at payment, too old or unticked is not", async () => {
+    const { sweepLostOptIns, handOnOptIn } = await import("@server/checkout/opt-in-handover");
+    const { orderRepository } = await import("@server/checkout/order.repository");
+    const now = new Date();
+    const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+    const lost = await aPaidOrder(phone(), true);
+    const handed = await aPaidOrder(phone(), true);
+    await onPaymentConfirmed(handed);
+    const old = await aPaidOrder(phone(), true);
+    const unticked = await aPaidOrder(phone(), false);
+    await prisma.order.updateMany({ where: { id: { in: [lost, handed, unticked] } }, data: { paidAt: minutesAgo(30) } });
+    await prisma.order.update({ where: { id: old }, data: { paidAt: minutesAgo(3 * 24 * 60) } });
+
+    await sweepLostOptIns(now);
+    expect(await queued(lost)).toHaveLength(1);
+    expect(await queued(handed)).toHaveLength(1);
+    expect(await queued(old)).toHaveLength(0);
+    expect(await queued(unticked)).toHaveLength(0);
+
+    await sweepLostOptIns(now);
+    // A confirmation replayed after the sweep handed it queues nothing either.
+    expect(await handOnOptIn((await orderRepository.findById(lost))!)).toBe(false);
+    expect(await queued(lost)).toHaveLength(1);
+    await runQueued(lost);
+    const contact = await prisma.contact.findFirst({ where: { orgId: orgs[0], consentEvents: { some: { source: "CHECKOUT_BOX", evidence: { path: ["orderId"], equals: lost } } } } });
+    expect(contact).not.toBeNull();
+  });
+
+  it("Q38: a failed enqueue leaves the order unmarked, so the sweep still hands it on", async () => {
+    const jobs = await import("@server/shared/jobs/jobs.client");
+    const { handOnOptIn } = await import("@server/checkout/opt-in-handover");
+    const { orderRepository } = await import("@server/checkout/order.repository");
+    const orderId = await aPaidOrder(phone(), true);
+    const spy = vi.spyOn(jobs, "jobsClient").mockRejectedValueOnce(new Error("queue down"));
+    try {
+      await expect(handOnOptIn((await orderRepository.findById(orderId))!)).rejects.toThrow("queue down");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await prisma.order.findUnique({ where: { id: orderId }, select: { offersConsentHandedAt: true } })).toEqual({ offersConsentHandedAt: null });
+    expect(await queued(orderId)).toHaveLength(0);
+  });
+
+  it("Q38: a deletion request after the tick outranks a late job; the person is not re-added anywhere", async () => {
+    const mobile = phone();
+    await prisma.contact.create({ data: { orgId: orgs[0], phoneE164: mobile, source: "CHAT" } });
+    const orderId = await aPaidOrder(mobile, true);
+    await onPaymentConfirmed(orderId);
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await audience.forgetPerson({ phoneE164: mobile })).contacts).toBe(1);
+    await runQueued(orderId);
+    for (const orgId of orgs) expect(await contactAt(orgId, mobile)).toBeNull();
+  });
+
   it("an unticked box records nothing (spec A1, Q8)", async () => {
     const mobile = phone();
     const orderId = await aPaidOrder(mobile, false);
@@ -154,6 +208,8 @@ describe.skipIf(!isDisposableDb)("checkout box opt-in (local db)", () => {
     const mobile = phone();
     const known = await prisma.contact.create({ data: { orgId: orgs[0], phoneE164: mobile, name: "Ashaben", nameSource: "TYPED", source: "UPLOAD" }, select: { id: true } });
     await audience.recordStop({ sender: orgs[0], contactId: known.id, channel: "WHATSAPP", source: "CHAT_KEYWORD", evidence: { messageId: `old-stop-${RUN}` } });
+    // A STOP in the order's own millisecond counts as since the tick (Q27); this one must be older.
+    await new Promise((r) => setTimeout(r, 5));
     const orderId = await aPaidOrder(mobile, true);
     await onPaymentConfirmed(orderId);
     await runQueued(orderId);

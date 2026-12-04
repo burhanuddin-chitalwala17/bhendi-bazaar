@@ -53,18 +53,10 @@ export async function onPaymentConfirmed(orderId: string): Promise<void> {
   // The checkout box (audience D1, Q8): consent is earned by the payment, so it is handed on here and
   // only here; an abandoned checkout records nothing. Checkout never imports audience.
   try {
-    const { checkoutOptInOf } = await import("@server/checkout/offers-consent");
-    if (order.offersConsent) {
-      const { resolveBuyerEmail } = await import("@server/checkout/buyer-contact");
-      const optIn = checkoutOptInOf(order, await resolveBuyerEmail(order.address, order.userId));
-      if (optIn) {
-        const { enqueue } = await import("@server/shared/jobs/jobs.enqueue");
-        const { checkoutOptInSpec } = await import("@server/shared/jobs/checkout-opt-in.job");
-        await prisma.$transaction((tx) => enqueue(tx, checkoutOptInSpec, optIn));
-      }
-    }
+    const { handOnOptIn } = await import("@server/checkout/opt-in-handover");
+    await handOnOptIn(order);
   } catch (error) {
-    console.error(`[onPaymentConfirmed] offers consent not handed on for order ${orderId}`, error);
+    console.error(`[onPaymentConfirmed] offers consent not handed on for order ${orderId} — the opt-in sweep will pick it up`, error);
   }
 
   // The receipt and each shop's "confirmed", on the hub (order-updates D1). This transition is reached once per

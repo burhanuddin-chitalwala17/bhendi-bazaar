@@ -4,6 +4,8 @@ import { prisma } from "@server/shared/prisma";
 import { audienceService } from "./audience.service";
 import { consentRepository } from "./consent.repository";
 import { contactRepository } from "./contact.repository";
+import { isE164, phoneHash } from "./phone-hash";
+import { stopMarkerRepository } from "./stop-marker.repository";
 import { CONSENT_CHANNEL, CONSENT_SOURCE, PLATFORM_SENDER, type ConsentChannel } from "./consent.types";
 
 /**
@@ -19,6 +21,8 @@ async function record(payload: CheckoutOptInPayload): Promise<number> {
   const tickedAt = new Date(payload.tickedAt);
 
   return prisma.$transaction(async (tx) => {
+    // A deletion request since the tick is the person's newer word; an older one the tick outranks (Q27, Q38).
+    if (phoneE164 && isE164(phoneE164) && (await stopMarkerRepository.leftSince(tx, phoneHash(phoneE164), tickedAt))) return 0;
     let changed = 0;
     for (const orgId of payload.shops) {
       const contact = await contactRepository.forOrder(orgId, { phoneE164, email, name: payload.name }, tx);

@@ -1154,6 +1154,8 @@ model Order {
   /// recorded from it only when payment is confirmed.
   offersConsent        Boolean @default(false)
   offersConsentVersion String?
+  /// When the tick was handed to audience, in the transaction that queued its job: the sweep's "not yet" (audience Q38).
+  offersConsentHandedAt DateTime?
 
   // Overall order status. The values live in ORDER_STATUS
   // (server/checkout/order.types.ts) — "expired" means an abandoned checkout whose
@@ -1181,7 +1183,7 @@ model Order {
   @@index([status])
   @@index([paymentStatus])
   @@index([paymentStatus, createdAt]) // the reconciliation sweep asks "pending and old"
-  @@index([paymentStatus, paidAt]) // the receipt sweep asks "paid in the window" (order-updates Q11)
+  @@index([paymentStatus, paidAt]) // the receipt and opt-in sweeps ask "paid in the window" (order-updates Q11, audience Q38)
   @@index([gatewayOrderId])
 }
 

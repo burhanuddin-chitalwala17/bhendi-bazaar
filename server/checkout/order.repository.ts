@@ -286,6 +286,29 @@ export class OrderRepository {
     return rows.flatMap((r) => (r.paidAt ? [{ id: r.id, paidAt: r.paidAt }] : []));
   }
 
+  /** A page of paid, ticked orders in [after, before) whose tick was never handed to audience, by `(paidAt, id)` past `cursor` (audience Q38). */
+  async optInsNotHandedBetween(after: Date, before: Date, cursor: { paidAt: Date; id: string } | null, take: number): Promise<{ id: string; paidAt: Date }[]> {
+    const rows = await prisma.order.findMany({
+      where: {
+        paymentStatus: PAYMENT_STATUS.PAID,
+        offersConsent: true,
+        offersConsentHandedAt: null,
+        paidAt: { gte: cursor?.paidAt ?? after, lt: before },
+        ...(cursor ? { OR: [{ paidAt: { gt: cursor.paidAt } }, { id: { gt: cursor.id } }] } : {}),
+      },
+      select: { id: true, paidAt: true },
+      orderBy: [{ paidAt: "asc" }, { id: "asc" }],
+      take,
+    });
+    return rows.flatMap((r) => (r.paidAt ? [{ id: r.id, paidAt: r.paidAt }] : []));
+  }
+
+  /** Claims the hand-over of the tick: true for the one caller that flips it, so the job is queued once (audience Q38). */
+  async markOptInHanded(orderId: string, tx: Pick<typeof prisma, "order">): Promise<boolean> {
+    const { count } = await tx.order.updateMany({ where: { id: orderId, offersConsent: true, offersConsentHandedAt: null }, data: { offersConsentHandedAt: new Date() } });
+    return count === 1;
+  }
+
   /**
    * The single write path to `paymentStatus: PAYMENT_STATUS.PAID` (ADR-0005). A conditional
    * update, not read-then-write: two confirmations racing (webhook and browser

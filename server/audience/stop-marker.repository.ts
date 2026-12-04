@@ -12,6 +12,11 @@ export const stopMarkerRepository = {
     return count;
   },
 
+  /** Whether a deletion request left this person a marker, for any sender, at or after `since` (audience Q38). */
+  async leftSince(tx: Prisma.TransactionClient, phoneHash: string, since: Date): Promise<boolean> {
+    return (await tx.stopMarker.count({ where: { phoneHash, at: { gte: since } } })) > 0;
+  },
+
   async markedAmong(sender: Sender, phoneHashes: string[]): Promise<Set<string>> {
     if (phoneHashes.length === 0) return new Set();
     const rows = await prisma.stopMarker.findMany({ where: { sender, phoneHash: { in: phoneHashes } }, select: { phoneHash: true }, distinct: ["phoneHash"] });
