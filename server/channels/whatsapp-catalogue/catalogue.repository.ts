@@ -197,6 +197,14 @@ export const catalogueRepository = {
     return rows.map((r) => r.sku);
   },
 
+  /** Of these `listing:<id>` records, those whose listing a finished read no longer saw: already off WhatsApp (import Q19). */
+  async goneOriginals(connectionId: string, productIds: readonly string[]): Promise<string[]> {
+    const ids = productIds.filter((p) => p.startsWith(LISTING_ITEM)).map((p) => p.slice(LISTING_ITEM.length));
+    if (ids.length === 0) return [];
+    const rows = await prisma.channelListing.findMany({ where: { connectionId, id: { in: ids }, goneAt: { not: null } }, select: { id: true } });
+    return rows.map((r) => `${LISTING_ITEM}${r.id}`);
+  },
+
   /**
    * Done's hand-over (import D4), once, in one transaction: the catalogue live, then the settled items the last
    * read still saw recorded as on WhatsApp: a matched one under its own id as its product, a left-off one as

@@ -123,16 +123,17 @@ export const channelListingRepository = {
   /**
    * Link rows automatically. Conditional, so a row the owner touched meanwhile is left alone; a
    * product already linked to another listing here is skipped, not a failed batch (product-merge D8).
+   * Answers the ids it linked.
    */
-  async linkBySku(links: ReadonlyArray<{ id: string; productId: string }>, now: Date): Promise<number> {
-    let linked = 0;
+  async linkBySku(links: ReadonlyArray<{ id: string; productId: string }>, now: Date): Promise<string[]> {
+    const linked: string[] = [];
     for (const link of links) {
       try {
         const result = await prisma.channelListing.updateMany({
           where: { id: link.id, productId: null, unlinkedAt: null, leftOffAt: null },
           data: { productId: link.productId, linkSource: LINK_SOURCE.SKU, linkedAt: now },
         });
-        linked += result.count;
+        if (result.count === 1) linked.push(link.id);
       } catch (error) {
         if (uniqueViolationFields(error) === null) throw error;
       }
@@ -187,8 +188,8 @@ export const channelListingRepository = {
   },
 
   /** Restore the SKU match the owner removed (Q16): only to the product that SKU names. */
-  async linkBack(id: string, orgId: string, productId: string, now: Date): Promise<boolean> {
-    const result = await prisma.channelListing.updateMany({
+  async linkBack(id: string, orgId: string, productId: string, now: Date, db: Tx = prisma): Promise<boolean> {
+    const result = await db.channelListing.updateMany({
       where: { id, orgId, productId: null, unlinkedAt: { not: null }, leftOffAt: null },
       data: { productId, linkSource: LINK_SOURCE.SKU, linkedAt: now, unlinkedAt: null, unlinkedById: null },
     });

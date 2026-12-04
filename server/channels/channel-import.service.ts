@@ -267,7 +267,10 @@ export const channelImportService = {
                 const productId = productForListing({ skuKey: row.skuKey, productId: null, unlinkedAt: null }, bySkuKey);
                 return productId ? [{ id: row.id, productId }] : [];
               });
-              linked += await channelListingRepository.linkBySku(links, new Date());
+              const ids = await channelListingRepository.linkBySku(links, new Date());
+              linked += ids.length;
+              // Matched by its exact id after Done: its original goes with the next sync, as a Settle's does (import Q18).
+              if (whatsapp && ids.length > 0) await prisma.$transaction(async (tx) => takeOffOriginals(tx, connection.orgId, ids));
             }
             await channelConnectionRepository.touchRead(connectionId, progress, new Date());
           },
@@ -439,7 +442,10 @@ export const channelImportService = {
     const productId = indexBySkuKey(await productService.listWithSku(orgId)).get(skuKey(row.sku));
     if (!productId) throw new ConflictError("No product here has this SKU any more, so there is nothing to link back to.");
     try {
-      if (!(await channelListingRepository.linkBack(id, orgId, productId, new Date()))) throw new NotFoundError("Unlinked listing");
+      await prisma.$transaction(async (tx) => {
+        if (!(await channelListingRepository.linkBack(id, orgId, productId, new Date(), tx))) throw new NotFoundError("Unlinked listing");
+        await takeOffOriginals(tx, orgId, [id]);
+      });
     } catch (error) {
       // One listing per marketplace per product (product-merge Q22): settled to another meanwhile.
       if (uniqueViolationFields(error) !== null) {

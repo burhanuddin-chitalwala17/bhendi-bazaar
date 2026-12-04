@@ -185,7 +185,8 @@ export function whatsappCatalogueService(
     // An original recorded to take off but unsettled again, or whose id a product of ours now holds, stays (import Q17).
     const unsettled = new Set(await catalogueRepository.unsettledIds(shop.id));
     const spared = gone.filter((r) => r.productId.startsWith(LISTING_ITEM) && (unsettled.has(r.retailerId) || productIds.has(r.retailerId)));
-    const spare = new Set(spared.map((r) => r.productId));
+    // One a read since found gone from WhatsApp is forgotten, not asked to delete again (import Q19).
+    const spare = new Set([...spared.map((r) => r.productId), ...(await catalogueRepository.goneOriginals(shop.id, gone.map((r) => r.productId)))]);
     for (const row of gone.filter((r) => MAY_BE_ON_META.has(r.state) && !spare.has(r.productId))) {
       planned.push({ productId: row.productId, retailerId: row.retailerId, op: CATALOGUE_OP.DELETE, contentHash: null, leftOut: null, request: { method: "DELETE", data: { id: row.retailerId } }, tracked: true });
     }
