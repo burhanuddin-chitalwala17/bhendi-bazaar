@@ -31,7 +31,7 @@ import {
   type OrderUpdateMonthDTO,
 } from "./campaigns.types";
 import { marketingTouchRepository } from "./marketing-touch.repository";
-import { istMonth, istWindowStarts, SKIP_FOR_MAY, withinHowOften } from "./messaging-rules";
+import { atSpendingLimit, istMonth, istWindowStarts, SKIP_FOR_MAY, withinHowOften } from "./messaging-rules";
 import { messagingSettingsService } from "./messaging-settings.service";
 import { messagingSpendRepository } from "./messaging-spend.repository";
 import { estimatePaise } from "./rates";
@@ -257,5 +257,11 @@ export const whatsAppSendService = {
       limitPaise: settings.limitPaise,
       heldCount,
     };
+  },
+
+  /** Whether every paid send is held this IST month: the one rule each card asks (R2; demand-alerts Q23). */
+  async atLimit(orgId: string, now: Date = new Date()): Promise<boolean> {
+    const [spend, settings] = await Promise.all([messagingSpendRepository.forMonth(orgId, istMonth(now)), messagingSettingsService.get(orgId)]);
+    return atSpendingLimit(settings.limitSet, { spentPaise: spend?.spentPaise ?? 0, reservedPaise: spend?.reservedPaise ?? 0, limitPaise: settings.limitPaise });
   },
 };

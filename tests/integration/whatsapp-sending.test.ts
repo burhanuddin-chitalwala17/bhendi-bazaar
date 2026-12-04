@@ -265,6 +265,18 @@ describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
     expect(await prisma.$transaction((tx) => repo.release(tx, sendId, next))).toBe(false);
   });
 
+  it("answers at the limit by this IST month's spend: a new month starts clear (demand-alerts Q23)", async () => {
+    const lastDay = new Date("2031-01-31T18:00:00.000Z"); // 23:30 IST, still January
+    const nextDay = new Date("2031-01-31T18:31:00.000Z"); // 00:01 IST, February
+    expect(await port.atLimit(shop, lastDay)).toBe(true); // the limit step not answered
+    await settings.setLimit(shop, actor, 10_000);
+    await prisma.messagingSpend.create({ data: { orgId: shop, month: "2031-01", spentPaise: 6_000, reservedPaise: 3_999 } });
+    expect(await port.atLimit(shop, lastDay)).toBe(false);
+    await prisma.messagingSpend.update({ where: { orgId_month: { orgId: shop, month: "2031-01" } }, data: { reservedPaise: 4_000 } });
+    expect(await port.atLimit(shop, lastDay)).toBe(true);
+    expect(await port.atLimit(shop, nextDay)).toBe(false);
+  });
+
   it("keeps settings with their defaults, refuses a limit under ₹100, and audits each change (D6, D7)", async () => {
     expect(await settings.get(shop)).toMatchObject({ limitSet: false, howOftenDay: 1, howOftenWeek: 4, version: 0 });
     await expect(settings.setLimit(shop, actor, 5_000)).rejects.toThrow("The lowest limit is ₹100.");

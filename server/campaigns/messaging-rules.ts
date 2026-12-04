@@ -16,6 +16,11 @@ import {
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Every paid send is held: the limit step unanswered, or this month's spent + reserved reached the limit (R2). */
+export function atSpendingLimit(limitSet: boolean, spend: { spentPaise: number; reservedPaise: number; limitPaise: number | null }): boolean {
+  return !limitSet || (spend.limitPaise !== null && spend.spentPaise + spend.reservedPaise >= spend.limitPaise);
+}
+
 /** "2026-11" for the IST calendar month `now` falls in: spend is counted per it (Q11). */
 export function istMonth(now: Date): string {
   return new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 7);

@@ -94,10 +94,10 @@ export const alertsCardService = {
     const since = new Date(now.getTime() - WINDOW_DAYS * DAY_MS);
     // Loaded on use, as `settingsOf`: campaigns and channels reach this hub.
     const [{ whatsAppReady }, { whatsAppSendService }] = await Promise.all([import("@server/channels/whatsapp-ready.service"), import("@server/campaigns/whatsapp-send.service")]);
-    const [settings, connected, spend, sent, events, reach, audience] = await Promise.all([
+    const [settings, connected, atLimit, sent, events, reach, audience] = await Promise.all([
       settingsOf(orgId),
       whatsAppReady(orgId),
-      whatsAppSendService.spendThisMonth(orgId, now),
+      whatsAppSendService.atLimit(orgId, now),
       notificationRepository.sentByKind(orgId, Object.values(MARKETING_KIND), since),
       notificationRepository.eventsWithDeliveries(orgId, Object.values(MARKETING_KIND), { since, sentOnly: true }),
       alertTriggerRepository.reachSince(orgId, since),
@@ -105,8 +105,6 @@ export const alertsCardService = {
     ]);
     const orders = await ordersByAlert(orgId, events, since);
     const kindOf = new Map(events.map((e) => [e.eventKey, e.kind as MarketingKind]));
-    // Campaigns' own rule: an unanswered limit step holds every send, as a spent limit does (whatsapp-sending R2).
-    const atLimit = !settings.limitSet || (spend.limitPaise !== null && spend.spentPaise + spend.reservedPaise >= spend.limitPaise);
     return {
       state: !connected ? ALERTS_STATE.NOT_CONNECTED : atLimit ? ALERTS_STATE.AT_LIMIT : ALERTS_STATE.READY,
       rows: Object.values(BUYER_ALERT).map((alert) => ({

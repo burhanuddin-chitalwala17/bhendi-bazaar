@@ -10,7 +10,7 @@ import {
   type NumberRating,
   type SpendState,
 } from "./campaigns.types";
-import { DEFAULT_ADVANCED } from "./messaging-rules";
+import { atSpendingLimit, DEFAULT_ADVANCED } from "./messaging-rules";
 import { messagingSettingsService } from "./messaging-settings.service";
 import { estimatePaise, WHATSAPP_RATES } from "./rates";
 import { whatsAppSendRepository } from "./whatsapp-send.repository";
@@ -23,8 +23,8 @@ const RATING: Record<string, NumberRating> = { GREEN: NUMBER_RATING.HIGH, YELLOW
 export function spendStateOf(limitSet: boolean, spend: MonthSpendDTO): SpendState {
   if (!limitSet) return SPEND_STATE.FIRST_USE;
   if (spend.limitPaise === null) return SPEND_STATE.NO_LIMIT;
+  if (atSpendingLimit(limitSet, spend) || spend.heldCount > 0) return SPEND_STATE.AT_LIMIT;
   const used = spend.spentPaise + spend.reservedPaise;
-  if (used >= spend.limitPaise || spend.heldCount > 0) return SPEND_STATE.AT_LIMIT;
   return used * 5 >= spend.limitPaise * 4 ? SPEND_STATE.NEAR : SPEND_STATE.OK;
 }
 

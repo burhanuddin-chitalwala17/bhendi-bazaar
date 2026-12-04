@@ -17,16 +17,14 @@ import { whatsAppTemplateRepository } from "./whatsapp-template.repository";
 /** The Order updates card on the shop's Notifications page (order-updates R1, Q5, ux.md state matrix). */
 export const orderUpdatesService = {
   async card(orgId: string, now: Date = new Date()): Promise<OrderUpdatesCardDTO> {
-    const [connected, settings, month, spend, templates] = await Promise.all([
+    const [connected, settings, month, atLimit, templates] = await Promise.all([
       whatsAppReady(orgId),
       messagingSettingsService.get(orgId),
       whatsAppSendService.orderUpdatesThisMonth(orgId, now),
-      whatsAppSendService.spendThisMonth(orgId, now),
+      whatsAppSendService.atLimit(orgId, now),
       whatsAppTemplateRepository.list(orgId),
     ]);
     const approved = templates.some((t) => t.name === ORDER_UPDATE_TEMPLATE && !t.archivedAt && t.status === TEMPLATE_STATUS.APPROVED);
-    // An unanswered limit step holds every send too (whatsapp-sending R2), so updates go by email just the same.
-    const atLimit = !settings.limitSet || (spend.limitPaise !== null && spend.spentPaise + spend.reservedPaise >= spend.limitPaise);
     const state: OrderUpdatesState = !connected
       ? ORDER_UPDATES_STATE.NOT_CONNECTED
       : !settings.orderUpdatesOnWhatsApp

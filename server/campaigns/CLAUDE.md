@@ -57,7 +57,7 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `campaigns.types.ts` | Closed sets, the port's input and answers, settings DTOs, words |
 | `rates.ts` | The dated India rate table and the estimate |
 | `messaging-rules.ts` | IST windows, the how-often rule, defaults and settings refusals: the pure rules |
-| `whatsapp-send.service.ts` | `deliverByWhatsApp`, `whatsAppCounts`, `sendHeld`, `withdrawHeld`, `spendThisMonth` |
+| `whatsapp-send.service.ts` | `deliverByWhatsApp`, `whatsAppCounts`, `sendHeld`, `withdrawHeld`, `spendThisMonth`, `atLimit` |
 | `marketing-email.service.ts` | `admit`: a marketing email's consent and its touch under the same how-often rule (hub-marketing D2) |
 | `whatsapp-delivery.service.ts`, `wa-send.job.ts` | The send job's step for one row, Meta's statuses matched by our row id, and settlement (D2) |
 | `campaigns.jobs.ts` | The worker's registrations: the send job, the limit notice, the campaign run, `campaigns.submit-starters`, the `message-status` and `template-status` sinks |

@@ -39,7 +39,8 @@ A queued send is taken to Meta by the worker (D2): its row moves on to SENT, DEL
 `failReason` one of `WA_FAIL_REASON` (NOT_ON_WHATSAPP, NOT_DELIVERED, LIMIT, NO_NUMBER, NOT_CONNECTED, REFUSED, NO_PRODUCTS), or
 UNCERTAIN when Meta's answer was lost; its reservation settles once to what Meta charged (Q11, Q23, Q24).
 **`spendThisMonth(orgId)`** answers **`MonthSpendDTO`** (`month`, `spentPaise`, `reservedPaise`, `limitPaise`,
-`heldCount`).
+`heldCount`). **`atLimit(orgId, now?)`** answers whether every paid send is held this IST month: the limit step
+unanswered, or spent + reserved at or over the limit (`atSpendingLimit` in `messaging-rules.ts`, the one rule; demand-alerts Q23).
 
 Messaging settings (D4, D6). **`messagingSettingsService.get(orgId)`** answers **`MessagingSettingsDTO`**
 (`limitPaise`, `limitSet`, `hours`: `ShopHours`, `orderUpdatesOnWhatsApp`, `alerts`: `AlertSwitches`, `version`, and Advanced: `howOftenDay`, `howOftenWeek`,

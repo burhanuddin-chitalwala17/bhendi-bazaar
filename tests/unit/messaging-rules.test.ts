@@ -7,6 +7,7 @@ import {
   assertAdvanced,
   assertHours,
   assertLimit,
+  atSpendingLimit,
   DEFAULT_ADVANCED,
   DEFAULT_HOURS,
   istMonth,
@@ -79,5 +80,24 @@ describe("settings refusals (ux.md: Refused)", () => {
     expect(() => assertAdvanced({ ...DEFAULT_ADVANCED, howOftenWeek: 0 })).toThrow(DomainError);
     expect(() => assertAdvanced({ ...DEFAULT_ADVANCED, botPauseHours: 1.5 })).toThrow(DomainError);
     expect(() => assertAdvanced(DEFAULT_ADVANCED)).not.toThrow();
+  });
+});
+
+describe("at the spending limit (whatsapp-sending R2; demand-alerts Q23)", () => {
+  const month = (spentPaise: number, reservedPaise: number, limitPaise: number | null) => ({ spentPaise, reservedPaise, limitPaise });
+
+  it("holds every send while the limit step is unanswered, whatever was spent", () => {
+    expect(atSpendingLimit(false, month(0, 0, null))).toBe(true);
+    expect(atSpendingLimit(false, month(0, 0, 10_000))).toBe(true);
+  });
+
+  it("never holds under No limit", () => {
+    expect(atSpendingLimit(true, month(9_000_000, 9_000_000, null))).toBe(false);
+  });
+
+  it("counts spent and reserved together: one paisa short is not at it, exactly at and over are", () => {
+    expect(atSpendingLimit(true, month(6_000, 3_999, 10_000))).toBe(false);
+    expect(atSpendingLimit(true, month(6_000, 4_000, 10_000))).toBe(true);
+    expect(atSpendingLimit(true, month(6_000, 4_001, 10_000))).toBe(true);
   });
 });
