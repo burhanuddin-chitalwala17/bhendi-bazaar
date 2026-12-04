@@ -34,6 +34,12 @@ and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, and a footer link to `/
 answers 200 or 400 with no body; the page records the stop on open; `POST /api/unsubscribe-undo/[token]` answers 303
 to `/unsubscribe/<token>/undone` (hub-marketing D3, Q4). Each stop or undo is a consent event, source `EMAIL_LINK`.
 
+**Spending limit** — campaigns emits `spending-limit` (SHOP_MEMBERS; facts `{ orgId, month }`, key
+`spending-limit:<orgId>:<month>`) once an IST month, from `campaigns.limit-notice`, the job enqueued in the send's
+transaction that claimed the month's notice; the Needs you bell and the morning email, opening
+`ROUTES.org.messaging(orgId, { limit: true })`. Still open while it is that month and the shop is at its limit or has sends held
+(hub-marketing Q5).
+
 **Still open** — `notificationsService.registerStillOpen(kind, check)`: the kind's owner answers, for a batch of
 facts, which items still need the shop; the rest leave the Needs you list.
 

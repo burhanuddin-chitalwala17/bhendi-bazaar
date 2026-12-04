@@ -9,6 +9,8 @@ export const NOTIFICATION_KIND = {
   CONNECTION_NEEDS_YOU: "connection-needs-you",
   POST_HELD: "post-held",
   POST_DUE: "post-due",
+  /** WhatsApp held at the shop's monthly spending limit: once an IST month (whatsapp-sending D4, hub-marketing Q5). */
+  SPENDING_LIMIT: "spending-limit",
 } as const;
 export type NotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];
 

@@ -20,6 +20,7 @@ const KIND_ICON: Record<NotificationKind, IconName> = {
   [NOTIFICATION_KIND.CONNECTION_NEEDS_YOU]: "connect",
   [NOTIFICATION_KIND.POST_HELD]: "info",
   [NOTIFICATION_KIND.POST_DUE]: "photo",
+  [NOTIFICATION_KIND.SPENDING_LIMIT]: "rupee",
 };
 
 const when = new Intl.RelativeTimeFormat("en-IN", { numeric: "auto" });

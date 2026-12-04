@@ -140,11 +140,11 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "products, promotions' one price resolver (ADR-0018) and bidding's hold (whatsapp-catalogue D1, D4); computing any of them here would be a second price.",
   },
   "server/notifications/still-open.registry.ts": {
-    domains: ["channels", "inbox", "social"],
+    domains: ["campaigns", "channels", "inbox", "social"],
     why:
       "Every hub kind's \"does this still need the shop?\" lives in one place (notifications-core Q10), answered by the " +
       "domain that emits it: inbox for waiting chats, social for Status posts due, channels for connections needing " +
-      "reconnect. Each is one batched read on that domain's service; a new emitting domain adds one line here.",
+      "reconnect, campaigns for the spending limit (hub-marketing Q5). Each is one batched read on that domain's service; a new emitting domain adds one line here.",
   },
   "server/automations/comment-automation.service.ts": {
     domains: ["cart", "catalog", "channels", "inbox", "social"],

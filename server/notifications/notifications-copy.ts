@@ -34,6 +34,7 @@ export const NOTIFICATIONS_COPY = {
     connectionNeedsYou: (platform: string | null) => `${platform ?? "A connection"} needs reconnecting`,
     postHeld: "A post is held: check the price in its caption",
     postDue: "Your Status is ready to post",
+    spendingLimit: "WhatsApp messages are held: your monthly limit is reached",
   },
   /** A kind grouped once it piles up: "Messages waiting · 6". */
   group: {
@@ -42,6 +43,7 @@ export const NOTIFICATIONS_COPY = {
     connectionNeedsYou: "Connections need you",
     postHeld: "Posts held",
     postDue: "Status due",
+    spendingLimit: "Monthly limit reached",
     withCount: (label: string, n: number) => `${label} · ${n}`,
   },
   platform: { instagram: "Instagram", whatsapp: "WhatsApp", facebook: "Facebook" } as Record<string, string>,
@@ -54,6 +56,7 @@ export const NOTIFICATIONS_COPY = {
       connectionNeedsYou: (n: number) => `${n} ${plural(n, "connection needs", "connections need")} reconnecting`,
       postHeld: (n: number) => `${n} ${plural(n, "post is", "posts are")} held: check the price in the caption`,
       postDue: (n: number) => `${n} Status due`,
+      spendingLimit: (_n: number) => "WhatsApp messages are held: your monthly limit is reached",
     },
     button: "Open",
     footer: "You get this at 9 am when something is waiting. Turn it off in",

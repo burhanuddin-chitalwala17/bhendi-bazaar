@@ -271,6 +271,9 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
     feature: FEATURE.SOCIAL_SELLING,
     how: "Queued only by Send first offer behind a Social selling route, and by itself for the next morning (audience D5); each send it makes goes through the port.",
   },
+  "campaigns.limit-notice": {
+    core: "Tells the shop's members once a month that WhatsApp sends are held at its spending limit (hub-marketing Q5); queued by a send the port already admitted, and a shop must hear about money held whatever its plan.",
+  },
   "campaigns.wa-send": {
     core: "Takes a send the port already admitted (consent, how-often, spend) to Meta, as inbox.send finishes a reply already pressed; a shop's connection is checked at the call, and settling what Meta charged must happen whatever the plan.",
   },

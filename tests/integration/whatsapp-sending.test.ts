@@ -11,6 +11,7 @@ import { approveTemplate, dropTemplates } from "../helpers/whatsapp-templates";
 describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
   let port: typeof import("@server/campaigns/whatsapp-send.service").whatsAppSendService;
+  let limitNotice: typeof import("@server/campaigns/limit-notice.service").limitNoticeService;
   let settings: typeof import("@server/campaigns/messaging-settings.service").messagingSettingsService;
   let audience: typeof import("@server/audience/audience.service").audienceService;
   let C: typeof import("@server/campaigns/campaigns.types");
@@ -54,11 +55,14 @@ describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
     await prisma.marketingTouch.deleteMany({ where: { orgId } });
     await prisma.messagingSpend.deleteMany({ where: { orgId } });
     await prisma.messagingSettings.deleteMany({ where: { orgId } });
+    await prisma.notificationEvent.deleteMany({ where: { orgId, kind: "spending-limit" } });
+    await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'campaigns.limit-notice' AND data->'payload'->>'orgId' IN (${shop}, ${other})`;
   };
 
   beforeAll(async () => {
     ({ prisma } = await import("@server/shared/prisma"));
     ({ whatsAppSendService: port } = await import("@server/campaigns/whatsapp-send.service"));
+    ({ limitNoticeService: limitNotice } = await import("@server/campaigns/limit-notice.service"));
     ({ messagingSettingsService: settings } = await import("@server/campaigns/messaging-settings.service"));
     ({ audienceService: audience } = await import("@server/audience/audience.service"));
     C = await import("@server/campaigns/campaigns.types");
@@ -139,6 +143,46 @@ describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
     expect(await settings.limitSet(shop)).toBe(false);
     expect((await spend()).reservedPaise).toBe(0);
     expect(await prisma.marketingTouch.count({ where: { orgId: shop } })).toBe(0);
+  });
+
+  it("tells the shop once a month at the limit, however many sends hit it at once (D4, hub-marketing Q5)", async () => {
+    await settings.setLimit(shop, actor, 10_000);
+    const { month } = await spend();
+    await prisma.messagingSpend.create({ data: { orgId: shop, month, spentPaise: 10_000 - MARKETING() + 1 } });
+    const buyers = await Promise.all(Array.from({ length: 6 }, () => contact()));
+    const answers = await Promise.all(buyers.map((b) => send(b)));
+    expect(answers.every((a) => a.outcome === C.SEND_OUTCOME.HELD)).toBe(true);
+    expect(answers.filter((a) => a.outcome === C.SEND_OUTCOME.HELD && a.tellShop)).toHaveLength(1);
+    const jobs = await prisma.$queryRaw<Array<{ data: { payload: { orgId: string; month: string } } }>>`
+      SELECT data FROM pgboss.job WHERE data->>'type' = 'campaigns.limit-notice' AND data->'payload'->>'orgId' = ${shop}`;
+    expect(jobs.map((j) => j.data.payload)).toEqual([{ orgId: shop, month }]);
+    // The queued job, run by its registered handler twice (a retry): the hub keeps one event.
+    await import("@server/campaigns/campaigns.jobs");
+    const { resolveJob } = await import("@server/shared/jobs/jobs.registry");
+    const job = resolveJob(jobs[0].data);
+    await job.definition.handler({ payload: job.payload } as never);
+    await job.definition.handler({ payload: job.payload } as never);
+
+    const events = await prisma.notificationEvent.findMany({ where: { orgId: shop, kind: "spending-limit" }, include: { deliveries: true } });
+    expect(events.map((e) => e.eventKey)).toEqual([`spending-limit:${shop}:${month}`]);
+    const members = await prisma.orgMember.count({ where: { orgId: shop } });
+    expect(members).toBeGreaterThan(0);
+    expect(events[0].deliveries.map((d) => d.channel).sort()).toEqual([...Array(members).fill("badge"), ...Array(members).fill("email")].sort());
+    // A later send that month is held without a word.
+    expect(await send(await contact())).toMatchObject({ outcome: C.SEND_OUTCOME.HELD, tellShop: false });
+    expect(await prisma.notificationEvent.count({ where: { orgId: shop, kind: "spending-limit" } })).toBe(1);
+
+    // Needs you shows it while at the limit this month, even with every hold withdrawn (it went by email); raised and sent, it closes.
+    const facts = events[0].facts as Record<string, string>;
+    expect(await limitNotice.stillAtLimit([facts, { ...facts, month: "2000-01" }])).toEqual([true, false]);
+    const held = await prisma.whatsAppSend.findMany({ where: { orgId: shop, state: "HELD" }, select: { id: true } });
+    for (const h of held.slice(1)) await port.withdrawHeld(shop, h.id);
+    await port.withdrawHeld(shop, held[0].id);
+    expect(await limitNotice.stillAtLimit([facts])).toEqual([true]);
+    await prisma.whatsAppSend.updateMany({ where: { id: held[0].id }, data: { state: "HELD", reason: "LIMIT" } });
+    await settings.setLimit(shop, actor, null);
+    await port.sendHeld(shop, actor);
+    expect(await limitNotice.stillAtLimit([facts])).toEqual([false]);
   });
 
   it("holds a send that would cross the limit, tells the shop once, and Send held after a raise queues it (spec A3)", async () => {

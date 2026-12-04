@@ -24,6 +24,9 @@ consent (audience, asked through `audienceService.may` inside the send's transac
   only by a queued marketing send or an admitted marketing email (hub-marketing D2), so no race passes the rule.
 - **Spend is reserved by one conditional statement** (`messaging-spend.repository.ts`): two senders at the limit
   cannot both pass. All amounts are integer paise; rates are whole paise, rounded up (`rates.ts`).
+- **The shop is told once a month at the limit by the port** (hub-marketing Q5): the claim on `limitNoticeAt`
+  enqueues `campaigns.limit-notice` in the send's transaction; `limit-notice.service.ts` emits the hub's
+  `spending-limit` and answers its still-open check.
 - **A held send keeps its row** and is released only by Send held, oldest first, re-running every check.
 - **Every settings change is audited in its own transaction** (D7).
 - **A queued row is sent by `campaigns.wa-send`, enqueued in the transaction that queued it** (D2). The row's state is the
@@ -57,7 +60,7 @@ consent (audience, asked through `audienceService.may` inside the send's transac
 | `whatsapp-send.service.ts` | `deliverByWhatsApp`, `whatsAppCounts`, `sendHeld`, `withdrawHeld`, `spendThisMonth` |
 | `marketing-email.service.ts` | `admit`: a marketing email's consent and its touch under the same how-often rule (hub-marketing D2) |
 | `whatsapp-delivery.service.ts`, `wa-send.job.ts` | The send job's step for one row, Meta's statuses matched by our row id, and settlement (D2) |
-| `campaigns.jobs.ts` | The worker's registrations: the send job, the campaign run, `campaigns.submit-starters`, the `message-status` and `template-status` sinks |
+| `campaigns.jobs.ts` | The worker's registrations: the send job, the limit notice, the campaign run, `campaigns.submit-starters`, the `message-status` and `template-status` sinks |
 | `templates.ts` | What a template may be (Q5), Meta's shape with named blanks (Q22), Meta's words in ours, and the starter set: pure |
 | `whatsapp-template.service.ts` | `list`, `create`, `archive`, `reconcile` (starters and the daily look), `statuses`, `approvedFor` |
 | `whatsapp-template.repository.ts` | The one writer of `WhatsAppTemplate` |

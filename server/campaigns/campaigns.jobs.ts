@@ -5,6 +5,8 @@ import { FACT_KIND } from "@server/shared/social-events/facts";
 import { registerSink } from "@server/shared/social-events/sinks";
 import { campaignRunSpec } from "./campaign-run.job";
 import { campaignRunService } from "./campaign-run.service";
+import { limitNoticeSpec } from "./limit-notice.job";
+import { limitNoticeService } from "./limit-notice.service";
 import { waSendSpec } from "./wa-send.job";
 import { whatsAppDelivery } from "./whatsapp-delivery.service";
 import { whatsAppTemplateService } from "./whatsapp-template.service";
@@ -16,6 +18,14 @@ export const waSendJob = registerJob({
   ...waSendSpec,
   handler: async ({ payload }) => {
     await whatsAppDelivery.run(payload.orgId, payload.sendId);
+  },
+});
+
+/** The month's one limit notice to the shop (hub-marketing Q5); retried, and the hub's event key keeps it once. */
+export const limitNoticeJob = registerJob({
+  ...limitNoticeSpec,
+  handler: async ({ payload }) => {
+    await limitNoticeService.tell(payload.orgId, payload.month);
   },
 });
 

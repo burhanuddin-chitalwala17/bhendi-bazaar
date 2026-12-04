@@ -30,6 +30,7 @@ export const DELIVERY_POLICY: Record<NotificationKind, readonly DeliveryStep[]> 
   [NOTIFICATION_KIND.POST_FAILED]: [badge, digest],
   [NOTIFICATION_KIND.CONNECTION_NEEDS_YOU]: [badge, digest],
   [NOTIFICATION_KIND.POST_HELD]: [badge, digest],
+  [NOTIFICATION_KIND.SPENDING_LIMIT]: [badge, digest],
 };
 
 /** A parcel notice is one email at once to the one address it names, as before the hub (D6). */

@@ -45,6 +45,12 @@ export const KIND_VIEW: Record<NotificationKind, KindView> = {
     href: (orgId) => ROUTES.org.home(orgId),
     listHref: (orgId) => ROUTES.org.home(orgId),
   },
+  [NOTIFICATION_KIND.SPENDING_LIMIT]: {
+    copy: "spendingLimit",
+    title: () => C.spendingLimit,
+    href: (orgId) => ROUTES.org.messaging(orgId, { limit: true }),
+    listHref: (orgId) => ROUTES.org.messaging(orgId, { limit: true }),
+  },
   [NOTIFICATION_KIND.POST_DUE]: {
     copy: "postDue",
     title: () => C.postDue,

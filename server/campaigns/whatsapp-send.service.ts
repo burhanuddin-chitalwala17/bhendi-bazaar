@@ -35,6 +35,7 @@ import { istMonth, istWindowStarts, SKIP_FOR_MAY, withinHowOften } from "./messa
 import { messagingSettingsService } from "./messaging-settings.service";
 import { messagingSpendRepository } from "./messaging-spend.repository";
 import { estimatePaise } from "./rates";
+import { limitNoticeSpec } from "./limit-notice.job";
 import { waSendSpec } from "./wa-send.job";
 import { whatsAppTemplateService } from "./whatsapp-template.service";
 import { whatsAppSendRepository, type Admitted, type WhatsAppSendRow } from "./whatsapp-send.repository";
@@ -100,7 +101,11 @@ async function admit(
   const month = istMonth(now);
   const cost = estimatePaise(template.category);
   if (!(await messagingSpendRepository.reserve(tx, send.orgId, month, cost, settings.limitPaise))) {
-    return held(HELD_REASON.LIMIT, language, await messagingSpendRepository.claimLimitNotice(tx, send.orgId, month));
+    const tellShop = await messagingSpendRepository.claimLimitNotice(tx, send.orgId, month);
+    // The claim and the notice's job commit together, whichever sender hit the limit (hub-marketing Q5). The hub is
+    // told from the job: its emit reads members on a second connection, which a burst at the limit would starve.
+    if (tellShop) await enqueue(tx, limitNoticeSpec, { orgId: send.orgId, month });
+    return held(HELD_REASON.LIMIT, language, tellShop);
   }
 
   if (marketing) {

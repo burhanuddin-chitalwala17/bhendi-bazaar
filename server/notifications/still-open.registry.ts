@@ -1,3 +1,4 @@
+import { limitNoticeService } from "@server/campaigns/limit-notice.service";
 import { connectionHealth } from "@server/channels/connection-health.service";
 import { inboxWaiting } from "@server/inbox/inbox-waiting.service";
 import { postReleaseService } from "@server/social/post-release.service";
@@ -16,6 +17,7 @@ const CHECKS: Partial<Record<NotificationKind, StillOpen>> = {
   [NOTIFICATION_KIND.POST_DUE]: (facts) => statusHandoffService.stillDue(facts),
   [NOTIFICATION_KIND.CONNECTION_NEEDS_YOU]: (facts) => connectionHealth.stillNeedsYou(facts),
   [NOTIFICATION_KIND.POST_HELD]: (facts) => postReleaseService.stillHeld(facts),
+  [NOTIFICATION_KIND.SPENDING_LIMIT]: (facts) => limitNoticeService.stillAtLimit(facts),
 };
 
 let registered = false;

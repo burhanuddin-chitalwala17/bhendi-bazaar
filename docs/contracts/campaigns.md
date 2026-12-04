@@ -17,7 +17,8 @@ optional `productIds`: our product ids, at most 30, for a template with a produc
 **`DeliverAnswer`**: `{ outcome: SENT_QUEUED, sendId, estimatePaise }`, `{ outcome: SKIPPED, sendId, reason }` with
 `reason` one of `SKIP_REASON` (NOT_OPTED_IN, STOPPED, NO_CHANNEL, HOW_OFTEN, NO_TEMPLATE, FELL_TO_EMAIL, ALREADY_OFFERED, NO_PRODUCTS), or `{ outcome: HELD, sendId, reason,
 tellShop }` with `reason` one of `HELD_REASON` (LIMIT, LIMIT_NOT_SET); `tellShop` is true on the month's first hold at
-the limit. A repeated `idempotencyKey` for the shop answers the first call's outcome. A UTILITY send skips the
+the limit. The port has already told the shop (the `campaigns.limit-notice` job,
+enqueued with the claim, emits the hub's `spending-limit`; hub-marketing Q5): a caller need do nothing with it, and the field stays for callers that count. A repeated `idempotencyKey` for the shop answers the first call's outcome. A UTILITY send skips the
 how-often rule only. A FIRST_OFFER send (audience Q33) asks no consent: after the template and how-often it takes the
 contact's once-ever `claimFirstOffer` in the transaction (a release from Send held asks `holdsFirstOffer`), skipped
 `ALREADY_OFFERED`, or `STOPPED` for a stopped contact, when it cannot; otherwise it is marketing (touch, spend). The send goes in the shop's approved, unarchived template of that `name`: the buyer's language,
