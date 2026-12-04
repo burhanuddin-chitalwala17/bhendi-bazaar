@@ -1,7 +1,7 @@
 import { contactListService } from "@server/audience/contact-list.service";
 import type { ContactListDTO } from "@server/audience/contact-list.types";
 import { campaignService } from "@server/campaigns/campaign.service";
-import type { CampaignDTO, CampaignReportDTO } from "@server/campaigns/campaign.types";
+import type { CampaignDTO, CampaignProductDTO, CampaignReportDTO } from "@server/campaigns/campaign.types";
 import { TEMPLATE_STATUS, type TemplateDTO } from "@server/campaigns/campaigns.types";
 import { whatsAppTemplateService } from "@server/campaigns/whatsapp-template.service";
 import { adminOrgService } from "@server/catalog/org.service";
@@ -11,6 +11,8 @@ export interface CampaignEditorData {
   campaign: CampaignDTO | null;
   templates: TemplateDTO[];
   lists: ContactListDTO[];
+  /** What the Products section offers: the newest in the shop's WhatsApp catalogue (whatsapp-campaigns Q23). */
+  products: CampaignProductDTO[];
 }
 
 export interface CampaignReportData {
@@ -38,12 +40,13 @@ export const campaignsDAL = {
   /** The editor's choices: approved messages and the shop's lists; `undefined` when the campaign is not the shop's. */
   async editor(orgId: string, id?: string): Promise<CampaignEditorData | null | undefined> {
     try {
-      const [campaign, templates, lists] = await Promise.all([
-        id ? campaignService.get(orgId, id) : Promise.resolve(null),
+      const campaign = id ? await campaignService.get(orgId, id) : null;
+      const [templates, lists, products] = await Promise.all([
         whatsAppTemplateService.list(orgId),
         contactListService.lists(orgId),
+        campaignService.productChoices(orgId, campaign?.productIds ?? []),
       ]);
-      return { campaign, templates: templates.filter((t) => t.status === TEMPLATE_STATUS.APPROVED && !t.archived), lists };
+      return { campaign, templates: templates.filter((t) => t.status === TEMPLATE_STATUS.APPROVED && !t.archived), lists, products };
     } catch (error) {
       if (error instanceof NotFoundError) return undefined;
       return failed("editor", error);

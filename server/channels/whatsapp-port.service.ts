@@ -8,6 +8,7 @@ import { MetaError } from "./providers/meta/errors";
 import { whatsappMessages, type TemplateMessage } from "./providers/meta/whatsapp-messages";
 import { whatsappTemplatesApi, type MetaTemplate, type TemplateDefinition } from "./providers/meta/whatsapp-templates";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
+import { CATALOGUE_STATE, catalogueRepository } from "./whatsapp-catalogue/catalogue.repository";
 
 /**
  * `WhatsAppPort.sendTemplate` (whatsapp-sending D1, D2): a template from the shop's connected number,
@@ -107,8 +108,28 @@ const NOT_FAKED: WhatsAppPort = { sendTemplate: notFaked, createTemplate: notFak
 /** The port campaigns sends through; a test swaps in one over a fake Graph client. */
 const port = () => (current ??= createWhatsAppPort());
 
+/** A multi-product message carries at most this many (Meta's MPM limit). */
+const MAX_MESSAGE_PRODUCTS = 30;
+
+/**
+ * The shop's products a message can show now, as retailer ids, in the order asked (whatsapp-sending Q32): only a
+ * connected number's live catalogue counts. `productIds` null lists the newest, for a picker. A read; never Meta.
+ */
+async function onWhatsApp(orgId: string, productIds: readonly string[] | null, take = MAX_MESSAGE_PRODUCTS): Promise<Array<{ productId: string; retailerId: string }>> {
+  if (productIds?.length === 0) return [];
+  const connection = await channelConnectionRepository.find(orgId, SOCIAL_PLATFORM.WHATSAPP);
+  if (!connection || connection.state !== CONNECTION_STATE.CONNECTED) return [];
+  const catalogue = await catalogueRepository.catalogueOf(connection.id);
+  if (!catalogue || catalogue.state !== CATALOGUE_STATE.LIVE) return [];
+  const items = await catalogueRepository.onWhatsApp(connection.id, productIds, productIds ? productIds.length : take);
+  if (!productIds) return items;
+  const byId = new Map(items.map((i) => [i.productId, i]));
+  return productIds.flatMap((id) => byId.get(id) ?? []).slice(0, MAX_MESSAGE_PRODUCTS);
+}
+
 export const whatsAppPort = {
   sendTemplate: (orgId: string, message: TemplateSend) => port().sendTemplate(orgId, message),
+  onWhatsApp,
   createTemplate: (orgId: string, template: TemplateDefinition) => port().createTemplate(orgId, template),
   listTemplates: (orgId: string) => port().listTemplates(orgId),
   deleteTemplate: (orgId: string, metaId: string, name: string) => port().deleteTemplate(orgId, metaId, name),

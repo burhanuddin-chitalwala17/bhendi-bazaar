@@ -61,7 +61,7 @@ export async function CampaignEditorPage({ orgId: rawOrgId, campaignId, help }: 
   return (
     <div className="space-y-4">
       {header}
-      <CampaignEditor orgId={orgId} campaign={data.campaign} templates={data.templates} lists={data.lists} />
+      <CampaignEditor orgId={orgId} campaign={data.campaign} templates={data.templates} lists={data.lists} products={data.products} />
     </div>
   );
 }

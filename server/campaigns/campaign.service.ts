@@ -1,4 +1,5 @@
 import { productService } from "@server/catalog/product.service";
+import { whatsAppPort } from "@server/channels/whatsapp-port.service";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
@@ -17,6 +18,7 @@ import {
   type CampaignDraftInput,
   type CampaignReportDTO,
   type CampaignDTO,
+  type CampaignProductDTO,
   type CampaignReviewDTO,
   type CampaignState,
 } from "./campaign.types";
@@ -63,7 +65,24 @@ async function found(orgId: string, id: string): Promise<CampaignRow> {
 }
 
 /** A shop's campaigns (social-selling/whatsapp-campaigns R1–R3, R7, D1–D3). Every member sees every one (R7). */
+/** How many catalogue products the editor offers, newest first (Q23); search is parked. */
+const PRODUCT_CHOICES = 100;
+
 export const campaignService = {
+  /**
+   * The products a campaign can show: the newest in the shop's WhatsApp catalogue, named, and any the draft already
+   * picked, those no longer there marked so the shop can take them off (whatsapp-campaigns Q23).
+   */
+  async productChoices(orgId: string, picked: readonly string[] = []): Promise<CampaignProductDTO[]> {
+    const [newest, pickedThere] = await Promise.all([whatsAppPort.onWhatsApp(orgId, null, PRODUCT_CHOICES), whatsAppPort.onWhatsApp(orgId, picked)]);
+    const there = new Set([...newest, ...pickedThere].map((i) => i.productId));
+    const ids = [...new Set([...picked, ...newest.map((i) => i.productId)])];
+    const products = await productService.forMessage(orgId, ids);
+    return products
+      .filter((p) => there.has(p.id) ? !p.archived : picked.includes(p.id))
+      .map((p) => ({ id: p.id, name: p.name, onWhatsApp: there.has(p.id) && !p.archived }));
+  },
+
   async list(orgId: string): Promise<CampaignDTO[]> {
     return (await campaignRepository.list(orgId)).map(dto);
   },

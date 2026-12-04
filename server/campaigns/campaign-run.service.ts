@@ -19,7 +19,7 @@ import {
   type DeliverAnswer,
   type TemplateLanguage,
 } from "./campaigns.types";
-import { blanksOf } from "./templates";
+import { blanksOf, hasProducts } from "./templates";
 import { whatsAppSendService } from "./whatsapp-send.service";
 import { whatsAppTemplateRepository } from "./whatsapp-template.repository";
 
@@ -33,6 +33,8 @@ type Message = {
   language: TemplateLanguage;
   shared: Record<string, string>;
   wantsName: boolean;
+  /** The campaign's products, for a template whose button opens them (Q23); the port leaves out any gone since. */
+  productIds: string[];
 };
 
 /** The template and the values every recipient shares; only the customer's name differs per person. */
@@ -58,6 +60,7 @@ async function messageOf(campaign: CampaignRow): Promise<Message | null> {
     language: template.language as TemplateLanguage,
     shared,
     wantsName: blanks.includes(TEMPLATE_BLANK.CUSTOMER_NAME),
+    productIds: hasProducts(template.content as { buttons?: unknown }) ? campaign.productIds : [],
   };
 }
 
@@ -110,6 +113,7 @@ async function deliver(
         purpose: SEND_PURPOSE.MARKETING,
         sourceRef: `campaign:${id}`,
         idempotencyKey: keyOf(id, contactId),
+        ...(message.productIds.length > 0 ? { productIds: message.productIds } : {}),
       });
       await campaignRepository.answer(id, contactId, recipientOf(answer));
     } catch (error) {

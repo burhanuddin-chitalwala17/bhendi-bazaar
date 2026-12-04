@@ -72,6 +72,8 @@ export const SKIP_REASON = {
   FELL_TO_EMAIL: "FELL_TO_EMAIL",
   /** A first offer to someone who already had theirs, or has answered the shop on WhatsApp (audience Q33). */
   ALREADY_OFFERED: "ALREADY_OFFERED",
+  /** None of the message's products is in the shop's WhatsApp catalogue now (whatsapp-sending Q32). */
+  NO_PRODUCTS: "NO_PRODUCTS",
 } as const;
 export type SkipReason = (typeof SKIP_REASON)[keyof typeof SKIP_REASON];
 export const isSkipReason = (v: string | null): v is SkipReason => Object.values(SKIP_REASON).some((r) => r === v);
@@ -99,6 +101,8 @@ export const WA_FAIL_REASON = {
   NOT_CONNECTED: "NOT_CONNECTED",
   /** Meta refused it for any other reason. */
   REFUSED: "REFUSED",
+  /** Every product it named left the shop's WhatsApp catalogue before it went; Meta was never asked (Q32). */
+  NO_PRODUCTS: "NO_PRODUCTS",
 } as const;
 export type WaFailReason = (typeof WA_FAIL_REASON)[keyof typeof WA_FAIL_REASON];
 
@@ -151,10 +155,18 @@ export const STARTER_KEY = {
   ABANDONED_CART: "abandoned_cart",
   AUCTION: "auction",
   FIRST_OFFER: "first_offer",
+  /** A multi-product message: its one button opens the products the send names (whatsapp-sending Q32). */
+  PRODUCTS: "products",
 } as const;
 export type StarterKey = (typeof STARTER_KEY)[keyof typeof STARTER_KEY];
 
-export type TemplateButton = { kind: "QUICK_REPLY"; text: string } | { kind: "URL"; text: string; url: string };
+/** A button a shop may put on its own template (Q5). */
+export type OwnTemplateButton = { kind: "QUICK_REPLY"; text: string } | { kind: "URL"; text: string; url: string };
+/** PRODUCTS is Meta's multi-product button, on our `bb_products` starter only (Q32). */
+export type TemplateButton = OwnTemplateButton | { kind: "PRODUCTS"; text: string };
+
+/** A multi-product message carries at most this many (Meta's MPM limit, whatsapp-campaigns Q1). */
+export const MAX_MESSAGE_PRODUCTS = 30;
 
 /** A template in our words. Blanks are written `{{CUSTOMER_NAME}}` in the body. */
 export interface TemplateContent {
@@ -201,7 +213,7 @@ export interface NewTemplateInput {
   category: MessageCategory;
   header: string | null;
   body: string;
-  buttons: TemplateButton[];
+  buttons: OwnTemplateButton[];
 }
 
 /** A channel a marketing touch went out on; the how-often rule counts both (parent Q40). */
@@ -225,6 +237,11 @@ export interface DeliverByWhatsAppInput {
   idempotencyKey: string;
   /** Payloads for the template's quick-reply buttons, in order; each comes back on the tap (audience Q33). */
   quickReplies?: string[];
+  /**
+   * Our product ids for a template with a products button, at most 30, in order (Q32). Those not in the shop's
+   * WhatsApp catalogue when it goes are left out; none left is skipped `NO_PRODUCTS`.
+   */
+  productIds?: string[];
 }
 
 export type DeliverAnswer =

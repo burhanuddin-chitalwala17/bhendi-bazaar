@@ -1,5 +1,13 @@
 import type { MessageCategory } from "./campaigns.types";
 
+/** A product a campaign can show: in the shop's WhatsApp catalogue now (whatsapp-campaigns Q23). */
+export interface CampaignProductDTO {
+  id: string;
+  name: string;
+  /** False for one the draft holds that has left the catalogue: shown so the shop can take it off. */
+  onWhatsApp: boolean;
+}
+
 /** A campaign's life (whatsapp-campaigns D1, Q13). Editable in DRAFT and SCHEDULED; an edit returns it to DRAFT. */
 export const CAMPAIGN_STATE = {
   DRAFT: "DRAFT",
@@ -52,7 +60,7 @@ export const RECIPIENT_FAIL_REASON = {
 export const LATE_AFTER_MS = 6 * 3_600_000;
 
 /** A multi-product message carries at most this many (R1, Q1). */
-export const MAX_CAMPAIGN_PRODUCTS = 30;
+export { MAX_MESSAGE_PRODUCTS as MAX_CAMPAIGN_PRODUCTS } from "./campaigns.types";
 /** One snapshot statement's ceiling (D3). */
 export const MAX_RECIPIENTS = 100_000;
 
@@ -140,6 +148,9 @@ export const CAMPAIGN_COPY = {
   pickList: "Pick who gets it.",
   tooManyProducts: "Add at most 30 products.",
   productNotFound: "That product isn't in your shop.",
+  productsNeeded: "Add at least one product from your WhatsApp catalogue.",
+  productsNotOnWhatsApp: "Some products aren't in your WhatsApp catalogue now. Remove them to send.",
+  noProductsButton: "This message can't show products. Pick one that can, or remove the products.",
   pastTime: "Pick a time that hasn't passed.",
   noTime: "Pick when it goes.",
   notConnected: "Connect WhatsApp to send campaigns.",

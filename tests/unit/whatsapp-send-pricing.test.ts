@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { templateBody } from "@server/channels/providers/meta/whatsapp-messages";
 import { actualPaise, namedValues } from "@server/campaigns/whatsapp-delivery.service";
 import { WHATSAPP_RATES } from "@server/campaigns/rates";
+import { STARTER_KEY } from "@server/campaigns/campaigns.types";
+import { hasProducts, metaDefinition, PRODUCT_SECTION_TITLE, starterTemplates } from "@server/campaigns/templates";
 
 const RATE = WHATSAPP_RATES.paisePerMessage;
 
@@ -43,5 +45,36 @@ describe("a template message's body (whatsapp-sending D2)", () => {
       { type: "button", sub_type: "quick_reply", index: "0", parameters: [{ type: "payload", payload: "FO_YES:c1" }] },
       { type: "button", sub_type: "quick_reply", index: "1", parameters: [{ type: "payload", payload: "FO_STOP:c1" }] },
     ]);
+  });
+  it("opens its products from the MPM button: one titled section of retailer ids, the first as thumbnail (whatsapp-sending Q32)", () => {
+    const body = templateBody({ to: { phone: "91980" }, name: "bb_products", language: "en", values: [], products: { title: "Picked for you", retailerIds: ["r1", "r2"] }, callbackRef: "r" });
+    expect((body.template as { components: unknown[] }).components).toEqual([
+      {
+        type: "button",
+        sub_type: "mpm",
+        index: "0",
+        parameters: [
+          {
+            type: "action",
+            action: { thumbnail_product_retailer_id: "r1", sections: [{ title: "Picked for you", product_items: [{ product_retailer_id: "r1" }, { product_retailer_id: "r2" }] }] },
+          },
+        ],
+      },
+    ]);
+  });
+});
+
+describe("the products starter (whatsapp-sending Q32)", () => {
+  it("goes to Meta as a marketing template with the text heading and one MPM button Meta requires", () => {
+    const products = starterTemplates("2026-12-04").filter((t) => t.key === STARTER_KEY.PRODUCTS);
+    expect(products.map((t) => t.language)).toEqual(["EN", "HI"]);
+    for (const t of products) {
+      expect(hasProducts(t.content)).toBe(true);
+      const def = metaDefinition(t);
+      expect(def.category).toBe("MARKETING");
+      expect(def.components[0]).toMatchObject({ type: "HEADER", format: "TEXT" });
+      expect(def.components.at(-1)).toEqual({ type: "BUTTONS", buttons: [{ type: "MPM", text: t.content.buttons[0].text }] });
+    }
+    expect(Object.values(PRODUCT_SECTION_TITLE).every((title) => title.length <= 24)).toBe(true);
   });
 });

@@ -85,8 +85,20 @@ export function footerFor(category: MessageCategory, language: TemplateLanguage)
 
 function metaButton(button: TemplateButton): Record<string, unknown> {
   const text = button.text;
-  return button.kind === "URL" ? { type: "URL", text, url: button.url } : { type: "QUICK_REPLY", text };
+  if (button.kind === "URL") return { type: "URL", text, url: button.url };
+  return button.kind === "PRODUCTS" ? { type: "MPM", text } : { type: "QUICK_REPLY", text };
 }
+
+/** Whether a template's button opens products, so a send must name some and a chat cannot send it (Q32). */
+export function hasProducts(content: { buttons?: unknown }): boolean {
+  return Array.isArray(content.buttons) && content.buttons.some((b) => (b as { kind?: unknown })?.kind === "PRODUCTS");
+}
+
+/** The one section's title in a multi-product message: Meta requires one, at most 24 characters (Q32). */
+export const PRODUCT_SECTION_TITLE: Record<TemplateLanguage, string> = {
+  [TEMPLATE_LANGUAGE.EN]: "Picked for you",
+  [TEMPLATE_LANGUAGE.HI]: "आपके लिए चुने गए",
+};
 
 /** Our template as Meta's `message_templates` takes it, with named parameters (Q22). */
 export function metaDefinition(t: { name: string; language: TemplateLanguage; category: MessageCategory; content: TemplateContent }): TemplateDefinition {
@@ -145,6 +157,8 @@ export const HINDI_REVIEWED_ON: string | null = null;
 interface Starter {
   key: StarterKey;
   category: MessageCategory;
+  /** Meta requires a text heading on a multi-product template (Q32). */
+  header?: Record<TemplateLanguage, string>;
   body: Record<TemplateLanguage, string>;
   buttons?: Record<TemplateLanguage, TemplateButton[]>;
 }
@@ -218,6 +232,19 @@ const STARTERS: readonly Starter[] = [
       ],
     },
   },
+  {
+    key: STARTER_KEY.PRODUCTS,
+    category: M,
+    header: { EN: "New in for you", HI: "आपके लिए नया" },
+    body: {
+      EN: "Hi {{CUSTOMER_NAME}}! Here is what's new at {{SHOP_NAME}}. Tap below to see each one and its price.",
+      HI: "नमस्ते {{CUSTOMER_NAME}}! {{SHOP_NAME}} में यह नया आया है। हर आइटम और उसकी क़ीमत देखने के लिए नीचे टैप करें।",
+    },
+    buttons: {
+      EN: [{ kind: "PRODUCTS", text: "View items" }],
+      HI: [{ kind: "PRODUCTS", text: "आइटम देखें" }],
+    },
+  },
 ];
 
 export interface StarterTemplate {
@@ -237,7 +264,7 @@ export function starterTemplates(hindiReviewedOn: string | null = HINDI_REVIEWED
       name: starterName(s.key),
       language,
       category: s.category,
-      content: { header: null, body: s.body[language], footer: footerFor(s.category, language), buttons: s.buttons?.[language] ?? [] },
+      content: { header: s.header?.[language] ?? null, body: s.body[language], footer: footerFor(s.category, language), buttons: s.buttons?.[language] ?? [] },
     })),
   );
 }

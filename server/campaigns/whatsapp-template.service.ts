@@ -33,6 +33,7 @@ import {
   metaDefinition,
   metaNameOf,
   refusalOf,
+  hasProducts,
   starterTemplates,
   statusFromMeta,
 } from "./templates";
@@ -260,7 +261,8 @@ export const whatsAppTemplateService = {
     const known: Partial<Record<string, string>> = { [TEMPLATE_BLANK.SHOP_NAME]: fill.shopName };
     if (fill.customerName?.trim()) known[TEMPLATE_BLANK.CUSTOMER_NAME] = fill.customerName.trim();
     return (await this.list(orgId)).flatMap((t) => {
-      if (t.archived || t.status !== TEMPLATE_STATUS.APPROVED) return [];
+      // A products template needs products a chat cannot name (Q32).
+      if (t.archived || t.status !== TEMPLATE_STATUS.APPROVED || hasProducts(t.content)) return [];
       const blanks = blanksOf(t.content.body);
       if (blanks.some((b) => known[b] === undefined)) return [];
       const values = Object.fromEntries(blanks.map((b) => [b.toLowerCase(), known[b]!]));

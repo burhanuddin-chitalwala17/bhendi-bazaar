@@ -16,6 +16,7 @@ const SELECT = {
   state: true,
   reason: true,
   estimatePaise: true,
+  productIds: true,
 } as const;
 
 /** What the send job needs of a row it claimed. */
@@ -104,6 +105,7 @@ export const whatsAppSendRepository = {
       sourceRef: string;
       idempotencyKey: string;
       quickReplies: string[];
+      productIds: string[];
     } & Admitted,
   ): Promise<WhatsAppSendRow> {
     return tx.whatsAppSend.create({ data: send, select: SELECT });

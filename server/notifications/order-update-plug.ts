@@ -32,6 +32,8 @@ const SKIPPED: Record<SkipReason, MarketingSkip> = {
   [SKIP_REASON.HOW_OFTEN]: MARKETING_SKIP.OVER_LIMIT,
   // Only a first offer is skipped so (audience Q33); kept so the table stays total.
   [SKIP_REASON.ALREADY_OFFERED]: MARKETING_SKIP.NOT_OPTED_IN,
+  // Only a send naming products is skipped so (whatsapp-sending Q32); kept so the table stays total.
+  [SKIP_REASON.NO_PRODUCTS]: MARKETING_SKIP.NO_CHANNEL,
 };
 
 /** The order code and shop name the starter's blanks take (Q8): a parcel notice holds both; confirmed reads them. */

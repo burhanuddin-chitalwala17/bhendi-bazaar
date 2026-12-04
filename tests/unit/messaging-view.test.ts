@@ -91,6 +91,12 @@ describe("templates (ux.md Templates state matrix)", () => {
     expect(newTemplateSchema.safeParse(draft).success).toBe(true);
   });
 
+  it("drops the products starter's button from a copy: a shop's own template carries none (whatsapp-sending Q32)", () => {
+    const draft = draftFrom(template({ name: "bb_products", content: { header: "New in", body: "Hi {{CUSTOMER_NAME}}!", footer: null, buttons: [{ kind: "PRODUCTS", text: "View items" }] } }));
+    expect(draft.buttons).toEqual([]);
+    expect(newTemplateSchema.safeParse(draft).success).toBe(true);
+  });
+
   it("refuses a blank at the very start, as the server does (editor refused)", () => {
     const result = newTemplateSchema.safeParse({ ...draftFrom(null), title: "x", body: "{{PRODUCT}} is here" });
     expect(result.error?.issues[0].message).toBe("WhatsApp doesn't allow a blank at the start or end");

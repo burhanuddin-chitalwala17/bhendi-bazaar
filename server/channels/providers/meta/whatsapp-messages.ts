@@ -19,6 +19,11 @@ export interface TemplateMessage {
   values: ReadonlyArray<{ name: string; text: string }>;
   /** Payloads for the template's quick-reply buttons, by index: a tap carries its payload back. */
   quickReplies?: ReadonlyArray<string>;
+  /**
+   * The products a multi-product (MPM) button opens: one section, its title, catalogue retailer ids (whatsapp-sending
+   * Q32). The MPM button is the template's first; the first product is its thumbnail.
+   */
+  products?: { title: string; retailerIds: ReadonlyArray<string> };
   /** Our row id: Meta echoes it on every status (ADR-0090). */
   callbackRef: string;
 }
@@ -33,6 +38,23 @@ export function templateBody(message: TemplateMessage): Record<string, unknown> 
   (message.quickReplies ?? []).forEach((payload, index) =>
     components.push({ type: "button", sub_type: "quick_reply", index: String(index), parameters: [{ type: "payload", payload }] }),
   );
+  if (message.products && message.products.retailerIds.length > 0) {
+    const ids = message.products.retailerIds;
+    components.push({
+      type: "button",
+      sub_type: "mpm",
+      index: "0",
+      parameters: [
+        {
+          type: "action",
+          action: {
+            thumbnail_product_retailer_id: ids[0],
+            sections: [{ title: message.products.title, product_items: ids.map((id) => ({ product_retailer_id: id })) }],
+          },
+        },
+      ],
+    });
+  }
   return {
     messaging_product: "whatsapp",
     recipient_type: "individual",

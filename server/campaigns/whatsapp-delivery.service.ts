@@ -7,10 +7,10 @@ import { whatsAppPort } from "@server/channels/whatsapp-port.service";
 import { enqueue } from "@server/shared/jobs";
 import { prisma } from "@server/shared/prisma";
 import { MESSAGE_STATUS, PRICING_CATEGORY, type FactOf, type PricingCategory } from "@server/shared/social-events/facts";
-import { MESSAGE_CATEGORY, WA_FAIL_REASON, type TemplateLanguage, WA_SEND_STATE, type WaFailReason, type WaSendState } from "./campaigns.types";
+import { MESSAGE_CATEGORY, TEMPLATE_LANGUAGE, WA_FAIL_REASON, type TemplateLanguage, WA_SEND_STATE, type WaFailReason, type WaSendState } from "./campaigns.types";
 import { messagingSpendRepository } from "./messaging-spend.repository";
 import { WHATSAPP_RATES } from "./rates";
-import { LANGUAGE_CODE } from "./templates";
+import { LANGUAGE_CODE, PRODUCT_SECTION_TITLE } from "./templates";
 import { waSendSpec } from "./wa-send.job";
 import { whatsAppSendRepository, type WhatsAppSendJobRow } from "./whatsapp-send.repository";
 
@@ -98,12 +98,18 @@ async function send(row: WhatsAppSendJobRow, now: Date): Promise<void> {
   const to = address?.phoneE164 ? { phone: address.phoneE164.replace(/^\+/, "") } : address?.bsuid ? { bsuid: address.bsuid } : null;
   if (!to) return failClaimed(row.id, WA_FAIL_REASON.NO_NUMBER, now);
 
+  const language: TemplateLanguage = row.language === TEMPLATE_LANGUAGE.HI ? TEMPLATE_LANGUAGE.HI : TEMPLATE_LANGUAGE.EN;
+  // Named as they are in the catalogue now; one gone since admission is left out, all gone is never sent (Q32).
+  const items = row.productIds.length > 0 ? await whatsAppPort.onWhatsApp(row.orgId, row.productIds) : [];
+  if (row.productIds.length > 0 && items.length === 0) return failClaimed(row.id, WA_FAIL_REASON.NO_PRODUCTS, now);
+
   const outcome = await whatsAppPort.sendTemplate(row.orgId, {
     to,
     name: row.templateName,
-    language: LANGUAGE_CODE[row.language as TemplateLanguage] ?? "en",
+    language: LANGUAGE_CODE[language],
     values: namedValues(row.values),
     quickReplies: row.quickReplies,
+    ...(items.length > 0 ? { products: { title: PRODUCT_SECTION_TITLE[language], retailerIds: items.map((i) => i.retailerId) } } : {}),
     callbackRef: row.id,
   });
   switch (outcome.outcome) {

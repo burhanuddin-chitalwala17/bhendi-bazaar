@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { audienceService } from "@server/audience/audience.service";
+import { whatsAppPort } from "@server/channels/whatsapp-port.service";
 import { CONSENT_CHANNEL, MAY_REASON } from "@server/audience/consent.types";
 import { recordAdminAction } from "@server/shared/audit/audit.service";
 import { isUniqueViolation } from "@server/shared/constraint";
@@ -11,6 +12,7 @@ import {
   CAMPAIGNS_COPY,
   HELD_REASON,
   isHeldReason,
+  MAX_MESSAGE_PRODUCTS,
   isSkipReason,
   SEND_OUTCOME,
   SEND_PURPOSE,
@@ -57,7 +59,7 @@ async function firstOfferRefusal(tx: Prisma.TransactionClient, orgId: string, co
  */
 async function admit(
   tx: Prisma.TransactionClient,
-  send: { orgId: string; contactId: string; purpose: SendPurpose; sourceRef: string; templateName: string; language: string; released?: boolean },
+  send: { orgId: string; contactId: string; purpose: SendPurpose; sourceRef: string; templateName: string; language: string; productsGone: boolean; released?: boolean },
   now: Date,
 ): Promise<Admission> {
   const firstOffer = send.purpose === SEND_PURPOSE.FIRST_OFFER;
@@ -76,6 +78,8 @@ async function admit(
   const template = await whatsAppTemplateService.approvedFor(send.orgId, send.templateName, [buyer, send.language], tx);
   if (!template) return skipBeforeClaim(SKIP_REASON.NO_TEMPLATE, send.language);
   const { language } = template;
+  // Before anything is reserved; the send job names only those still there when it goes (Q32).
+  if (send.productsGone) return skipBeforeClaim(SKIP_REASON.NO_PRODUCTS, language);
 
   const settings = await messagingSettingsService.get(send.orgId, tx);
   const marketing = send.purpose !== SEND_PURPOSE.UTILITY;
@@ -105,6 +109,11 @@ async function admit(
   return { state: WA_SEND_STATE.QUEUED, reason: null, estimatePaise: cost, spendMonth: month, language, tellShop: false };
 }
 
+/** Whether a send names products and none is in the shop's WhatsApp catalogue now; read outside the admission transaction (Q32). */
+async function productsGone(orgId: string, productIds: readonly string[]): Promise<boolean> {
+  return productIds.length > 0 && (await whatsAppPort.onWhatsApp(orgId, productIds)).length === 0;
+}
+
 function answerOf(row: WhatsAppSendRow, tellShop = false): DeliverAnswer {
   if (row.state === WA_SEND_STATE.SKIPPED || row.state === WA_SEND_STATE.HELD) {
     if (isSkipReason(row.reason)) return { outcome: SEND_OUTCOME.SKIPPED, sendId: row.id, reason: row.reason };
@@ -132,10 +141,12 @@ export const whatsAppSendService = {
   async deliverByWhatsApp(input: DeliverByWhatsAppInput, now: Date = new Date()): Promise<DeliverAnswer> {
     const existing = await whatsAppSendRepository.byKey(input.orgId, input.idempotencyKey);
     if (existing) return answerOf(existing);
+    const productIds = [...new Set(input.productIds ?? [])].slice(0, MAX_MESSAGE_PRODUCTS);
+    const gone = await productsGone(input.orgId, productIds);
     try {
       return await prisma.$transaction(async (tx) => {
         if (!(await audienceService.isShopContact(input.orgId, input.contactId, tx))) throw new NotFoundError(CAMPAIGNS_COPY.contactNotFound);
-        const { tellShop, ...admitted } = await admit(tx, { ...input, templateName: input.template.name, language: input.template.language }, now);
+        const { tellShop, ...admitted } = await admit(tx, { ...input, templateName: input.template.name, language: input.template.language, productsGone: gone }, now);
         const row = await whatsAppSendRepository.create(tx, {
           orgId: input.orgId,
           contactId: input.contactId,
@@ -145,6 +156,7 @@ export const whatsAppSendService = {
           sourceRef: input.sourceRef,
           idempotencyKey: input.idempotencyKey,
           quickReplies: input.quickReplies ?? [],
+          productIds,
           ...admitted,
         });
         if (row.state === WA_SEND_STATE.QUEUED) await enqueue(tx, waSendSpec, { orgId: row.orgId, sendId: row.id });
@@ -189,8 +201,9 @@ export const whatsAppSendService = {
       let moved = 0;
       for (const row of batch) {
         try {
+          const gone = await productsGone(row.orgId, row.productIds);
           const state = await prisma.$transaction(async (tx) => {
-            const { tellShop: _ignored, ...next } = await admit(tx, { ...row, purpose: row.purpose as SendPurpose, released: true }, now);
+            const { tellShop: _ignored, ...next } = await admit(tx, { ...row, purpose: row.purpose as SendPurpose, productsGone: gone, released: true }, now);
             if (next.state === WA_SEND_STATE.HELD) throw new Rollback(true);
             if (!(await whatsAppSendRepository.release(tx, row.id, next))) throw new Rollback(false);
             if (next.state === WA_SEND_STATE.QUEUED) await enqueue(tx, waSendSpec, { orgId: row.orgId, sendId: row.id });

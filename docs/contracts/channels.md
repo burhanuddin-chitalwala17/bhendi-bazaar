@@ -320,9 +320,14 @@ the worker starts; `channels.delete-person` runs every one, and channels imports
 
 **`whatsAppPort.sendTemplate(orgId, message)`** (`server/channels/whatsapp-port.service.ts`; whatsapp-sending D1, D2)
 takes `to` (`{ phone }` in digits, or `{ bsuid }`), `name`, `language` (Meta's code, "en" or "hi"), `values` (named
-blanks, `{ name, text }`) and `callbackRef` (the caller's row id, echoed on every status), and answers a
+blanks, `{ name, text }`), optional `quickReplies`, optional `products` (`{ title, retailerIds }`: one multi-product
+section for the template's MPM button, the first id its thumbnail; whatsapp-sending Q32) and `callbackRef` (the caller's
+row id, echoed on every status), and answers a
 **`SendOutcome`** as the inbox's sends do: `sent` with `platformMessageId`, `busy` (the number's `messages` lane is
 held), `not-sent` with a `SOCIAL_ERROR` and `retryAfterSeconds`, or `uncertain`. Only campaigns may import it.
+**`whatsAppPort.onWhatsApp(orgId, productIds | null, take?)`** answers `{ productId, retailerId }[]`: the products a
+message can show now, in the order asked (at most 30), or the newest `take` with null. Only items Meta took (Sent, or an
+update on its way to one) in a connected number's live catalogue count; a read, never Meta.
 
 **`channelConnectionService.whatsAppContactSync(orgId)`** answers **`WhatsAppContactSyncDTO`** (`coexistence`: the
 number stays on the WhatsApp Business app; `settingUp`; `syncStartedAt`: when its one contact sync began) for the

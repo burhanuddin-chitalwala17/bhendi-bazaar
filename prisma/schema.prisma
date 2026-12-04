@@ -4049,6 +4049,8 @@ model WhatsAppSend {
   idempotencyKey    String
   /// Payloads for the template's quick-reply buttons, in order (a first offer's `FO_YES:<contact>`, audience Q33).
   quickReplies      String[]  @default([])
+  /// Our product ids for a products button, in order; resolved to catalogue retailer ids when it goes (whatsapp-sending Q32).
+  productIds        String[]  @default([])
   /// `WA_SEND_STATE`; pinned by a CHECK in the migration.
   state             String
   /// `SKIP_REASON` or `HELD_REASON`, by state.

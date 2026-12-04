@@ -10,8 +10,10 @@ import { Select } from "@/components/ui/select";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { FormInput, FormSelect } from "@/components/shared/forms/FormField";
 import type { ContactListDTO } from "@server/audience/contact-list.types";
-import type { CampaignDTO } from "@server/campaigns/campaign.types";
+import type { CampaignDTO, CampaignProductDTO } from "@server/campaigns/campaign.types";
+import { hasProducts } from "@server/campaigns/templates";
 import type { TemplateDTO } from "@server/campaigns/campaigns.types";
+import { CampaignProducts } from "./campaign-products";
 import { CampaignReviewSheet } from "./campaign-review-sheet";
 import { fromLocalInput, ownBlanks, previewOf, toLocalInput } from "./campaign-view";
 import { CAMPAIGNS_UI_COPY } from "./campaigns-copy";
@@ -22,10 +24,11 @@ interface CampaignEditorProps {
   campaign: CampaignDTO | null;
   templates: TemplateDTO[];
   lists: ContactListDTO[];
+  products: CampaignProductDTO[];
 }
 
 /** One page, not a wizard (ux.md): Message · Products · Who · When, then Review. Preview beside the form from `lg:`. */
-export function CampaignEditor({ orgId, campaign, templates, lists }: CampaignEditorProps) {
+export function CampaignEditor({ orgId, campaign, templates, lists, products }: CampaignEditorProps) {
   const [reviewing, setReviewing] = useState(false);
   const { form, saved, submitAs } = useCampaignDraft(orgId, campaign, () => setReviewing(true));
   const { register, watch, setValue, setError, formState } = form;
@@ -33,6 +36,7 @@ export function CampaignEditor({ orgId, campaign, templates, lists }: CampaignEd
   const templateId = watch("templateId");
   const listId = watch("listId");
   const values = watch("values") ?? {};
+  const productIds = watch("productIds") ?? [];
   const scheduledAt = watch("scheduledAt");
   const [later, setLater] = useState(scheduledAt !== null);
   const template = templates.find((t) => t.id === templateId) ?? null;
@@ -77,7 +81,12 @@ export function CampaignEditor({ orgId, campaign, templates, lists }: CampaignEd
 
         <section className="space-y-3">
           <SectionHeader title={CAMPAIGNS_UI_COPY.sections.products} />
-          <p className="text-small text-muted-foreground">{CAMPAIGNS_UI_COPY.productsLater}</p>
+          {/* Shown while products are picked too, so a switch to a message without the button can take them off. */}
+          {(template && hasProducts(template.content)) || productIds.length > 0 ? (
+            <CampaignProducts products={products} value={productIds} onChange={(next) => setValue("productIds", next, { shouldDirty: true })} error={errors.productIds?.message} />
+          ) : (
+            <p className="text-small text-muted-foreground">{CAMPAIGNS_UI_COPY.productsNeedMessage}</p>
+          )}
         </section>
 
         <section className="space-y-3">

@@ -1,3 +1,4 @@
+import { whatsAppPort } from "@server/channels/whatsapp-port.service";
 import { whatsAppReady } from "@server/channels/whatsapp-ready.service";
 import { contactListService } from "@server/audience/contact-list.service";
 import { DomainError } from "@server/shared/domain-error";
@@ -8,7 +9,7 @@ import { marketingTouchRepository } from "./marketing-touch.repository";
 import { istWindowStarts } from "./messaging-rules";
 import { messagingSettingsService } from "./messaging-settings.service";
 import { estimatePaise } from "./rates";
-import { blanksOf } from "./templates";
+import { blanksOf, hasProducts } from "./templates";
 import { whatsAppSendService } from "./whatsapp-send.service";
 import { whatsAppTemplateRepository } from "./whatsapp-template.repository";
 
@@ -29,7 +30,23 @@ async function templateOf(campaign: CampaignRow): Promise<MessageCategory> {
     const value = values[blank.toLowerCase()];
     if (typeof value !== "string" || !value.trim()) throw new DomainError(CAMPAIGN_COPY.blankUnfilled, { field: `values.${blank.toLowerCase()}` });
   }
+  await assertProducts(campaign, hasProducts(template.content as { buttons?: unknown }));
   return template.category === MESSAGE_CATEGORY.UTILITY ? MESSAGE_CATEGORY.UTILITY : MESSAGE_CATEGORY.MARKETING;
+}
+
+/**
+ * Products go only in a template whose button opens them, and only those in the shop's WhatsApp catalogue now
+ * (whatsapp-campaigns Q23, D6): one that is not is refused here, not dropped unseen.
+ */
+async function assertProducts(campaign: CampaignRow, button: boolean): Promise<void> {
+  const field = { field: "productIds" };
+  if (!button) {
+    if (campaign.productIds.length > 0) throw new DomainError(CAMPAIGN_COPY.noProductsButton, field);
+    return;
+  }
+  if (campaign.productIds.length === 0) throw new DomainError(CAMPAIGN_COPY.productsNeeded, field);
+  const there = await whatsAppPort.onWhatsApp(campaign.orgId, campaign.productIds);
+  if (there.length < campaign.productIds.length) throw new DomainError(CAMPAIGN_COPY.productsNotOnWhatsApp, field);
 }
 
 /**

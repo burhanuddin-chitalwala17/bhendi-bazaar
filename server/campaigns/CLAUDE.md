@@ -34,6 +34,9 @@ consent (audience, asked through `audienceService.may` inside the send's transac
   is released and the actual added in one statement. A status never moves a row back.
 - **A send goes in an approved template, priced as Meta categorised it** (R7, Q14): the buyer's language, else
   English; none is skipped `NO_TEMPLATE`, nothing reserved.
+- **Products go only as the shop's live WhatsApp catalogue has them** (whatsapp-sending Q32): a send naming
+  `productIds` is skipped `NO_PRODUCTS` when none is there, and the send job names only those still there, as retailer
+  ids, read through `whatsAppPort.onWhatsApp`; only the `bb_products` starter has the products button.
 - **A template is submitted from its row** (D5): the unique (shop, name, language) is the idempotency, Meta is called
   outside any transaction, a lost answer stays SUBMITTING until the daily look finds it at Meta or asks again an hour
   on. Hindi starters go only once `HINDI_REVIEWED_ON` is set (Q26).

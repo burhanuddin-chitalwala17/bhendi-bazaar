@@ -110,6 +110,24 @@ export const catalogueRepository = {
     return new Map(rows.map((row) => [row.retailerId, row.productId]));
   },
 
+  /**
+   * Items a buyer can open in a message now (whatsapp-sending Q32): Sent, or an update on its way to one Meta took
+   * before. `productIds` null is the newest `take`, for a picker; an unsettled listing is none.
+   */
+  async onWhatsApp(connectionId: string, productIds: readonly string[] | null, take: number): Promise<Array<{ productId: string; retailerId: string }>> {
+    return await prisma.catalogueItem.findMany({
+      where: {
+        connectionId,
+        ...(productIds ? { productId: { in: [...productIds] } } : {}),
+        NOT: { productId: { startsWith: "listing:" } },
+        OR: [{ state: CATALOGUE_ITEM_STATE.SENT }, { state: CATALOGUE_ITEM_STATE.PENDING, op: CATALOGUE_OP.UPSERT, lastSentAt: { not: null } }],
+      },
+      select: { productId: true, retailerId: true },
+      orderBy: [{ updatedAt: "desc" }, { productId: "asc" }],
+      take,
+    });
+  },
+
   /** Every item's state and why it is left out, for the bulk page's groups (bulk-publish D4). */
   async states(connectionId: string) {
     return await prisma.catalogueItem.findMany({ where: { connectionId }, select: { productId: true, state: true, op: true, reasonCode: true } });

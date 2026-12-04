@@ -12,15 +12,19 @@ The WhatsApp send port (`server/campaigns/campaigns.types.ts`, D1, Q12).
 **`whatsAppSendService.deliverByWhatsApp(input)`** takes **`DeliverByWhatsAppInput`** (`orgId`, `contactId`,
 `template`: `{ name, language }` with `language` one of `TEMPLATE_LANGUAGE`, `values`: the template's blanks as a
 JSON object, `purpose`: one of `SEND_PURPOSE` (MARKETING, UTILITY, FIRST_OFFER), `sourceRef`, `idempotencyKey`,
-optional `quickReplies`: payloads for the template's quick-reply buttons by index, kept on the row and sent with it) and answers
+optional `quickReplies`: payloads for the template's quick-reply buttons by index, kept on the row and sent with it,
+optional `productIds`: our product ids, at most 30, for a template with a products button, Q32) and answers
 **`DeliverAnswer`**: `{ outcome: SENT_QUEUED, sendId, estimatePaise }`, `{ outcome: SKIPPED, sendId, reason }` with
-`reason` one of `SKIP_REASON` (NOT_OPTED_IN, STOPPED, NO_CHANNEL, HOW_OFTEN, NO_TEMPLATE, FELL_TO_EMAIL, ALREADY_OFFERED), or `{ outcome: HELD, sendId, reason,
+`reason` one of `SKIP_REASON` (NOT_OPTED_IN, STOPPED, NO_CHANNEL, HOW_OFTEN, NO_TEMPLATE, FELL_TO_EMAIL, ALREADY_OFFERED, NO_PRODUCTS), or `{ outcome: HELD, sendId, reason,
 tellShop }` with `reason` one of `HELD_REASON` (LIMIT, LIMIT_NOT_SET); `tellShop` is true on the month's first hold at
 the limit. A repeated `idempotencyKey` for the shop answers the first call's outcome. A UTILITY send skips the
 how-often rule only. A FIRST_OFFER send (audience Q33) asks no consent: after the template and how-often it takes the
 contact's once-ever `claimFirstOffer` in the transaction (a release from Send held asks `holdsFirstOffer`), skipped
 `ALREADY_OFFERED`, or `STOPPED` for a stopped contact, when it cannot; otherwise it is marketing (touch, spend). The send goes in the shop's approved, unarchived template of that `name`: the buyer's language,
-else `template.language`, else English (R7); none is SKIPPED `NO_TEMPLATE`. It is priced and reserved at that
+else `template.language`, else English (R7); none is SKIPPED `NO_TEMPLATE`. Given `productIds`, a send none of whose products is in the shop's
+live WhatsApp catalogue is SKIPPED `NO_PRODUCTS` before anything is reserved; the worker names only those still there
+when it goes, as catalogue retailer ids in one multi-product section, and fails one with none left `NO_PRODUCTS` without
+calling Meta (Q32). It is priced and reserved at that
 template's `category` as Meta last said, not at `purpose` (Q14). **`whatsAppCounts(orgId, contactId)`** answers **`TouchCounts`** (`today`, `week`): marketing
 touches in the IST day and the IST week from Monday, across channels.
 **`sendHeld(orgId, actorId)`** answers **`SendHeldResult`** (`queued`, `skipped`, `stillHeld`).
@@ -31,7 +35,7 @@ or `{ admitted: false, reason }` with `reason` one of `SKIP_REASON`. It asks ema
 under the same buyer lock and how-often rule as WhatsApp; a repeated `sourceRef` is admitted again without a second
 touch (hub-marketing D2). Another shop's contact is refused as not found.
 A queued send is taken to Meta by the worker (D2): its row moves on to SENT, DELIVERED, READ, FAILED with
-`failReason` one of `WA_FAIL_REASON` (NOT_ON_WHATSAPP, NOT_DELIVERED, LIMIT, NO_NUMBER, NOT_CONNECTED, REFUSED), or
+`failReason` one of `WA_FAIL_REASON` (NOT_ON_WHATSAPP, NOT_DELIVERED, LIMIT, NO_NUMBER, NOT_CONNECTED, REFUSED, NO_PRODUCTS), or
 UNCERTAIN when Meta's answer was lost; its reservation settles once to what Meta charged (Q11, Q23, Q24).
 **`spendThisMonth(orgId)`** answers **`MonthSpendDTO`** (`month`, `spentPaise`, `reservedPaise`, `limitPaise`,
 `heldCount`).
@@ -58,7 +62,7 @@ Templates (D5, Q5, Q7). **`whatsAppTemplateService.list(orgId)`** answers **`Tem
 `category`: one of `MESSAGE_CATEGORY`, `status`: one of `TEMPLATE_STATUS` (SUBMITTING, IN_REVIEW, APPROVED, REJECTED,
 PAUSED, DISABLED), `rejectionReason` (≤300 characters), `pricePaise`, `starterKey`: one of `STARTER_KEY` or null,
 `content`: **`TemplateContent`** (`header`, `body` with blanks as `{{CUSTOMER_NAME}}` from `TEMPLATE_BLANK`, `footer`,
-`buttons`), `archived`). **`create(orgId, actorId, NewTemplateInput)`** (`title`, `language`, `category`, `header`,
+`buttons`: `TemplateButton`s, QUICK_REPLY, URL, or PRODUCTS on the `bb_products` starter only), `archived`). **`create(orgId, actorId, NewTemplateInput)`** (`title`, `language`, `category`, `header`,
 `body`, `buttons`) refuses with a 400 in ux.md's words, or a 409 for a name already used in that language, audits, and
 answers the template, In review once Meta took it. **`archive(orgId, actorId, id)`** archives it and deletes it at
 Meta. Starters are submitted by the `campaigns.submit-starters` job, queued at connect and daily per connected number.
@@ -66,7 +70,7 @@ Meta. Starters are submitted by the `campaigns.submit-starters` job, queued at c
 ## Templates in a chat (inbox-whatsapp unit 2)
 
 `whatsAppTemplateService.forChat(orgId, { customerName, shopName })` answers `ChatTemplateDTO[]`: approved, live
-templates whose every blank is the buyer's name or the shop's, filled (`preview`, `values` keyed by the lower-cased
+templates with no products button whose every blank is the buyer's name or the shop's, filled (`preview`, `values` keyed by the lower-cased
 blank, as `deliverByWhatsApp` takes them) and priced (`pricePaise`). A template with any other blank, or the buyer's
 name when the chat has none, is left out.
 
@@ -82,11 +86,14 @@ reservedPaise, limitPaise, limitSet }`, `overLimitPaise`, `wouldHold`, `connecte
 qualify than `count`, when not connected or the limit step is unanswered. `CAMPAIGN_STATE`: DRAFT, SCHEDULED, SENDING,
 STOPPED, DONE, LATE, CANCELLED; `RECIPIENT_STATE`: PENDING, SENT, SKIPPED, FAILED, NOT_SENT. Routes `POST
 /api/org/[orgId]/campaigns`, `PATCH …/campaigns/[id]`, `POST …/[id]/review`, `…/[id]/send`, `…/[id]/schedule`
-(`src/lib/validation/schemas/campaign.schema.ts`).
+(`src/lib/validation/schemas/campaign.schema.ts`). Review refuses products on a template without a products button, a
+products template with none, and any product not in the shop's live WhatsApp catalogue (whatsapp-campaigns Q23).
+`campaignService.productChoices(orgId, picked?)` answers **`CampaignProductDTO[]`** (`id`, `name`, `onWhatsApp`): the
+newest 100 products in that catalogue, and the draft's picked ones, those no longer there with `onWhatsApp` false.
 
 The run (unit 2, D4, Q3, Q13, Q21): `campaigns.run` claims recipients PENDING → SENT, 20 at a time, under the campaign's
 row lock, never past `confirmedCount` (SENT and held count), then asks `deliverByWhatsApp` (purpose MARKETING, `sourceRef`
-`campaign:<id>`, `idempotencyKey` `campaign:<id>:<contactId>`); a skip or hold is SKIPPED with the port's reason and
+`campaign:<id>`, `idempotencyKey` `campaign:<id>:<contactId>`, the campaign's `productIds` when its template has a products button); a skip or hold is SKIPPED with the port's reason and
 send id. Those left once the count is reached are NOT_SENT `CONFIRMED_REACHED`; a stop or cancel marks them NOT_SENT
 `STOPPED` or `CANCELLED` (`NOT_SENT_REASON`); a claim a crash left unanswered becomes what its send was, or NOT_SENT.
 `whatsAppSendService.earlier(orgId, idempotencyKey)` answers an earlier call's `DeliverAnswer` or null, writing nothing. A scheduled run more than six hours past its minute turns LATE.

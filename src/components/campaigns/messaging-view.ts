@@ -105,7 +105,8 @@ export function draftFrom(from: TemplateDTO | null): NewTemplateInput {
     category: from.category,
     header: from.content.header,
     body: from.content.body,
-    buttons: from.content.buttons.map((b) => ({ ...b })),
+    // A products button is our starter's alone (whatsapp-sending Q32): a shop's own template carries none.
+    buttons: from.content.buttons.flatMap((b) => (b.kind === "PRODUCTS" ? [] : [{ ...b }])),
   };
 }
 
