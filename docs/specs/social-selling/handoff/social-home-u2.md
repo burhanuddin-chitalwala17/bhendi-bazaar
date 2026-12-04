@@ -25,7 +25,7 @@
 
 ## Surprises
 - `ChannelConnection_tokens_check`: a DISCONNECTED or SETUP_FAILED row must have no `accessToken`. Test fixtures must match this.
-- Review finding left open: the sends count filters on `state` and `updatedAt`, and no index covers that pair (the only one is `(orgId, state, createdAt)`). Add one if the admin page gets slow.
+- Review finding left open: the sends count filters on `state` and `updatedAt`, and no index covers that pair (the only one is `(orgId, state, createdAt)`). Closed: `(state, updatedAt)`, social-home Q10.
 
 ## How to verify
 `npx vitest run tests/integration/admin-social-overview.test.ts tests/unit/admin-social-overview.test.tsx tests/unit/admin-social-overview-dal.test.ts`, then `npm run gate`. On the preview: Admin → Channels → Social, below the register.

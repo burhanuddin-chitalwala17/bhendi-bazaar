@@ -200,4 +200,25 @@ describe.skipIf(!isDisposableDb)("order receipt through the hub (local db)", () 
     // Payment state is only read.
     expect(await prisma.order.findMany({ where: { id: { in: [lost.orderId, tooNew.orderId, tooOld.orderId] } }, select: { id: true, paymentStatus: true, paidAt: true }, orderBy: { id: "asc" } })).toEqual(paymentBefore);
   });
+
+  it("Q11: the sweep's pages walk paidAt then id, so a tie on paidAt across a page edge loses and repeats no order", async () => {
+    const { orderRepository } = await import("@server/checkout/order.repository");
+    // A window nothing else in the fixture db sits in: the year 2001.
+    const at = (s: number) => new Date(Date.UTC(2001, 0, 1, 0, 0, s));
+    const made = [];
+    for (const [n, s] of [[1, 5], [2, 5], [3, 5], [4, 1]] as const) {
+      const o = await aPaidOrder(`BB-P${n}${String(RUN).slice(-6)}`);
+      await prisma.order.update({ where: { id: o.orderId }, data: { paidAt: at(s) } });
+      made.push(o.orderId);
+    }
+    const seen: string[] = [];
+    let cursor: { paidAt: Date; id: string } | null = null;
+    for (;;) {
+      const page = await orderRepository.paidBetween(at(0), at(10), cursor, 2);
+      if (page.length === 0) break;
+      seen.push(...page.map((r) => r.id));
+      cursor = page[page.length - 1];
+    }
+    expect(seen).toEqual([made[3], ...made.slice(0, 3).sort()]);
+  });
 });

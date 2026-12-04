@@ -28,7 +28,7 @@
 ## Surprises
 - Instagram cuts reply-button labels at 20 characters; WhatsApp's source draws no buttons yet.
 - The fixture org holds other tests' published posts, so which-one tests use a unique word to rank theirs first.
-- `recentProductIds` orders `PostDestination` by `publishedAt` joined to the post's org; no index on `publishedAt`.
+- `recentProductIds` orders `PostDestination` by `publishedAt` joined to the post's org; no index on `publishedAt`. Closed without one: the join plan is bounded by the shop's posts (product-answers Q10).
 
 ## Review (fresh context)
 - Fixed: a count lost when the worker died between send and count (now written on the replay too); a refused send

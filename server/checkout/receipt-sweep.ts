@@ -19,12 +19,13 @@ export async function sweepMissingReceipts(now = new Date()): Promise<{ examined
   const before = new Date(now.getTime() - RECEIPT_SWEEP_AFTER_MINUTES * MINUTE_MS);
   let examined = 0;
   let written = 0;
-  let afterId: string | null = null;
+  let cursor: { paidAt: Date; id: string } | null = null;
   for (;;) {
-    const ids = await orderRepository.paidBetween(after, before, afterId, PAGE);
-    if (ids.length === 0) break;
-    examined += ids.length;
-    afterId = ids[ids.length - 1];
+    const page = await orderRepository.paidBetween(after, before, cursor, PAGE);
+    if (page.length === 0) break;
+    examined += page.length;
+    cursor = page[page.length - 1];
+    const ids = page.map((r) => r.id);
     const had = await notificationsService.writtenAmong(ids.map(receiptKey));
     for (const id of ids.filter((i) => !had.has(receiptKey(i)))) {
       try {

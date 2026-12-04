@@ -280,16 +280,24 @@ export class OrderRepository {
     };
   }
 
-  /** A page of paid orders whose payment landed in [after, before), by id after `afterId`: the receipt sweep's candidates (order-updates Q10). */
-  async paidBetween(after: Date, before: Date, afterId: string | null, take: number): Promise<string[]> {
+  /**
+   * A page of paid orders whose payment landed in [after, before), by `(paidAt, id)` past `cursor`: the receipt
+   * sweep's candidates (order-updates Q10). Walking `paidAt` lets `(paymentStatus, paidAt)` serve it (Q11).
+   */
+  async paidBetween(after: Date, before: Date, cursor: { paidAt: Date; id: string } | null, take: number): Promise<{ id: string; paidAt: Date }[]> {
     const rows = await prisma.order.findMany({
-      // A wholly cancelled order is past being confirmed to its buyer.
-      where: { paymentStatus: PAYMENT_STATUS.PAID, status: { not: ORDER_STATUS.CANCELLED }, paidAt: { gte: after, lt: before }, ...(afterId ? { id: { gt: afterId } } : {}) },
-      select: { id: true },
-      orderBy: { id: "asc" },
+      where: {
+        // A wholly cancelled order is past being confirmed to its buyer.
+        paymentStatus: PAYMENT_STATUS.PAID,
+        status: { not: ORDER_STATUS.CANCELLED },
+        paidAt: { gte: cursor?.paidAt ?? after, lt: before },
+        ...(cursor ? { OR: [{ paidAt: { gt: cursor.paidAt } }, { id: { gt: cursor.id } }] } : {}),
+      },
+      select: { id: true, paidAt: true },
+      orderBy: [{ paidAt: "asc" }, { id: "asc" }],
       take,
     });
-    return rows.map((r) => r.id);
+    return rows.flatMap((r) => (r.paidAt ? [{ id: r.id, paidAt: r.paidAt }] : []));
   }
 
   /**

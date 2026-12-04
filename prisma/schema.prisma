@@ -1181,6 +1181,7 @@ model Order {
   @@index([status])
   @@index([paymentStatus])
   @@index([paymentStatus, createdAt]) // the reconciliation sweep asks "pending and old"
+  @@index([paymentStatus, paidAt]) // the receipt sweep asks "paid in the window" (order-updates Q11)
   @@index([gatewayOrderId])
 }
 
@@ -4072,6 +4073,8 @@ model WhatsAppSend {
 
   @@unique([orgId, idempotencyKey])
   @@index([orgId, state, createdAt])
+  /// The admin's failed-sends count, across shops, by when the send last moved (social-home Q10).
+  @@index([state, updatedAt])
 }
 
 /// A shop's WhatsApp message template, mirrored from its account on Meta (whatsapp-sending D5, Q5, Q7).
