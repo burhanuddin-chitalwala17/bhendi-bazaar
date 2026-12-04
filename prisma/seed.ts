@@ -121,6 +121,14 @@ async function main() {
   await prisma.orgLedgerEntryLine.deleteMany();
   await prisma.orgLedgerEntry.deleteMany();
   await prisma.settlement.deleteMany();
+  // Every model below holds a Restrict key and arrived after this teardown; a fresh migrate alone
+  // trips them, since a January migration creates the house shop and later ones hang rows off it.
+  await prisma.refund.deleteMany(); // before orders and shipments
+  await prisma.promotionBudgetRelease.deleteMany(); // before promotions, orders and shipments
+  await prisma.checkoutLink.deleteMany(); // before orders and orgs
+  await prisma.creditLine.updateMany({ data: { reversesId: null } });
+  await prisma.creditLine.deleteMany(); // before orgs
+  await prisma.orgCreditPolicy.deleteMany();
   await prisma.orderDiscount.deleteMany(); // before orders and promotions
   await prisma.promotionTarget.deleteMany(); // before promotions, products, categories
   await prisma.promotion.deleteMany();
@@ -141,20 +149,34 @@ async function main() {
   // on any database that had ever held a bidding event.
   await prisma.bid.deleteMany(); // before bidding events and users
   await prisma.biddingEvent.deleteMany(); // before products, orgs and users
+  await prisma.channelListing.deleteMany(); // before products and channel connections
+  await prisma.platformListing.deleteMany(); // before products, families and channel connections
+  await prisma.channelLocation.deleteMany();
+  await prisma.channelConnection.deleteMany(); // before orgs
+  await prisma.productFamily.deleteMany(); // before orgs
   await prisma.productStock.deleteMany(); // before products and org addresses
   await prisma.productMedia.deleteMany();
   await prisma.product.deleteMany();
   // Media came after this teardown was written and was never added to it, so `db seed` has
   // failed on any database holding an asset since the library landed. Enhancements and the
   // category hero both point at an asset, and the asset points at its org.
+  await prisma.generation.deleteMany(); // before enhancements
   await prisma.enhancement.deleteMany(); // before media assets, orgs and users
   await prisma.orgEnhancementPolicy.deleteMany(); // before orgs
   await prisma.orgChannel.deleteMany(); // before orgs
+  await prisma.captionDraft.deleteMany(); // before posts
+  await prisma.postDestination.deleteMany();
+  await prisma.post.deleteMany(); // before orgs and users
+  await prisma.commentMatch.deleteMany(); // before comment rules
+  await prisma.commentRule.deleteMany();
+  await prisma.autoReplySettings.deleteMany();
+  await prisma.conversation.deleteMany(); // before orgs
   await prisma.autoReplyPending.deleteMany(); // before orgs: a chat's greeting row is kept once settled (enquiry Q17)
   // Six models point at an asset with Restrict, so every reference is cleared before the assets
   // go. Banner and OrgBanner rows are deleted above; these are the ones that survive.
   await prisma.category.updateMany({ data: { heroAssetId: null } });
   await prisma.orgProfile.updateMany({ data: { logoAssetId: null, ownerPhotoAssetId: null } });
+  await prisma.orgStorefrontSlot.deleteMany(); // before categories and media assets
   await prisma.orgBanner.deleteMany();
   // An asset points at the one it was derived from, and at its poster, both Restrict. Cleared
   // first so the set can go in one delete rather than in derivation order.
