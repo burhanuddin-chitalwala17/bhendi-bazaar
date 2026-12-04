@@ -4269,15 +4269,17 @@ model AutoAnswer {
   @@index([orgId, day])
 }
 
-/// A greeting waiting out its delay (D3). A member's send in the window deletes it; the job sends only if it still holds.
+/// A chat's one greeting (D3, enquiry Q17): pending while `settledAt` is null, then kept, so a late older message cannot claim a second.
 model AutoReplyPending {
   /// inbox's `Conversation.id`, by reference only.
-  conversationId String   @id
+  conversationId String    @id
   orgId          String
-  org            Org      @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  org            Org       @relation(fields: [orgId], references: [id], onDelete: Restrict)
   dueAt          DateTime
-  version        Int      @default(0)
-  createdAt      DateTime @default(now())
+  /// When its job sent or dropped the greeting; null while it waits out the delay.
+  settledAt      DateTime?
+  version        Int       @default(0)
+  createdAt      DateTime  @default(now())
 
   @@index([orgId])
 }

@@ -150,6 +150,7 @@ async function main() {
   await prisma.enhancement.deleteMany(); // before media assets, orgs and users
   await prisma.orgEnhancementPolicy.deleteMany(); // before orgs
   await prisma.orgChannel.deleteMany(); // before orgs
+  await prisma.autoReplyPending.deleteMany(); // before orgs: a chat's greeting row is kept once settled (enquiry Q17)
   // Six models point at an asset with Restrict, so every reference is cleared before the assets
   // go. Banner and OrgBanner rows are deleted above; these are the ones that survive.
   await prisma.category.updateMany({ data: { heroAssetId: null } });

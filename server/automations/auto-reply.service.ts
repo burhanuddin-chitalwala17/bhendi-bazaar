@@ -143,6 +143,8 @@ async function weekCounts(orgId: string, now: Date): Promise<AutoRepliesTabDTO["
 }
 
 const replyKey = (conversationId: string, messageId: string, what: string) => `${conversationId}:${messageId}:${what}`;
+/** One per chat, not per message: the inbox's dedupe then refuses a second greeting even if a lost job's row went stale (Q17). */
+const greetKey = (conversationId: string) => `${conversationId}:${GREET}`;
 
 interface Decided {
   conversationId: string;
@@ -226,8 +228,8 @@ async function act(orgId: string, fact: Inbound, decided: Decided, now: Date): P
     }
     case AUTO_DECISION.GREET: {
       const { greetingDelaySeconds } = await messagingSettingsService.get(orgId);
-      // A drain handing the first message again after its greeting went: no second "typing…".
-      if (await inboxRead.hasAutomaticReply(orgId, key(GREET))) return;
+      // The chat was greeted already (a drain handing it again, or an older message arriving late): no second "typing…".
+      if (await inboxRead.hasAutomaticReply(orgId, greetKey(conversationId))) return;
       const dueAt = new Date(now.getTime() + greetingDelaySeconds * 1000);
       await autoReplyPendingRepository.clearStale(orgId, conversationId, now);
       const payload: AutoReplyGreetPayload = { orgId, conversationId, platform: fact.platform, messageId: fact.messageId, dueAt: dueAt.toISOString(), language: languageOf(fact.text) };
@@ -402,7 +404,7 @@ export const autoReplyService = {
 
   /**
    * The greeting once its delay is out (D3): sent only if its pending row still stands, replies are still on and no
-   * member answered meanwhile. The row goes after the send, so a retried job re-sends under the same key, once.
+   * member answered meanwhile. The row settles after the send, so a retried job re-sends under the same key, once.
    */
   async greet(payload: AutoReplyGreetPayload, now = new Date()): Promise<boolean> {
     const { orgId, conversationId, messageId } = payload;
@@ -419,9 +421,9 @@ export const autoReplyService = {
       const text = greetingText({ greeting: settings.greeting, language: payload.language, personName: context.personName, shopName: sources.shopName, ...opening });
       // Its buttons are the questions it can answer now, and always a person (R3, R6).
       const buttons = greetingButtons(offeredQuestions(settings.questions, sources));
-      sent = await sendOrDrop({ orgId, conversationId, key: replyKey(conversationId, messageId, GREET), text, buttons });
+      sent = await sendOrDrop({ orgId, conversationId, key: greetKey(conversationId), text, buttons });
     }
-    await autoReplyPendingRepository.release(conversationId, dueAt);
+    await autoReplyPendingRepository.settle(conversationId, dueAt, now);
     return sent;
   },
 

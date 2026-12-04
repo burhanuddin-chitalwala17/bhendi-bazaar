@@ -44,9 +44,11 @@ shop hours, the greeting's delay and the bot pause (campaigns' Messaging setting
   anything else (off, a comment thread, a member's pause, the hour's loop limit), then a button, then words, then the
   greeting on a first message, else the shop's once. "Talk to the shop" always reaches a person (R6). The shop's own
   account is never answered.
-- **A greeting is a row before it is a job** (D3): one `AutoReplyPending` per chat, claimed with `skipDuplicates`; only
-  the run that inserted it enqueues. The job sends while the row stands and deletes it after, so a retry sends once
-  under the same key; a member's reply (`botPausedUntil`) or replies switched off cancels it.
+- **A greeting is a row before it is a job** (D3, Q17): one `AutoReplyPending` per chat, ever, claimed with
+  `skipDuplicates`; only the run that inserted it enqueues. The job sends while the row is unsettled and settles it
+  after (never deletes it), so a retry sends once and an older message arriving late cannot claim a second greeting.
+  Only an unsettled row whose job was lost goes stale; the send key is the chat's, so even then the inbox sends one.
+  A member's reply (`botPausedUntil`) or replies off cancels it, and that settles the chat's greeting too.
 - **An answer is never invented** (Q3, Q8): the shop's wording, else Shop details; nothing else is offered.
 - **Starter questions are read when their job runs** (enquiry Q11): every save enqueues `automations.starter-questions`,
   which sets what the settings say now, so a retried older run never overwrites a newer save. Off, or no Social selling, clears them.

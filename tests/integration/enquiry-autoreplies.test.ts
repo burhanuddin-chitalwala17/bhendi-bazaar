@@ -273,8 +273,8 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
       expect(delayMs).toBeLessThan(40_000);
       expect(await replies.greet(payload!, ELEVEN_PM)).toBe(true);
       expect(await deliverQueued()).toEqual(["Hi Ayesha! Welcome to Niqab Boutique 🌙 How can we help?\n\nWe're closed now and reply from 10 am tomorrow."]);
-      expect(await prisma.autoReplyPending.count({ where: { conversationId: payload!.conversationId } })).toBe(0);
-      // A retried job after the send finds no row and sends nothing more.
+      expect(await prisma.autoReplyPending.count({ where: { conversationId: payload!.conversationId, settledAt: null } })).toBe(0);
+      // A retried job after the send finds its row settled and sends nothing more.
       expect(await replies.greet(payload!, ELEVEN_PM)).toBe(false);
     });
 
@@ -285,7 +285,7 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
       await send.send(orgId, userId, payload!.conversationId, { clientId: randomUUID(), text: "Salaam! How can I help?" });
       expect(await replies.greet(payload!)).toBe(false);
       expect(await prisma.message.count({ where: { conversationId: payload!.conversationId, author: "AUTOMATIC" } })).toBe(0);
-      expect(await prisma.autoReplyPending.count({ where: { conversationId: payload!.conversationId } })).toBe(0);
+      expect(await prisma.autoReplyPending.count({ where: { conversationId: payload!.conversationId, settledAt: null } })).toBe(0);
     });
 
     it("a greeting whose replies were switched off during the delay is not sent (R1)", async () => {
@@ -304,14 +304,14 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
       await sink(fact);
       const payload = (await greetingFor(fact))!;
       expect(await replies.greet(payload)).toBe(true);
-      // The release was lost: the job runs again over the same row.
-      await prisma.autoReplyPending.create({ data: { conversationId: payload.conversationId, orgId, dueAt: new Date(payload.dueAt) } });
+      // The settle was lost: the job runs again over the same row.
+      await prisma.autoReplyPending.update({ where: { conversationId: payload.conversationId }, data: { settledAt: null } });
       await replies.greet(payload);
       expect(await prisma.message.count({ where: { conversationId: payload.conversationId, author: "AUTOMATIC" } })).toBe(1);
       typing.length = 0;
       await replies.messages([fact]);
       expect(typing).toHaveLength(0);
-      expect(await prisma.autoReplyPending.count({ where: { conversationId: payload.conversationId } })).toBe(0);
+      expect(await prisma.autoReplyPending.count({ where: { conversationId: payload.conversationId, settledAt: null } })).toBe(0);
     });
 
     it("an automatic send is refused under the lock once a member's reply has paused the chat (spec A1, A4)", async () => {
@@ -339,6 +339,72 @@ describe.skipIf(!isDisposableDb)("enquiry auto-replies (local db)", () => {
       await sink(message(person, "hello?"));
       await sink(a);
       expect(typing).toHaveLength(1);
+    });
+
+    /** The greeting the chat's row holds, sent as its job would; then how many greetings the chat has had. */
+    async function greetPending(fact: FactOf<"inbound-message">): Promise<number> {
+      const payload = await greetingFor(fact);
+      if (payload) await replies.greet(payload);
+      await deliverQueued();
+      return prisma.message.count({ where: { conversationId: (await conversationOf(fact)).id, author: "AUTOMATIC", dedupeKey: { endsWith: ":greet" } } });
+    }
+
+    it("an older message arriving after the greeting went is not greeted again (enquiry Q17)", async () => {
+      const person = `P-${randomUUID()}`;
+      const older = message(person, "hi", { occurredAt: new Date(Date.now() - 60_000) });
+      const newer = message(person, "salaam", { occurredAt: new Date() });
+      await sink(newer);
+      expect(await greetPending(newer)).toBe(1);
+      typing.length = 0;
+      // Long after, too: a settled row is never stale.
+      const { id } = await conversationOf(newer);
+      await prisma.autoReplyPending.update({ where: { conversationId: id }, data: { dueAt: new Date(Date.now() - 3_600_000) } });
+      // It looks first too: it was sent before the one that was greeted.
+      await sink(older);
+      expect(typing).toHaveLength(0);
+      expect(await greetPending(older)).toBe(1);
+    });
+
+    it("two messages arriving out of order at once are greeted once (enquiry Q17)", async () => {
+      const person = `P-${randomUUID()}`;
+      const older = message(person, "hi", { occurredAt: new Date(Date.now() - 60_000) });
+      const newer = message(person, "salaam", { occurredAt: new Date() });
+      await intake.messages([newer], true);
+      await Promise.all([replies.messages([newer]), (async () => { await intake.messages([older], true); await replies.messages([older]); })()]);
+      expect(await greetPending(newer)).toBe(1);
+      // A drain handing either again after the greeting went greets no more.
+      await Promise.all([replies.messages([older]), replies.messages([newer])]);
+      expect(await greetPending(older)).toBe(1);
+      expect(typing).toHaveLength(1);
+    });
+
+    it("a greeting whose row was lost after the send and went stale is not sent again (enquiry Q17)", async () => {
+      const person = `P-${randomUUID()}`;
+      const older = message(person, "hi", { occurredAt: new Date(Date.now() - 60_000) });
+      const newer = message(person, "salaam", { occurredAt: new Date() });
+      await sink(newer);
+      expect(await greetPending(newer)).toBe(1);
+      const { id } = await conversationOf(newer);
+      await prisma.autoReplyPending.update({ where: { conversationId: id }, data: { settledAt: null, dueAt: new Date(Date.now() - 3_600_000) } });
+      typing.length = 0;
+      await sink(older);
+      expect(typing).toHaveLength(0);
+      expect(await greetPending(older)).toBe(1);
+    });
+
+    it("a greeting dropped in its delay is the chat's one chance: a late older message is not greeted (enquiry Q17)", async () => {
+      const person = `P-${randomUUID()}`;
+      const older = message(person, "hi", { occurredAt: new Date(Date.now() - 60_000) });
+      const newer = message(person, "salaam", { occurredAt: new Date() });
+      await sink(newer);
+      const payload = (await greetingFor(newer))!;
+      await send.send(orgId, userId, payload.conversationId, { clientId: randomUUID(), text: "Salaam! How can I help?" });
+      expect(await replies.greet(payload)).toBe(false);
+      await prisma.conversation.update({ where: { id: payload.conversationId }, data: { botPausedUntil: null } });
+      typing.length = 0;
+      await sink(older);
+      expect(typing).toHaveLength(0);
+      expect(await greetPending(older)).toBe(0);
     });
 
     it("answers a tapped Cash on delivery from the shop's own words, at once (spec A2)", async () => {
