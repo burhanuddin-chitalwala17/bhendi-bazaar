@@ -132,13 +132,21 @@ export function notSentReason(code: string | null, app: string): string {
   }
 }
 
+/** The fix a refused send offers on Messaging settings (inbox-whatsapp ux journey 4), or null when the shop can't mend it. */
+export function notSentAction(code: string | null): string | null {
+  if (code === HELD_REASON.LIMIT) return "Raise limit";
+  if (code === HELD_REASON.LIMIT_NOT_SET) return "Set limit";
+  return null;
+}
+
 /** The template picker (inbox-whatsapp ux journey 3). */
 export const TEMPLATE_COPY = {
   choose: "Choose a template",
   title: "Choose a template",
   description: "A template restarts the chat. WhatsApp charges for each one.",
   loading: "Loading templates…",
-  none: "No approved template fits this chat yet. Add one on Messaging settings.",
+  none: "No approved template fits this chat yet.",
+  add: "Add one on Messaging settings",
   price: (paise: number, category: MessageCategory) => `about ₹${paiseToDecimal(paise)} · ${category === MESSAGE_CATEGORY.UTILITY ? "utility" : "marketing"}`,
   send: (paise: number) => `Send · ₹${paiseToDecimal(paise)}`,
 } as const;

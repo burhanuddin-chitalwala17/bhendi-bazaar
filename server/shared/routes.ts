@@ -87,8 +87,9 @@ export const ROUTES = {
     shopDetails: (orgId: Id) => `/org/${orgId}/shop/details`,
     /** A member's notification switches for this shop (notifications-core D4); the morning email links here. */
     notifications: (orgId: Id) => `/org/${orgId}/shop/details/notifications`,
-    /** Messaging settings: the spending limit, hours, quality and Advanced (whatsapp-sending R8); `limit` opens the limit sheet. */
-    messaging: (orgId: Id, opts: { limit?: boolean } = {}) => `/org/${orgId}/shop/details/messaging${opts.limit ? "?limit=1" : ""}`,
+    /** Messaging settings: the spending limit, hours, quality and Advanced (whatsapp-sending R8); `limit` opens the limit sheet, `hours` scrolls to the hours card. */
+    messaging: (orgId: Id, opts: { limit?: boolean; hours?: boolean } = {}) =>
+      `/org/${orgId}/shop/details/messaging${opts.limit ? "?limit=1" : ""}${opts.hours ? "#shop-hours" : ""}`,
     messageTemplates: (orgId: Id) => `/org/${orgId}/shop/details/messaging/templates`,
     /** The template editor, empty or prefilled as a copy of `from` (whatsapp-sending Q29). */
     newMessageTemplate: (orgId: Id, from?: string) =>

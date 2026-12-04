@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { formatTime } from "@/lib/format";
+import { ROUTES } from "@server/shared/routes";
 import { INBOX_MESSAGE_KIND, MESSAGE_AUTHOR, MESSAGE_DIRECTION, MESSAGE_STATE } from "@server/inbox/inbox.types";
 import type { InboxPlatform, MessageDTO } from "@server/inbox/inbox-view.types";
-import { KIND_NAME, PLATFORM_NAME, RETRYABLE_ERRORS, THREAD_COPY, notSentReason } from "./inbox-copy";
+import { KIND_NAME, PLATFORM_NAME, RETRYABLE_ERRORS, THREAD_COPY, notSentAction, notSentReason } from "./inbox-copy";
 import { inboxApiClient } from "./inboxApiClient";
 import { useHoldCountdown } from "./useHoldCountdown";
 import { VoiceNote } from "./voice-note";
@@ -83,7 +85,7 @@ function Body({ orgId, platform, message, app }: { orgId: string; platform: Inbo
   );
 }
 
-function OutState({ message, app, onUndo, onRetry }: { message: MessageDTO; app: string; onUndo: () => void; onRetry: () => void }) {
+function OutState({ orgId, message, app, onUndo, onRetry }: { orgId: string; message: MessageDTO; app: string; onUndo: () => void; onRetry: () => void }) {
   const left = useHoldCountdown(message.state === MESSAGE_STATE.HELD ? message.sendAfter : null);
   switch (message.state) {
     case MESSAGE_STATE.HELD:
@@ -103,15 +105,22 @@ function OutState({ message, app, onUndo, onRetry }: { message: MessageDTO; app:
           {THREAD_COPY.sending}
         </span>
       );
-    case MESSAGE_STATE.FAILED:
+    case MESSAGE_STATE.FAILED: {
+      const action = notSentAction(message.errorCode);
       return (
         <span className="flex flex-wrap items-center gap-x-2 text-destructive">
           {THREAD_COPY.notSent} · {notSentReason(message.errorCode, app)}
           {RETRYABLE_ERRORS.has(message.errorCode ?? "") && message.kind !== INBOX_MESSAGE_KIND.TEMPLATE && (
             <Button variant="link" size="sm" className="px-2 font-semibold" onClick={onRetry}>{THREAD_COPY.tryAgain}</Button>
           )}
+          {action && (
+            <Button asChild variant="link" size="sm" className="px-2 font-semibold">
+              <Link href={ROUTES.org.messaging(orgId, { limit: true })} prefetch={false}>{action}</Link>
+            </Button>
+          )}
         </span>
       );
+    }
     case MESSAGE_STATE.UNCERTAIN:
       return <span className="text-warning">{THREAD_COPY.uncertain}</span>;
     default:
@@ -161,7 +170,7 @@ export function MessageBubble({
         {out && (
           <>
             <span aria-hidden>·</span>
-            <OutState message={message} app={app} onUndo={() => onUndo(message.id)} onRetry={() => onRetry(message.id)} />
+            <OutState orgId={orgId} message={message} app={app} onUndo={() => onUndo(message.id)} onRetry={() => onRetry(message.id)} />
           </>
         )}
       </p>

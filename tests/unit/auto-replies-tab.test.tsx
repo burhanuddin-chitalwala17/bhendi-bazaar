@@ -61,8 +61,15 @@ describe("the Auto-replies tab (ux.md state matrix)", () => {
     render(<AutoRepliesTab orgId="org-1" initial={tab({}, { enabled: true })} />);
     expect(screen.getByText("Answered 34 messages this week · 6 handed to you")).toBeInTheDocument();
     expect(screen.getByText(COPY.hours("Mon–Sat 10 am–9 pm"))).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Edit in Messaging" }).getAttribute("href")).toBe("/org/org-1/shop/details/messaging#shop-hours");
     expect(screen.getByText("We're closed now and reply from 10 am.")).toBeInTheDocument();
     expect(screen.queryByText(COPY.firstUse)).toBeNull();
+  });
+
+  it("no hours: says so, and still links to Messaging settings to set them (Q16)", () => {
+    render(<AutoRepliesTab orgId="org-1" initial={tab({ hoursLine: null })} />);
+    expect(screen.getByText(COPY.noHours)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: COPY.editHours }).getAttribute("href")).toBe("/org/org-1/shop/details/messaging#shop-hours");
   });
 
   it("retryable error: a failed save says so beside the field, and Try again sends it again", async () => {

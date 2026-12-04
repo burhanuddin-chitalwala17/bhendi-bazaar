@@ -439,8 +439,13 @@ export function AutoRepliesTab({
 
           <section className="space-y-2">
             <SectionHeader title={COPY.hoursTitle} />
-            <p className="text-small">
+            <p className="flex flex-wrap items-center gap-2 text-small">
               {tab.hoursLine ? COPY.hours(tab.hoursLine) : COPY.noHours}
+              <Button asChild variant="link" size="sm">
+                <Link href={ROUTES.org.messaging(orgId, { hours: true })} prefetch={false}>
+                  {COPY.editHours}
+                </Link>
+              </Button>
             </p>
           </section>
 

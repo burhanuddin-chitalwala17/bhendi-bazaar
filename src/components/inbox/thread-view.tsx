@@ -152,7 +152,7 @@ export function ThreadView({ orgId, memberId, initial, names, share, requests, h
       <div ref={foot} />
 
       <div className="sticky bottom-tabbar z-10 bg-background pb-2 md:bottom-0">
-        <ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} templates={<TemplatePicker picker={templates} />} />
+        <ReplyBox orgId={orgId} platform={conversation.platform} reply={conversation.reply} box={reply.form} templates={<TemplatePicker orgId={orgId} picker={templates} />} />
       </div>
     </div>
   );

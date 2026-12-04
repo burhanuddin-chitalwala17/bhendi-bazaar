@@ -40,6 +40,7 @@ export const AUTO_REPLIES_COPY = {
   hoursTitle: "Shop hours and away",
   hours: (line: string) => `Shop hours: ${line}`,
   noHours: "No shop hours set: the greeting never says when you'll reply.",
+  editHours: "Edit in Messaging",
   pauseTitle: "When you step in",
   pause: { 1: "1 h", 2: "2 h", 12: "12 h" } as Record<number, string>,
   pauseLine: "After you reply, automatic replies wait this long in that chat.",

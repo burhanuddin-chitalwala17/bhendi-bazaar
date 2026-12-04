@@ -4,7 +4,7 @@
  * sent with Try again (A5), and Send held 7 s with Undo putting the text back (A8).
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }), usePathname: () => "/org/o1/inbox" }));
@@ -13,6 +13,8 @@ import { inboxApiClient } from "@/components/inbox/inboxApiClient";
 import { replyApiClient } from "@/components/inbox/replyApiClient";
 import { ConversationRow } from "@/components/inbox/conversation-row";
 import { MessageBubble } from "@/components/inbox/message-bubble";
+import { TemplatePicker } from "@/components/inbox/template-picker";
+import { useTemplatePicker } from "@/components/inbox/useTemplatePicker";
 import { replyNote } from "@/components/inbox/reply-box";
 import { ThreadView } from "@/components/inbox/thread-view";
 import { pickFilter, pickTab } from "@/components/inbox/inbox-view";
@@ -142,6 +144,30 @@ describe("the thread (A2, A4, A5)", () => {
     bubble(message({ id: "m4", direction: "OUT", author: "MEMBER", state: "FAILED", errorCode: "undeliverable" }));
     expect(screen.getByText(/The buyer can't receive messages from you\./)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+  });
+
+  it("a template refused at the spending limit links to the limit on Messaging settings (inbox-whatsapp ux journey 4)", () => {
+    bubble(message({ direction: "OUT", author: "MEMBER", kind: "TEMPLATE", state: "FAILED", errorCode: "LIMIT" }), "whatsapp");
+    expect(screen.getByRole("link", { name: "Raise limit" }).getAttribute("href")).toBe("/org/o1/shop/details/messaging?limit=1");
+
+    bubble(message({ id: "m5", direction: "OUT", author: "MEMBER", kind: "TEMPLATE", state: "FAILED", errorCode: "LIMIT_NOT_SET" }), "whatsapp");
+    expect(screen.getByRole("link", { name: "Set limit" }).getAttribute("href")).toBe("/org/o1/shop/details/messaging?limit=1");
+
+    const other = bubble(message({ id: "m6", direction: "OUT", author: "MEMBER", state: "FAILED", errorCode: "undeliverable" }), "whatsapp");
+    expect(within(other.container).queryByRole("link")).toBeNull();
+  });
+});
+
+describe("the template picker", () => {
+  it("with no approved template, links to the shop's templates", async () => {
+    vi.spyOn(replyApiClient, "templates").mockResolvedValue({ templates: [] });
+    function Harness() {
+      return <TemplatePicker orgId="o1" picker={useTemplatePicker("o1", "c1", vi.fn())} />;
+    }
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Choose a template" }));
+    const link = await screen.findByRole("link", { name: "Add one on Messaging settings" });
+    expect(link.getAttribute("href")).toBe("/org/o1/shop/details/messaging/templates");
   });
 });
 
