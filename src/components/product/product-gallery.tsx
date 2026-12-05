@@ -74,7 +74,9 @@ export function ProductGallery(product: Product) {
       );
       setTouchStart(distance);
     } else if (e.touches.length === 1) {
+      // End starts where the finger landed: a tap with no move is a zero swipe, not one measured from 0.
       setTouchStart(e.targetTouches[0].clientX);
+      setTouchEnd(e.targetTouches[0].clientX);
     }
   };
 
@@ -298,7 +300,7 @@ export function ProductGallery(product: Product) {
             ))}
           </div>
 
-          {/* Navigation arrows - always visible on touch (hover never fires), hover-revealed on desktop */}
+          {/* Arrows from tablet up, hover-revealed; a phone swipes. */}
           {media.length > 1 && (
             <>
               <Button
@@ -309,7 +311,7 @@ export function ProductGallery(product: Product) {
                   e.stopPropagation();
                   handlePrevious();
                 }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 bg-scrim/80 text-hero-foreground hover:bg-hero/90 border border-primary/30 rounded-full opacity-100 md:opacity-0 md:group-hover:opacity-100 backdrop-blur-sm"
+                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 bg-scrim/80 text-hero-foreground hover:bg-hero/90 border border-primary/30 rounded-full hidden md:inline-flex md:opacity-0 md:group-hover:opacity-100 backdrop-blur-sm"
                 aria-label={PRODUCT_PAGE_COPY.gallery.previous}
               >
                 <Icon name="previous" size="md" />
@@ -322,7 +324,7 @@ export function ProductGallery(product: Product) {
                   e.stopPropagation();
                   handleNext();
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 bg-scrim/80 text-hero-foreground hover:bg-hero/90 border border-primary/30 rounded-full opacity-100 md:opacity-0 md:group-hover:opacity-100 backdrop-blur-sm"
+                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 bg-scrim/80 text-hero-foreground hover:bg-hero/90 border border-primary/30 rounded-full hidden md:inline-flex md:opacity-0 md:group-hover:opacity-100 backdrop-blur-sm"
                 aria-label={PRODUCT_PAGE_COPY.gallery.next}
               >
                 <Icon name="next" size="md" />
