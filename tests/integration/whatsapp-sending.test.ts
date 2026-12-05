@@ -5,7 +5,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { ensureFixtures, ensureOrgMember, isDisposableDb } from "../helpers/test-db";
 import { approveTemplate, dropTemplates } from "../helpers/whatsapp-templates";
 
 describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
@@ -69,6 +69,7 @@ describe.skipIf(!isDisposableDb)("whatsapp sending port (local db)", () => {
     A = await import("@server/audience/consent.types");
     ({ WHATSAPP_RATES: rates } = await import("@server/campaigns/rates"));
     ({ orgId: shop, otherOrgId: other, userId: actor } = await ensureFixtures());
+    await ensureOrgMember(shop, actor); // the limit notice goes to members; fixtures add none
     await approveTemplate(prisma, shop, "offer");
     await approveTemplate(prisma, shop, "order_update", "EN", "UTILITY");
   });

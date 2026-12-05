@@ -277,13 +277,14 @@ describe.skipIf(!isDisposableDb)("demand alerts: triggers and audience rules (lo
       const page = { orgId: shop, ref: `${stamp}-hours`, facts: { cartId: `${stamp}-c` }, triggerKey: `${stamp}-h`, afterId: null };
       expect(await alerts.fanOutPage({ ...page, kind: N.MARKETING_KIND.AUCTION_ENDING_SOON, rule: rules.AUDIENCE_RULE.BIDDERS }, elevenPm)).toBe(0);
       expect(await alerts.fanOutPage({ ...page, kind: N.MARKETING_KIND.CART_LEFT, rule: rules.AUDIENCE_RULE.CART_OWNER }, elevenPm)).toBe(0);
-      const waiting = await prisma.$queryRawUnsafe<{ type: string; start_after: Date }[]>(
-        `SELECT data->'payload'->>'kind' AS type, start_after FROM ${JOBS.JOBS_SCHEMA}.job WHERE name = $1 AND data->>'type' = 'alerts.fan-out' AND (data->'payload')::text LIKE $2`,
+      const waiting = await prisma.$queryRawUnsafe<{ type: string; start_ms: number }[]>(
+        // Epoch, not timestamptz: the pg adapter drops the session offset, so a non-UTC database reads it shifted.
+        `SELECT data->'payload'->>'kind' AS type, (extract(epoch FROM start_after) * 1000)::float8 AS start_ms FROM ${JOBS.JOBS_SCHEMA}.job WHERE name = $1 AND data->>'type' = 'alerts.fan-out' AND (data->'payload')::text LIKE $2`,
         JOBS.JOBS_QUEUE,
         `%${stamp}-hours%`,
       );
       expect(waiting.map((w) => w.type)).toEqual([N.MARKETING_KIND.CART_LEFT]);
-      expect(waiting[0].start_after.toISOString()).toBe("2026-12-04T00:00:00.000Z"); // Friday 00:00 IST, always open
+      expect(new Date(waiting[0].start_ms).toISOString()).toBe("2026-12-03T18:30:00.000Z"); // Friday 00:00 IST, always open
     } finally {
       await prisma.$executeRawUnsafe(`DELETE FROM ${JOBS.JOBS_SCHEMA}.job WHERE (data->'payload')::text LIKE $1`, `%${stamp}-hours%`);
       await prisma.messagingSettings.update({ where: { orgId: shop }, data: { hours: ALWAYS_OPEN } });
