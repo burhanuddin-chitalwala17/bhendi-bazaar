@@ -22,7 +22,8 @@ import { signRateQuote } from "@server/shipping/rate-quote.service";
 const getRatesSchema = z.object({
   fromPincode: postalCodeSchema,
   toPincode: postalCodeSchema,
-  weight: z.number().min(0.1).max(500).optional(),
+  // Any positive weight: it is billed at whole kilograms, floor 1 kg, below, so the carrier never sees under 1 kg.
+  weight: z.number().positive().max(500).optional(),
   cod: z.boolean().optional(),
 });
 
