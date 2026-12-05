@@ -121,6 +121,18 @@ describe("Instagram into facts", () => {
     expect(echo).toMatchObject({ kind: FACT_KIND.OUTBOUND_ECHO, personKey: "P1" });
   });
 
+  it("an echo says whether our app sent it, by Meta's app_id, so the inbox can attach it to our own row (inbox-instagram Q15)", () => {
+    const echo = (message: Record<string, unknown>, ourAppId: string | null = "1517776481860111") =>
+      translateEvent({ ...instagram("messaging.message", { sender: { id: "IG1" }, recipient: { id: "P1" }, message: { mid: "aWdf1", text: "yes", is_echo: true, ...message } }), ourAppId })[0];
+    expect(echo({ app_id: 1517776481860111 })).toMatchObject({ kind: FACT_KIND.OUTBOUND_ECHO, fromOurApp: true });
+    expect(echo({ app_id: "1517776481860111" })).toMatchObject({ fromOurApp: true });
+    expect(echo({ app_id: 263902037430900 })).toMatchObject({ fromOurApp: false });
+    // No app named (the re-read, or Meta left it out), or our own id unknown: the inbox matches by content.
+    expect(echo({})).toMatchObject({ fromOurApp: null });
+    expect(echo({ app_id: 1517776481860111 }, null)).toMatchObject({ fromOurApp: null });
+    expect(socialFact.safeParse(echo({ app_id: 1 })).success).toBe(true);
+  });
+
   it("every attachment of a message is kept, and an unsend is its own fact", () => {
     const [many] = translateEvent(
       instagram("messaging.message", { sender: { id: "P1" }, message: { mid: "m9", attachments: [{ type: "image", payload: { url: "https://a" } }, { type: "image", payload: { url: "https://b" } }] } }),

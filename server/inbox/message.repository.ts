@@ -175,6 +175,48 @@ export const messageRepository = {
     return total;
   },
 
+  /**
+   * Our sends in a thread that may have left and have no echo yet, oldest first (inbox-instagram Q15): sent within
+   * `around`, or still in flight (claimed, uncertain) and touched since its start.
+   */
+  async awaitingEcho(orgId: string, platform: string, threadKey: string, around: { from: Date; to: Date }, take: number) {
+    return await prisma.message.findMany({
+      where: {
+        orgId,
+        direction: MESSAGE_DIRECTION.OUT,
+        author: { in: [MESSAGE_AUTHOR.MEMBER, MESSAGE_AUTHOR.AUTOMATIC] },
+        echoedAt: null,
+        conversation: { orgId, platform, threadKey },
+        OR: [
+          { state: { in: [MESSAGE_STATE.SENT, MESSAGE_STATE.DELIVERED, MESSAGE_STATE.READ] }, sentAt: { gte: around.from, lte: around.to } },
+          { state: { in: [MESSAGE_STATE.CLAIMED, MESSAGE_STATE.UNCERTAIN] }, updatedAt: { gte: around.from } },
+        ],
+      },
+      orderBy: [{ sentAt: "asc" }, { id: "asc" }],
+      take,
+      select: { id: true, kind: true, bodySealed: true },
+    });
+  },
+
+  /**
+   * The platform's echo attached to our row, once: its id becomes the row's, so receipts and reactions naming it
+   * land here. A row still claimed or uncertain is sent, since the echo proves it left. Answers its conversation.
+   */
+  async attachEcho(tx: Tx, orgId: string, id: string, platformMessageId: string, at: Date): Promise<string | null> {
+    const inFlight = Prisma.join([MESSAGE_STATE.CLAIMED, MESSAGE_STATE.UNCERTAIN]);
+    const rows = await tx.$queryRaw<Array<{ conversationId: string }>>`
+      UPDATE "Message"
+      SET "platformMessageId" = ${platformMessageId},
+          "echoedAt" = timezone('UTC', now()),
+          "sentAt" = CASE WHEN "state" IN (${inFlight}) THEN ${at} ELSE "sentAt" END,
+          "state" = CASE WHEN "state" IN (${inFlight}) THEN ${MESSAGE_STATE.SENT} ELSE "state" END,
+          "changeSeq" = nextval('"Message_changeSeq_seq"'),
+          "updatedAt" = timezone('UTC', now())
+      WHERE "id" = ${id} AND "orgId" = ${orgId} AND "direction" = ${MESSAGE_DIRECTION.OUT} AND "echoedAt" IS NULL
+      RETURNING "conversationId"`;
+    return rows[0]?.conversationId ?? null;
+  },
+
   /** Whether a row in this shop already carries this platform id: our own send, echoed back. */
   async hasPlatformId(orgId: string, platformMessageId: string): Promise<boolean> {
     return (await prisma.message.count({ where: { orgId, platformMessageId } })) > 0;

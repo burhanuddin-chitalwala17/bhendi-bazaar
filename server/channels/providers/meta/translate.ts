@@ -25,6 +25,8 @@ export interface StoredEvent {
   field: string;
   occurredAt: Date;
   payload: unknown;
+  /** Our Meta app's id, which an Instagram echo of our own send names as its `app_id` (inbox-instagram Q15). */
+  ourAppId?: string | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -276,6 +278,8 @@ function translateWhatsApp(event: StoredEvent): SocialFact[] {
         ...whatsappPerson(echo, payload.contacts, "to"),
         messageId: str(echo.id) ?? keyOf(event, index),
         ...whatsappBody(echo),
+        // Our own sends are settled by their statuses; these are the Business app's.
+        fromOurApp: false,
       }));
   }
 
@@ -374,6 +378,12 @@ function instagramBody(message: Obj, referral: string | null): Body {
   });
 }
 
+/** Meta names the sending app on an echo (a number in its examples); none named, or ours unknown, is null. */
+function sentByUs(message: Obj, ourAppId: string | null): boolean | null {
+  const appId = typeof message.app_id === "number" || typeof message.app_id === "string" ? String(message.app_id) : null;
+  return appId && ourAppId ? appId === ourAppId : null;
+}
+
 function translateInstagram(event: StoredEvent): SocialFact[] {
   const payload = obj(event.payload) ?? {};
   const base = { key: event.key, connectionId: event.connectionId, platform: SOCIAL_PLATFORM.INSTAGRAM, occurredAt: event.occurredAt };
@@ -390,8 +400,9 @@ function translateInstagram(event: StoredEvent): SocialFact[] {
       const person = instagramPerson(echo ? recipient : sender);
       const messageId = str(message.mid) ?? event.key;
       if (message.is_deleted === true) return [{ kind: FACT_KIND.MESSAGE_DELETED, ...base, ...person, messageId }];
-      const kind = echo ? FACT_KIND.OUTBOUND_ECHO : FACT_KIND.INBOUND_MESSAGE;
-      return [{ kind, ...base, ...person, messageId, ...instagramBody(message, referral) }];
+      const fields = { ...base, ...person, messageId, ...instagramBody(message, referral) };
+      if (!echo) return [{ kind: FACT_KIND.INBOUND_MESSAGE, ...fields }];
+      return [{ kind: FACT_KIND.OUTBOUND_ECHO, ...fields, fromOurApp: sentByUs(message, event.ourAppId ?? null) }];
     }
     case "messaging.reaction": {
       const r = obj(payload.reaction);

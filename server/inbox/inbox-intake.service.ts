@@ -17,7 +17,7 @@ import {
 } from "./inbox.types";
 import { messageRepository, type NewMessage } from "./message.repository";
 import { messageKey } from "./inbox.types";
-import { messageRows, previewOf, STRUCTURED_KINDS } from "./message-rows";
+import { FILE_KINDS, messageRows, previewOf, STRUCTURED_KINDS, type MessageRow } from "./message-rows";
 import { waitingAfterArrival } from "./inbox-care.job";
 
 /**
@@ -123,6 +123,43 @@ async function land(owner: SocialOwner, landing: Landing): Promise<void> {
   });
 }
 
+/** How far an echo's time may be from our row's: a held or retried send is written before it leaves. */
+const ECHO_BEFORE_MS = 15 * 60_000;
+const ECHO_AFTER_MS = 2 * 60_000;
+const ECHO_CANDIDATES = 10;
+
+/** Our row says what the echo says: a file by its kind (the platform hands back its own copy), words exactly. */
+async function sameMessage(orgId: string, row: { id: string; kind: string; bodySealed: string | null }, echo: MessageRow): Promise<boolean> {
+  if (row.kind !== echo.kind) return false;
+  if (FILE_KINDS.has(echo.kind)) return true;
+  const text = row.bodySealed ? await seal.open({ orgId, table: "Message", rowId: row.id }, row.bodySealed).catch(() => null) : null;
+  return (text?.trim() ?? null) === (echo.text?.trim() ?? null);
+}
+
+/**
+ * An echo of our own send carries the platform's other id for it (inbox-instagram Q15): attached to the oldest
+ * of our rows in the thread it matches, unless the platform says another app sent it. Answers whether it was.
+ */
+async function attachEcho(orgId: string, fact: FactOf<"outbound-echo">): Promise<boolean> {
+  if (fact.fromOurApp === false) return false;
+  const [echo] = messageRows(fact);
+  const at = fact.occurredAt.getTime();
+  const around = { from: new Date(at - ECHO_BEFORE_MS), to: new Date(at + ECHO_AFTER_MS) };
+  const candidates = await messageRepository.awaitingEcho(orgId, fact.platform, `dm:${fact.personKey}`, around, ECHO_CANDIDATES);
+  for (const row of candidates) {
+    if (!(await sameMessage(orgId, row, echo))) continue;
+    const attached = await prisma.$transaction(async (tx) => {
+      await conversationRepository.lockFeed(tx, orgId);
+      const conversationId = await messageRepository.attachEcho(tx, orgId, row.id, fact.messageId, fact.occurredAt);
+      if (conversationId) await conversationRepository.touched(tx, [conversationId]);
+      return conversationId !== null;
+    });
+    // Lost to another writer: the next of our rows may still be the one.
+    if (attached) return true;
+  }
+  return false;
+}
+
 const base = (orgId: string, fact: { platform: string }) => `${orgId}:${fact.platform}`;
 
 export const inboxIntake = {
@@ -134,6 +171,7 @@ export const inboxIntake = {
       const { orgId } = who;
       // Instagram echoes what we sent through the API too; that row is already ours.
       if (!inbound && (await messageRepository.hasPlatformId(orgId, fact.messageId))) continue;
+      if (!inbound && "fromOurApp" in fact && (await attachEcho(orgId, fact))) continue;
       await land(who, {
         key: dmKey(fact),
         inbound,
