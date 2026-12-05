@@ -5,19 +5,16 @@
  * - Sending verification emails
  * - Verifying email tokens
  * - Managing verification tokens in database
- * - Sending purchase confirmations
  */
 
 import { accountService } from "@server/identity/account.service";
 import { appUrl } from "@server/shared/app-url";
 import crypto from "crypto";
 import { Resend } from "resend";
-import type { OrderEmailView } from "@server/notifications/templates/purchaseConfirmationEmail";
 import type { PayoutEmailView } from "@server/notifications/templates/payoutEmail";
 import type { SendEmailOptions } from "./types";
 import { getVerificationEmailTemplate } from "./templates/verificationEmail";
 import { getPasswordResetEmailTemplate } from "./templates/passwordResetEmail";
-import { getPurchaseConfirmationEmailTemplate } from "./templates/purchaseConfirmationEmail";
 import { getPayoutEmailTemplate } from "./templates/payoutEmail";
 import {
   getOutbidEmailTemplate,
@@ -48,7 +45,7 @@ class EmailService {
   /**
    * Send email using configured email provider
    */
-  private async sendEmail(options: SendEmailOptions): Promise<void> {
+  private async sendEmail(options: SendEmailOptions): Promise<string | null> {
     if (!this.resend) {
       throw new Error("Resend not initialized");
     }
@@ -63,6 +60,7 @@ class EmailService {
           subject: options.subject,
           html: options.html,
           ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+          ...(options.headers ? { headers: options.headers } : {}),
           },
           options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : undefined,
         ),
@@ -78,6 +76,7 @@ class EmailService {
       console.log(
         `✅ Email sent successfully to ${options.to} (ID: ${data?.id})`
       );
+      return data?.id ?? null;
     } catch (error) {
       console.error("❌ Failed to send email:", error);
       throw error;
@@ -186,20 +185,6 @@ class EmailService {
     });
   }
 
-  /**
-   * Send purchase confirmation email
-   */
-  async sendPurchaseConfirmationEmail(
-    order: OrderEmailView,
-    customerEmail: string
-  ): Promise<void> {
-    await this.sendEmail({
-      to: customerEmail,
-      subject: `Order Confirmation #${order.code} - Bhendi Bazaar`,
-      html: getPurchaseConfirmationEmailTemplate(order),
-    });
-  }
-
   async sendPayoutEmail(
     settlement: PayoutEmailView,
     orgEmail: string
@@ -214,6 +199,11 @@ class EmailService {
   /** A parcel notice the worker sends (order-fulfilment D8); throws so the job retries. */
   async sendNotice(options: SendEmailOptions & { idempotencyKey: string }): Promise<void> {
     await this.sendEmail(options);
+  }
+
+  /** One hub delivery (notifications-core D5), keyed on its row; answers the provider's id for the record (R7). */
+  async sendDelivery(options: SendEmailOptions & { idempotencyKey: string }): Promise<string | null> {
+    return this.sendEmail(options);
   }
 
   /**

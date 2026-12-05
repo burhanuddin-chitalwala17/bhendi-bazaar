@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { orgAddressService } from "@server/catalog/org.address.service";
 import { channelConnectionService } from "@server/channels/channel-connection.service";
-import { CARD_STATE, isMarketplaceChannel } from "@server/channels/channel-connection.types";
+import { CARD_STATE, isMarketplaceChannel, type ChannelsOverviewDTO } from "@server/channels/channel-connection.types";
+import { BulkEntryMenu } from "@/components/channel/bulk-entry-menu";
+import { bulkEntryChannels } from "@/components/channel/bulk-steps";
 import type { BulkMarketplace } from "@/components/product/console/bulk/BulkActionDialog";
 import { PRODUCT_SHELVES, type ProductShelf } from "@server/catalog/product.visibility";
 import { parseNotReadyOn } from "@/lib/validation/schemas/product-list.schema";
@@ -54,6 +56,8 @@ export default async function OrgProductsPage({
   searchParams,
 }: PageProps) {
   const { orgId } = await params;
+  // One read for the header's entry and the list's marketplaces; neither waits for the other.
+  const connections = channelConnectionService.overview(orgId);
 
   return (
     <div className="space-y-6">
@@ -69,6 +73,9 @@ export default async function OrgProductsPage({
                 {SHOP_PRODUCTS_COPY.addMany}
               </Link>
             </Button>
+            <Suspense fallback={null}>
+              <BulkEntry orgId={orgId} connections={connections} />
+            </Suspense>
             <Button asChild>
               <Link href={ROUTES.org.newProduct(orgId)} prefetch={false}>
                 <Icon name="add" size="sm" />
@@ -80,18 +87,25 @@ export default async function OrgProductsPage({
       />
 
       <Suspense fallback={<ProductsTableSkeleton />}>
-        <OrgProductsData orgId={orgId} searchParams={searchParams} />
+        <OrgProductsData orgId={orgId} searchParams={searchParams} connections={connections} />
       </Suspense>
     </div>
   );
 }
 
+/** bulk-publish's way in from Products (Q8): the channels whose card offers the bulk page. */
+async function BulkEntry({ orgId, connections }: { orgId: string; connections: Promise<ChannelsOverviewDTO> }) {
+  return <BulkEntryMenu orgId={orgId} channels={bulkEntryChannels(await connections)} />;
+}
+
 async function OrgProductsData({
   orgId,
   searchParams,
+  connections: connectionsRead,
 }: {
   orgId: string;
   searchParams: PageProps["searchParams"];
+  connections: Promise<ChannelsOverviewDTO>;
 }) {
   const params = await searchParams;
 
@@ -119,7 +133,7 @@ async function OrgProductsData({
     // Empty, and so silent, for a shop that sells nowhere else — which is most of them.
     orgChannelSummaryDAL.forOrg(orgId),
     orgAddressService.listLocations(orgId),
-    channelConnectionService.overview(orgId),
+    connectionsRead,
   ]);
   // Only a marketplace that will take a send right now; the rest are Channels' to fix.
   const marketplaces: BulkMarketplace[] = connections.cards.flatMap((card) =>

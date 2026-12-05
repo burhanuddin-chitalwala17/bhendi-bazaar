@@ -2,164 +2,53 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
 
 import {
+  CONNECTION_ERROR,
   CONNECTION_STATE,
   READ_ERROR,
   READ_STALL_MS,
   READ_STATE,
+  type SettleState,
+  type ConnectionChannel,
   type ConnectionError,
   type MarketplaceChannel,
+  type NumberHealthDTO,
   type ReadError,
+  type SetupStep,
 } from "./channel-connection.types";
+import type { SocialPlatform } from "./social/types";
 import { STOCK_SYNC, type StockProblem, type StockSyncState } from "./channel-stock.types";
 
+import {
+  connectionReads,
+  SECRETS,
+  type ConnectionDb,
+  type OrdersCheckRow,
+  type SealedGrant,
+  type SecretRow,
+} from "./channel-connection.read.repository";
+
+export {
+  MARKETPLACES,
+  SECRETS,
+  type ConnectionDb,
+  type ConnectionRow,
+  type OrdersCheckRow,
+  type SealedGrant,
+  type SecretRow,
+} from "./channel-connection.read.repository";
+
 /**
- * The one way to reach `ChannelConnection` (Invariant 5). Tokens arrive and leave here already
+ * The one writer of `ChannelConnection` (Invariant 5). Tokens arrive and leave here already
  * encrypted; this module never sees plaintext. Every command takes the caller's client, so the
  * service can make a connection and the shop's channel choice commit together (D11).
  */
 
-export type ConnectionDb = Pick<typeof prisma, "channelConnection" | "$queryRaw">;
-
-const PEOPLE = {
-  connectedBy: { select: { name: true, email: true } },
-  disconnectedBy: { select: { name: true, email: true } },
-} as const;
-
-export interface ConnectionRow {
-  id: string;
-  orgId: string;
-  channel: string;
-  state: string;
-  externalAccountId: string | null;
-  authorizedAt: Date | null;
-  connectedAt: Date | null;
-  disconnectedAt: Date | null;
-  lastCheckedAt: Date | null;
-  lastErrorCode: string | null;
-  readState: string | null;
-  readTotal: number | null;
-  readDone: number | null;
-  readStartedAt: Date | null;
-  readFinishedAt: Date | null;
-  readTouchedAt: Date | null;
-  readErrorCode: string | null;
-  /** inventory-sync D6: off, on or paused, and its times. */
-  stockSync: string;
-  stockSyncChangedAt: Date | null;
-  stockProblem: string | null;
-  stockSentAt: Date | null;
-  stockCheckedAt: Date | null;
-  ordersCursor: string | null;
-  connectedBy: { name: string | null; email: string | null } | null;
-  disconnectedBy: { name: string | null; email: string | null } | null;
-}
-
-export interface SecretRow {
-  id: string;
-  orgId: string;
-  channel: string;
-  state: string;
-  accessToken: string | null;
-  accessTokenExpiresAt: Date | null;
-  refreshToken: string | null;
-  refreshTokenExpiresAt: Date | null;
-}
-
-const ROW = {
-  id: true,
-  orgId: true,
-  channel: true,
-  state: true,
-  externalAccountId: true,
-  authorizedAt: true,
-  connectedAt: true,
-  disconnectedAt: true,
-  lastCheckedAt: true,
-  lastErrorCode: true,
-  readState: true,
-  readTotal: true,
-  readDone: true,
-  readStartedAt: true,
-  readFinishedAt: true,
-  readTouchedAt: true,
-  readErrorCode: true,
-  stockSync: true,
-  stockSyncChangedAt: true,
-  stockProblem: true,
-  stockSentAt: true,
-  stockCheckedAt: true,
-  ordersCursor: true,
-  ...PEOPLE,
-} as const;
-
-const SECRETS = {
-  id: true,
-  orgId: true,
-  channel: true,
-  state: true,
-  accessToken: true,
-  accessTokenExpiresAt: true,
-  refreshToken: true,
-  refreshTokenExpiresAt: true,
-} as const;
-
-export interface SealedGrant {
-  accessToken: string;
-  accessTokenExpiresAt: Date;
-  refreshToken: string;
-  refreshTokenExpiresAt: Date | null;
-}
-
-/** What an order check needs of a connection: its state, where to read from, and its sealed token. */
-export interface OrdersCheckRow {
-  id: string;
-  orgId: string;
-  channel: string;
-  state: string;
-  externalAccountId: string | null;
-  stockSync: string;
-  stockSyncChangedAt: Date | null;
-  ordersCursor: string | null;
-  accessToken: string | null;
-  accessTokenExpiresAt: Date | null;
-}
+/** A social token renews itself: no expiry, no refresh token. */
+const NO_EXPIRY = { accessTokenExpiresAt: null, refreshToken: null, refreshTokenExpiresAt: null } as const;
 
 export const channelConnectionRepository = {
-  async forOrg(orgId: string): Promise<ConnectionRow[]> {
-    return await prisma.channelConnection.findMany({ where: { orgId }, select: ROW });
-  },
-
-  async byId(id: string): Promise<ConnectionRow | null> {
-    return await prisma.channelConnection.findUnique({ where: { id }, select: ROW });
-  },
-
-  async find(orgId: string, channel: MarketplaceChannel, db: ConnectionDb = prisma): Promise<ConnectionRow | null> {
-    return await db.channelConnection.findUnique({
-      where: { orgId_channel: { orgId, channel } },
-      select: ROW,
-    });
-  },
-
-  /** Another shop's live connection to this marketplace account, if any (D9). */
-  async liveElsewhere(
-    channel: MarketplaceChannel,
-    externalAccountId: string,
-    orgId: string,
-    db: ConnectionDb = prisma,
-  ): Promise<boolean> {
-    const found = await db.channelConnection.findFirst({
-      where: { channel, externalAccountId, orgId: { not: orgId }, state: { not: CONNECTION_STATE.DISCONNECTED } },
-      select: { id: true },
-    });
-    return found !== null;
-  },
-
-  /** Shops with a live connection to a marketplace, for its cap (R10). */
-  async countLive(channel: MarketplaceChannel): Promise<number> {
-    return await prisma.channelConnection.count({
-      where: { channel, state: { not: CONNECTION_STATE.DISCONNECTED } },
-    });
-  },
+  /** One shop's connection, read: `channel-connection.read.repository.ts`. */
+  ...connectionReads,
 
   /** Create or revive the shop's connection with fresh consent. */
   async connect(
@@ -192,11 +81,129 @@ export const channelConnectionRepository = {
     });
   },
 
+  /**
+   * A social connection (connect-instagram D1, D6): one sealed token, no refresh token. The
+   * caller holds the row lock and has checked the account; the unique index refuses a second shop.
+   */
+  async connectSocial(
+    db: ConnectionDb,
+    input: {
+      orgId: string;
+      channel: SocialPlatform;
+      externalAccountId: string;
+      username: string;
+      accountKind: string | null;
+      accessToken: string;
+      accessTokenExpiresAt: Date | null;
+      userId: string;
+      now: Date;
+    },
+  ): Promise<{ id: string }> {
+    const previous = await db.channelConnection.findUnique({
+      where: { orgId_channel: { orgId: input.orgId, channel: input.channel } },
+      select: { externalAccountId: true },
+    });
+    // Message access belongs to the account: another account after a disconnect starts its checklist again.
+    const sameAccount = previous?.externalAccountId === input.externalAccountId;
+    const data = {
+      state: CONNECTION_STATE.CONNECTED,
+      externalAccountId: input.externalAccountId,
+      externalUsername: input.username,
+      externalAccountKind: input.accountKind,
+      ...(sameAccount ? {} : { repliesAskedAt: null, firstMessageAt: null, messagesOffAt: null }),
+      accessToken: input.accessToken,
+      accessTokenExpiresAt: input.accessTokenExpiresAt,
+      refreshToken: null,
+      refreshTokenExpiresAt: null,
+      authorizedAt: input.now,
+      connectedById: input.userId,
+      connectedAt: input.now,
+      lastCheckedAt: input.now,
+      lastErrorCode: null,
+      lastErrorAt: null,
+    };
+    return await db.channelConnection.upsert({
+      where: { orgId_channel: { orgId: input.orgId, channel: input.channel } },
+      create: { orgId: input.orgId, channel: input.channel, ...data },
+      update: data,
+      select: { id: true },
+    });
+  },
+
+  /** The shop's one live WhatsApp sign-up attempt (connect-whatsapp D1); a newer one replaces an older nonce. */
+  async openSignup(orgId: string, channel: SocialPlatform, nonce: string): Promise<void> {
+    await prisma.channelConnection.upsert({
+      where: { orgId_channel: { orgId, channel } },
+      create: { orgId, channel, state: CONNECTION_STATE.DISCONNECTED, signupNonce: nonce },
+      update: { signupNonce: nonce },
+      select: { id: true },
+    });
+  },
+
+  /** Spend the attempt's nonce: true once, for the live attempt only (A3). */
+  async spendSignup(orgId: string, channel: SocialPlatform, nonce: string): Promise<boolean> {
+    const { count } = await prisma.channelConnection.updateMany({
+      where: { orgId, channel, signupNonce: nonce },
+      data: { signupNonce: null },
+    });
+    return count === 1;
+  },
+
+  /** A number claimed from Meta's pop-up, Setting up (connect-whatsapp D2); the unique indexes refuse a second shop. */
+  async claimWhatsApp(
+    db: ConnectionDb,
+    input: {
+      orgId: string;
+      channel: SocialPlatform;
+      businessId: string;
+      phoneId: string;
+      kind: string;
+      accessToken: string;
+      userId: string;
+      now: Date;
+    },
+  ): Promise<{ id: string }> {
+    const data = {
+      state: CONNECTION_STATE.SETTING_UP,
+      externalBusinessId: input.businessId,
+      externalPhoneId: input.phoneId,
+      externalAccountKind: input.kind,
+      accessToken: input.accessToken,
+      ...NO_EXPIRY,
+      authorizedAt: input.now,
+      connectedById: input.userId,
+      connectedAt: input.now,
+      lastCheckedAt: input.now,
+      lastErrorCode: null,
+      lastErrorAt: null,
+      signupNonce: null,
+      // Each claim is a new onboarding: its setup starts again from the first step (connect-whatsapp Q27).
+      setupCursor: null,
+      contactSyncStartedAt: null,
+      registeredPinSealed: null,
+      healthJson: Prisma.DbNull,
+    };
+    return await db.channelConnection.upsert({
+      where: { orgId_channel: { orgId: input.orgId, channel: input.channel } },
+      create: { orgId: input.orgId, channel: input.channel, ...data },
+      update: data,
+      select: { id: true },
+    });
+  },
+
+  /**
+   * Serialises connects for one shop and channel until the transaction ends: an advisory lock, since
+   * on a first connect there is no row yet for `FOR UPDATE` to hold.
+   */
+  async lockFor(db: ConnectionDb, orgId: string, channel: ConnectionChannel): Promise<void> {
+    await db.$queryRaw`SELECT 1 AS "held" FROM pg_advisory_xact_lock(hashtext(${`channel-connect:${orgId}:${channel}`}))`;
+  },
+
   /** Retire the connection: tokens gone, who and when kept (Q4). */
   async disconnect(
     db: ConnectionDb,
     orgId: string,
-    channel: MarketplaceChannel,
+    channel: ConnectionChannel,
     userId: string,
     now: Date,
   ): Promise<{ id: string } | null> {
@@ -213,6 +220,7 @@ export const channelConnectionRepository = {
         accessTokenExpiresAt: null,
         refreshToken: null,
         refreshTokenExpiresAt: null,
+        registeredPinSealed: null,
         disconnectedById: userId,
         disconnectedAt: now,
       },
@@ -229,13 +237,6 @@ export const channelConnectionRepository = {
     return await db.channelConnection.findUnique({ where: { id }, select: SECRETS });
   },
 
-  async secretsFor(orgId: string, channel: MarketplaceChannel): Promise<SecretRow | null> {
-    return await prisma.channelConnection.findUnique({
-      where: { orgId_channel: { orgId, channel } },
-      select: SECRETS,
-    });
-  },
-
   /** A marketplace that does not restate the refresh token's lifetime keeps the one we had. */
   async saveGrant(db: ConnectionDb, id: string, grant: SealedGrant): Promise<void> {
     const { refreshTokenExpiresAt, ...rest } = grant;
@@ -246,16 +247,79 @@ export const channelConnectionRepository = {
     });
   },
 
+  /** A social connection's renewed or re-sealed token and its expiry, in one update. Call under `lockSecrets`. */
+  async saveSocialToken(db: ConnectionDb, id: string, sealed: { accessToken: string; accessTokenExpiresAt: Date | null }): Promise<void> {
+    await db.channelConnection.update({ where: { id }, data: sealed, select: { id: true } });
+  },
+
   /** Re-seal stored tokens under the current key (D3), without renewing them. Call under `lockSecrets`. */
   async reseal(db: ConnectionDb, id: string, sealed: { accessToken: string | null; refreshToken: string }): Promise<void> {
     await db.channelConnection.update({ where: { id }, data: sealed, select: { id: true } });
   },
 
-  async markChecked(id: string, now: Date): Promise<void> {
+  /** `account` refreshes a social card's line (a handle can change); `health` a WhatsApp number's (D5). */
+  async markChecked(id: string, now: Date, account?: { username: string; accountKind: string | null }, health?: NumberHealthDTO): Promise<void> {
     await prisma.channelConnection.updateMany({
       where: { id, state: CONNECTION_STATE.CONNECTED },
-      data: { lastCheckedAt: now, lastErrorCode: null, lastErrorAt: null },
+      data: {
+        lastCheckedAt: now,
+        lastErrorCode: null,
+        lastErrorAt: null,
+        ...(account ? { externalUsername: account.username, externalAccountKind: account.accountKind } : {}),
+        ...(health ? { healthJson: health } : {}),
+      },
     });
+  },
+
+  /** WhatsApp setup (connect-whatsapp D3): each step's mark, only while still Setting up, so a disconnect stops it. */
+  async advanceSetup(id: string, data: { setupCursor?: SetupStep; registeredPinSealed?: string }): Promise<boolean> {
+    const pinOnce = data.registeredPinSealed ? { registeredPinSealed: null } : {};
+    const { count } = await prisma.channelConnection.updateMany({ where: { id, state: CONNECTION_STATE.SETTING_UP, ...pinOnce }, data });
+    return count === 1;
+  },
+
+  /** The one contact sync, claimed before Meta is asked (never twice); `at: null` gives back a claim Meta never acted on. */
+  async claimContactSync(id: string, at: Date | null): Promise<boolean> {
+    const where = at ? { contactSyncStartedAt: null, state: CONNECTION_STATE.SETTING_UP } : { state: CONNECTION_STATE.SETTING_UP };
+    const { count } = await prisma.channelConnection.updateMany({ where: { id, ...where }, data: { contactSyncStartedAt: at } });
+    return count === 1;
+  },
+
+  /** Setup's end: Connected with its health, or failed holding nothing (R6, Q27). Conditional on Setting up. */
+  async endSetup(db: ConnectionDb, id: string, now: Date, health: NumberHealthDTO | null): Promise<boolean> {
+    const data = health
+      ? { state: CONNECTION_STATE.CONNECTED, healthJson: health, lastCheckedAt: now }
+      : { state: CONNECTION_STATE.SETUP_FAILED, accessToken: null, registeredPinSealed: null, lastErrorCode: CONNECTION_ERROR.SETUP_FAILED, lastErrorAt: now };
+    const { count } = await db.channelConnection.updateMany({ where: { id, state: CONNECTION_STATE.SETTING_UP }, data });
+    return count === 1;
+  },
+
+  /** The shop said it turned replies on (connect-instagram D3): the checklist step waits for a message. */
+  async markRepliesAsked(id: string, now: Date): Promise<number> {
+    const { count } = await prisma.channelConnection.updateMany({
+      where: { id, state: CONNECTION_STATE.CONNECTED },
+      data: { repliesAskedAt: now },
+    });
+    return count;
+  },
+
+  /**
+   * A message arrived (D3), or with no `first` a read Meta answered (inbox-instagram Q14): the first
+   * message ticks Turn on replies, and either, no older than Meta's refusal, proves access is back.
+   * Both conditional, so a replayed or older fact writes nothing.
+   */
+  async markMessageArrived(id: string, first: Date | null, last: Date): Promise<void> {
+    if (first) await prisma.channelConnection.updateMany({ where: { id, firstMessageAt: null }, data: { firstMessageAt: first } });
+    await prisma.channelConnection.updateMany({ where: { id, messagesOffAt: { lte: last } }, data: { messagesOffAt: null } });
+  },
+
+  /** Meta refused a message read or send because access is off (D3). Live rows only. */
+  async markMessagesOff(id: string, at: Date): Promise<number> {
+    const { count } = await prisma.channelConnection.updateMany({
+      where: { id, state: CONNECTION_STATE.CONNECTED },
+      data: { messagesOffAt: at },
+    });
+    return count;
   },
 
   /**
@@ -304,65 +368,34 @@ export const channelConnectionRepository = {
       WHERE c."id" = v.id AND c."ordersCursor" IS NOT DISTINCT FROM v.prior AND c."stockSync" = ${STOCK_SYNC.ON}`;
   },
 
-  /** What one order check needs of its connection, in one read (inventory-sync D4). */
-  async forOrders(id: string): Promise<OrdersCheckRow | null> {
-    return await prisma.channelConnection.findUnique({
-      where: { id },
-      select: {
-        id: true, orgId: true, channel: true, state: true, externalAccountId: true, stockSync: true,
-        stockSyncChangedAt: true, ordersCursor: true, accessToken: true, accessTokenExpiresAt: true,
-      },
-    });
-  },
-
-  /** Several connections with their sealed tokens, in one read: a batched check's half of `forOrders`. */
-  async withTokens(ids: readonly string[]): Promise<OrdersCheckRow[]> {
-    if (ids.length === 0) return [];
-    return await prisma.channelConnection.findMany({
-      where: { id: { in: [...ids] } },
-      select: {
-        id: true, orgId: true, channel: true, state: true, externalAccountId: true, stockSync: true,
-        stockSyncChangedAt: true, ordersCursor: true, accessToken: true, accessTokenExpiresAt: true,
-      },
-    });
-  },
-
-  /** Every connected marketplace account with its sealed token, in one statement: the daily problems look (marketplace-publish Q23). */
-  /** Every connected (org, channel), no secrets (setup-requests D5: the daily category raise). */
-  async connectedOrgs(): Promise<Array<{ orgId: string; channel: string }>> {
-    return await prisma.channelConnection.findMany({ where: { state: CONNECTION_STATE.CONNECTED }, select: { orgId: true, channel: true } });
-  },
-
-  async connectedWithTokens(): Promise<OrdersCheckRow[]> {
-    return await prisma.channelConnection.findMany({
-      where: { state: CONNECTION_STATE.CONNECTED },
-      select: {
-        id: true, orgId: true, channel: true, state: true, externalAccountId: true, stockSync: true,
-        stockSyncChangedAt: true, ordersCursor: true, accessToken: true, accessTokenExpiresAt: true,
-      },
-    });
-  },
-
   /** The last problem a send met, or null once one goes (D7). */
   async setStockProblem(db: Pick<typeof prisma, "channelConnection">, id: string, problem: StockProblem | null): Promise<void> {
     await db.channelConnection.updateMany({ where: { id, stockProblem: problem === null ? { not: null } : { not: problem } }, data: { stockProblem: problem } });
-  },
-
-  /** Connections with stock sync on, for the order check and the daily check (inventory-sync D4, D5). */
-  async syncedConnections(): Promise<Array<{ id: string; orgId: string }>> {
-    return await prisma.channelConnection.findMany({ where: { state: CONNECTION_STATE.CONNECTED, stockSync: STOCK_SYNC.ON }, select: { id: true, orgId: true } });
   },
 
   async touchStock(db: Pick<typeof prisma, "channelConnection">, id: string, field: "stockSentAt" | "stockCheckedAt", now: Date): Promise<void> {
     await db.channelConnection.updateMany({ where: { id }, data: { [field]: now } });
   },
 
-  /** Conditional, so a disconnect that landed mid-check is never turned back into a live row. */
-  async markNeedsReconnect(id: string, reason: ConnectionError, now: Date): Promise<void> {
-    await prisma.channelConnection.updateMany({
-      where: { id, state: CONNECTION_STATE.CONNECTED },
+  /** Conditional: a disconnect that landed mid-check is never turned back into a live row; a setup losing access lands here. */
+  async markNeedsReconnect(id: string, reason: ConnectionError, now: Date, db: ConnectionDb = prisma): Promise<number> {
+    const { count } = await db.channelConnection.updateMany({
+      where: { id, state: { in: [CONNECTION_STATE.CONNECTED, CONNECTION_STATE.SETTING_UP] } },
       data: { state: CONNECTION_STATE.NEEDS_RECONNECT, lastErrorCode: reason, lastErrorAt: now },
     });
+    return count;
+  },
+
+  /**
+   * A platform's notice that our app was removed (meta-foundation D6): conditional on the notice
+   * being newer than the connection, so one delayed past a reconnect never undoes it.
+   */
+  async markRemoved(id: string, reason: ConnectionError, noticeAt: Date, db: ConnectionDb = prisma): Promise<number> {
+    const { count } = await db.channelConnection.updateMany({
+      where: { id, state: CONNECTION_STATE.CONNECTED, OR: [{ connectedAt: null }, { connectedAt: { lt: noticeAt } }] },
+      data: { state: CONNECTION_STATE.NEEDS_RECONNECT, lastErrorCode: reason, lastErrorAt: noticeAt },
+    });
+    return count;
   },
 
   /**
@@ -409,23 +442,15 @@ export const channelConnectionRepository = {
     });
   },
 
+  /** Only from the state seen (whatsapp-catalogue-import Q6, D4). */
+  async moveSettle(id: string, from: SettleState | null, to: SettleState, db: ConnectionDb = prisma): Promise<boolean> {
+    return (await db.channelConnection.updateMany({ where: { id, settleState: from }, data: { settleState: to } })).count === 1;
+  },
+
   async stopRead(id: string, error: ReadError, now: Date): Promise<void> {
     await prisma.channelConnection.updateMany({
       where: { id, readState: READ_STATE.RUNNING },
       data: { readState: READ_STATE.STOPPED, readErrorCode: error, readTouchedAt: now },
-    });
-  },
-
-  /** The read state of one connection, and what the read job needs to act. */
-  /** What deciding whether sync may start needs (inventory-sync Q28). */
-  async syncOf(id: string) {
-    return await prisma.channelConnection.findUnique({ where: { id }, select: { id: true, orgId: true, state: true, stockSync: true } });
-  },
-
-  async forRead(id: string) {
-    return await prisma.channelConnection.findUnique({
-      where: { id },
-      select: { id: true, orgId: true, channel: true, state: true, externalAccountId: true, readStartedAt: true },
     });
   },
 
@@ -451,14 +476,6 @@ export const channelConnectionRepository = {
         readErrorCode: READ_ERROR.OTHER_SHOP,
       },
       select: { id: true },
-    });
-  },
-
-  /** Every connection that still holds tokens, for the daily job (D7). */
-  async live(): Promise<SecretRow[]> {
-    return await prisma.channelConnection.findMany({
-      where: { state: { not: CONNECTION_STATE.DISCONNECTED } },
-      select: SECRETS,
     });
   },
 };

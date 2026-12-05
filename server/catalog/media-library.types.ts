@@ -58,6 +58,8 @@ export interface MediaAssetDto {
   derivedCount: number;
   /** What the shop says it is for; several at once (media-tags D1). */
   tags: MediaTag[];
+  /** Made by AI, or derived from a picture that was (ADR-0077), so a post can remind the shop to disclose it (instagram-publishing R8). */
+  aiMade: boolean;
   createdAt: string;
   /** Whose library this is; null is the platform's own collection (spec R12). */
   orgId: string | null;
@@ -174,6 +176,7 @@ export interface MediaAssetRow {
   retiredBy: MediaRetiredBy | null;
   retiredReason: string | null;
   tags: MediaTag[];
+  transform?: unknown;
   /** A video's ready poster frame and renditions, as the library select joins them; empty for a photograph. */
   derivatives: VideoDerivativeRow[];
   posterAsset: { ref: string } | null;
@@ -195,6 +198,7 @@ export function toMediaAssetDto(row: MediaAssetRow): MediaAssetDto {
     uses: totalUses(row._count),
     derivedCount: row._count.derivatives,
     tags: row.tags,
+    aiMade: hasAiMark(row.transform),
     createdAt: row.createdAt.toISOString(),
     orgId: row.orgId,
     retiredAt: row.retiredAt ? row.retiredAt.toISOString() : null,

@@ -128,6 +128,17 @@ export class AdminOrgService {
     return Boolean(await orgMemberRepository.findMembership(userId, orgId));
   }
 
+  /** Every member's user id; on the service because `notifications` asks it (ADR-0033). */
+  async listMemberIds(orgId: string): Promise<string[]> {
+    return orgMemberRepository.listMemberIds(orgId);
+  }
+
+  /** Each member's first name by user id; on the service because the inbox's thread shows who replied (inbox-core R3). */
+  async memberFirstNames(orgId: string): Promise<Record<string, string>> {
+    const rows = await orgMemberRepository.listMemberNames(orgId);
+    return Object.fromEntries(rows.flatMap((r) => (r.name?.trim() ? [[r.userId, r.name.trim().split(/\s+/)[0]]] : [])));
+  }
+
   /**
    * Who to write to about this organisation — the name and address a payout or settlement
    * email is sent to. On the service because `payouts` asks it (ADR-0033).

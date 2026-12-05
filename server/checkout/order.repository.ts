@@ -10,6 +10,7 @@ import {
   ORDER_STATUS,
   VISIBLE_ORDER_WHERE,
   PAYMENT_STATUS,
+  REVENUE_ORDER_WHERE,
   statusesBelow,
   type OrderStatus,
 } from "@server/checkout/order.types";
@@ -179,6 +180,33 @@ export class OrderRepository {
   }
 
   /**
+   * The delivery snapshots of paid orders carrying the shop's products, optionally in some categories
+   * and since a time (audience Q17). Read as `countPaidForOrg` counts: neither expired nor cancelled.
+   */
+  async buyerAddressesForOrg(orgId: string, criteria: { categoryIds?: string[]; since?: Date }): Promise<unknown[]> {
+    const product = criteria.categoryIds?.length ? { orgId, categoryId: { in: criteria.categoryIds } } : { orgId };
+    const rows = await prisma.order.findMany({
+      where: {
+        paymentStatus: PAYMENT_STATUS.PAID,
+        status: { notIn: [ORDER_STATUS.EXPIRED, ORDER_STATUS.CANCELLED] },
+        ...(criteria.since ? { paidAt: { gte: criteria.since } } : {}),
+        items: { some: { product } },
+      },
+      select: { address: true },
+    });
+    return rows.map((row) => row.address);
+  }
+
+  /** The shop's paid orders placed since `since`: when, the buyer's address, and which of the shop's products each bought. */
+  async paidOrdersForOrg(orgId: string, since: Date): Promise<Array<{ id: string; code: string; createdAt: Date; address: unknown; productIds: string[] }>> {
+    const rows = await prisma.order.findMany({
+      where: { AND: [REVENUE_ORDER_WHERE, { createdAt: { gte: since }, items: { some: { product: { orgId } } } }] },
+      select: { id: true, code: true, createdAt: true, address: true, items: { where: { product: { orgId } }, select: { productId: true } } },
+    });
+    return rows.map(({ items, ...row }) => ({ ...row, productIds: items.map((i) => i.productId) }));
+  }
+
+  /**
    * Find order by ID
    */
   async findById(orderId: string) {
@@ -246,6 +274,49 @@ export class OrderRepository {
           }
         : null,
     };
+  }
+
+  /**
+   * A page of paid orders whose payment landed in [after, before), by `(paidAt, id)` past `cursor`: the receipt
+   * sweep's candidates (order-updates Q10). Walking `paidAt` lets `(paymentStatus, paidAt)` serve it (Q11).
+   */
+  async paidBetween(after: Date, before: Date, cursor: { paidAt: Date; id: string } | null, take: number): Promise<{ id: string; paidAt: Date }[]> {
+    const rows = await prisma.order.findMany({
+      where: {
+        // A wholly cancelled order is past being confirmed to its buyer.
+        paymentStatus: PAYMENT_STATUS.PAID,
+        status: { not: ORDER_STATUS.CANCELLED },
+        paidAt: { gte: cursor?.paidAt ?? after, lt: before },
+        ...(cursor ? { OR: [{ paidAt: { gt: cursor.paidAt } }, { id: { gt: cursor.id } }] } : {}),
+      },
+      select: { id: true, paidAt: true },
+      orderBy: [{ paidAt: "asc" }, { id: "asc" }],
+      take,
+    });
+    return rows.flatMap((r) => (r.paidAt ? [{ id: r.id, paidAt: r.paidAt }] : []));
+  }
+
+  /** A page of paid, ticked orders in [after, before) whose tick was never handed to audience, by `(paidAt, id)` past `cursor` (audience Q38). */
+  async optInsNotHandedBetween(after: Date, before: Date, cursor: { paidAt: Date; id: string } | null, take: number): Promise<{ id: string; paidAt: Date }[]> {
+    const rows = await prisma.order.findMany({
+      where: {
+        paymentStatus: PAYMENT_STATUS.PAID,
+        offersConsent: true,
+        offersConsentHandedAt: null,
+        paidAt: { gte: cursor?.paidAt ?? after, lt: before },
+        ...(cursor ? { OR: [{ paidAt: { gt: cursor.paidAt } }, { id: { gt: cursor.id } }] } : {}),
+      },
+      select: { id: true, paidAt: true },
+      orderBy: [{ paidAt: "asc" }, { id: "asc" }],
+      take,
+    });
+    return rows.flatMap((r) => (r.paidAt ? [{ id: r.id, paidAt: r.paidAt }] : []));
+  }
+
+  /** Claims the hand-over of the tick: true for the one caller that flips it, so the job is queued once (audience Q38). */
+  async markOptInHanded(orderId: string, tx: Pick<typeof prisma, "order">): Promise<boolean> {
+    const { count } = await tx.order.updateMany({ where: { id: orderId, offersConsent: true, offersConsentHandedAt: null }, data: { offersConsentHandedAt: new Date() } });
+    return count === 1;
   }
 
   /**

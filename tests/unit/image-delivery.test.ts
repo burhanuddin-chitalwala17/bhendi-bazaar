@@ -57,6 +57,11 @@ const ALLOWLIST: Record<string, { rules: readonly string[]; reason: string }> = 
     reason:
       "A picture from the device is held in the page as a blob: URL until Generate, so one removed before then is never uploaded (improve-with-ai Q43). next/image cannot take a blob: URL; uploaded references go through next/image.",
   },
+  "src/components/inbox/inbox-media.tsx": {
+    rules: ["raw <img> elements"],
+    reason:
+      "A buyer's photo, fetched from Meta through the inbox's media route and never stored (inbox-core Q27): there is no width copy for the loader to serve, and the bytes are not Blob egress.",
+  },
   "src/components/profile/profile-pic-upload.tsx": {
     rules: ["raw <img> elements"],
     reason:

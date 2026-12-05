@@ -1,6 +1,6 @@
 # Contracts — channels
 
-- **Verified:** 2026-11-24
+- **Verified:** 2026-12-04
 - **Covers:** `server/channels/*.types.ts`
 
 The channels shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -52,8 +52,47 @@ Four routes, none with a request body:
   when there is nothing to disconnect.
 - `POST /api/org/[orgId]/channels/[channel]/connection/check` — `{ result: "ok" | "needs_reconnect" | "unreachable" }`.
 
+Instagram (connect-instagram) has its own static routes beside these, none with a body:
+`GET /api/org/[orgId]/channels/instagram/connect` (as the marketplaces' connect),
+`GET /api/channels/instagram/callback`, `DELETE /api/org/[orgId]/channels/instagram/connection`
+(`{ ok: true }`, 404 when there is nothing to disconnect) and
+`POST /api/org/[orgId]/channels/instagram/connection/check` (`{ result }` as above). Since
+connect-instagram unit 2 an `attention` entry's `channel` may also be a `SocialPlatform`
+(`instagram`), labelled `Instagram`.
+
+Since connect-instagram unit 3 the overview also carries `instagram`: an **`InstagramCardDTO`**
+(`state` — not_connected, connected or needs_reconnect — `label`, `username` without the @,
+`accountKind` from `SOCIAL_ACCOUNT_KIND`, who connected or disconnected and when, `lastCheckedAt`,
+`stale`, `reason`, `messagesOff`, and `checklist`: `{ step, state }[]` from `CHECKLIST_STEP` and
+`STEP_STATE` in `server/channels/social/checklist.ts`, null unless connected), or null while
+Instagram is not open and the shop holds no live connection. Like the cards, it carries no token
+and no account id. `POST /api/org/[orgId]/channels/instagram/replies` (no body) answers
+`{ ok: true }`, or 404 in the envelope when nothing is connected.
+
+WhatsApp (connect-whatsapp unit 1) connects through Meta's Embedded Signup pop-up in two calls.
+`POST /api/org/[orgId]/channels/whatsapp/connect` (no body) answers a **`WhatsAppSignupStart`**:
+`{ state, appId, configId }` (the signed state of the shop's one live attempt and the Meta app's
+public ids), or `{ result }` when WhatsApp is not open. `POST /api/channels/whatsapp/signup` takes
+`whatsappSignupSchema` (`state`; Meta's `code`; `businessId` and `phoneId`, numeric strings from the
+pop-up's session-info message; `kind` from `WHATSAPP_NUMBER_KIND`, coexistence or cloud), every
+field untrusted until the state is spent and Meta lists the number under the account for the
+exchanged token, and answers `{ result }`: `connected` means the number is claimed Setting up.
+
+Since connect-whatsapp unit 2 the setup job (`channels.whatsapp-setup`) ends the connection
+`CONNECTED` with its **`NumberHealthDTO`** (`numberHealth`: `displayNumber`, `displayName`, `quality` as
+Meta's GREEN/YELLOW/RED/UNKNOWN, `tier`, `paymentSet`), `NEEDS_RECONNECT`, or `SETUP_FAILED` holding no
+token and no number (`CONNECTION_ERROR.setup_failed`). On Connected it queues two shared jobs,
+`server/shared/jobs/whatsapp-handoff.job.ts`, each `{ orgId, connectionId }`:
+`campaigns.submit-starters` (handled by campaigns) and `channels.catalogue-begin` (handled by the
+WhatsApp catalogue). A connection turning Needs reconnecting emits the hub's `connection-needs-you`
+with facts `{ connectionId, platform, reason }`; it stays open while the connection still needs reconnecting.
+
+`social.catalogue-dirty` (`server/shared/jobs/catalogue-dirty.job.ts`, `{ orgId: string | null }`, null = every shop):
+queued by catalog, promotions and bidding through `catalogueDirty` / `catalogueDirtyAt`, handled by the WhatsApp
+catalogue, which queues a sync per live catalogue (whatsapp-catalogue D3, Q18).
+
 `CONNECT_RESULT` is a closed set (connected, cancelled, expired, other_session, other_shop,
-different_account, unreachable, full, unavailable); a client renders each with ux.md's copy and
+different_account, unreachable, full, unavailable, and since connect-instagram unit 1 personal); a client renders each with ux.md's copy and
 nothing else. Google and Meta still turn on and off through `PUT /api/org/[orgId]/channels` above; since channel-connectors that schema accepts only `google` and `meta`, because a marketplace is on only by connecting it (D11).
 
 ## Marketplace listings
@@ -244,3 +283,89 @@ word or null), and `wouldGo` of `total`.
 - `PUT /api/org/[orgId]/products/facts` (`withOrg`) — `readinessFixSchema`: `{ fact, value, productIds
   (1–100), undo }`, strict. Answers **`FixAnswerResultDTO`** `{ set, skipped }`, or `{ undone }` for an
   undo (one product); 400 for an answer not offered.
+
+## Bulk publish
+
+Since bulk-publish unit 1 ([spec](../specs/bulk-publish/spec.md)) `bulkPublishService.overview(orgId, source)`
+answers **`BulkOverviewDTO`** (`server/channels/bulk-publish.types.ts`) for `amazon`, `flipkart` or `whatsapp`, or
+null when the channel was never connected: `connected`, **`BulkCountsDTO`** `{ there, ready, needsFix, leftOut }`
+(every product of the shop in exactly one; archived is left out, Q4), and **`BulkFixGroupDTO`** groups, largest
+first: `key`, `fix` (`BULK_FIX`), `fact` and `label` where it has one, `productIds`.
+
+Since unit 2, a run (`bulkRunService`, D2, D3, Q6) is read and changed through four routes under
+`/api/org/[orgId]/channels/[channel]/bulk`: `GET` answers `{ overview, run }` (the run is the latest not set aside, or
+null); `POST` starts a run, or answers the one still suggesting or sending, as **`BulkRunDTO`**: `id`, `source`,
+`state` (`BULK_RUN_STATE`), `version`, `createsHere`, `suggested` and `progress` `{ done, of }`, and `items` of
+**`BulkRunItemDTO`** (`productId`, `name`, `action` `create|update`, `ticked`, `page` **`BulkPageDTO`**
+`{ mode, externalId, title, family, chosen }` or null, `fields`, `outcome` `BULK_OUTCOME`, `reason` `BULK_ITEM_REASON`).
+`GET|PATCH /bulk/[runId]` reads it or applies `bulkRunChangeSchema` (`src/lib/validation/schemas/bulk-publish.schema.ts`):
+`{ version, change }` with `change` a tick (`ticked`, and `productIds` or `action`), a page (`productId`, `mode`,
+`targetExternalId`) or `accept_all`; a stale `version` is 409. `POST /bulk/[runId]/send` takes `{ version }` and answers
+**`BulkSendResultDTO`** `{ refused: BULK_SEND_REFUSAL | null, stale, sending }`. Changes and Send need Channels.
+
+## social-selling/meta-foundation (Meta's callbacks, the forget port)
+
+Meta's two account callbacks post one form field, `signed_request` (`metaSignedRequestSchema`,
+`src/lib/validation/schemas/meta-callback.schema.ts`), verified under the app secret in
+`server/channels/providers/meta/signed-request.ts`; any other signature is 401 with no body.
+`POST /api/channels/instagram/deauthorize` answers `{ received: true }`.
+`POST /api/channels/meta/data-deletion` answers Meta's shape, `{ url, confirmation_code }`: the code
+is twelve characters without 0/O/1/I/L, and the url is our `/data-deletion/<code>` page, which shows
+only whether the request is done and by when (`DeletionStatus`: `done`, `doneBy`).
+**`Forgetter`** (`server/shared/social-events/forget.ts`) is the one cross-domain port: a domain that
+holds what a platform user wrote or is registers `{ name, forget(platform, platformUserId) }` when
+the worker starts; `channels.delete-person` runs every one, and channels imports none of them.
+
+## WhatsApp template sends
+
+**`whatsAppPort.sendTemplate(orgId, message)`** (`server/channels/whatsapp-port.service.ts`; whatsapp-sending D1, D2)
+takes `to` (`{ phone }` in digits, or `{ bsuid }`), `name`, `language` (Meta's code, "en" or "hi"), `values` (named
+blanks, `{ name, text }`), optional `quickReplies`, optional `products` (`{ title, retailerIds }`: one multi-product
+section for the template's MPM button, the first id its thumbnail; whatsapp-sending Q32) and `callbackRef` (the caller's
+row id, echoed on every status), and answers a
+**`SendOutcome`** as the inbox's sends do: `sent` with `platformMessageId`, `busy` (the number's `messages` lane is
+held), `not-sent` with a `SOCIAL_ERROR` and `retryAfterSeconds`, or `uncertain`. Only campaigns may import it.
+**`whatsAppPort.onWhatsApp(orgId, productIds | null, take?)`** answers `{ productId, retailerId }[]`: the products a
+message can show now, in the order asked (at most 30), or the newest `take` with null. Only items Meta took (Sent, or an
+update on its way to one) in a connected number's live catalogue count; a read, never Meta.
+**`whatsAppPort.productIdsOnWhatsApp(orgId)`** answers every such product id, unordered, for campaigns' product search
+(whatsapp-campaigns Q24).
+
+**`channelConnectionService.whatsAppContactSync(orgId)`** answers **`WhatsAppContactSyncDTO`** (`coexistence`: the
+number stays on the WhatsApp Business app; `settingUp`; `syncStartedAt`: when its one contact sync began) for the
+shop's live WhatsApp connection, or null. No token and no ids: audience reads it for the phone-contacts line
+(social-selling/audience D7).
+
+Since instagram-publishing unit 3, `GET /api/org/[orgId]/channels/instagram/places?q=` (Social selling; limited per
+shop under `account`) answers `{ places: IgPlaceDTO[] }` (`server/channels/instagram-fields.types.ts`: `id`, `name`,
+`where`), empty for a query under two letters. **`InstagramFieldsDTO`** (`aspect`, `userTags`, `collaborators`,
+`locationId`, `locationName`) is the composer's copy of the Instagram plug's fields; a story's refuses collaborators
+and a location.
+
+Since whatsapp-catalogue-import unit 2, **`ChannelListingsPageDTO`** gains `settle` (WhatsApp only, else null):
+`{ state, sent, refused }`, `state` from `SETTLE_STATE` (`OPEN`, `PUSHING`, `DONE`, `UNREADABLE`) or null, and once
+handed over the catalogue items WhatsApp took and refused. `POST /api/org/[orgId]/channels/whatsapp/settle/done`
+(Social selling) answers `{ result: { started } }`: `started` false when the settle was already handed over or never
+opened, so a second tap does nothing.
+
+Since whatsapp-catalogue-import unit 3, **`WhatsAppCardDTO`** gains `settle` (null unless connected): `{ state, toSettle }`,
+`state` from `SETTLE_STATE` or null and `toSettle` the items still to settle while `OPEN` (else 0); the checklist's
+Catalogue step ticks at `DONE`. `POST /api/org/[orgId]/channels/whatsapp/settle/skip` (Social selling) answers
+`{ result: { started } }`: Skip on an `UNREADABLE` catalogue hands over our products alone; `started` false from any
+other state, so a second tap does nothing.
+
+## WhatsApp catalogue card
+
+Since whatsapp-catalogue unit 4, **`WhatsAppCardDTO`** gains `catalogue`: a **`WhatsAppCatalogueDTO`**
+(`server/channels/whatsapp-catalogue/catalogue-view.types.ts`; `line` from `CATALOGUE_LINE` — `first_use`, `empty`,
+`success`, `retryable`, `stale`, `stopped` — with `inCatalogue`, `waiting`, `total`, `leftOut`, `leftOutBy` by
+`SHOWN_LEFT_OUT` reason, `refused`, `updatedAt`), or null with no live catalogue (none, or still settling).
+`WhatsAppCardFacts` gains the same `catalogue`, which the page reads through `whatsappCatalogueView.line` and which
+ticks the checklist's catalogue step once the first send has finished (as a settle at `DONE` does). `GET /api/org/[orgId]/channels/whatsapp/catalogue`
+(free) answers `{ line, details }`, details a **`CatalogueDetailsDTO`** (left out grouped by reason and refused with
+Meta's reason, up to 100 products each, named only when the shop's own). `POST …/whatsapp/catalogue/sync` (Social
+selling) answers **`CatalogueSyncNowDTO`** `{ result: "queued" | "not_live", queuedAt }` (`queuedAt` the server's
+clock); one waiting sync per number a minute. `?part=line` on the GET reads the line alone, for polls.
+
+**`SocialPlatformState`** (`socialOwners.platformsOf`) gains `handle`: the connection's `externalUsername` (the Instagram
+@username without the @), null otherwise (inbox-core decisions Q28).

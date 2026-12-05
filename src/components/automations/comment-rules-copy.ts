@@ -1,0 +1,56 @@
+import { formatCount } from "@/lib/format";
+import { COMMENT_MATCH_OUTCOME, COMMENT_DM_MAX, type CommentMatchOutcome } from "@server/automations/automations.types";
+
+/** Comment-to-DM's words on screen (comment-automations ux.md copy deck). */
+export const COMMENT_RULES_COPY = {
+  title: "Comment-to-DM",
+  onLine: (keyword: string) => `On · keyword ${keyword}`,
+  off: "Off",
+  noProduct: "Off · name a product to send its link",
+  noProductExplain: "Name a product above and its link goes in the DM.",
+  switchLabel: "Send a DM to comments with the keyword",
+  keyword: "Keyword",
+  keywordHelp: "One word, like SHOP or PRICE.",
+  forThisPost: "For this post only; posts without their own use your shop-wide rule.",
+  preview: "The DM they'll get",
+  editMessage: "Edit message",
+  doneEditing: "Done",
+  message: "Message",
+  counter: (n: number) => `${formatCount(n)} / ${formatCount(COMMENT_DM_MAX)}`,
+  alsoReply: "Also reply publicly",
+  publicReplyLabel: "Public reply",
+  buyNow: "Buy now",
+  seeDetails: "See details",
+  saving: "Saving…",
+  saveFailed: "Couldn't save.",
+  tryAgain: "Try again",
+  stale: "This was changed elsewhere. Here it is as it is now.",
+  notSaved: "Comment-to-DM isn't saved yet. Fix it or try again.",
+  // Post activity (ux "Post activity").
+  counts: (today: number, total: number) => `${today} ${today === 1 ? "DM" : "DMs"} today · ${total} in total`,
+  empty: "No matching comments yet.",
+  paused: "Paused",
+  pausedLine: "Paused · new comments won't get a DM",
+  pause: "Pause",
+  resume: "Resume",
+  more: "More for Comment-to-DM",
+  answering: (n: number) => `Answering ${n} ${n === 1 ? "comment" : "comments"} · a few minutes`,
+  seeAll: "See all",
+  someone: "Someone",
+  outcome: {
+    [COMMENT_MATCH_OUTCOME.SENT]: "DM sent",
+    [COMMENT_MATCH_OUTCOME.FAILED]: "DM not sent",
+    [COMMENT_MATCH_OUTCOME.REPEAT]: "Already sent to them",
+    [COMMENT_MATCH_OUTCOME.TOO_LATE]: "Too late · over 7 days",
+    [COMMENT_MATCH_OUTCOME.NOTHING_TO_SEND]: "Nothing sent · the products in this DM are no longer sold",
+  } satisfies Record<CommentMatchOutcome, string>,
+  dmFailed: "DM not delivered",
+  // Shop-wide (ux journey 4).
+  shopWideTitle: "Comments on any post",
+  shopWideLine: "Posts with their own rule use theirs.",
+  shopWideProducts: "Products in the DM",
+  shopWideNoProducts: "None picked: the DM carries a link to your shop.",
+  // The caption helper (ux journey 1).
+  captionLine: (keyword: string) => `Comment ${keyword} for the link`,
+  addToCaption: (keyword: string) => `Add “Comment ${keyword} for the link”`,
+} as const;

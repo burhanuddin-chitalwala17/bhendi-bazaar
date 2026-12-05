@@ -30,6 +30,7 @@ describe("presignUploadSchema.contentHash", () => {
 const repo = { createPending: vi.fn(), findReadyByHash: vi.fn() };
 const store = { presignUpload: vi.fn(), publicUrlFor: (key: string) => `https://img.test/${key}` };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: {} }));
 vi.mock("@server/catalog/object-store", () => store);
 
 describe("beginUpload with a hash", () => {

@@ -68,3 +68,18 @@ export function indiaToday(now: Date = new Date()): string {
 export function indiaDate(value: Date): string {
   return value.toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: ZONE });
 }
+
+/**
+ * "2026-11-28T18:00", a minute as India's clock reads it, → that moment. India keeps +05:30 all year
+ * (no daylight saving), so the offset is fixed rather than looked up.
+ */
+export function fromIndiaMinute(local: string): Date {
+  return new Date(`${local}:00.000+05:30`);
+}
+
+/** The Monday, as "2026-11-23", of the India week a moment falls in: Published grouped by week. */
+export function indiaWeekStart(value: Date): string {
+  const day = new Date(`${indiaToday(value)}T00:00:00.000Z`);
+  const sinceMonday = (day.getUTCDay() + 6) % 7;
+  return isoDay(new Date(day.getTime() - sinceMonday * 86_400_000));
+}

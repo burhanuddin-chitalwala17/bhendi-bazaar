@@ -106,6 +106,19 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   requests: [],
   // feature-access D1: services and types only; every domain asks it, it asks none.
   subscriptions: [],
+  // consent-core D2: `may` and the consent commands, through the service and types only.
+  audience: [],
+  // social-selling A-Q7: a platform-free tool; its services and types only.
+  // The plug contract a destination's platform half implements (post-composer D2).
+  // The after-schedule hook registry (comment-automations D2): posting calls it, automations registers.
+  social: ["destinations", "after-schedule"],
+  // social-selling inbox-core: services and types only; its repositories and sinks stay inside.
+  inbox: [],
+  // comment-automations: services and types only; its repositories and sinks stay inside.
+  automations: [],
+  // whatsapp-sending D1: the send port and messaging settings, through the services and types only.
+  // `rates`: Meta's rate card, the one source an estimate prices from (demand-alerts D4).
+  campaigns: ["rates"],
 };
 
 /** Always public, in every domain. */
@@ -227,6 +240,24 @@ describe("a domain is reached through its declared public surface", () => {
   it("every allowlisted violation says why it survives", () => {
     const vague = Object.entries(ALLOWED_VIOLATIONS).filter(([, why]) => why.trim().length < 40);
     expect(vague.map(([k]) => k), "A reason short enough to be a shrug is not a reason.").toEqual([]);
+  });
+});
+
+describe("a template goes to WhatsApp only through campaigns' door", () => {
+  // whatsapp-sending D1, Q20: every business-initiated message passes consent, how-often and spend first.
+  const portCallersOutsideCampaigns = (imports: Import[]) =>
+    imports.filter((i) => i.toDomain === "channels" && i.module.startsWith("whatsapp-port") && i.fromDomain !== "campaigns").map((i) => i.from);
+
+  it("only campaigns imports WhatsAppPort.sendTemplate", () => {
+    const imports = crossDomainImports();
+    expect(imports.some((i) => i.fromDomain === "campaigns" && i.module.startsWith("whatsapp-port")), "the scan finds campaigns' own import").toBe(true);
+    const others = portCallersOutsideCampaigns(imports);
+    expect(others, "Send through whatsAppSendService.deliverByWhatsApp instead:\n" + others.join("\n")).toEqual([]);
+  });
+
+  it("the rule names an inbox import of the port (the check can fail)", () => {
+    const inbox: Import = { from: "server/inbox/x.ts", fromDomain: "inbox", toDomain: "channels", module: "whatsapp-port.service", typeOnly: false };
+    expect(portCallersOutsideCampaigns([inbox])).toEqual(["server/inbox/x.ts"]);
   });
 });
 
