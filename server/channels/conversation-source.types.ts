@@ -106,7 +106,17 @@ export interface ConversationSource {
   catalogueProducts?(connectionId: string, retailerIds: readonly string[]): Promise<Map<string, string>>;
   /** Questions shown before a person's first message (Instagram's ice breakers, enquiry-autoreplies D7); empty clears them. */
   setStarterQuestions?(connectionId: string, items: readonly ReplyButton[]): Promise<void>;
+  /** The person's name and handle, for a platform whose messages do not carry them (Instagram; inbox-instagram Q16). */
+  personProfile?(connectionId: string, personKey: string): Promise<PersonProfile>;
 }
+
+export interface PersonProfile {
+  name: string | null;
+  handle: string | null;
+}
+
+/** What a profile lookup came to: the names, none to be had, or ask again later (the platform did not answer). */
+export type ProfileOutcome = ({ outcome: "found" } & PersonProfile) | { outcome: "none" } | { outcome: "later" };
 
 /** What came of a hide or unhide: done, or the platform's reason in our words. */
 export type ActionOutcome = { outcome: "done" } | { outcome: "failed"; error: SocialError };

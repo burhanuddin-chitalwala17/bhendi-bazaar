@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { conversationSources } from "@server/channels/conversation-source.service";
 import { socialOwners, type SocialOwner } from "@server/channels/social-owners.service";
 import { prisma } from "@server/shared/prisma";
 import { seal } from "@server/shared/seal/seal";
@@ -19,6 +20,7 @@ import { messageRepository, type NewMessage } from "./message.repository";
 import { messageKey } from "./inbox.types";
 import { FILE_KINDS, messageRows, previewOf, STRUCTURED_KINDS, type MessageRow } from "./message-rows";
 import { waitingAfterArrival } from "./inbox-care.job";
+import { nameLater } from "./inbox-naming.job";
 
 /**
  * Facts become conversations and messages (social-selling inbox-core D2). Each fact lands in one
@@ -46,6 +48,8 @@ interface Landing {
   refersTo: string | null;
   state: MessageState | null;
   drafts: Draft[];
+  /** The person's message named nobody and the platform can say who they are (inbox-instagram Q16). */
+  nameable?: boolean;
 }
 
 const STATUS: Record<FactOf<"message-status">["status"], MessageState> = {
@@ -120,6 +124,7 @@ async function land(owner: SocialOwner, landing: Landing): Promise<void> {
     });
     // Four hours on, this thread may be waiting (D5): the sweep is woken then, not polled meanwhile.
     if (landing.inbound) await waitingAfterArrival(tx, landing.key.at);
+    if (landing.nameable && (await conversationRepository.unnamed(tx, conversationId))) await nameLater(tx, { orgId, conversationId });
   });
 }
 
@@ -181,6 +186,7 @@ export const inboxIntake = {
         refersTo: null,
         state: inbound ? null : MESSAGE_STATE.SENT,
         drafts: messageRows(fact),
+        nameable: inbound && !fact.personName && !fact.personHandle && conversationSources.namesPeople(fact.platform),
       });
     }
   },

@@ -1,6 +1,6 @@
 # Contracts — inbox
 
-- **Verified:** 2026-12-04
+- **Verified:** 2026-12-05
 - **Covers:** `server/inbox/*.types.ts`
 
 The inbox's shapes that cross a domain or the browser/server boundary (social-selling/inbox-core). Rules, the
@@ -173,6 +173,11 @@ ice breakers, 4); `conversationSources.setStarterQuestions(orgId, items)` calls 
 it, throwing only a busy or down platform for the job to retry. An optional **`catalogueProducts(connectionId, retailerIds)`**
 (inbox-whatsapp D4) maps a cart's item ids to our product ids; `conversationSources.catalogueProducts(orgId, platform,
 connectionId, retailerIds)` answers an empty `Map` for a platform without it or a connection not the shop's.
+An optional **`personProfile(connectionId, personKey)`** (inbox-instagram Q16) answers a **`PersonProfile`**
+`{ name, handle }` for a platform whose messages carry only the person's id (Instagram); `conversationSources.namesPeople(platform)`
+says whether one has it, and `conversationSources.personProfile(orgId, platform, connectionId, personKey)` answers a
+**`ProfileOutcome`**: `found` with the names, `none` (no source, a connection not the shop's and connected, or a refusal
+that will not change), or `later` (the platform down, busy or unsure), never a platform's error.
 
 Product-answers unit 1 adds **`inboxContext.setProductContext(orgId, conversationId, { productIds, source })`**
 (`inbox-context.service.ts`): what a DM is about, last one wins, written as **`ProductContext`** (`inbox.types.ts`:

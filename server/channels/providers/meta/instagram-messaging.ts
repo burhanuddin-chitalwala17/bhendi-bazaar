@@ -15,6 +15,8 @@ const REPLIED = z.object({ id: z.string().min(1) }).passthrough();
 /** Instagram answers `success: false` when it declined: never stored as done. */
 const OK = z.object({ success: z.literal(true) }).passthrough();
 const ANY = z.unknown();
+/** A person's profile; either field may be missing. */
+const PROFILE = z.object({ name: z.string().optional(), username: z.string().optional() }).passthrough();
 
 const PARTY = z.object({ id: z.string().min(1) }).passthrough();
 const STORY_LINK = z.object({ id: z.string().optional(), link: z.string().optional() }).passthrough();
@@ -191,6 +193,26 @@ export function instagramMessaging(graph: GraphClient = createGraphClient()) {
         },
         ANY,
       );
+    },
+
+    /**
+     * The person's display name and handle (inbox-core Q15): Instagram's user profile on Unified login, allowed
+     * once they have messaged the account. Never the profile photo, whose link expires.
+     */
+    async profile(access: IgAccess, personId: string, connectionId: string): Promise<{ name: string | null; handle: string | null }> {
+      const { data } = await graph.call(
+        {
+          host: "facebook",
+          method: "GET",
+          path: `/${encodeURIComponent(personId)}`,
+          step: "ig.person-profile",
+          token: access.token,
+          query: { fields: "name,username" },
+          context: { connectionId },
+        },
+        PROFILE,
+      );
+      return { name: data.name || null, handle: data.username || null };
     },
 
     /** Seen and typing: a courtesy, safe to lose. */

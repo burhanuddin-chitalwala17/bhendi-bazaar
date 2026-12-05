@@ -168,3 +168,34 @@ describe("message access off (inbox-instagram D6; spec R8)", () => {
     expect(marked).not.toHaveBeenCalled();
   });
 });
+
+describe("the person's profile (inbox-instagram Q16)", () => {
+  it("asks Instagram's user profile on Unified login for the name and handle only, and answers them", async () => {
+    const urls: URL[] = [];
+    const transport: GraphTransport = async (url) => {
+      urls.push(new URL(url));
+      return Response.json({ name: "Peter Chang", username: "peter_chang_live", id: BUYER });
+    };
+    const source = instagramConversationSource({
+      graph: createGraphClient({ transport, appSecret: () => "unused" }),
+      accessFor: async () => ({ token: "IGtoken", accountId: "1784" }),
+    });
+    expect(await source.personProfile?.("conn-1", BUYER)).toEqual({ name: "Peter Chang", handle: "peter_chang_live" });
+    expect(urls[0].hostname).toBe("graph.facebook.com");
+    expect(urls[0].pathname).toMatch(new RegExp(`/${BUYER}$`));
+    expect(urls[0].searchParams.get("fields")).toBe("name,username");
+  });
+
+  it("a profile with neither answers nulls, and a refusal is Meta's error for the port to read", async () => {
+    const empty = instagramConversationSource({
+      graph: createGraphClient({ transport: async () => Response.json({ id: BUYER }), appSecret: () => "unused" }),
+      accessFor: async () => ({ token: "IGtoken", accountId: "1784" }),
+    });
+    expect(await empty.personProfile?.("conn-1", BUYER)).toEqual({ name: null, handle: null });
+    const refused = instagramConversationSource({
+      graph: createGraphClient({ transport: async () => Response.json({ error: { code: 10, message: "no consent" } }, { status: 400 }), appSecret: () => "unused" }),
+      accessFor: async () => ({ token: "IGtoken", accountId: "1784" }),
+    });
+    await expect(refused.personProfile?.("conn-1", BUYER)).rejects.toMatchObject({ code: SOCIAL_ERROR.PERMISSION });
+  });
+});
