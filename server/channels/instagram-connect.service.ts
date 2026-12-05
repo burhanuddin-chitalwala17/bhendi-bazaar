@@ -11,13 +11,13 @@ import { CONNECT_RESULT, CONNECTION_STATE, type ConnectResult } from "./channel-
 import { socialPlan } from "./channel-plan";
 import { CONNECT_PURPOSE, signConnectState, verifyConnectState, type ConnectState, type StateCheck } from "./connect-state";
 import { MetaError } from "./providers/meta/errors";
-import { INSTAGRAM_ACCOUNT, instagramLogin, type InstagramLogin } from "./providers/meta/instagram-login";
+import { instagramLogin, type InstagramAccount, type InstagramLogin } from "./providers/meta/instagram-login";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 
 /**
- * Connecting a shop's Instagram professional account (connect-instagram D1): the consent link, and
- * the return, which stores the 60-day token sealed only for a business or creator account that no
- * other shop holds. Instagram's answers never reach the person; outcomes are `CONNECT_RESULT` codes.
+ * Connecting a shop's Instagram professional account (connect-instagram D1, D6): Facebook Login for
+ * Business's link, and the return, which stores the business token sealed for an account no other shop
+ * holds. Meta's answers never reach the person; outcomes are `CONNECT_RESULT` codes.
  */
 
 const CHANNEL = SOCIAL_PLATFORM.INSTAGRAM;
@@ -56,16 +56,18 @@ export function instagramConnectService(login: InstagramLogin = instagramLogin()
       if (!isSocialOpen(CHANNEL)) return CONNECT_RESULT.UNAVAILABLE;
 
       let token: string;
-      let expiresAt: Date;
-      let account: Awaited<ReturnType<InstagramLogin["account"]>>;
+      let expiresAt: Date | null;
+      let shared: InstagramAccount[];
       try {
         ({ accessToken: token, expiresAt } = await login.exchange(consent.code, instagramCallbackUrl(), now));
-        account = await login.account(token);
+        shared = await login.assigned(token);
       } catch (error) {
         return outcomeOf(error);
       }
-      // Nothing is stored for a personal account: its token is dropped here (R3).
-      if (account.type === INSTAGRAM_ACCOUNT.PERSONAL) return CONNECT_RESULT.PERSONAL;
+      // No professional account shared: a personal one never is, and nothing is stored (R3).
+      const current = await channelConnectionRepository.find(orgId, CHANNEL);
+      const account = shared.find((a) => a.accountId === current?.externalAccountId) ?? shared[0];
+      if (!account) return CONNECT_RESULT.PERSONAL;
 
       let result: ConnectResult = CONNECT_RESULT.CONNECTED;
       try {
@@ -87,7 +89,8 @@ export function instagramConnectService(login: InstagramLogin = instagramLogin()
             channel: CHANNEL,
             externalAccountId: account.accountId,
             username: account.username,
-            accountKind: account.type,
+            // Unified login does not say business or creator; the card shows the @username alone (D6).
+            accountKind: null,
             accessToken: encryptSecret(token),
             accessTokenExpiresAt: expiresAt,
             userId,
@@ -98,7 +101,7 @@ export function instagramConnectService(login: InstagramLogin = instagramLogin()
             action: purpose === CONNECT_PURPOSE.RECONNECT ? "channel.reconnect" : "channel.connect",
             resource: "ChannelConnection",
             resourceId: id,
-            metadata: { orgId, channel: CHANNEL, accountType: account.type },
+            metadata: { orgId, channel: CHANNEL },
           });
           // Posts waiting for Instagram are offered to the shop with the connection (post-composer Q14).
           await enqueue(tx, connectionReadySpec, { orgId, platform: CHANNEL });
@@ -111,7 +114,7 @@ export function instagramConnectService(login: InstagramLogin = instagramLogin()
       if (result !== CONNECT_RESULT.CONNECTED) return result;
 
       // Best effort: the connection stands without it, and the daily pass subscribes again.
-      await login.subscribe(token).catch((error: unknown) => {
+      await login.subscribe({ token, accountId: account.accountId }).catch((error: unknown) => {
         console.error(JSON.stringify({ scope: "channels.instagram", step: "subscribe", orgId, error: error instanceof MetaError ? error.code : "error" }));
       });
       return CONNECT_RESULT.CONNECTED;

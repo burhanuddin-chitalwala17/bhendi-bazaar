@@ -11,7 +11,7 @@ import { MetaError } from "./providers/meta/errors";
 import { createGraphClient } from "./providers/meta/graph-client";
 import { instagramMessaging, type InstagramMessaging, type ReadConversation } from "./providers/meta/instagram-messaging";
 import { META_LIMITS } from "./providers/meta/meta-limits";
-import { instagramAppSecret } from "./providers/meta/settings";
+import type { IgAccess } from "./providers/meta/instagram-access";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 
 /**
@@ -45,14 +45,14 @@ export type ReconcileOutcome =
   | { outcome: "unavailable"; next: boolean };
 
 export function instagramReconcileService(deps: { messaging?: InstagramMessaging } = {}) {
-  const messaging = deps.messaging ?? instagramMessaging(createGraphClient({ appSecret: instagramAppSecret }));
+  const messaging = deps.messaging ?? instagramMessaging(createGraphClient());
 
   /**
    * What changed since the cursor, when the newest conversation read last moved (null: none read),
    * and the page cursor to go on from when the page limit came first.
    */
   async function readSince(
-    token: string,
+    access: IgAccess,
     since: Date,
     from: string | null,
     connectionId: string,
@@ -61,7 +61,7 @@ export function instagramReconcileService(deps: { messaging?: InstagramMessaging
     let after = from;
     let rest: string | null = null;
     for (let page = 0; ; page++) {
-      const answer: Awaited<ReturnType<InstagramMessaging["conversations"]>> = await messaging.conversations(token, after, connectionId);
+      const answer: Awaited<ReturnType<InstagramMessaging["conversations"]>> = await messaging.conversations(access, after, connectionId);
       read.push(...answer.conversations);
       // Newest first: once one is older than the cursor, so is every one after it.
       if (!answer.after || answer.conversations.some((c) => c.updatedAt < since)) break;
@@ -100,7 +100,7 @@ export function instagramReconcileService(deps: { messaging?: InstagramMessaging
       let newest: Date | null;
       let rest: string | null;
       try {
-        ({ changed: conversations, newest, rest } = await readSince(decryptSecret(row.accessToken), since, from.after ?? null, connectionId));
+        ({ changed: conversations, newest, rest } = await readSince({ token: decryptSecret(row.accessToken), accountId }, since, from.after ?? null, connectionId));
       } catch (error) {
         if (!(error instanceof MetaError)) throw error;
         if (error.code === SOCIAL_ERROR.AUTH) return { outcome: "stopped" };

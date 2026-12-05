@@ -193,7 +193,7 @@ export const channelsMaintainJob = registerJob({
     await enqueue(prisma, requestsDailySpec, {});
     await channelFactsService.fillUnreadAll().catch((error: unknown) => console.error(`[channels] facts fill pass failed: ${error instanceof Error ? error.name : "error"}`));
     console.log(
-      `[jobs] channels.maintain ${jobId}: checked ${summary.checked}, renewed ${summary.renewed}, ` +
+      `[jobs] channels.maintain ${jobId}: checked ${summary.checked}, ` +
         `resealed ${summary.resealed}, needs reconnect ${summary.needsReconnect}, ` +
         `unreachable ${summary.unreachable}, skipped ${summary.skipped}, Channels off ${summary.locked}`,
     );

@@ -1,8 +1,8 @@
 /**
- * Connecting Instagram against a real database, with Instagram's answers stubbed at the transport
- * (connect-instagram unit 1): a business account connects with its token sealed and webhooks asked
- * for (A1); a personal account stores nothing (A3); another shop's account and a different account
- * on reconnect are refused (A4); a state for another channel or a refused sign-in connects nothing.
+ * Connecting Instagram on Unified login against a real database, with Meta's answers stubbed at the
+ * transport (connect-instagram D6): a professional account connects with its token sealed and webhooks
+ * asked for (A1); no shared account stores nothing (A3); another shop's account and a different
+ * account on reconnect are refused (A4); a state for another channel or a refused sign-in connects nothing.
  */
 import "dotenv/config";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -26,10 +26,9 @@ function transport(answers: Record<string, Answer | (() => Answer)>) {
 
 const happy = (overrides: Record<string, Answer> = {}) =>
   transport({
-    "/oauth/access_token": { status: 200, body: { access_token: "IGAAshort-token-value", user_id: IG_ID } },
-    "/access_token": { status: 200, body: { access_token: "IGAAlong-lived-token-value", token_type: "bearer", expires_in: 5_184_000 } },
-    "/me?": { status: 200, body: { user_id: IG_ID, username: "zarahijab", account_type: "BUSINESS" } },
-    "/me/subscribed_apps": { status: 200, body: { success: true } },
+    "/oauth/access_token": { status: 200, body: { access_token: "EAAbusiness-token-value", token_type: "bearer" } },
+    "/me/assigned_instagram_accounts": { status: 200, body: { data: [{ id: IG_ID, username: "zarahijab" }] } },
+    "/subscribed_apps": { status: 200, body: { success: true } },
     ...overrides,
   });
 
@@ -41,8 +40,9 @@ describe.skipIf(!isDisposableDb)("Instagram connect (local db)", () => {
   beforeAll(async () => {
     ({ orgId, otherOrgId, userId } = await ensureFixtures());
     vi.stubEnv("SOCIAL_CONNECT", "instagram");
-    vi.stubEnv("META_INSTAGRAM_APP_ID", "1000000001");
-    vi.stubEnv("META_INSTAGRAM_APP_SECRET", "instagram-connect-secret-long");
+    vi.stubEnv("META_APP_ID", "1000000001");
+    vi.stubEnv("META_APP_SECRET", "instagram-connect-secret-long");
+    vi.stubEnv("META_INSTAGRAM_CONFIG_ID", "2000000002");
     vi.stubEnv("META_WEBHOOK_VERIFY_TOKEN", "instagram-connect-verify-token");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
     vi.stubEnv("HOME_BRAND_ORG_ID", orgId);
@@ -59,8 +59,8 @@ describe.skipIf(!isDisposableDb)("Instagram connect (local db)", () => {
     const { instagramConnectService } = await import("@server/channels/instagram-connect.service");
     const { instagramLogin } = await import("@server/channels/providers/meta/instagram-login");
     const { createGraphClient } = await import("@server/channels/providers/meta/graph-client");
-    const { instagramAppSecret } = await import("@server/channels/providers/meta/settings");
-    return instagramConnectService(instagramLogin(createGraphClient({ transport: t.fn, appSecret: instagramAppSecret })));
+    const { metaAppSecret } = await import("@server/channels/providers/meta/settings");
+    return instagramConnectService(instagramLogin(createGraphClient({ transport: t.fn, appSecret: metaAppSecret })));
   }
 
   async function stateFor(org: string, purpose: "connect" | "reconnect" = "connect", channel = "instagram") {
@@ -75,31 +75,33 @@ describe.skipIf(!isDisposableDb)("Instagram connect (local db)", () => {
     return prisma.channelConnection.findUnique({ where: { orgId_channel: { orgId: org, channel: "instagram" } } });
   };
 
-  it("A1: the consent link asks Instagram for exactly the four business permissions, signed state attached", async () => {
+  it("A1: the link opens Facebook Login for Business under Instagram's configuration, signed state attached", async () => {
     const ig = await service(happy());
     const start = await ig.start(orgId, userId);
     expect("redirectTo" in start).toBe(true);
     const url = new URL((start as { redirectTo: string }).redirectTo);
-    expect(url.origin).toBe("https://www.instagram.com");
-    expect(url.searchParams.get("scope")).toBe(
-      "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_messages",
-    );
+    expect(url.origin + url.pathname).toBe("https://www.facebook.com/dialog/oauth");
+    expect(url.searchParams.get("config_id")).toBe("2000000002");
+    expect(url.searchParams.get("prompt")).toBe("login");
+    expect(url.searchParams.has("scope")).toBe(false);
     expect(url.searchParams.get("redirect_uri")).toBe("http://localhost:3000/api/channels/instagram/callback");
-    expect(ig.readReturn(new URLSearchParams({ state: url.searchParams.get("state")!, code: "c#_" })).check.ok).toBe(true);
+    expect(ig.readReturn(new URLSearchParams({ state: url.searchParams.get("state")!, code: "c" })).check.ok).toBe(true);
   });
 
-  it("A1: a business account connects; the token is stored sealed, never plain, and webhooks are asked for", async () => {
+  it("A1: a shared professional account connects; the token is stored sealed, never plain, and webhooks are asked for", async () => {
     const t = happy();
     const ig = await service(t);
     expect(await ig.complete(await stateFor(orgId), { code: "CODE", declined: false })).toBe("connected");
     const stored = await row(orgId);
     expect(stored).toMatchObject({ state: "CONNECTED", externalAccountId: IG_ID, refreshToken: null, connectedById: userId });
     expect(stored?.accessToken).toMatch(/^v\d+:/);
-    expect(JSON.stringify(stored)).not.toContain("IGAAlong");
-    expect(stored!.accessTokenExpiresAt!.getTime()).toBeGreaterThan(Date.now() + 59 * 86_400_000);
-    expect(t.calls.some((c) => c.url.includes("/me/subscribed_apps") && c.init.method === "POST")).toBe(true);
+    expect(JSON.stringify(stored)).not.toContain("EAAbusiness");
+    // The business token never expires (D6): nothing to renew.
+    expect(stored?.accessTokenExpiresAt).toBeNull();
+    expect(stored?.externalAccountKind).toBeNull();
+    expect(t.calls.some((c) => c.url.includes(`/${IG_ID}/subscribed_apps`) && c.init.method === "POST")).toBe(true);
     // The token travels in the header, never in a query string a log could keep.
-    for (const c of t.calls) expect(c.url).not.toContain("IGAA");
+    for (const c of t.calls) expect(c.url).not.toContain("EAAbusiness");
   });
 
   it("a connect queues `connection ready` for the shop in its transaction; a refused one queues none (post-composer Q14)", async () => {
@@ -118,8 +120,8 @@ describe.skipIf(!isDisposableDb)("Instagram connect (local db)", () => {
     await prisma.$executeRaw`DELETE FROM pgboss.job WHERE data->>'type' = 'social.connection-ready' AND data->'payload'->>'orgId' = ${orgId}`;
   });
 
-  it("A3: a personal account stores nothing and asks for no webhooks", async () => {
-    const t = happy({ "/me?": { status: 200, body: { user_id: IG_ID, username: "me", account_type: "PERSONAL" } } });
+  it("A3: no professional account shared (a personal one never is) stores nothing and asks for no webhooks", async () => {
+    const t = happy({ "/me/assigned_instagram_accounts": { status: 200, body: { data: [] } } });
     const ig = await service(t);
     expect(await ig.complete(await stateFor(orgId), { code: "CODE", declined: false })).toBe("personal");
     expect(await row(orgId)).toBeNull();
@@ -136,7 +138,7 @@ describe.skipIf(!isDisposableDb)("Instagram connect (local db)", () => {
   it("A4: a reconnect that signs in with a different account is refused; the connected one stays", async () => {
     const ig = await service(happy());
     expect(await ig.complete(await stateFor(orgId), { code: "CODE", declined: false })).toBe("connected");
-    const other = await service(happy({ "/me?": { status: 200, body: { user_id: `${IG_ID}9`, username: "another", account_type: "MEDIA_CREATOR" } } }));
+    const other = await service(happy({ "/me/assigned_instagram_accounts": { status: 200, body: { data: [{ id: `${IG_ID}9`, username: "another" }] } } }));
     expect(await other.complete(await stateFor(orgId, "reconnect"), { code: "CODE", declined: false })).toBe("different_account");
     expect((await row(orgId))?.externalAccountId).toBe(IG_ID);
   });
@@ -151,9 +153,14 @@ describe.skipIf(!isDisposableDb)("Instagram connect (local db)", () => {
     expect(await row(orgId)).toBeNull();
   });
 
-  it("reads Instagram's token answer wrapped in data[] as well as flat", async () => {
-    const ig = await service(happy({ "/oauth/access_token": { status: 200, body: { data: [{ access_token: "IGAAshort-token-value", user_id: IG_ID, permissions: "x" }] } } }));
+  it("a reconnect that shares several accounts keeps the one already connected", async () => {
+    const ig = await service(happy());
     expect(await ig.complete(await stateFor(orgId), { code: "CODE", declined: false })).toBe("connected");
+    const several = await service(
+      happy({ "/me/assigned_instagram_accounts": { status: 200, body: { data: [{ id: `${IG_ID}9`, username: "another" }, { id: IG_ID, username: "zarahijab" }] } } }),
+    );
+    expect(await several.complete(await stateFor(orgId, "reconnect"), { code: "CODE", declined: false })).toBe("connected");
+    expect((await row(orgId))?.externalAccountId).toBe(IG_ID);
   });
 
   it("Instagram closed while the shop was signing in: nothing is exchanged", async () => {

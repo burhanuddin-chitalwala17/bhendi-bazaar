@@ -9,6 +9,7 @@ import { SOCIAL_ERROR } from "../social/types";
 import { buildContainers, IG_DESTINATION, IG_MEDIA_KIND, IG_REFUSAL, withChildren, type IgDestinationKind, type IgMedia, type IgRefusal } from "./containers";
 import { instagramFieldsSchema, type InstagramFields } from "./fields";
 import type { IgFeedAspect, IgMediaOut } from "./media-out";
+import type { IgAccess } from "../providers/meta/instagram-access";
 import { IG_PUBLISH_COPY } from "./publish-copy";
 
 /**
@@ -49,8 +50,8 @@ const CLOCK_SLACK_MS = 2 * 60_000;
 
 export interface InstagramPublisherDeps {
   content: InstagramContent;
-  /** The shop's connected account and its opened token; null when not connected. */
-  connection(orgId: string): Promise<{ id: string; token: string } | null>;
+  /** The shop's connected account, its id and its opened token; null when not connected. */
+  connection(orgId: string): Promise<{ id: string; token: string; accountId: string } | null>;
   /** Our access was refused: the card turns to Needs reconnecting. */
   lostAccess(connectionId: string, now: Date): Promise<void>;
   /** The account's `publish` lane (A-D9); a claim by the same holder renews it. */
@@ -128,7 +129,7 @@ export function instagramPublisher(deps: InstagramPublisherDeps) {
     }
     const fields = parsed.data;
 
-    const token = connection.token;
+    const access: IgAccess = { token: connection.token, accountId: connection.accountId };
     const connectionId = connection.id;
     const context: GraphContext = { orgId, connectionId: connection.id, lane: "publish" };
     const holder = randomUUID();
@@ -142,13 +143,13 @@ export function instagramPublisher(deps: InstagramPublisherDeps) {
 
     /** Waits for a container to leave IN_PROGRESS, renewing the lane; null when 5 minutes were not enough. */
     async function settled(containerId: string, first: IgContainerStatus | null): Promise<IgContainerStatus | null> {
-      let status = first ?? (await deps.content.containerStatus(token, containerId, context));
+      let status = first ?? (await deps.content.containerStatus(access, containerId, context));
       const until = deps.now().getTime() + IG_POLL_FOR_MS;
       while (status === IG_CONTAINER_STATUS.IN_PROGRESS) {
         if (deps.now().getTime() + IG_POLL_EVERY_MS > until) return null;
         await deps.sleep(IG_POLL_EVERY_MS);
         if (!(await deps.claimLane(connectionId, holder, LEASE_SECONDS))) return null;
-        status = await deps.content.containerStatus(token, containerId, context);
+        status = await deps.content.containerStatus(access, containerId, context);
       }
       return status;
     }
@@ -156,7 +157,7 @@ export function instagramPublisher(deps: InstagramPublisherDeps) {
     /** Instagram says it is published: find the post it made, matched by caption (feed) or time (story). */
     async function alreadyPublished(container: { id: string; at: Date }): Promise<PublishOutcome> {
       const since = container.at.getTime() - CLOCK_SLACK_MS;
-      const recent = await deps.content.recent(token, kind === IG_DESTINATION.STORY ? "stories" : "feed", context);
+      const recent = await deps.content.recent(access, kind === IG_DESTINATION.STORY ? "stories" : "feed", context);
       const mine = recent
         .filter((m) => m.at && m.at.getTime() >= since)
         .filter((m) => kind === IG_DESTINATION.STORY || (m.caption ?? "") === destination.caption)
@@ -175,25 +176,25 @@ export function instagramPublisher(deps: InstagramPublisherDeps) {
       let mediaId: string;
       await keepLane();
       try {
-        mediaId = await deps.content.publish(token, container.id, context);
+        mediaId = await deps.content.publish(access, container.id, context);
       } catch (error) {
         if (!(error instanceof MetaError) || error.code === SOCIAL_ERROR.AUTH) throw error;
         // Whatever Meta answered, the container's status says whether it posted (D2): never publish blind.
-        const after = await deps.content.containerStatus(token, container.id, context).catch(() => null);
+        const after = await deps.content.containerStatus(access, container.id, context).catch(() => null);
         if (after === IG_CONTAINER_STATUS.PUBLISHED) return await alreadyPublished(container);
         throw error;
       }
-      const permalink = await deps.content.permalink(token, mediaId, context).catch(() => null);
+      const permalink = await deps.content.permalink(access, mediaId, context).catch(() => null);
       return { result: "published", platformId: mediaId, permalink };
     }
 
     /** D4: the allowance is read before each publish, never assumed; at zero it fails at once with when it frees (Q15). */
     async function quotaSpent(): Promise<PublishOutcome | null> {
-      const quota = await deps.content.quota(token, context);
+      const quota = await deps.content.quota(access, context);
       if (quota.used < quota.total) return null;
       const now = deps.now();
       const windowMs = quota.windowSeconds * 1000;
-      const recent = await deps.content.recent(token, "feed", context).catch(() => []);
+      const recent = await deps.content.recent(access, "feed", context).catch(() => []);
       const inWindow = recent.map((m) => m.at?.getTime()).filter((t): t is number => t !== undefined && t > now.getTime() - windowMs);
       const frees = new Date((inWindow.length > 0 ? Math.min(...inWindow) : now.getTime()) + windowMs);
       return failed(IG_PUBLISH_ERROR.DAILY_LIMIT, IG_PUBLISH_COPY.dailyLimit(freesAt(frees, now)));
@@ -202,7 +203,7 @@ export function instagramPublisher(deps: InstagramPublisherDeps) {
     async function run(): Promise<PublishOutcome> {
       const kept = destination.container;
       if (kept) {
-        const status = await deps.content.containerStatus(token, kept.id, context);
+        const status = await deps.content.containerStatus(access, kept.id, context);
         const fresh = deps.now().getTime() - kept.at.getTime() < IG_CONTAINER_LIFE_MS;
         // A published container, however old, is recorded; a live one is published; else a new one is made.
         if (status === IG_CONTAINER_STATUS.PUBLISHED || (fresh && status !== IG_CONTAINER_STATUS.EXPIRED && status !== IG_CONTAINER_STATUS.ERROR)) {
@@ -229,10 +230,10 @@ export function instagramPublisher(deps: InstagramPublisherDeps) {
         const children: string[] = [];
         for (const child of built.children) {
           await keepLane();
-          children.push(await deps.content.createContainer(token, child, context));
+          children.push(await deps.content.createContainer(access, child, context));
         }
         await keepLane();
-        const parentId = await deps.content.createContainer(token, children.length > 0 ? withChildren(built.parent, children) : built.parent, context);
+        const parentId = await deps.content.createContainer(access, children.length > 0 ? withChildren(built.parent, children) : built.parent, context);
         const container = { id: parentId, at: deps.now() };
         // Not kept means our claim was taken by a later run: that run publishes, never this one (A-D8).
         if (!(await progress.saveContainer(container.id, container.at))) return temporary(attempt);

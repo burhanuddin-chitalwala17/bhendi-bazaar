@@ -234,7 +234,7 @@ export const COMPLETENESS_COPY = {
 export const INSTAGRAM = {
   purpose: "Post, answer comments and DMs, and turn comments into sales.",
   needsProfessional: "Needs an Instagram business or creator account (free to switch).",
-  beforeConsent: "Instagram will ask to let Bhendi Bazaar manage messages. That's what lets you reply from here. Your chats stay between you and your buyers.",
+  beforeConsent: "Meta's sign-in opens: choose Log in with Instagram, no Facebook account needed. It will ask to let Bhendi Bazaar manage messages. That's what lets you reply from here. Your chats stay between you and your buyers.",
   account: (username: string, kind: string | null) => `@${username}${kind ? ` · ${kind}` : ""}`,
   kind: { business: "Business", creator: "Creator" },
   needsYou: "Needs you",
@@ -271,7 +271,7 @@ export const INSTAGRAM = {
   disconnect: {
     stops: "scheduled posts won't publish, and new comments and DMs stop arriving here.",
     stays: "your posts on Instagram stay as they are.",
-    revoke: "To remove us completely, also remove Bhendi Bazaar in Instagram: Settings → Website permissions → Apps and websites.",
+    revoke: "To remove us completely, also remove Bhendi Bazaar in Meta's business settings: Settings → Integrations → Connected apps.",
   },
 } as const;
 

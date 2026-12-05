@@ -8,8 +8,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createHmac } from "node:crypto";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
 
-const IG_SECRET = "integration-instagram-callback-secret";
-const WA_SECRET = "integration-whatsapp-callback-secret";
+/** Instagram and WhatsApp both sign with the Meta app's secret (connect-instagram D6). */
+const META_SECRET = "integration-meta-callback-secret";
+const STRANGER_SECRET = "integration-someone-elses-secret";
 const RUN = Date.now();
 const ACCOUNT = `CB-IG-${RUN}`;
 
@@ -23,9 +24,8 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
   let orgId = "";
 
   beforeAll(async () => {
-    process.env.META_INSTAGRAM_APP_SECRET = IG_SECRET;
-    process.env.META_APP_SECRET = WA_SECRET;
-    process.env.META_INSTAGRAM_APP_ID = "1000000001";
+    process.env.META_APP_SECRET = META_SECRET;
+    process.env.META_INSTAGRAM_CONFIG_ID = "1000000001";
     process.env.META_APP_ID = "1000000002";
     process.env.META_SIGNUP_CONFIG_ID = "1000000003";
     process.env.META_WEBHOOK_VERIFY_TOKEN = "integration-verify-token-long";
@@ -67,13 +67,13 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     await prisma.channelConnection.deleteMany({ where: { id: { in: ids } } });
     await prisma.dataDeletionRequest.deleteMany({ where: { requestedAt: { gte: new Date(RUN - 60_000) } } });
     // A6: no line written during these callbacks names a person, an account or a secret.
-    for (const line of logged) for (const secret of [ACCOUNT, `PERSON-${RUN}`, `P2-${RUN}`, IG_SECRET, WA_SECRET]) expect(line).not.toContain(secret);
+    for (const line of logged) for (const secret of [ACCOUNT, `PERSON-${RUN}`, `P2-${RUN}`, META_SECRET]) expect(line).not.toContain(secret);
   });
 
   it("A3: Instagram's deauthorize turns that shop's card to Needs reconnecting, and only that one", async () => {
     const { metaCallbacksService } = await import("@server/channels/meta-callbacks.service");
     const mine = await connection("instagram", { externalAccountId: ACCOUNT });
-    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, IG_SECRET));
+    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, META_SECRET));
     expect(await stateOf(mine)).toEqual({ state: "NEEDS_RECONNECT", lastErrorCode: "removed_in_app" });
     // The shop is told once, through the hub (notifications-core A1; connect-whatsapp Q29).
     const { prisma } = await import("@server/shared/prisma");
@@ -84,7 +84,7 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     const { metaCallbacksService } = await import("@server/channels/meta-callbacks.service");
     const mine = await connection("instagram", { externalAccountId: ACCOUNT, connectedAt: new Date() });
     const before = Math.floor(Date.now() / 1000) - 3600;
-    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT, issued_at: before }, IG_SECRET));
+    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT, issued_at: before }, META_SECRET));
     expect((await stateOf(mine)).state).toBe("CONNECTED");
   });
 
@@ -92,7 +92,7 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     const { metaCallbacksService } = await import("@server/channels/meta-callbacks.service");
     const { prisma } = await import("@server/shared/prisma");
     const previous = "integration-instagram-previous-secret";
-    vi.stubEnv("META_INSTAGRAM_APP_SECRET_PREVIOUS", previous);
+    vi.stubEnv("META_APP_SECRET_PREVIOUS", previous);
     const today = new Date(new Date().toISOString().slice(0, 10));
     const before = (await prisma.metaUnroutedCount.findUnique({ where: { day_product: { day: today, product: "instagram" } } }))?.previousSecret ?? 0;
     try {
@@ -103,10 +103,24 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     expect((await prisma.metaUnroutedCount.findUnique({ where: { day_product: { day: today, product: "instagram" } } }))?.previousSecret).toBe(before + 1);
   });
 
+  it("D6: a deauthorize that names no connection is counted, not answered in silence", async () => {
+    const { metaCallbacksService } = await import("@server/channels/meta-callbacks.service");
+    const { prisma } = await import("@server/shared/prisma");
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const count = async () => (await prisma.metaUnroutedCount.findUnique({ where: { day_product: { day: today, product: "instagram" } } }))?.unrouted ?? 0;
+    const before = await count();
+    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: `facebook-person-${RUN}` }, META_SECRET));
+    expect(await count()).toBe(before + 1);
+    const mine = await connection("instagram", { externalAccountId: ACCOUNT });
+    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, META_SECRET));
+    expect(await stateOf(mine)).toEqual({ state: "NEEDS_RECONNECT", lastErrorCode: "removed_in_app" });
+    expect(await count()).toBe(before + 1);
+  });
+
   it("A3: a deauthorize signed with any other secret changes nothing", async () => {
     const { metaCallbacksService, SignedRequestRefused } = await import("@server/channels/meta-callbacks.service");
     const mine = await connection("instagram", { externalAccountId: ACCOUNT });
-    await expect(metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, WA_SECRET))).rejects.toBeInstanceOf(SignedRequestRefused);
+    await expect(metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, STRANGER_SECRET))).rejects.toBeInstanceOf(SignedRequestRefused);
     expect((await stateOf(mine)).state).toBe("CONNECTED");
   });
 
@@ -135,30 +149,30 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     registerForgetter({ name: "test.inbox", forget: async (platform, id) => void forgotten.push(`${platform}:${id}`) });
 
     const person = `PERSON-${RUN}`;
-    const answer = await metaCallbacksService.requestDeletion(signed({ algorithm: "HMAC-SHA256", user_id: person }, WA_SECRET));
+    const answer = await metaCallbacksService.requestDeletion(signed({ algorithm: "HMAC-SHA256", user_id: person }, META_SECRET));
     expect(answer.confirmation_code).toMatch(/^[2-9A-HJKMNP-Z]{12}$/);
     expect(answer.url).toMatch(new RegExp(`/data-deletion/${answer.confirmation_code}$`));
 
     const row = await prisma.dataDeletionRequest.findUniqueOrThrow({ where: { code: answer.confirmation_code } });
     expect(JSON.stringify(row)).not.toContain(person);
-    expect(row.product).toBe("whatsapp");
     expect(await metaCallbacksService.status(answer.confirmation_code)).toMatchObject({ done: false });
 
     await metaCallbacksService.runDeletion(row.id);
-    expect(forgotten).toEqual([`whatsapp:${person}`]);
+    // One secret signs for both platforms, so the request cannot say which holds the person: both forget (D6).
+    expect(forgotten).toEqual([`instagram:${person}`, `whatsapp:${person}`]);
     expect((await prisma.dataDeletionRequest.findUniqueOrThrow({ where: { id: row.id } })).sealedUserId).toBe("");
     // Done only once the raw events the person may appear in have aged out too (Q7).
     expect(await metaCallbacksService.status(answer.confirmation_code)).toMatchObject({ done: false });
     expect(await metaCallbacksService.status(answer.confirmation_code, new Date(Date.now() + 31 * 86_400_000))).toMatchObject({ done: true });
     await metaCallbacksService.runDeletion(row.id);
-    expect(forgotten).toHaveLength(1);
+    expect(forgotten).toHaveLength(2);
   });
 
   it("A4: a forgetter that fails leaves the request pending, for the queue to retry", async () => {
     const { metaCallbacksService } = await import("@server/channels/meta-callbacks.service");
     const { registerForgetter } = await import("@server/shared/social-events/forget");
     registerForgetter({ name: "test.down", forget: async () => { throw new Error("down"); } });
-    const answer = await metaCallbacksService.requestDeletion(signed({ algorithm: "HMAC-SHA256", user_id: `P2-${RUN}` }, IG_SECRET));
+    const answer = await metaCallbacksService.requestDeletion(signed({ algorithm: "HMAC-SHA256", user_id: `P2-${RUN}` }, META_SECRET));
     const { prisma } = await import("@server/shared/prisma");
     const row = await prisma.dataDeletionRequest.findUniqueOrThrow({ where: { code: answer.confirmation_code } });
     expect(row.product).toBe("instagram");
@@ -168,10 +182,12 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
 
   it("A4: with only WhatsApp configured, a deletion request still works", async () => {
     const { metaCallbacksService } = await import("@server/channels/meta-callbacks.service");
-    vi.stubEnv("META_INSTAGRAM_APP_SECRET", "");
+    vi.stubEnv("META_INSTAGRAM_CONFIG_ID", "");
     try {
-      const answer = await metaCallbacksService.requestDeletion(signed({ algorithm: "HMAC-SHA256", user_id: `P3-${RUN}` }, WA_SECRET));
+      const answer = await metaCallbacksService.requestDeletion(signed({ algorithm: "HMAC-SHA256", user_id: `P3-${RUN}` }, META_SECRET));
       expect(answer.confirmation_code).toHaveLength(12);
+      const { prisma } = await import("@server/shared/prisma");
+      expect((await prisma.dataDeletionRequest.findUniqueOrThrow({ where: { code: answer.confirmation_code } })).product).toBe("whatsapp");
     } finally {
       vi.unstubAllEnvs();
     }

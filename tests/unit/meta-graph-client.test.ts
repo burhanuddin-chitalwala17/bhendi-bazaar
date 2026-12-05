@@ -85,14 +85,15 @@ describe("graph client", () => {
     ).rejects.toThrow(/access_token/);
   });
 
-  it("does not sign Instagram Login calls with the Meta app's proof (Q5)", async () => {
+  it("signs Instagram calls with the Meta app's proof, on graph.facebook.com (connect-instagram D6)", async () => {
     let seenUrl = "";
     const client = clientWith(async (url) => {
       seenUrl = url;
       return respond(200, {});
     });
-    await client.call({ host: "instagram", method: "GET", path: "/me", step: "ig.me", token: "IGAAtoken" }, z.unknown());
-    expect(new URL(seenUrl).searchParams.has("appsecret_proof")).toBe(false);
+    await client.call({ host: "facebook", method: "GET", path: "/1784", step: "ig.read-account", token: TOKEN }, z.unknown());
+    expect(new URL(seenUrl).host).toBe("graph.facebook.com");
+    expect(new URL(seenUrl).searchParams.has("appsecret_proof")).toBe(true);
   });
 
   it("refuses a read answered in a shape it does not know", async () => {
@@ -155,7 +156,7 @@ describe("graph client", () => {
       return respond(200, { access_token: "x" });
     });
     await client.call(
-      { host: "instagramOauth", method: "POST", path: "/oauth/access_token", step: "ig.exchange", body: { code: "c", grant_type: "authorization_code" }, form: true, mayHaveTakenEffect: false },
+      { host: "facebook", method: "POST", path: "/oauth/access_token", step: "t.exchange", body: { code: "c", grant_type: "authorization_code" }, form: true, mayHaveTakenEffect: false },
       z.object({ access_token: z.string() }),
     );
     expect(seenType).toBe("application/x-www-form-urlencoded");
@@ -232,19 +233,23 @@ describe("Meta app settings (D1, D12, Q5)", () => {
     expect(() => metaAppSecret()).not.toThrow(/short/);
   });
 
-  it("each product signs with its own secret, the previous one only while rotating", () => {
+  it("signs with the Meta app's secret, the previous one only while rotating (connect-instagram D6)", () => {
     process.env.META_APP_SECRET = "current-secret-0123";
-    process.env.META_INSTAGRAM_APP_SECRET = "instagram-secret-0123";
     delete process.env.META_APP_SECRET_PREVIOUS;
-    delete process.env.META_INSTAGRAM_APP_SECRET_PREVIOUS;
-    expect(signingSecrets("whatsapp")).toEqual(["current-secret-0123"]);
-    expect(signingSecrets("instagram")).toEqual(["instagram-secret-0123"]);
+    expect(signingSecrets()).toEqual(["current-secret-0123"]);
     process.env.META_APP_SECRET_PREVIOUS = "previous-secret-0123";
-    expect(signingSecrets("whatsapp")).toEqual(["current-secret-0123", "previous-secret-0123"]);
+    expect(signingSecrets()).toEqual(["current-secret-0123", "previous-secret-0123"]);
   });
 
-  it("is not configured without its product's settings", () => {
-    delete process.env.META_INSTAGRAM_APP_ID;
+  it("opens Instagram only with the Meta app and Instagram's own configuration", () => {
+    process.env.META_APP_ID = "1234567890";
+    process.env.META_APP_SECRET = "current-secret-0123";
+    process.env.META_WEBHOOK_VERIFY_TOKEN = "verify-token-0123456";
+    process.env.META_INSTAGRAM_CONFIG_ID = "9876543210";
+    delete process.env.META_SIGNUP_CONFIG_ID;
+    expect(metaConfigured("instagram")).toBe(true);
+    expect(metaConfigured("whatsapp")).toBe(false);
+    delete process.env.META_INSTAGRAM_CONFIG_ID;
     expect(metaConfigured("instagram")).toBe(false);
   });
 

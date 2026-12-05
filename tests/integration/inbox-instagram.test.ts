@@ -16,7 +16,7 @@ const T0 = 1764064800; // seconds; every event below is a minute after the last
 
 describe.skipIf(!isDisposableDb)("Instagram messages and comments land in the inbox (local db)", () => {
   const OTHER_ACCOUNT = `IGI2-${RUN}`;
-  const previousSecret = process.env.META_INSTAGRAM_APP_SECRET;
+  const previousSecret = process.env.META_APP_SECRET;
   let orgId = "";
   let connectionId = "";
   let otherOrgId = "";
@@ -36,15 +36,15 @@ describe.skipIf(!isDisposableDb)("Instagram messages and comments land in the in
   }
 
   beforeAll(async () => {
-    process.env.META_INSTAGRAM_APP_SECRET = SECRET;
+    process.env.META_APP_SECRET = SECRET;
     ({ orgId, connectionId } = await newShop("IGI", ACCOUNT));
     ({ orgId: otherOrgId, connectionId: otherConnectionId } = await newShop("IGJ", OTHER_ACCOUNT));
     await import("@server/inbox/inbox.sinks");
   });
 
   afterAll(async () => {
-    if (previousSecret === undefined) delete process.env.META_INSTAGRAM_APP_SECRET;
-    else process.env.META_INSTAGRAM_APP_SECRET = previousSecret;
+    if (previousSecret === undefined) delete process.env.META_APP_SECRET;
+    else process.env.META_APP_SECRET = previousSecret;
     const { prisma } = await import("@server/shared/prisma");
     const orgs = [orgId, otherOrgId];
     await prisma.metaEvent.deleteMany({ where: { connectionId: { in: [connectionId, otherConnectionId] } } });

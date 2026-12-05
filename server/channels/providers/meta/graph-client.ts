@@ -10,13 +10,8 @@ import { metaAppSecret } from "./settings";
 export const META_GRAPH_VERSION = "v26.0";
 
 const HOSTS = {
-  /** WhatsApp, catalogues, Facebook Login and Embedded Signup. */
+  /** Everything: WhatsApp, catalogues, Embedded Signup, and Instagram under Unified login (connect-instagram D6). */
   facebook: `https://graph.facebook.com/${META_GRAPH_VERSION}`,
-  /** Instagram API with Instagram Login. */
-  instagram: `https://graph.instagram.com/${META_GRAPH_VERSION}`,
-  /** Instagram Login's unversioned token endpoints. */
-  instagramOauth: "https://api.instagram.com",
-  instagramGraphUnversioned: "https://graph.instagram.com",
 } as const;
 export type GraphHost = keyof typeof HOSTS;
 
@@ -114,8 +109,7 @@ function buildUrl(request: GraphRequest, appSecret: () => string): string {
     if (key === "access_token" || key === "appsecret_proof") throw new Error(`${key} may not be passed in a Graph query`);
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
-  // Only the Facebook Graph checks the Meta app's proof; Instagram Login tokens belong to the Instagram app (Q5).
-  if (request.token && request.host === "facebook") url.searchParams.set("appsecret_proof", appSecretProof(request.token, appSecret()));
+  if (request.token) url.searchParams.set("appsecret_proof", appSecretProof(request.token, appSecret()));
   return url.toString();
 }
 

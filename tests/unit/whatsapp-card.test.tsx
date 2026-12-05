@@ -234,9 +234,15 @@ describe("the WhatsApp card reads as ux.md wrote it", () => {
   });
 
   it("Stale: amber Last checked and Check now", () => {
-    render(<WhatsAppCard orgId="o1" card={card({ lastCheckedAt: new Date(Date.now() - 3 * 86_400_000) })} />);
-    expect(screen.getByText("Last checked 3 days ago").className).toContain("text-warning");
-    expect(screen.getByRole("button", { name: "Check now" })).toBeTruthy();
+    // The read model is built at NOW and the line reads the clock, so both must be NOW or the test rots by date.
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+    try {
+      render(<WhatsAppCard orgId="o1" card={card({ lastCheckedAt: new Date(NOW.getTime() - 3 * 86_400_000) })} />);
+      expect(screen.getByText("Last checked 3 days ago").className).toContain("text-warning");
+      expect(screen.getByRole("button", { name: "Check now" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sits after Instagram once open, and leaves Coming soon", () => {

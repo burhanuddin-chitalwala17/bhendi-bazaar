@@ -14,6 +14,8 @@ describe.skipIf(!isDisposableDb)("instagram publishing (local db)", () => {
   let postPublishService: typeof import("@server/social/post-publish.service").postPublishService;
   let fx: Awaited<ReturnType<typeof ensureFixtures>>;
   const stamp = `igpub-${Date.now().toString(36)}`;
+  /** The connected account's own node: every call names it under Unified login (connect-instagram D6). */
+  const ACCOUNT = `/${stamp}-ig`;
   const assets: string[] = [];
   let connectionId = "";
 
@@ -37,12 +39,12 @@ describe.skipIf(!isDisposableDb)("instagram publishing (local db)", () => {
     const path = pathname.replace(/^\/v[\d.]+/, "");
     const form = new URLSearchParams(typeof init.body === "string" ? init.body : "");
     if (ig.tokenRevoked) return json({ error: { code: 190, message: "Error validating access token" } }, 400);
-    if (init.method === "POST" && path === "/me/media") {
+    if (init.method === "POST" && path === `${ACCOUNT}/media`) {
       const id = `ctr-${ig.containers.length + 1}`;
       ig.containers.push({ id, params: Object.fromEntries(form), status: "FINISHED" });
       return json({ id });
     }
-    if (init.method === "POST" && path === "/me/media_publish") {
+    if (init.method === "POST" && path === `${ACCOUNT}/media_publish`) {
       ig.publishCalls += 1;
       const container = ig.containers.find((c) => c.id === form.get("creation_id"));
       if (!container || container.status === "PUBLISHED") return json({ error: { code: 9007, message: "already published" } }, 400);
@@ -56,8 +58,8 @@ describe.skipIf(!isDisposableDb)("instagram publishing (local db)", () => {
       }
       return json({ id });
     }
-    if (path === "/me/content_publishing_limit") return json({ data: [{ quota_usage: ig.quotaUsed, config: { quota_total: 50, quota_duration: 86400 } }] });
-    if (path === "/me/media") return json({ data: ig.posts.map((p) => ({ ...p, permalink: `https://www.instagram.com/p/${p.id}/` })) });
+    if (path === `${ACCOUNT}/content_publishing_limit`) return json({ data: [{ quota_usage: ig.quotaUsed, config: { quota_total: 50, quota_duration: 86400 } }] });
+    if (path === `${ACCOUNT}/media`) return json({ data: ig.posts.map((p) => ({ ...p, permalink: `https://www.instagram.com/p/${p.id}/` })) });
     if (searchParams.get("fields") === "status_code") {
       if (ig.failStatusOnce) {
         ig.failStatusOnce = false;
@@ -92,7 +94,7 @@ describe.skipIf(!isDisposableDb)("instagram publishing (local db)", () => {
 
   beforeAll(async () => {
     vi.stubEnv("CREDENTIAL_KEYS", `1:${"0".repeat(64)}`);
-    vi.stubEnv("META_INSTAGRAM_APP_SECRET", "instagram-publishing-secret");
+    vi.stubEnv("META_APP_SECRET", "instagram-publishing-secret");
     ({ prisma } = await import("@server/shared/prisma"));
     ({ postService } = await import("@server/social/post.service"));
     ({ postPublishService } = await import("@server/social/post-publish.service"));

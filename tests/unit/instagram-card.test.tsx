@@ -100,7 +100,7 @@ describe("the Instagram card (ux.md state matrix)", () => {
     card(notConnected);
     expect(screen.getByText("Post, answer comments and DMs, and turn comments into sales.")).toBeInTheDocument();
     expect(screen.getByText("Needs an Instagram business or creator account (free to switch).")).toBeInTheDocument();
-    expect(screen.getByText(/^Instagram will ask to let Bhendi Bazaar manage messages\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Meta's sign-in opens: choose Log in with Instagram, no Facebook account needed\./)).toBeInTheDocument();
     expect(screen.getByText("Not connected")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect Instagram" })).toHaveAttribute("href", "/api/org/org_1/channels/instagram/connect");
   });
@@ -311,7 +311,7 @@ describe("disconnecting Instagram (R10)", () => {
     expect(screen.getByText("scheduled posts won't publish, and new comments and DMs stop arriving here.")).toBeInTheDocument();
     expect(screen.getByText("your posts on Instagram stay as they are.")).toBeInTheDocument();
     expect(
-      screen.getByText("To remove us completely, also remove Bhendi Bazaar in Instagram: Settings → Website permissions → Apps and websites."),
+      screen.getByText("To remove us completely, also remove Bhendi Bazaar in Meta's business settings: Settings → Integrations → Connected apps."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Watch out/)).toBeNull();
     expect(screen.getByRole("button", { name: "Keep connected" })).toBeInTheDocument();

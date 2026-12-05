@@ -4,7 +4,7 @@
 - **Status:** Accepted
 - **Domain:** channels
 - **Phase:** 11 — Listing: one entry, every channel
-- **Verified:** 2026-11-22
+- **Verified:** 2026-12-05
 - **References:** [decisions.md](decisions.md), parent [social-selling](../spec.md) and its [decisions](../decisions.md) (Q1, Q2, Q3, Q8), [meta-foundation](../meta-foundation/spec.md), [channel-connectors](../../marketplace-integration/channel-connectors/), [INTEGRATIONS.md](../../../INTEGRATIONS.md#acting-for-a-shop-on-meta-catalogue-whatsapp-instagram), [ADR-0068](../../../adr/0068-meta-is-a-connected-shopfront.md)
 
 > Requirements and product approach only. Technical approach lives in trd.md. Module: Connect.
@@ -38,10 +38,10 @@ asks for neither (parent Q1).
   replies → Message controls → Connected tools → Allow access to messages). Where Meta tells us
   access is off, the card says so (parent Q1, Q16).
 - R7 — The card says in plain words: not connected, connected, needs reconnecting (with the reason),
-  coming soon. Connected shows the @username, business or creator, who connected it and when, and
+  coming soon. Connected shows the @username (business or creator is not told under Unified login, Q21), who connected it and when, and
   when it was last checked (Q8).
-- R8 — The connection stays alive with nobody acting: renewed well before Instagram's 60 days run
-  out, and it says so plainly when renewal fails (Q6).
+- R8 — The connection stays alive with nobody acting: the business token never expires, and the
+  card says so plainly when Meta stops accepting it (Q21, was Q6's 60-day renewal).
 - R9 — A connection needing the shop also shows once on the shop's dashboard, with the action that
   fixes it, through notifications-core (Q8).
 - R10 — A member disconnects at any time after confirming; every call stops, credentials are
@@ -53,9 +53,8 @@ asks for neither (parent Q1).
   next step is the card's main button (parent Q111).
 
 ## Hazards the TRD must answer
-- **The 60-day token lapses unnoticed.** One unused for 60 days cannot be renewed, so renewal
-  cannot wait for a later module to use the connection.
-- **Two renewals at once** leave the wrong token kept.
+- **A dead token goes unnoticed.** The token never expires (Q21), but a shop can remove our app;
+  the daily check must find it, since Meta may never call to say so.
 - **A forged or replayed return** attaching someone else's account to a shop.
 - **Message access cannot be read directly.** Whether Instagram exposes the toggle, or only an error
   on reading or sending, is to be found in the TRD's spike; R6 holds either way (Q16).
@@ -67,7 +66,7 @@ Judged on a phone (~360px) first ([ADR-0015](../../../adr/0015-mobile-first-desi
 - A2 — A return replayed in another browser, edited, or older than ten minutes connects nothing.
 - A3 — A personal account connects nothing and sees the steps to switch.
 - A4 — An account in another shop is refused with the reason; a reconnect with another account is refused.
-- A5 — The scheduled renewal leaves the card Connected with no one acting.
+- A5 — The daily check leaves the card Connected with no one acting, and turns it Needs reconnecting when Meta refuses the token.
 - A6 — Removing Bhendi Bazaar inside Instagram shows Needs reconnecting on the card and the dashboard.
 - A7 — After disconnect no readable credential exists in the database, the logs or any response.
 - A8 — Every state in ux.md reads as written; verified first on the owner's own account, on dev (parent Q2).

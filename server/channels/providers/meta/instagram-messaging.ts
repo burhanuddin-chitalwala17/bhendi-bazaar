@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { createGraphClient, type GraphClient } from "./graph-client";
-import { instagramAppSecret } from "./settings";
+import type { IgAccess } from "./instagram-access";
 
 /**
  * Instagram's messaging and comment calls (inbox-instagram D3, D4), on the Instagram API with
- * Instagram Login: the Send API for DMs and private replies, `/replies` for a public answer, and the
- * comment's own node for hiding. Every call goes through the one Graph client.
+ * Unified login (connect-instagram D6): the Send API on the account for DMs and private replies,
+ * `/replies` for a public answer, and the comment's own node for hiding. Every call goes through the
+ * one Graph client.
  */
 
 const SENT = z.object({ message_id: z.string().min(1) }).passthrough();
@@ -74,17 +75,19 @@ export interface InstagramIceBreaker {
   payload: string;
 }
 
-export function instagramMessaging(graph: GraphClient = createGraphClient({ appSecret: instagramAppSecret })) {
+const at = (access: IgAccess, edge: string) => `/${encodeURIComponent(access.accountId)}/${edge}`;
+
+export function instagramMessaging(graph: GraphClient = createGraphClient()) {
   return {
     /** A tagged message is a person's reply in days 2 to 7 (parent Q36). */
-    async send(token: string, recipient: InstagramRecipient, message: InstagramOutgoing, humanAgent: boolean, connectionId: string): Promise<string> {
+    async send(access: IgAccess, recipient: InstagramRecipient, message: InstagramOutgoing, humanAgent: boolean, connectionId: string): Promise<string> {
       const { data } = await graph.call(
         {
-          host: "instagram",
+          host: "facebook",
           method: "POST",
-          path: "/me/messages",
+          path: at(access, "messages"),
           step: "ig.send-message",
-          token,
+          token: access.token,
           body: { recipient, message, ...(humanAgent ? { messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT" } : {}) },
           context: { connectionId, lane: "messages" },
         },
@@ -93,14 +96,14 @@ export function instagramMessaging(graph: GraphClient = createGraphClient({ appS
       return data.message_id;
     },
 
-    async replyToComment(token: string, commentId: string, text: string, connectionId: string): Promise<string> {
+    async replyToComment(access: IgAccess, commentId: string, text: string, connectionId: string): Promise<string> {
       const { data } = await graph.call(
         {
-          host: "instagram",
+          host: "facebook",
           method: "POST",
           path: `/${encodeURIComponent(commentId)}/replies`,
           step: "ig.reply-comment",
-          token,
+          token: access.token,
           body: { message: text },
           context: { connectionId, lane: "messages" },
         },
@@ -110,14 +113,14 @@ export function instagramMessaging(graph: GraphClient = createGraphClient({ appS
     },
 
     /** Idempotent on Instagram's side: hiding a hidden comment changes nothing, so a lost answer is a plain failure. */
-    async setHidden(token: string, commentId: string, hidden: boolean, connectionId: string): Promise<void> {
+    async setHidden(access: IgAccess, commentId: string, hidden: boolean, connectionId: string): Promise<void> {
       await graph.call(
         {
-          host: "instagram",
+          host: "facebook",
           method: "POST",
           path: `/${encodeURIComponent(commentId)}`,
           step: hidden ? "ig.hide-comment" : "ig.unhide-comment",
-          token,
+          token: access.token,
           query: { hide: hidden },
           mayHaveTakenEffect: false,
           context: { connectionId },
@@ -130,14 +133,14 @@ export function instagramMessaging(graph: GraphClient = createGraphClient({ appS
      * One page of the account's DM conversations, newest first, each with its latest messages
      * (inbox-instagram D5). `after` is the previous page's cursor; null when there is no next page.
      */
-    async conversations(token: string, after: string | null, connectionId: string): Promise<{ conversations: ReadConversation[]; after: string | null }> {
+    async conversations(access: IgAccess, after: string | null, connectionId: string): Promise<{ conversations: ReadConversation[]; after: string | null }> {
       const { data } = await graph.call(
         {
-          host: "instagram",
+          host: "facebook",
           method: "GET",
-          path: "/me/conversations",
+          path: at(access, "conversations"),
           step: "ig.read-conversations",
-          token,
+          token: access.token,
           query: {
             platform: "instagram",
             limit: CONVERSATIONS_PER_PAGE,
@@ -158,15 +161,15 @@ export function instagramMessaging(graph: GraphClient = createGraphClient({ appS
      * The profile's ice breakers (enquiry-autoreplies D7): replaced whole, or removed when there are none.
      * Setting the same list twice changes nothing, so a lost answer is a plain failure the job retries.
      */
-    async setIceBreakers(token: string, items: readonly InstagramIceBreaker[], connectionId: string): Promise<void> {
+    async setIceBreakers(access: IgAccess, items: readonly InstagramIceBreaker[], connectionId: string): Promise<void> {
       if (items.length === 0) {
         await graph.call(
           {
-            host: "instagram",
+            host: "facebook",
             method: "DELETE",
-            path: "/me/messenger_profile",
+            path: at(access, "messenger_profile"),
             step: "ig.clear-ice-breakers",
-            token,
+            token: access.token,
             body: { platform: "instagram", fields: ["ice_breakers"] },
             mayHaveTakenEffect: false,
             context: { connectionId },
@@ -177,11 +180,11 @@ export function instagramMessaging(graph: GraphClient = createGraphClient({ appS
       }
       await graph.call(
         {
-          host: "instagram",
+          host: "facebook",
           method: "POST",
-          path: "/me/messenger_profile",
+          path: at(access, "messenger_profile"),
           step: "ig.set-ice-breakers",
-          token,
+          token: access.token,
           body: { platform: "instagram", ice_breakers: [{ call_to_actions: items.map(({ question, payload }) => ({ question, payload })), locale: "default" }] },
           mayHaveTakenEffect: false,
           context: { connectionId },
@@ -191,14 +194,14 @@ export function instagramMessaging(graph: GraphClient = createGraphClient({ appS
     },
 
     /** Seen and typing: a courtesy, safe to lose. */
-    async senderAction(token: string, personId: string, action: "mark_seen" | "typing_on", connectionId: string): Promise<void> {
+    async senderAction(access: IgAccess, personId: string, action: "mark_seen" | "typing_on", connectionId: string): Promise<void> {
       await graph.call(
         {
-          host: "instagram",
+          host: "facebook",
           method: "POST",
-          path: "/me/messages",
+          path: at(access, "messages"),
           step: `ig.${action.replace("_", "-")}`,
-          token,
+          token: access.token,
           body: { recipient: { id: personId }, sender_action: action },
           mayHaveTakenEffect: false,
           context: { connectionId },

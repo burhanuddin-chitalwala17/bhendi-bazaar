@@ -13,12 +13,12 @@ const IG_ID = `1786${RUN}`;
 const TOKEN = `IGAAcard-token-${RUN}`;
 
 type Answer = { status: number; body: unknown };
-function transport(me: { user_id: string; username: string; account_type: string }) {
+function transport(me: { id: string; username: string }) {
   const answers: Record<string, Answer> = {
-    "/oauth/access_token": { status: 200, body: { access_token: "IGAAshort-token-value", user_id: me.user_id } },
-    "/access_token": { status: 200, body: { access_token: TOKEN, token_type: "bearer", expires_in: 5_184_000 } },
-    "/me?": { status: 200, body: me },
-    "/me/subscribed_apps": { status: 200, body: { success: true } },
+    "/oauth/access_token": { status: 200, body: { access_token: TOKEN } },
+    "/me/assigned_instagram_accounts": { status: 200, body: { data: [me] } },
+    "/subscribed_apps": { status: 200, body: { success: true } },
+    [`/${me.id}?`]: { status: 200, body: me },
   };
   return async (url: string) => {
     const key = Object.keys(answers).find((k) => url.includes(k));
@@ -26,7 +26,7 @@ function transport(me: { user_id: string; username: string; account_type: string
     return new Response(JSON.stringify(answers[key].body), { status: answers[key].status, headers: { "content-type": "application/json" } });
   };
 }
-const business = (username = "niqab.boutique", id = IG_ID) => ({ user_id: id, username, account_type: "BUSINESS" });
+const business = (username = "niqab.boutique", id = IG_ID) => ({ id, username });
 
 describe.skipIf(!isDisposableDb)("Instagram card (local db)", () => {
   let orgId = "";
@@ -35,8 +35,9 @@ describe.skipIf(!isDisposableDb)("Instagram card (local db)", () => {
   beforeAll(async () => {
     ({ orgId, userId } = await ensureFixtures());
     vi.stubEnv("SOCIAL_CONNECT", "instagram");
-    vi.stubEnv("META_INSTAGRAM_APP_ID", "1000000001");
-    vi.stubEnv("META_INSTAGRAM_APP_SECRET", "instagram-card-secret-long");
+    vi.stubEnv("META_APP_ID", "1000000001");
+    vi.stubEnv("META_APP_SECRET", "instagram-card-secret-long");
+    vi.stubEnv("META_INSTAGRAM_CONFIG_ID", "2000000002");
     vi.stubEnv("META_WEBHOOK_VERIFY_TOKEN", "instagram-card-verify-token");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
     vi.stubEnv("HOME_BRAND_ORG_ID", orgId);
@@ -52,8 +53,8 @@ describe.skipIf(!isDisposableDb)("Instagram card (local db)", () => {
   async function graph(me: ReturnType<typeof business>) {
     const { instagramLogin } = await import("@server/channels/providers/meta/instagram-login");
     const { createGraphClient } = await import("@server/channels/providers/meta/graph-client");
-    const { instagramAppSecret } = await import("@server/channels/providers/meta/settings");
-    return instagramLogin(createGraphClient({ transport: transport(me), appSecret: instagramAppSecret }));
+    const { metaAppSecret } = await import("@server/channels/providers/meta/settings");
+    return instagramLogin(createGraphClient({ transport: transport(me), appSecret: metaAppSecret }));
   }
 
   async function connect(me = business()) {
@@ -118,12 +119,13 @@ describe.skipIf(!isDisposableDb)("Instagram card (local db)", () => {
     }
   });
 
-  it("A1: after connecting, the card shows @username · Business, who connected, and Turn on replies as the next step", async () => {
+  it("A1: after connecting, the card shows @username, who connected, and Turn on replies as the next step", async () => {
     await connect();
     expect(await card()).toMatchObject({
       state: "connected",
       username: "niqab.boutique",
-      accountKind: "business",
+      // Unified login does not say business or creator (connect-instagram D6).
+      accountKind: null,
       connectedBy: expect.any(String),
       messagesOff: false,
     });
@@ -198,7 +200,7 @@ describe.skipIf(!isDisposableDb)("Instagram card (local db)", () => {
   it("R7: Check now refreshes the account line when the handle changed on Instagram", async () => {
     await connect();
     const { instagramConnectionService } = await import("@server/channels/instagram-connection.service");
-    expect(await instagramConnectionService(await graph({ ...business("niqab.studio"), account_type: "MEDIA_CREATOR" })).check(orgId, new Date(Date.now() + 120_000))).toBe("ok");
-    expect(await card()).toMatchObject({ username: "niqab.studio", accountKind: "creator" });
+    expect(await instagramConnectionService(await graph(business("niqab.studio"))).check(orgId, new Date(Date.now() + 120_000))).toBe("ok");
+    expect(await card()).toMatchObject({ username: "niqab.studio" });
   });
 });
