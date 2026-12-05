@@ -48,12 +48,13 @@ describe("isSocialOpen (R10, A5)", () => {
     const { isSocialOpen } = await import("@server/channels/channel-availability");
     vi.stubEnv("SOCIAL_CONNECT", "instagram");
     vi.stubEnv("META_WEBHOOK_VERIFY_TOKEN", "verify-token-long-enough");
-    vi.stubEnv("META_INSTAGRAM_APP_ID", "123456789");
-    vi.stubEnv("META_INSTAGRAM_APP_SECRET", "instagram-secret-long-enough");
-    vi.stubEnv("META_APP_ID", "");
+    vi.stubEnv("META_APP_ID", "123456789");
+    vi.stubEnv("META_APP_SECRET", "meta-secret-long-enough");
+    vi.stubEnv("META_INSTAGRAM_CONFIG_ID", "987654321");
+    vi.stubEnv("META_SIGNUP_CONFIG_ID", "");
     expect(isSocialOpen("instagram")).toBe(true);
     expect(isSocialOpen("whatsapp")).toBe(false);
-    vi.stubEnv("META_INSTAGRAM_APP_SECRET", "");
+    vi.stubEnv("META_INSTAGRAM_CONFIG_ID", "");
     expect(isSocialOpen("instagram")).toBe(false);
   });
 });

@@ -60,6 +60,8 @@ export interface SecretRow {
   orgId: string;
   channel: string;
   state: string;
+  /** A social connection's account id, which every Instagram call names (connect-instagram D6). */
+  externalAccountId: string | null;
   accessToken: string | null;
   accessTokenExpiresAt: Date | null;
   refreshToken: string | null;
@@ -107,6 +109,7 @@ export const SECRETS = {
   orgId: true,
   channel: true,
   state: true,
+  externalAccountId: true,
   accessToken: true,
   accessTokenExpiresAt: true,
   refreshToken: true,

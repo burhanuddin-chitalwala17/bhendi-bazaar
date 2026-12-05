@@ -83,7 +83,7 @@ export const metaIntakeService = {
     const day = utcDay(now);
     if (body.byteLength > META_MAX_BODY_BYTES) return { kind: "refused", reason: "too-large" };
 
-    const check = verifyMetaSignature(body, signature, signingSecrets(product));
+    const check = verifyMetaSignature(body, signature, signingSecrets());
     if (!check.valid) {
       await countForged(day, product, now);
       log(product, { outcome: "bad-signature" });

@@ -82,7 +82,7 @@ export const channelConnectionRepository = {
   },
 
   /**
-   * A social connection (connect-instagram D1): one sealed long-lived token, no refresh token. The
+   * A social connection (connect-instagram D1, D6): one sealed token, no refresh token. The
    * caller holds the row lock and has checked the account; the unique index refuses a second shop.
    */
   async connectSocial(
@@ -92,7 +92,7 @@ export const channelConnectionRepository = {
       channel: SocialPlatform;
       externalAccountId: string;
       username: string;
-      accountKind: string;
+      accountKind: string | null;
       accessToken: string;
       accessTokenExpiresAt: Date | null;
       userId: string;
@@ -258,7 +258,7 @@ export const channelConnectionRepository = {
   },
 
   /** `account` refreshes a social card's line (a handle can change); `health` a WhatsApp number's (D5). */
-  async markChecked(id: string, now: Date, account?: { username: string; accountKind: string }, health?: NumberHealthDTO): Promise<void> {
+  async markChecked(id: string, now: Date, account?: { username: string; accountKind: string | null }, health?: NumberHealthDTO): Promise<void> {
     await prisma.channelConnection.updateMany({
       where: { id, state: CONNECTION_STATE.CONNECTED },
       data: {

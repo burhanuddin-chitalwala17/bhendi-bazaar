@@ -17,7 +17,7 @@ const BUYER = `IGSID-R-${RUN}`;
 const MIN = 60_000;
 
 describe.skipIf(!isDisposableDb)("Instagram's conversations re-read (local db)", () => {
-  const previousSecret = process.env.META_INSTAGRAM_APP_SECRET;
+  const previousSecret = process.env.META_APP_SECRET;
   let prisma: typeof import("@server/shared/prisma").prisma;
   let orgId = "";
   let connectionId = "";
@@ -28,7 +28,7 @@ describe.skipIf(!isDisposableDb)("Instagram's conversations re-read (local db)",
   let refuse: string | null = null;
   const calls: Array<string | null> = [];
   const fake = {
-    async conversations(_token: string, after: string | null) {
+    async conversations(_access: { token: string; accountId: string }, after: string | null) {
       calls.push(after);
       if (refuse) {
         const { MetaError } = await import("@server/channels/providers/meta/errors");
@@ -85,7 +85,7 @@ describe.skipIf(!isDisposableDb)("Instagram's conversations re-read (local db)",
     prisma.$executeRawUnsafe(`DELETE FROM pgboss.job WHERE data->>'type' = 'channels.ig-reconcile' AND data->'payload'->>'connectionId' = $1`, connectionId);
 
   beforeAll(async () => {
-    process.env.META_INSTAGRAM_APP_SECRET = SECRET;
+    process.env.META_APP_SECRET = SECRET;
     ({ prisma } = await import("@server/shared/prisma"));
     const { encryptSecret } = await import("@server/shared/crypto");
     const { FEATURE } = await import("@server/subscriptions/feature-access.types");
@@ -106,8 +106,8 @@ describe.skipIf(!isDisposableDb)("Instagram's conversations re-read (local db)",
   });
 
   afterAll(async () => {
-    if (previousSecret === undefined) delete process.env.META_INSTAGRAM_APP_SECRET;
-    else process.env.META_INSTAGRAM_APP_SECRET = previousSecret;
+    if (previousSecret === undefined) delete process.env.META_APP_SECRET;
+    else process.env.META_APP_SECRET = previousSecret;
     await prisma.$executeRawUnsafe(`DELETE FROM pgboss.job WHERE data->'payload'->>'orgId' = $1`, orgId);
     await prisma.metaEvent.deleteMany({ where: { connectionId } });
     await prisma.conversation.deleteMany({ where: { orgId } });

@@ -23,38 +23,33 @@ function optional<T>(name: string, schema: z.ZodType<T>): T | undefined {
   return required(name, schema);
 }
 
-/** The Meta app (WhatsApp, catalogues, Embedded Signup). */
+/** The Meta app: WhatsApp, catalogues, and Instagram under Unified login (connect-instagram D6). */
 export const metaAppId = () => required("META_APP_ID", APP_ID);
 export const metaAppSecret = () => required("META_APP_SECRET", SECRET);
-/** Instagram API with Instagram Login has its own app id and secret in the same Meta app. */
-export const instagramAppId = () => required("META_INSTAGRAM_APP_ID", APP_ID);
-export const instagramAppSecret = () => required("META_INSTAGRAM_APP_SECRET", SECRET);
 export const webhookVerifyToken = () => required("META_WEBHOOK_VERIFY_TOKEN", SECRET);
+/** Facebook Login for Business configurations: WhatsApp's Embedded Signup, and Instagram's. */
 export const signupConfigId = () => required("META_SIGNUP_CONFIG_ID", APP_ID);
+export const instagramConfigId = () => required("META_INSTAGRAM_CONFIG_ID", APP_ID);
 
 export type MetaProduct = "instagram" | "whatsapp";
 
-/** Every secret a signature from this product may be checked against, the current one first (D12). */
-export function signingSecrets(product: MetaProduct): string[] {
-  const [current, previous] =
-    product === "instagram"
-      ? [instagramAppSecret(), optional("META_INSTAGRAM_APP_SECRET_PREVIOUS", SECRET)]
-      : [metaAppSecret(), optional("META_APP_SECRET_PREVIOUS", SECRET)];
-  return previous ? [current, previous] : [current];
+/**
+ * Every secret a Meta signature may be checked against, the current one first (D12).
+ * Instagram and WhatsApp both sign with the Meta app's secret since Instagram moved onto it (connect-instagram D6).
+ */
+export function signingSecrets(): string[] {
+  const previous = optional("META_APP_SECRET_PREVIOUS", SECRET);
+  return previous ? [metaAppSecret(), previous] : [metaAppSecret()];
 }
 
 /** Whether this deployment can act for a product at all. Never throws. */
 export function metaConfigured(product: MetaProduct): boolean {
   try {
     webhookVerifyToken();
-    if (product === "instagram") {
-      instagramAppId();
-      instagramAppSecret();
-    } else {
-      metaAppId();
-      metaAppSecret();
-      signupConfigId();
-    }
+    metaAppId();
+    metaAppSecret();
+    if (product === "instagram") instagramConfigId();
+    else signupConfigId();
     return true;
   } catch {
     return false;

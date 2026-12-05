@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createGraphClient, type GraphClient, type GraphContext } from "./graph-client";
-import { instagramAppSecret } from "./settings";
+import type { IgAccess } from "./instagram-access";
 
 /**
  * Instagram's content publishing (instagram-publishing D2–D4): containers, their status, the publish,
@@ -52,37 +52,39 @@ function known(raw: string | undefined): IgContainerStatus {
   return raw && values.includes(raw) ? (raw as IgContainerStatus) : IG_CONTAINER_STATUS.IN_PROGRESS;
 }
 
-export function instagramContent(graph: GraphClient = createGraphClient({ appSecret: instagramAppSecret })) {
+const at = (access: IgAccess, edge: string) => `/${encodeURIComponent(access.accountId)}/${edge}`;
+
+export function instagramContent(graph: GraphClient = createGraphClient()) {
   return {
     /** Making a container publishes nothing, so a lost answer is a plain failure, retried (ADR-0090). */
-    async createContainer(token: string, params: Record<string, string>, context: GraphContext): Promise<string> {
+    async createContainer(access: IgAccess, params: Record<string, string>, context: GraphContext): Promise<string> {
       const { data } = await graph.call(
-        { host: "instagram", method: "POST", path: "/me/media", step: "ig.create-container", token, form: true, body: params, mayHaveTakenEffect: false, context },
+        { host: "facebook", method: "POST", path: at(access, "media"), step: "ig.create-container", token: access.token, form: true, body: params, mayHaveTakenEffect: false, context },
         ID,
       );
       return data.id;
     },
 
-    async containerStatus(token: string, containerId: string, context: GraphContext): Promise<IgContainerStatus> {
+    async containerStatus(access: IgAccess, containerId: string, context: GraphContext): Promise<IgContainerStatus> {
       const { data } = await graph.call(
-        { host: "instagram", method: "GET", path: `/${encodeURIComponent(containerId)}`, step: "ig.container-status", token, query: { fields: "status_code" }, context },
+        { host: "facebook", method: "GET", path: `/${encodeURIComponent(containerId)}`, step: "ig.container-status", token: access.token, query: { fields: "status_code" }, context },
         STATUS,
       );
       return known(data.status_code);
     },
 
     /** The one call that posts; a lost answer is UNCERTAIN, decided by the container's status (D2). */
-    async publish(token: string, containerId: string, context: GraphContext): Promise<string> {
+    async publish(access: IgAccess, containerId: string, context: GraphContext): Promise<string> {
       const { data } = await graph.call(
-        { host: "instagram", method: "POST", path: "/me/media_publish", step: "ig.media-publish", token, form: true, body: { creation_id: containerId }, context },
+        { host: "facebook", method: "POST", path: at(access, "media_publish"), step: "ig.media-publish", token: access.token, form: true, body: { creation_id: containerId }, context },
         ID,
       );
       return data.id;
     },
 
-    async quota(token: string, context: GraphContext): Promise<IgQuota> {
+    async quota(access: IgAccess, context: GraphContext): Promise<IgQuota> {
       const { data } = await graph.call(
-        { host: "instagram", method: "GET", path: "/me/content_publishing_limit", step: "ig.publishing-limit", token, query: { fields: "quota_usage,config" }, context },
+        { host: "facebook", method: "GET", path: at(access, "content_publishing_limit"), step: "ig.publishing-limit", token: access.token, query: { fields: "quota_usage,config" }, context },
         LIMIT,
       );
       const first = data.data[0];
@@ -90,14 +92,14 @@ export function instagramContent(graph: GraphClient = createGraphClient({ appSec
     },
 
     /** The newest feed posts, or live stories, newest first. */
-    async recent(token: string, where: "feed" | "stories", context: GraphContext): Promise<IgRecentMedia[]> {
+    async recent(access: IgAccess, where: "feed" | "stories", context: GraphContext): Promise<IgRecentMedia[]> {
       const { data } = await graph.call(
         {
-          host: "instagram",
+          host: "facebook",
           method: "GET",
-          path: where === "feed" ? "/me/media" : "/me/stories",
+          path: at(access, where === "feed" ? "media" : "stories"),
           step: where === "feed" ? "ig.recent-media" : "ig.recent-stories",
-          token,
+          token: access.token,
           query: { fields: "id,caption,timestamp,permalink", limit: 25 },
           context,
         },
@@ -109,9 +111,9 @@ export function instagramContent(graph: GraphClient = createGraphClient({ appSec
       });
     },
 
-    async permalink(token: string, mediaId: string, context: GraphContext): Promise<string | null> {
+    async permalink(access: IgAccess, mediaId: string, context: GraphContext): Promise<string | null> {
       const { data } = await graph.call(
-        { host: "instagram", method: "GET", path: `/${encodeURIComponent(mediaId)}`, step: "ig.media-permalink", token, query: { fields: "permalink" }, context },
+        { host: "facebook", method: "GET", path: `/${encodeURIComponent(mediaId)}`, step: "ig.media-permalink", token: access.token, query: { fields: "permalink" }, context },
         PERMALINK,
       );
       return data.permalink ?? null;

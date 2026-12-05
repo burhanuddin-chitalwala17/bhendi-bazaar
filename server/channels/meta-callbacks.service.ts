@@ -44,12 +44,8 @@ function newCode(): string {
 }
 
 /** The table names nobody: the id is kept as a keyed hash, and sealed only for the job to use. */
-const userIdHash = (product: MetaProduct, userId: string) => createHmac("sha256", signingSecrets(product)[0]).update(`${product}:${userId}`).digest("hex");
+const userIdHash = (product: MetaProduct, userId: string) => createHmac("sha256", signingSecrets()[0]).update(`${product}:${userId}`).digest("hex");
 
-/**
- * Instagram's callbacks are signed with its own secret, the rest with the Meta app's. A product this
- * deployment has no settings for is skipped, so either platform's callbacks work alone (R10).
- */
 /** Awaited, so the count is written before the answer; a failed count is logged, never refuses Meta. */
 async function countPrevious(product: MetaProduct): Promise<void> {
   try {
@@ -59,10 +55,14 @@ async function countPrevious(product: MetaProduct): Promise<void> {
   }
 }
 
+/**
+ * Both products sign with the Meta app's secret (connect-instagram D6), so the first configured one
+ * names the request. A product this deployment has no settings for is skipped (R10).
+ */
 async function verify(raw: string, products: readonly MetaProduct[]): Promise<{ product: MetaProduct; userId: string; issuedAt: Date | null }> {
   for (const product of products) {
     if (!metaConfigured(product)) continue;
-    const signed = readSignedRequest(raw, signingSecrets(product));
+    const signed = readSignedRequest(raw, signingSecrets());
     if (!signed) continue;
     // Counted while a secret is rotated, so the operator knows when the previous one can go (D12).
     if (signed.secretIndex > 0) await countPrevious(product);
@@ -110,9 +110,9 @@ export const metaCallbacksService = {
     const request = await dataDeletionRepository.byId(requestId);
     if (!request || request.state === DELETION_STATE.DONE) return;
     const userId = decryptSecret(request.sealedUserId);
-    const platform = PRODUCT.parse(request.product);
+    // One secret signs for both platforms, so the request cannot say which holds the person: both forget.
     // A forgetter that fails throws, so the queue retries the whole request; each is idempotent.
-    for (const forgetter of allForgetters()) await forgetter.forget(platform, userId);
+    for (const platform of PRODUCT.options) for (const forgetter of allForgetters()) await forgetter.forget(platform, userId);
     await dataDeletionRepository.markDone(request.id, now);
     console.info(JSON.stringify({ scope: "meta.callback", step: "deleted", requestId, forgetters: allForgetters().length }));
   },

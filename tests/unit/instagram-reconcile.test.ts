@@ -92,12 +92,12 @@ describe("the conversations read (inbox-instagram D5)", () => {
       urls.push(new URL(url));
       return Response.json({
         data: [{ id: "c1", updated_time: AT, messages: { data: [read("m1")] } }],
-        paging: { cursors: { after: "CUR-2" }, next: "https://graph.instagram.com/next" },
+        paging: { cursors: { after: "CUR-2" }, next: "https://graph.facebook.com/next" },
       });
     };
     const messaging = instagramMessaging(createGraphClient({ transport, appSecret: () => "unused" }));
-    const page = await messaging.conversations("IGtoken", "CUR-1", "conn-1");
-    expect(urls[0].pathname).toMatch(/\/me\/conversations$/);
+    const page = await messaging.conversations({ token: "IGtoken", accountId: "1784" }, "CUR-1", "conn-1");
+    expect(urls[0].pathname).toMatch(/\/1784\/conversations$/);
     expect(urls[0].searchParams.get("platform")).toBe("instagram");
     expect(urls[0].searchParams.get("after")).toBe("CUR-1");
     expect(urls[0].searchParams.get("fields")).toContain("messages.limit(20){id,created_time,from,to,message,attachments,shares,story");
@@ -107,7 +107,7 @@ describe("the conversations read (inbox-instagram D5)", () => {
   it("answers no cursor on the last page", async () => {
     const transport: GraphTransport = async () => Response.json({ data: [], paging: { cursors: { after: "CUR-9" } } });
     const messaging = instagramMessaging(createGraphClient({ transport, appSecret: () => "unused" }));
-    expect(await messaging.conversations("IGtoken", null, "conn-1")).toEqual({ conversations: [], after: null });
+    expect(await messaging.conversations({ token: "IGtoken", accountId: "1784" }, null, "conn-1")).toEqual({ conversations: [], after: null });
   });
 });
 
@@ -116,7 +116,7 @@ describe("message access off (inbox-instagram D6; spec R8)", () => {
   const source = (messagesRefused: (id: string) => Promise<unknown>) =>
     instagramConversationSource({
       graph: createGraphClient({ transport: refused, appSecret: () => "unused" }),
-      tokenFor: async () => "IGtoken",
+      accessFor: async () => ({ token: "IGtoken", accountId: "1784" }),
       messagesRefused,
     });
   const message = (kind: "DM" | "COMMENT", privateReplyTo: string | null = null): OutgoingMessage => ({

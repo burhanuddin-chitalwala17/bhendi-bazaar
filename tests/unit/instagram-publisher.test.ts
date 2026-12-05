@@ -30,18 +30,18 @@ function fake(): FakeIg {
 function contentOf(ig: FakeIg): InstagramContent {
   let n = 0;
   return {
-    async createContainer(_token, params) {
+    async createContainer(_access, params) {
       ig.calls.push("create");
       if (ig.createError) throw ig.createError;
       ig.created.push(params);
       return `c${++n}`;
     },
-    async containerStatus(_token, id) {
+    async containerStatus(_access, id) {
       ig.calls.push(`status:${id}`);
       const queue = ig.statuses.get(id) ?? [];
       return queue.length > 1 ? (queue.shift() as IgContainerStatus) : (queue[0] ?? IG_CONTAINER_STATUS.FINISHED);
     },
-    async publish(_token, id) {
+    async publish(_access, id) {
       ig.calls.push(`publish:${id}`);
       if (ig.publishError) {
         const error = ig.publishError;
@@ -63,7 +63,7 @@ function contentOf(ig: FakeIg): InstagramContent {
       ig.calls.push("recent");
       return ig.recentFeed;
     },
-    async permalink(_token, mediaId) {
+    async permalink(_access, mediaId) {
       return `https://www.instagram.com/p/${mediaId}/`;
     },
   };
@@ -82,7 +82,7 @@ function setup(media: IgMedia[] = PICTURES, overrides: Partial<InstagramPublishe
   let clock = NOW.getTime();
   const deps: InstagramPublisherDeps = {
     content: contentOf(ig),
-    connection: async () => ({ id: "conn-1", token: "tok" }),
+    connection: async () => ({ id: "conn-1", token: "tok", accountId: "1784" }),
     lostAccess: async (id) => void lost.push(id),
     claimLane: async () => true,
     releaseLane: async () => undefined,

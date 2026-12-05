@@ -17,10 +17,10 @@ import { SOCIAL_PLATFORM } from "./social/types";
  * on import. The worker entry and the schedule route import this file; social imports no platform.
  */
 
-async function liveConnection(orgId: string): Promise<{ id: string; token: string } | null> {
+async function liveConnection(orgId: string): Promise<{ id: string; token: string; accountId: string } | null> {
   const row = await channelConnectionRepository.secretsFor(orgId, SOCIAL_PLATFORM.INSTAGRAM);
-  if (!row || row.state !== CONNECTION_STATE.CONNECTED || !row.accessToken) return null;
-  return { id: row.id, token: decryptSecret(row.accessToken) };
+  if (!row || row.state !== CONNECTION_STATE.CONNECTED || !row.accessToken || !row.externalAccountId) return null;
+  return { id: row.id, token: decryptSecret(row.accessToken), accountId: row.externalAccountId };
 }
 
 export function instagramPublisherDeps(overrides: Partial<InstagramPublisherDeps> = {}): InstagramPublisherDeps {

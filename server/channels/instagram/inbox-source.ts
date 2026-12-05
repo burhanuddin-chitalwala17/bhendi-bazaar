@@ -18,7 +18,7 @@ import { createGraphClient, type GraphClient } from "../providers/meta/graph-cli
 import { instagramMessaging, type InstagramOutgoing, type InstagramQuickReply } from "../providers/meta/instagram-messaging";
 import { cappedBody } from "../providers/meta/media-download";
 import { META_LIMITS } from "../providers/meta/meta-limits";
-import { instagramAppSecret } from "../providers/meta/settings";
+import type { IgAccess } from "../providers/meta/instagram-access";
 import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "../social/types";
 
 /** Instagram's half of the inbox (inbox-instagram D3, D4): DMs, public and private comment replies, hiding. */
@@ -69,10 +69,10 @@ function quickReplies(buttons: readonly ReplyButton[] | undefined): { quick_repl
 
 const topCommentOf = (ref: ConversationRef) => ref.threadKey.replace(/^comment:/, "");
 
-async function liveToken(connectionId: string): Promise<string | null> {
+async function liveAccess(connectionId: string): Promise<IgAccess | null> {
   const row = await channelConnectionRepository.secretsById(connectionId);
-  if (!row || row.state !== CONNECTION_STATE.CONNECTED || !row.accessToken) return null;
-  return decryptSecret(row.accessToken);
+  if (!row || row.state !== CONNECTION_STATE.CONNECTED || !row.accessToken || !row.externalAccountId) return null;
+  return { token: decryptSecret(row.accessToken), accountId: row.externalAccountId };
 }
 
 /** A file Instagram may have sent us: https on its own CDN, exact host or a dot-prefixed suffix. */
@@ -89,21 +89,21 @@ export function allowedMedia(ref: string): URL | null {
 export function instagramConversationSource(
   deps: {
     graph?: GraphClient;
-    tokenFor?: (connectionId: string) => Promise<string | null>;
+    accessFor?: (connectionId: string) => Promise<IgAccess | null>;
     fetchFile?: (url: URL, init: RequestInit) => Promise<Response>;
     /** Meta refused a DM because the shop turned message access off (D6): the card and the tab say so. */
     messagesRefused?: (connectionId: string) => Promise<unknown>;
   } = {},
 ): ConversationSource {
-  const messaging = instagramMessaging(deps.graph ?? createGraphClient({ appSecret: instagramAppSecret }));
-  const tokenFor = deps.tokenFor ?? liveToken;
+  const messaging = instagramMessaging(deps.graph ?? createGraphClient());
+  const accessFor = deps.accessFor ?? liveAccess;
   const messagesRefused = deps.messagesRefused ?? ((connectionId: string) => channelConnectionRepository.markMessagesOff(connectionId, new Date()));
   const fetchFile =
     deps.fetchFile ?? ((url: URL, init: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS.transfer) }));
 
   /** No token is a lost connection: nothing was called. */
-  async function token(connectionId: string, step: string): Promise<string> {
-    const found = await tokenFor(connectionId);
+  async function accessOf(connectionId: string, step: string): Promise<IgAccess> {
+    const found = await accessFor(connectionId);
     if (!found) throw new MetaError(SOCIAL_ERROR.AUTH, step);
     return found;
   }
@@ -124,11 +124,11 @@ export function instagramConversationSource(
       if (conversation.kind === "COMMENT" && !message.privateReplyTo) {
         // A comment takes words only.
         if (message.imageUrl || !message.text) throw new MetaError(SOCIAL_ERROR.REFUSED, "ig.reply-comment");
-        const access = await token(conversation.connectionId, "ig.reply-comment");
+        const access = await accessOf(conversation.connectionId, "ig.reply-comment");
         return { platformMessageId: await messaging.replyToComment(access, topCommentOf(conversation), message.text, conversation.connectionId) };
       }
 
-      const access = await token(conversation.connectionId, "ig.send-message");
+      const access = await accessOf(conversation.connectionId, "ig.send-message");
       const recipient = message.privateReplyTo ? { comment_id: message.privateReplyTo } : { id: conversation.personKey };
       const humanAgent = !message.privateReplyTo && message.window === REPLY_WINDOW.HUMAN_AGENT;
       try {
@@ -148,18 +148,18 @@ export function instagramConversationSource(
     },
 
     async setStarterQuestions(connectionId, items) {
-      const access = await token(connectionId, "ig.set-ice-breakers");
+      const access = await accessOf(connectionId, "ig.set-ice-breakers");
       await messaging.setIceBreakers(access, items.slice(0, INSTAGRAM_ICE_BREAKERS_MAX).map(({ title, payload }) => ({ question: title, payload })), connectionId);
     },
 
     async markRead(conversation) {
       if (conversation.kind !== "DM") return;
-      await messaging.senderAction(await token(conversation.connectionId, "ig.mark-seen"), conversation.personKey, "mark_seen", conversation.connectionId);
+      await messaging.senderAction(await accessOf(conversation.connectionId, "ig.mark-seen"), conversation.personKey, "mark_seen", conversation.connectionId);
     },
 
     async typing(conversation) {
       if (conversation.kind !== "DM") return;
-      await messaging.senderAction(await token(conversation.connectionId, "ig.typing-on"), conversation.personKey, "typing_on", conversation.connectionId);
+      await messaging.senderAction(await accessOf(conversation.connectionId, "ig.typing-on"), conversation.personKey, "typing_on", conversation.connectionId);
     },
 
     /** Instagram's file addresses are signed CDN links: fetched by the server, never by a browser. */
@@ -182,7 +182,7 @@ export function instagramConversationSource(
     privateReplyClosesAt: (commentAt) => new Date(commentAt.getTime() + PRIVATE_REPLY_MS),
 
     async setCommentHidden(connectionId, commentId, hidden) {
-      await messaging.setHidden(await token(connectionId, "ig.hide-comment"), commentId, hidden, connectionId);
+      await messaging.setHidden(await accessOf(connectionId, "ig.hide-comment"), commentId, hidden, connectionId);
     },
   };
 }

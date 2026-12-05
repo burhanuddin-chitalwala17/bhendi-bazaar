@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Domain:** channels
 - **Phase:** 11 — Listing: one entry, every channel
-- **Verified:** 2026-11-24
+- **Verified:** 2026-12-05
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md), meta-foundation TRD (`5dd7a24c:docs/specs/social-selling/meta-foundation/trd.md`), the marketplace connect flow (`server/channels/connect-state.ts`, `server/channels/channel-connection.service.ts`)
 
 > Technical approach and decisions. No code — references to existing code only, to justify a decision.
@@ -51,6 +51,43 @@ subscription, and the card's checklist and message-access step.
   effort), delete the token, keep the record Disconnected; inbox starts the 90-day clock through
   its public `connectionClosed(connectionId)`.
 
+- **D6 — Unified login (2026-12-05, Q21; supersedes D1's login and D2).** Meta stopped offering
+  "Instagram API with Instagram Login" to new apps in late October 2026; a new app's Instagram use
+  case offers only Unified login (Meta's Instagram Platform docs, "Instagram API with Unified Login",
+  read 2026-12-05). So Instagram moves onto the Meta app WhatsApp already uses:
+  - *Connect.* Facebook Login for Business's dialog (`facebook.com/dialog/oauth`) with
+    `config_id` = a second configuration (`META_INSTAGRAM_CONFIG_ID`: General variation,
+    system-user token set never to expire, Instagram accounts as the asset, the four permissions
+    below). The permissions live in that configuration, not in code. The connect route, signed
+    `state`, callback route and result codes are D1's, unchanged.
+  - *Friction.* No Facebook account is needed: the dialog offers "Log in with Instagram", and
+    `prompt=login` keeps that option on screen for a shop signed in to Facebook (without it,
+    Facebook "continues as that account"). That is why connect is the redirect dialog and not the
+    JS SDK pop-up WhatsApp uses: `FB.login` documents no `prompt`. Every Instagram professional
+    account already has the business portfolio the token belongs to; a personal account cannot
+    connect, as before, and the card already says so before the shop starts.
+  - *Exchange and account.* The code is exchanged at graph.facebook.com with the Meta app's id and
+    secret for the business's system-user token; `me/assigned_instagram_accounts` gives the shared
+    accounts (none shared → `PERSONAL`; on reconnect the one already connected is kept if shared,
+    else the first). Its `id` is Instagram Login's `user_id`, so stored ids and webhook routing
+    hold. Unified login does not say business or creator, so the card shows the `@username` alone.
+  - *Calls.* Every Instagram call goes to graph.facebook.com under `appsecret_proof`, and names the
+    account (`/{ig-id}/media`, `/messages`, `/conversations`, `/messenger_profile`,
+    `/subscribed_apps`): `/me` is the token's system user. Comment replies and hiding are unchanged.
+  - *Tokens.* Never expire, so D2's renewal is gone; the daily pass still reads the account, and a
+    dead token (the shop removed our app from its business portfolio, or moved the account) turns
+    the card Needs reconnecting, as before.
+  - *Signatures.* Webhooks, deauthorize and data-deletion requests are signed with the Meta app's
+    secret for both platforms, so a deletion request cannot say which platform holds the person and
+    is forgotten under both. `META_INSTAGRAM_APP_ID`, `META_INSTAGRAM_APP_SECRET` and its
+    `_PREVIOUS` are gone.
+  - *Webhook fields.* `comments`, `messages`, `messaging_postbacks`, `messaging_seen`,
+    `message_reactions`: `message_edit` is not among Unified login's fields, so it is no longer
+    asked for (the translator still reads one if Meta sends it).
+  - *Open (verify on the dev app).* Whether Facebook Login for Business's deauthorize callback names
+    the Instagram account or the person's Facebook id. If it names the person, it matches no
+    connection and changes nothing; the daily check is the fallback that turns the card.
+
 ## Packages
 None.
 
@@ -86,4 +123,4 @@ None beyond the card DTO (internal to channels' UI).
 3. **after U2** — Card, checklist, Turn on replies sheet, return notes (UI).
 
 ## Open questions
-None.
+D6's deauthorize match, checked on the dev app.

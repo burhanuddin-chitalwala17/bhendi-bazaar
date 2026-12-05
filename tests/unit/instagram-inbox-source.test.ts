@@ -35,7 +35,7 @@ function harness(answer: (seen: Seen) => Response = () => Response.json({ recipi
   };
   const source = instagramConversationSource({
     graph: createGraphClient({ transport, appSecret: () => "unused" }),
-    tokenFor: async (connectionId) => (connectionId === "conn-1" ? "IGtoken-1" : null),
+    accessFor: async (connectionId) => (connectionId === "conn-1" ? { token: "IGtoken-1", accountId: "1784" } : null),
   });
   return { seen, source };
 }
@@ -76,7 +76,7 @@ describe("Instagram's sends (inbox-instagram D3)", () => {
     await expect(source.send(dm())).resolves.toEqual({ platformMessageId: "mid.out-1" });
     expect(seen).toHaveLength(1);
     expect(seen[0].method).toBe("POST");
-    expect(seen[0].path).toBe("/v26.0/me/messages");
+    expect(seen[0].path).toBe("/v26.0/1784/messages");
     expect(seen[0].auth).toBe("Bearer IGtoken-1");
     expect(seen[0].body).toEqual({ recipient: { id: "IGSID-1" }, message: { text: "Yes, size M is in stock." } });
   });
@@ -118,7 +118,7 @@ describe("Instagram's sends (inbox-instagram D3)", () => {
   it("sends a private reply to the comment, not to the person's id (spec A4)", async () => {
     const { seen, source } = harness();
     await source.send(dm({ privateReplyTo: "178-top", window: REPLY_WINDOW.SHUT }));
-    expect(seen[0].path).toBe("/v26.0/me/messages");
+    expect(seen[0].path).toBe("/v26.0/1784/messages");
     expect(seen[0].body).toEqual({ recipient: { comment_id: "178-top" }, message: { text: "Yes, size M is in stock." } });
   });
 
@@ -181,7 +181,7 @@ describe("Fetching a DM's file (inbox-core D7)", () => {
     const seen: string[] = [];
     const source = instagramConversationSource({
       graph: createGraphClient({ transport: async () => Response.json({}), appSecret: () => "unused" }),
-      tokenFor: async () => "t",
+      accessFor: async () => ({ token: "t", accountId: "1784" }),
       fetchFile: async (url) => {
         seen.push(url.toString());
         return fetchFile(url);
@@ -251,13 +251,13 @@ describe("Instagram's buttons and ice breakers (enquiry-autoreplies unit 3; D7, 
     const { seen, source } = harness(() => Response.json({ result: "success" }));
     const five = ["COD", "RETURNS", "DELIVERY", "WHERE", "HOW_TO_ORDER"].map((id) => ({ payload: `AR:Q:${id}`, title: id }));
     await source.setStarterQuestions!("conn-1", five);
-    expect(seen[0]).toMatchObject({ method: "POST", path: "/v26.0/me/messenger_profile", auth: "Bearer IGtoken-1" });
+    expect(seen[0]).toMatchObject({ method: "POST", path: "/v26.0/1784/messenger_profile", auth: "Bearer IGtoken-1" });
     expect(seen[0].body).toEqual({
       platform: "instagram",
       ice_breakers: [{ locale: "default", call_to_actions: five.slice(0, 4).map(({ payload, title }) => ({ question: title, payload })) }],
     });
     await source.setStarterQuestions!("conn-1", []);
-    expect(seen[1]).toMatchObject({ method: "DELETE", path: "/v26.0/me/messenger_profile" });
+    expect(seen[1]).toMatchObject({ method: "DELETE", path: "/v26.0/1784/messenger_profile" });
     expect(seen[1].body).toEqual({ platform: "instagram", fields: ["ice_breakers"] });
   });
 
