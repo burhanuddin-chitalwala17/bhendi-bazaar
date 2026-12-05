@@ -7,6 +7,8 @@ import { recoveredEvents } from "@server/channels/instagram/recovered-events";
 import { instagramConversationSource } from "@server/channels/instagram/inbox-source";
 import { REPLY_WINDOW, type OutgoingMessage } from "@server/channels/conversation-source.types";
 import { SOCIAL_ERROR } from "@server/channels/social/types";
+import { META_LIMITS } from "@server/channels/providers/meta/meta-limits";
+import { RECONCILE_MAX_PAGES } from "@server/channels/instagram-reconcile.service";
 import { FACT_KIND, MESSAGE_KIND } from "@server/shared/social-events/facts";
 
 /** social-selling/inbox-instagram unit 3: the conversations re-read (D5, A6) and message access off (D6). Nothing leaves. */
@@ -100,8 +102,19 @@ describe("the conversations read (inbox-instagram D5)", () => {
     expect(urls[0].pathname).toMatch(/\/1784\/conversations$/);
     expect(urls[0].searchParams.get("platform")).toBe("instagram");
     expect(urls[0].searchParams.get("after")).toBe("CUR-1");
-    expect(urls[0].searchParams.get("fields")).toContain("messages.limit(20){id,created_time,from,to,message,attachments,shares,story");
+    expect(urls[0].searchParams.get("fields")).toContain("messages.limit(10){id,created_time,from,to,message,attachments,shares,story");
     expect(page).toMatchObject({ after: "CUR-2", conversations: [{ id: "c1", messages: [{ id: "m1" }] }] });
+  });
+
+  it("asks small pages, which Instagram answers inside the Graph client's ten seconds, and a run still reads 250 conversations", async () => {
+    const urls: URL[] = [];
+    const transport: GraphTransport = async (url) => {
+      urls.push(new URL(url));
+      return Response.json({ data: [] });
+    };
+    await instagramMessaging(createGraphClient({ transport, appSecret: () => "unused" })).conversations({ token: "IGtoken", accountId: "1784" }, null, "conn-1");
+    expect(urls[0].searchParams.get("limit")).toBe("5");
+    expect(RECONCILE_MAX_PAGES * META_LIMITS.instagramConversationsPerPage.value).toBe(250);
   });
 
   it("answers no cursor on the last page", async () => {

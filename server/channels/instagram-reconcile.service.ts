@@ -25,8 +25,8 @@ const DAY_MS = 86_400_000;
 const ACTIVE_MS = META_LIMITS.instagramHumanAgentDays.value * DAY_MS;
 /** Read again a little before the last run, so a message written while it read is not stepped over. */
 const OVERLAP_MS = 5 * 60_000;
-/** A run reads at most this many pages (25 conversations each); the sweep's next run goes on from there at once. */
-const MAX_PAGES = 10;
+/** A run reads at most 250 conversations, in small pages (Q17); the sweep's next run goes on from there at once. */
+export const RECONCILE_MAX_PAGES = 250 / META_LIMITS.instagramConversationsPerPage.value;
 
 /** Where a run starts: a sweep's cursor, and where in Instagram's pages, if it goes on from a run cut short. */
 export interface ReconcileFrom {
@@ -65,7 +65,7 @@ export function instagramReconcileService(deps: { messaging?: InstagramMessaging
       read.push(...answer.conversations);
       // Newest first: once one is older than the cursor, so is every one after it.
       if (!answer.after || answer.conversations.some((c) => c.updatedAt < since)) break;
-      if (page + 1 >= MAX_PAGES) {
+      if (page + 1 >= RECONCILE_MAX_PAGES) {
         rest = answer.after;
         break;
       }
