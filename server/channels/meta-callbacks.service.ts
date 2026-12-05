@@ -47,11 +47,11 @@ function newCode(): string {
 const userIdHash = (product: MetaProduct, userId: string) => createHmac("sha256", signingSecrets()[0]).update(`${product}:${userId}`).digest("hex");
 
 /** Awaited, so the count is written before the answer; a failed count is logged, never refuses Meta. */
-async function countPrevious(product: MetaProduct): Promise<void> {
+async function count(product: MetaProduct, column: "previousSecret" | "unrouted"): Promise<void> {
   try {
-    await metaUnroutedRepository.add(new Date().toISOString().slice(0, 10), product, "previousSecret", 1);
+    await metaUnroutedRepository.add(new Date().toISOString().slice(0, 10), product, column, 1);
   } catch (error) {
-    console.error(JSON.stringify({ scope: "meta.callback", step: "count-previous", error: (error as Error | null)?.name ?? "unknown" }));
+    console.error(JSON.stringify({ scope: "meta.callback", step: `count-${column}`, error: (error as Error | null)?.name ?? "unknown" }));
   }
 }
 
@@ -65,7 +65,7 @@ async function verify(raw: string, products: readonly MetaProduct[]): Promise<{ 
     const signed = readSignedRequest(raw, signingSecrets());
     if (!signed) continue;
     // Counted while a secret is rotated, so the operator knows when the previous one can go (D12).
-    if (signed.secretIndex > 0) await countPrevious(product);
+    if (signed.secretIndex > 0) await count(product, "previousSecret");
     return { product, userId: signed.userId, issuedAt: signed.issuedAt };
   }
   throw new SignedRequestRefused();
@@ -82,6 +82,8 @@ export const metaCallbacksService = {
   async deauthorize(raw: string, now = new Date()): Promise<void> {
     const { userId, issuedAt } = await verify(raw, [SOCIAL_PLATFORM.INSTAGRAM]);
     const routes = (await connectionPassesRepository.socialRoutes(SOCIAL_PLATFORM.INSTAGRAM, [userId])).filter((r) => r.externalAccountId === userId);
+    // Unified login may name the person's Facebook id, not the account (connect-instagram D6): counted so a dead path shows.
+    if (routes.length === 0) await count(SOCIAL_PLATFORM.INSTAGRAM, "unrouted");
     let changed = 0;
     // Meta's own time when it gives one, so a notice replayed after a reconnect changes nothing.
     const at = issuedAt ?? now;
@@ -96,6 +98,7 @@ export const metaCallbacksService = {
   /** A deletion request: stored, its job queued in the same commit, Meta answered with our code (R7, A4). */
   async requestDeletion(raw: string): Promise<{ url: string; confirmation_code: string }> {
     const { product, userId } = await verify(raw, [SOCIAL_PLATFORM.INSTAGRAM, SOCIAL_PLATFORM.WHATSAPP]);
+    // `product` is the first configured platform, not where the person is: one secret signs for both (D6).
     const code = newCode();
     await prisma.$transaction(async (tx) => {
       const row = await dataDeletionRepository.create(tx, { code, product, userIdHash: userIdHash(product, userId), sealedUserId: encryptSecret(userId) });

@@ -86,7 +86,13 @@ subscription, and the card's checklist and message-access step.
     asked for (the translator still reads one if Meta sends it).
   - *Open (verify on the dev app).* Whether Facebook Login for Business's deauthorize callback names
     the Instagram account or the person's Facebook id. If it names the person, it matches no
-    connection and changes nothing; the daily check is the fallback that turns the card.
+    connection and changes nothing; the daily check is the fallback that turns the card. An
+    unmatched one is counted in `MetaUnroutedCount.unrouted`, so a callback that never matches shows.
+  - *Open (verify on the dev app).* Whether the dialog honours `prompt=login` (Meta documents it for
+    Unified login's login URL, not the classic dialog's parameters). If it is ignored, a shop signed
+    in to Facebook meets "Continue as" first, and the connect copy and this decision are revised.
+  - *Deletion requests.* One secret signs for both platforms, so a request's `product` is the first
+    configured platform, not where the person is; the job forgets them under both.
 
 ## Packages
 None.
@@ -123,4 +129,4 @@ None beyond the card DTO (internal to channels' UI).
 3. **after U2** — Card, checklist, Turn on replies sheet, return notes (UI).
 
 ## Open questions
-D6's deauthorize match, checked on the dev app.
+D6's deauthorize match and `prompt=login`, both checked on the dev app.

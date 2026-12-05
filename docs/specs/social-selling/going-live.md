@@ -97,6 +97,8 @@ Done once review passes, in this order; each line is checkable.
 | 2 | Production webhooks subscribed on the Meta app: Instagram `comments`, `messages`, `messaging_postbacks`, `messaging_seen`, `message_reactions`; WhatsApp `messages`, `message_template_status_update`, `account_update`, `history`, `smb_app_state_sync`, `smb_message_echoes` |
 | 3 | A test event of each field reaches production and appears once |
 | 4 | Data-deletion and deauthorize callbacks answer a signed test request |
+| 4a | Removing the app in Instagram turns the shop's card to Needs reconnecting at once; if it waits for the daily check instead, the deauthorize names no account (`MetaUnroutedCount.unrouted` rises) and connect-instagram D6 is revisited |
+| 4b | Signed in to Facebook, Connect Instagram still offers Log in with Instagram (`prompt=login`); if not, connect-instagram D6 and its copy are revised |
 | 5 | The owner's shop connects both in production and every after-approval check above passes |
 | 6 | `SOCIAL_CONNECT` gains `instagram` and `whatsapp` (Q1, Q2) |
 | 7 | CHANGELOG entry; this document's Verified date bumped |

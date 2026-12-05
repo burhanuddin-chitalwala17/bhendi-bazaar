@@ -103,6 +103,20 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     expect((await prisma.metaUnroutedCount.findUnique({ where: { day_product: { day: today, product: "instagram" } } }))?.previousSecret).toBe(before + 1);
   });
 
+  it("D6: a deauthorize that names no connection is counted, not answered in silence", async () => {
+    const { metaCallbacksService } = await import("@server/channels/meta-callbacks.service");
+    const { prisma } = await import("@server/shared/prisma");
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const count = async () => (await prisma.metaUnroutedCount.findUnique({ where: { day_product: { day: today, product: "instagram" } } }))?.unrouted ?? 0;
+    const before = await count();
+    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: `facebook-person-${RUN}` }, META_SECRET));
+    expect(await count()).toBe(before + 1);
+    const mine = await connection("instagram", { externalAccountId: ACCOUNT });
+    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, META_SECRET));
+    expect(await stateOf(mine)).toEqual({ state: "NEEDS_RECONNECT", lastErrorCode: "removed_in_app" });
+    expect(await count()).toBe(before + 1);
+  });
+
   it("A3: a deauthorize signed with any other secret changes nothing", async () => {
     const { metaCallbacksService, SignedRequestRefused } = await import("@server/channels/meta-callbacks.service");
     const mine = await connection("instagram", { externalAccountId: ACCOUNT });
