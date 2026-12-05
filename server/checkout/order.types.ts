@@ -119,6 +119,16 @@ export const VISIBLE_ORDER_WHERE = {
 /** Money that arrived and stands: paid, not cancelled, not abandoned. Both set `status`, hence `AND`. */
 export const REVENUE_ORDER_WHERE = { AND: [PAID_ORDER_WHERE, VISIBLE_ORDER_WHERE] };
 
+/** A buyer's order as a shop's chat with them lists it (inbox-core Q28): which order, when, and how far along. */
+export interface ShopBuyerOrderDTO {
+  id: string;
+  code: string;
+  placedAt: string;
+  status: OrderStatus;
+  /** Tied to the chat only by a checkout link sent there, not the buyer's number: a forwarded link may be someone else's (inbox-core Q31). */
+  fromLink: boolean;
+}
+
 export interface OrderItem {
   productId: string;
   productName: string;
@@ -183,7 +193,14 @@ export interface ShippingGroupInput {
   fromState: string;
 
   /** Unpriced on purpose: the server prices every line from the catalogue (Invariant 1). */
-  items: Array<{ productId: string; quantity: number; size?: string; color?: string }>;
+  items: Array<{
+    productId: string;
+    quantity: number;
+    size?: string;
+    color?: string;
+    /** The checkout link that added this line: attribution only, never a price (checkout-links D5). */
+    fromLinkId?: string;
+  }>;
 
   /** The signed quote of the chosen rate; the server reads courier and charge from it, nothing else. */
   selectedRate: { quote: string };
@@ -206,6 +223,8 @@ export interface CreateOrderWithShipmentsInput {
    * discarded, not validated (Invariant 1, ADR-0002).
    */
   couponCode?: string;
+  /** The checkout box, ticked (audience Q8); the wording version is the server's. */
+  offersConsent?: boolean;
   notes?: string;
   paymentMethod?: string;
 }

@@ -215,3 +215,6 @@ export function saveBarStatus({ draft, sending, waiting, label, status }: { draf
   if (draft) return `Not on ${label} yet · ready to create`;
   return waiting > 0 ? LISTING.waiting(waiting) : LISTING.nothingWaiting;
 }
+
+/** The bulk page's line in step 2's place on a marketplace whose new products are made in its own hub (bulk-publish journey 5). */
+export const NO_NEW_HERE = (label: string) => `New products are created in ${label} Seller Hub. Changes to products already there are sent from here.`;

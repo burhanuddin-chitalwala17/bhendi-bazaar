@@ -59,6 +59,8 @@ export interface Storefront {
   paletteKey: PaletteKey | null;
   /** The shop's heading face; null for the theme's own or an unthemed shop (storefront-font D3, Q7). */
   fontKey: FontKey | null;
+  /** The shop's switch for "Get offers on WhatsApp" (audience Q40); shown only while WhatsApp is connected too. */
+  offersButton: boolean;
 }
 
 /** A themed landing page as its sections read it: the DTO plus the goods, priced here (ADR-0018). */
@@ -145,6 +147,7 @@ export const storefrontDAL = {
       themeKey: look?.theme ?? null,
       paletteKey: look?.palette ?? null,
       fontKey: look ? readFontKey(profile.fontKey) : null,
+      offersButton: profile.offersButton,
     };
   }),
 

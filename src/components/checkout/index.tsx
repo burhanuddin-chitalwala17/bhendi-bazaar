@@ -7,6 +7,8 @@ import { CouponField } from "./components/CouponField";
 import { useCheckoutOffers } from "./hooks/useCheckoutOffers";
 import { useCheckoutSnapshot } from "./hooks/useCheckoutSnapshot";
 import { MultiShippingSection } from "./components/MultiShippingSection";
+import { CheckoutLinkGroups } from "./components/CheckoutLinkGroups";
+import { useCheckoutLinkNotes } from "./hooks/useCheckoutLinkNotes";
 import { CheckoutActions } from "./components/CheckoutActions";
 import { EmptyState } from "@/components/shared/states/EmptyState";
 import { SkeletonRows } from "@/components/shared/states/skeletons";
@@ -20,6 +22,7 @@ import { useAuth } from "@/lib/auth";
 import { useAuthSheet } from "@/context/AuthSheetContext";
 import { DeliveryAddress } from "@/domain/profile";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PAYMENT_STATUS } from "@server/checkout/order.types";
 import { CHECKOUT_COPY } from "./checkout-copy";
 import { ROUTES } from "@server/shared/routes";
@@ -33,7 +36,8 @@ export function CheckoutContainer({ buyNowProduct }: CheckoutContainerProps) {
   const { user } = useAuth();
   const { open: openAuthSheet } = useAuthSheet();
 
-  const { items: checkoutItems, ready: snapshotReady } = useCheckoutSnapshot(buyNowProduct);
+  const { items: checkoutItems, ready: snapshotReady, remove: removeLine } = useCheckoutSnapshot(buyNowProduct);
+  const linkNotes = useCheckoutLinkNotes(checkoutItems);
 
   const {
     groups: shippingGroups,
@@ -96,6 +100,9 @@ export function CheckoutContainer({ buyNowProduct }: CheckoutContainerProps) {
 
   // Errors wait for a Pay tap and sit beside the step to fix (design-system Q20).
   const [payTapped, setPayTapped] = useState(false);
+  // Unticked by default (audience Q8): consent is never assumed.
+  const [offersConsent, setOffersConsent] = useState(false);
+  const shopNames = useMemo(() => [...new Set(checkoutItems.flatMap((item) => (item.org?.name ? [item.org.name] : [])))], [checkoutItems]);
   const stepErrors = checkoutStepErrors({
     hasAddress: Boolean(selectedAddress),
     shippingLoading: isShippingLoading,
@@ -143,6 +150,7 @@ export function CheckoutContainer({ buyNowProduct }: CheckoutContainerProps) {
         paymentMethod: "razorpay",
         paymentStatus: PAYMENT_STATUS.PENDING,
         couponCode: offers.appliedCode ?? undefined,
+        offersConsent,
         isBuyNow: !!buyNowProduct,
       });
     } catch (error) {
@@ -166,6 +174,8 @@ export function CheckoutContainer({ buyNowProduct }: CheckoutContainerProps) {
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
       <div className="space-y-6">
+        <CheckoutLinkGroups items={checkoutItems} notes={linkNotes} onRemove={removeLine} />
+
         <Step number={1} title={CHECKOUT_COPY.deliverTo} error={shown.address}>
           {user ? (
             <AuthenticatedAddress
@@ -213,6 +223,13 @@ export function CheckoutContainer({ buyNowProduct }: CheckoutContainerProps) {
             <Icon name="secure" size="md" tone="primary" />
             {CHECKOUT_COPY.payExplainer}
           </p>
+          {shopNames.length > 0 && (
+            <Checkbox
+              label={CHECKOUT_COPY.offersConsent(shopNames)}
+              checked={offersConsent}
+              onChange={(event) => setOffersConsent(event.target.checked)}
+            />
+          )}
         </Step>
       </div>
 

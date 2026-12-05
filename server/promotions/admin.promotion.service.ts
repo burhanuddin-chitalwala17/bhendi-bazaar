@@ -25,6 +25,8 @@ import {
 } from "@server/promotions/loss";
 import { formatCurrency } from "@server/shared/money";
 import { recordAdminAction } from "@server/shared/audit/audit.service";
+import { catalogueDirty, catalogueDirtyAt } from "@server/shared/jobs/catalogue-dirty.job";
+import { prisma } from "@server/shared/prisma";
 import type { Prisma } from "@prisma/client";
 import {
   OFFER_KIND,
@@ -233,6 +235,7 @@ export class AdminPromotionService {
     try {
       const created = await promotionRepository.createOffer(data, this.targetRows(input));
       await this.auditLossConfirmation(created.id, data, owner);
+      await this.offerMoved(owner, [data.startsAt, data.endsAt]);
       return created;
     } catch (error) {
       // A code is one string typed by a buyer, so it resolves to exactly one offer.
@@ -264,6 +267,7 @@ export class AdminPromotionService {
     try {
       const updated = await promotionRepository.replaceOffer(id, data, this.targetRows(input));
       await this.auditLossConfirmation(id, data, owner);
+      await this.offerMoved(owner, [data.startsAt, data.endsAt]);
       return updated;
     } catch (error) {
       // An order spent between the check above and this write; the database refused it.
@@ -309,6 +313,17 @@ export class AdminPromotionService {
     const scopeFilter = owner.scope === "ORG" ? { orgId: owner.orgId } : { scope: "PLATFORM" as const };
     const stopped = await promotionRepository.deactivateScoped(id, scopeFilter);
     if (stopped === 0) throw new NotFoundError("Offer not found");
+    await this.offerMoved(owner, []);
+  }
+
+  /**
+   * The WhatsApp catalogue shows a product page's price, so an offer's change, start and end each mark
+   * its shops' catalogues out of step (whatsapp-catalogue D3); a platform offer marks every shop's.
+   */
+  private async offerMoved(owner: PromotionOwner, times: Date[]) {
+    const orgId = owner.scope === "ORG" ? owner.orgId : null;
+    await catalogueDirty(prisma, [orgId]);
+    for (const at of times) await catalogueDirtyAt(prisma, orgId, at);
   }
 
   /** One offer this audience may edit, with its targets — or null. */

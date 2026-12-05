@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { enqueue } from "@server/shared/jobs/jobs.enqueue";
+import { CART_LEFT_AFTER_MS, cartLeftSpec } from "@server/shared/jobs/demand-alerts.job";
 import { prisma } from "@server/shared/prisma";
 import type {
   CartItem,
@@ -45,6 +47,7 @@ interface CartLineRow {
   quantity: number;
   size: string | null;
   color: string | null;
+  fromLinkId?: string | null;
   product: {
     id: string;
     slug: string;
@@ -101,6 +104,7 @@ export function toWireCartItem(
       [...row.product.stockLocations].sort((a, b) => b.quantity - a.quantity)[0]
         ?.orgAddress.address.pincode || "",
     org: row.product.org,
+    ...(row.fromLinkId ? { fromLinkId: row.fromLinkId } : {}),
   };
 }
 
@@ -129,7 +133,15 @@ function toLineRows(lines: CartLineInput[]) {
     quantity: line.quantity,
     size: line.size || null,
     color: line.color || null,
+    fromLinkId: line.fromLinkId || null,
   }));
+}
+
+/** A link line as checkout-links opens it: today's wire line, what is on hand, and whether it is on sale. */
+export interface PreviewLine {
+  line: CartItem;
+  onHand: number;
+  onSale: boolean;
 }
 
 export class CartRepository {
@@ -198,13 +210,15 @@ export class CartRepository {
 
       const cart = await tx.cart.findUniqueOrThrow({
         where: { userId },
-        select: { id: true },
+        select: { id: true, version: true },
       });
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
       if (rows.length > 0) {
         await tx.cartItem.createMany({
           data: rows.map((row) => ({ ...row, cartId: cart.id })),
         });
+        // Checked an hour after the last change; any later change or clear moves the version past it (demand-alerts D1).
+        await enqueue(tx, cartLeftSpec, { cartId: cart.id, version: cart.version }, { startAfter: new Date(Date.now() + CART_LEFT_AFTER_MS) });
       }
     });
 
@@ -214,6 +228,81 @@ export class CartRepository {
       include: CART_INCLUDE,
     });
     return toServerCart(saved, await loadPriceContext());
+  }
+
+  /**
+   * Price and check link lines without storing them: the cart lives on the buyer's device
+   * (checkout-links decisions Q4). Archived and withdrawn products are read on purpose so they come
+   * back by name, not on sale.
+   */
+  async previewLines(lines: ReadonlyArray<{ productId: string; quantity: number }>, fromLinkId?: string): Promise<PreviewLine[]> {
+    if (lines.length === 0) return [];
+    const products = await prisma.product.findMany({
+      relationLoadStrategy: "join",
+      where: { id: { in: lines.map((line) => line.productId) } },
+      include: {
+        ...CART_INCLUDE.items.include.product.include,
+        org: { select: { id: true, name: true, code: true, handle: true, isActive: true, isBlocked: true } },
+      },
+    });
+    const byId = new Map(products.map((product) => [product.id, product]));
+    const context = await loadPriceContext();
+    return lines.flatMap((line) => {
+      const product = byId.get(line.productId);
+      if (!product) return [];
+      const { isActive, isBlocked, ...org } = product.org;
+      return [
+        {
+          line: toWireCartItem(
+            { id: `${fromLinkId ?? "link"}:${product.id}`, quantity: line.quantity, size: null, color: null, fromLinkId, product: { ...product, org } },
+            context,
+          ),
+          onHand: product.stockLocations.reduce((sum, row) => sum + row.quantity, 0),
+          onSale: product.archivedAt === null && isActive && !isBlocked,
+        },
+      ];
+    });
+  }
+
+  /**
+   * Each product's family members, itself included, in the order the product page lists them
+   * (checkout-links D6). A product in no family maps to itself alone.
+   */
+  async familyMembersOf(productIds: readonly string[]): Promise<Map<string, string[]>> {
+    if (productIds.length === 0) return new Map();
+    const products = await prisma.product.findMany({
+      where: { id: { in: [...productIds] } },
+      select: { id: true, familyId: true },
+    });
+    const familyIds = [...new Set(products.flatMap((p) => (p.familyId ? [p.familyId] : [])))];
+    const members = familyIds.length
+      ? await prisma.product.findMany({
+          where: { familyId: { in: familyIds }, archivedAt: null },
+          select: { id: true, familyId: true },
+          orderBy: { name: "asc" },
+        })
+      : [];
+    return new Map(
+      products.map((p) => [p.id, p.familyId ? members.filter((m) => m.familyId === p.familyId).map((m) => m.id) : [p.id]]),
+    );
+  }
+
+  /** A cart as demand-alerts reads it an hour on: whose, which version, and which shops' products it holds. */
+  async leftFacts(cartId: string): Promise<{ userId: string; version: number; orgIds: string[]; unitsByOrg: Record<string, number> } | null> {
+    const cart = await prisma.cart.findUnique({
+      where: { id: cartId },
+      select: { userId: true, version: true, items: { select: { quantity: true, product: { select: { orgId: true } } } } },
+    });
+    if (!cart) return null;
+    const unitsByOrg: Record<string, number> = {};
+    for (const i of cart.items) unitsByOrg[i.product.orgId] = (unitsByOrg[i.product.orgId] ?? 0) + i.quantity;
+    return { userId: cart.userId, version: cart.version, orgIds: Object.keys(unitsByOrg), unitsByOrg };
+  }
+
+  /** Accounts whose cart holds any of the shop's products (demand-alerts D4). */
+  async userIdsHoldingFromOrg(orgId: string): Promise<string[]> {
+    const rows = await prisma.cart.findMany({ where: { items: { some: { product: { orgId } } } }, select: { userId: true } });
+    return rows.map((r) => r.userId);
   }
 
   /** Empty the cart, bumping the version so other tabs learn about it. */

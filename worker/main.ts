@@ -22,7 +22,7 @@ import {
   JOBS_SWITCHES,
 } from "@server/shared/jobs/jobs.config";
 import { registeredSchedules, startSchedules } from "@server/shared/jobs/jobs.schedule";
-import { startWorkLoops } from "@server/shared/jobs/jobs.work";
+import { isLastTry, startWorkLoops } from "@server/shared/jobs/jobs.work";
 // Job registrations. Each domain adds its `*.jobs.ts` here and nowhere else.
 import "@server/shared/jobs/ping.job";
 import "@server/catalog/media.jobs";
@@ -30,10 +30,18 @@ import "@server/catalog/video.jobs";
 import "@server/content/enhancement.jobs";
 import "@server/payments/payment.jobs";
 import "@server/channels/channels.jobs";
+import "@server/inbox/inbox.jobs";
+import "@server/automations/automations.jobs";
 import "@server/listing/listing.jobs";
 import "@server/requests/requests.jobs";
 import "@server/notifications/notifications.jobs";
 import "@server/checkout/fulfilment.jobs";
+import "@server/audience/audience.jobs";
+import "@server/campaigns/campaigns.jobs";
+import "@server/social/social.jobs";
+// Destination plugs (post-composer D2): each platform half registers itself on import.
+import "@server/social/status-handoff.plug";
+import "@server/channels/instagram-publish.service";
 
 const VERSION = process.env.WORKER_VERSION ?? "dev";
 
@@ -63,7 +71,7 @@ async function main() {
 
   await startWorkLoops(boss, JOBS_QUEUE, async (job) => {
     const { definition, payload } = resolveJob(job.data);
-    await definition.handler({ jobId: job.id, payload });
+    await definition.handler({ jobId: job.id, payload, lastTry: isLastTry(job) });
   });
 
   const beat = async () => {

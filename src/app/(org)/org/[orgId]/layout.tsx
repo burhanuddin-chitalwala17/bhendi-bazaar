@@ -13,11 +13,33 @@ import { OrgSwitcher } from "@/components/org/org-switcher";
 import { toPack } from "@server/analytics/attention.service";
 import { ROUTES } from "@server/shared/routes";
 import { ShopPlanProvider } from "@/components/subscriptions/plan-context";
+import { NeedsYouBell } from "@/components/notifications/needs-you-bell";
+import { notificationsService } from "@server/notifications/notifications.service";
+import { inboxRead } from "@server/inbox/inbox-read.service";
+
+/** The bell's count (notifications-core D3): one indexed count. A failed read shows none, never a wrong one. */
+async function needsYouCount(userId: string, orgId: string): Promise<number> {
+  try {
+    return await notificationsService.badgeCount(userId, orgId);
+  } catch {
+    return 0;
+  }
+}
 
 /** The Orders tab's badge: parcels paid for and waiting on the shop. A failed read shows none, never a wrong one. */
 async function toPackCount(orgId: string): Promise<number> {
   try {
     return (await toPack(orgId)).count;
+  } catch {
+    return 0;
+  }
+}
+
+/** The Inbox item's count (inbox-core R4, Q24): chats needing the shop. None without Social selling, or on a failed read. */
+async function inboxCount(orgId: string, socialSelling: boolean): Promise<number> {
+  if (!socialSelling) return 0;
+  try {
+    return (await inboxRead.counts(orgId)).menu;
   } catch {
     return 0;
   }
@@ -43,7 +65,12 @@ export default async function OrgLayout({
   }
 
   const session = await requireSession();
-  const [orgs, packCount] = await Promise.all([orgMemberRepository.listOrgsForUser(session.user.id), toPackCount(orgId)]);
+  const [orgs, packCount, bellCount, chatCount] = await Promise.all([
+    orgMemberRepository.listOrgsForUser(session.user.id),
+    toPackCount(orgId),
+    needsYouCount(session.user.id, orgId),
+    inboxCount(orgId, features.socialSelling),
+  ]);
   const currentOrg = orgs.find((org) => org.id === orgId);
   const handle = currentOrg?.handle;
 
@@ -66,7 +93,7 @@ export default async function OrgLayout({
 
   return (
     <div className="flex min-h-screen">
-      <OrgSidebar orgId={orgId} orgs={orgs} signedIn={Boolean(session.user.email)} counts={{ orders: packCount }} />
+      <OrgSidebar orgId={orgId} orgs={orgs} signedIn={Boolean(session.user.email)} counts={{ orders: packCount, inbox: chatCount }} features={{ socialSelling: features.socialSelling }} />
       <div className="flex min-w-0 flex-1 flex-col">
         <PortalHeader
           name={session.user.name}
@@ -74,6 +101,7 @@ export default async function OrgLayout({
           label={PORTAL_COPY.headerLabel}
           storefrontHref={handle ? ROUTES.store(handle) : undefined}
           leading={<OrgSwitcher orgs={orgs} currentOrgId={orgId} variant="bar" />}
+          bell={<NeedsYouBell orgId={orgId} initialCount={bellCount} />}
         />
         {/* Phone: clear the fixed tab bar, so the last row of every page stays tappable. */}
         <main className="min-w-0 flex-1 p-4 pb-tabbar md:p-8">

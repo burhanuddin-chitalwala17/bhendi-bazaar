@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Manager from "pg-boss/dist/manager.js";
-import { startWorkLoops, wakeOneLoopPerJob } from "@server/shared/jobs/jobs.work";
+import { isLastTry, startWorkLoops, wakeOneLoopPerJob } from "@server/shared/jobs/jobs.work";
 
 const PG_BOSS = resolve(__dirname, "../../node_modules/pg-boss/dist");
 const busy = () => ((globalThis as unknown as Record<symbol, Set<string>>)[Symbol.for("bhendi-bazaar.jobs-busy")] ??= new Set());
@@ -87,5 +87,22 @@ describe("wake rule", () => {
     await startWorkLoops({ work: async (_q: string, _o: unknown, h: (typeof handlers)[number]) => (handlers.push(h), `l${handlers.length}`), notifyWorker } as never, "jobs", async () => {}, 4);
     await handlers[0]([]);
     expect(notifyWorker).not.toHaveBeenCalled();
+  });
+});
+
+describe("a handler knows its last try (whatsapp-catalogue-import Q14)", () => {
+  it("loops ask pg-boss for retry counts, and the try at the limit is the last", async () => {
+    const work = vi.fn(async () => "w");
+    await startWorkLoops({ work, notifyWorker: vi.fn() } as never, "jobs", async () => {}, 1);
+    expect(work.mock.calls[0]).toEqual(expect.arrayContaining([expect.objectContaining({ includeMetadata: true })]));
+    // pg-boss fails a job for good when a throw finds retry_count >= retry_limit (plans.js failJobsBody).
+    const plans = readFileSync(resolve(PG_BOSS, "plans.js"), "utf8");
+    expect(plans).toMatch(/WHEN retry_count < retry_limit THEN '\$\{JOB_STATES\.retry\}'/);
+    // ...and counts the try at fetch, so the handler already sees this try's count.
+    expect(plans).toMatch(/retry_count = CASE WHEN started_on IS NOT NULL THEN retry_count \+ 1 ELSE retry_count END/);
+    expect(isLastTry({ retryCount: 7, retryLimit: 8 })).toBe(false);
+    expect(isLastTry({ retryCount: 8, retryLimit: 8 })).toBe(true);
+    expect(isLastTry({ retryCount: 0, retryLimit: 0 })).toBe(true);
+    expect(isLastTry({})).toBe(false);
   });
 });

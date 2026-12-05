@@ -100,6 +100,8 @@ const shipmentItemSchema = z.object({
   // product's declared options server-side, where the catalogue row is in hand.
   size: z.string().trim().min(1).max(50).optional(),
   color: z.string().trim().min(1).max(50).optional(),
+  /** The checkout link that added this line, for attribution only (checkout-links D5). */
+  fromLinkId: z.string().min(1).max(40).optional(),
 });
 
 // The chosen rate is its signed quote alone: a price, courier or provider beside it would be a
@@ -140,6 +142,8 @@ export const createOrderWithShipmentsSchema = z.object({
   address: orderAddressSchema,
   notes: z.string().max(1000, "Notes too long").optional(),
   paymentMethod: z.enum(["razorpay"]).optional(),
+  /** The checkout box, ticked (audience Q8). Its wording version is the server's, never sent. */
+  offersConsent: z.boolean().optional(),
   userId: uuidSchema.optional(),
 });
 

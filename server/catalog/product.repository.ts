@@ -23,6 +23,7 @@ import { PRODUCT_MEDIA_ASSET_SELECT } from "@server/catalog/product.read.reposit
 import { stockRepository } from "@server/catalog/stock.repository";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { pushStockSpec } from "@server/shared/jobs/push-stock.job";
+import { enqueuePriceCut, enqueuePriceCuts } from "@server/catalog/product-alert.read.repository";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
 import { coverOf, type MediaKind, type ProductMediaInput } from "@server/catalog/media";
 import { mediaAssetRepository, type MediaDb } from "@server/catalog/media-asset.repository";
@@ -841,6 +842,7 @@ export class AdminProductsRepository {
                 },
             });
             if (claimed.count === 0) throw await this.versionConflict(tx, id, data.orgId, editor.userId);
+            await enqueuePriceCut(tx, id, data.price);
             await stockRepository.adjust(id, data.stockLocations, tx);
             await tx.productMedia.deleteMany({ where: { productId: id } });
             const mediaRows = await withAssetIds(media.rows, data.orgId, tx);
@@ -1072,7 +1074,7 @@ export class AdminProductsRepository {
           ? Prisma.sql`(price::bigint + ${change.deltaPaise}::bigint)`
           // numeric is exact decimal and ROUND on it is half away from zero.
           : Prisma.sql`ROUND(price::numeric * (100 + ${change.percent}::numeric) / 100)::bigint`;
-    return await tx.$queryRaw<Array<{ id: string; orgId: string; before: number; after: bigint; archived: boolean; updated: boolean }>>`
+    const rows = await tx.$queryRaw<Array<{ id: string; orgId: string; before: number; after: bigint; archived: boolean; updated: boolean }>>`
       WITH cand AS (
         SELECT id, "orgId", price AS before, ${after} AS after, "archivedAt" IS NOT NULL AS archived
         FROM "Product" WHERE id = ANY(${[...ids]}::text[]) ${orgClause(scope)} FOR UPDATE
@@ -1086,6 +1088,8 @@ export class AdminProductsRepository {
       )
       SELECT c.id, c."orgId", c.before, c.after, c.archived, u.id IS NOT NULL AS updated
       FROM cand c LEFT JOIN upd u ON u.id = c.id`;
+    await enqueuePriceCuts(tx, rows.filter((r) => r.updated).map((r) => ({ productId: r.id, fromPaise: r.before, toPaise: Number(r.after) })));
+    return rows;
   }
 
   /**

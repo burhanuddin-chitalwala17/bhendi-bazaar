@@ -12,6 +12,7 @@ import {
   activePortalEntry,
   activeTabKey,
   portalHref,
+  portalTabs,
 } from "@/components/layout/portal-nav";
 
 const ORG_ROOT = "src/app/(org)/org/[orgId]";
@@ -43,7 +44,14 @@ describe("PORTAL_NAV", () => {
   });
 
   it("has four tabs, then More, in the design-system order: money and buyers before the shop", () => {
-    expect(PORTAL_NAV.filter((e) => e.tab).map((e) => e.tabLabel ?? e.label)).toEqual(["Home", "Products", "Orders", "Earnings"]);
+    expect(portalTabs().map((e) => e.tabLabel ?? e.label)).toEqual(["Home", "Products", "Orders", "Earnings"]);
+  });
+
+  it("puts Inbox in Earnings' slot while the shop has Social selling, and Earnings under More (social-selling Q115)", () => {
+    expect(portalTabs({ socialSelling: true }).map((e) => e.key)).toEqual(["home", "products", "orders", "inbox"]);
+    expect(activeTabKey(ORG, `/org/${ORG}/inbox/x`, { socialSelling: true })).toBe("inbox");
+    expect(activeTabKey(ORG, `/org/${ORG}/earnings`, { socialSelling: true })).toBe(MORE_TAB);
+    expect(activeTabKey(ORG, `/org/${ORG}/inbox`)).toBe(MORE_TAB);
   });
 
   it("lights one tab on every page — its own, its section's, or More (spec A3)", () => {
@@ -51,6 +59,8 @@ describe("PORTAL_NAV", () => {
     expect(activeTabKey(ORG, `/org/${ORG}/orders/x`)).toBe("orders");
     expect(activeTabKey(ORG, `/org/${ORG}/earnings`)).toBe("earnings");
     expect(activeTabKey(ORG, `/org/${ORG}/locations`)).toBe(MORE_TAB);
+    // The Status handoff sits under Posts, its own item since post-composer U4 (Q110).
+    expect(activePortalEntry(ORG, `/org/${ORG}/posts/x/status`)?.key).toBe("posts");
     expect(activeTabKey(ORG, `/org/${ORG}/channels/x/listings`)).toBe(MORE_TAB);
   });
 

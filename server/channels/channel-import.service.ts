@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import { decryptSecret } from "@server/shared/crypto";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { uniqueViolationFields } from "@server/shared/constraint";
 import { CHANNEL, CHANNEL_LABELS } from "@server/shared/channels";
@@ -14,6 +15,9 @@ import {
   CONNECTION_STATE,
   READ_ERROR,
   isMarketplaceChannel,
+  isListingSource,
+  LISTING_SOURCE_LABELS,
+  type ListingSource,
   type ChannelListingDTO,
   type ChannelListingDetailDTO,
   type ListingSuggestionDTO,
@@ -26,10 +30,15 @@ import {
   type ProductMarketplaceLinkDTO,
   type ReadError,
   type ReadState,
+  SETTLE_STATE,
+  type SettleState,
 } from "./channel-connection.types";
+import { catalogueRepository } from "./whatsapp-catalogue/catalogue.repository";
+import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService, isStalled } from "./channel-connection.service";
 import { channelListingRepository, type ListingFilter, type ListingRow } from "./channel-listing.repository";
+import { keepOriginal, takeOffOriginals } from "./whatsapp-catalogue/originals";
 import { indexBySkuKey, mostSimilar, productForListing, skuKey, suggestGroups } from "./listing-match";
 import { listingReadSpec } from "./listing-read.job";
 import { channelLocationService } from "./channel-location.service";
@@ -37,8 +46,10 @@ import { marketplaceOrderRepository } from "./marketplace-order.repository";
 import { STOCK_SYNC } from "./channel-stock.types";
 import { lastSent } from "./stock-plan";
 import { MarketplaceAuthError, MarketplaceRequestError, MarketplaceUnavailableError } from "./providers/marketplace-provider";
-import { providerFor } from "./providers";
-import { channelPlan } from "./channel-plan";
+import { sourceFor } from "./providers";
+import { channelPlan, socialPlan } from "./channel-plan";
+import { connectionHealth } from "./connection-health.service";
+import { SOCIAL_PLATFORM } from "./social/types";
 
 /**
  * Reading a shop's marketplace listings into its inbox and linking them by SKU (channel-import).
@@ -144,13 +155,54 @@ function toReadDTO(row: Awaited<ReturnType<typeof connectionFor>>["row"]): Chann
 }
 
 async function connectionFor(orgId: string, channel: string) {
-  if (!isMarketplaceChannel(channel)) throw new NotFoundError("Channel");
+  if (!isListingSource(channel)) throw new NotFoundError("Channel");
   const row = await channelConnectionRepository.find(orgId, channel);
   if (!row) throw new NotFoundError("Connection");
   return { row, channel };
 }
 
+/** A WhatsApp catalogue is Social selling's; a marketplace's listings are Channels' (CLAUDE.md). */
+const planOf = (channel: ListingSource) => (channel === SOCIAL_PLATFORM.WHATSAPP ? socialPlan : channelPlan);
+
+/**
+ * A read's token: a marketplace's through `accessToken`, which renews it; a WhatsApp business token,
+ * which never lapses on a timer, straight from the row under the Social selling check.
+ */
+async function readToken(connectionId: string, channel: ListingSource): Promise<string> {
+  if (channel !== SOCIAL_PLATFORM.WHATSAPP) return await channelConnectionService.accessToken(connectionId);
+  const row = await connectionPassesRepository.forSetup(connectionId);
+  if (!row || row.state !== CONNECTION_STATE.CONNECTED || !row.accessToken) throw new NotFoundError("Connection");
+  await socialPlan.assert(row.orgId);
+  return decryptSecret(row.accessToken);
+}
+
+/** The plans acting on these listings' sources needs (Q7); Channels when none is a source. */
+function plansFor(channels: readonly string[]) {
+  const sources = [...new Set(channels.filter(isListingSource))];
+  return sources.length === 0 ? [channelPlan] : sources.map(planOf);
+}
+
 export const channelImportService = {
+  readToken,
+
+  async assertPlanFor(orgId: string, channels: readonly string[]): Promise<void> {
+    for (const plan of plansFor(channels)) await plan.assert(orgId);
+  },
+
+  /** For a job acting on one listing: whether its source's plan is held. */
+  async mayActOnListing(orgId: string, id: string): Promise<boolean> {
+    const row = await channelListingRepository.find(id, orgId);
+    for (const plan of plansFor(row ? [row.channel] : [])) if (!(await plan.can(orgId))) return false;
+    return true;
+  },
+
+  /** Whether the read job may run for this connection's shop: the plan its source belongs to. */
+  async mayRead(connectionId: string): Promise<{ channel: ListingSource; allowed: boolean } | null> {
+    const row = await connectionPassesRepository.forRead(connectionId);
+    if (!row || !isListingSource(row.channel)) return null;
+    return { channel: row.channel, allowed: await planOf(row.channel).can(row.orgId) };
+  },
+
   /**
    * Just the read's progress, for the listings page to poll while a read runs: one row, where a
    * re-render of the page re-ran every read on it every four seconds.
@@ -162,7 +214,8 @@ export const channelImportService = {
 
   /** "Read again" (R2): queue a read; the job claims it, so a second tap does nothing extra (D3). */
   async requestRead(orgId: string, channel: string): Promise<void> {
-    await channelPlan.assert(orgId);
+    // The plan before the row: a shop without it is refused, never told what it holds.
+    await planOf(isListingSource(channel) ? channel : CHANNEL.AMAZON).assert(orgId);
     const { row } = await connectionFor(orgId, channel);
     if (row.state !== CONNECTION_STATE.CONNECTED) throw new ConflictError("Reconnect this marketplace before reading its listings.");
     await prisma.$transaction(async (tx) => {
@@ -174,9 +227,10 @@ export const channelImportService = {
   async runRead(connectionId: string, now = new Date()) {
     const startedAt = now;
     if (!(await channelConnectionRepository.claimRead(connectionId, startedAt))) return { claimed: false as const };
-    const connection = await channelConnectionRepository.forRead(connectionId);
-    if (!connection || !isMarketplaceChannel(connection.channel)) return { claimed: false as const };
+    const connection = await connectionPassesRepository.forRead(connectionId);
+    if (!connection || !isListingSource(connection.channel)) return { claimed: false as const };
     const channel = connection.channel;
+    const whatsapp = channel === SOCIAL_PLATFORM.WHATSAPP;
     const target = { id: connection.id, orgId: connection.orgId, channel };
 
     const products = await productService.listWithSku(connection.orgId);
@@ -185,9 +239,9 @@ export const channelImportService = {
     let linked = 0;
 
     try {
-      await providerFor(channel).readListings(
-        () => channelConnectionService.accessToken(connectionId),
-        connection.externalAccountId,
+      await sourceFor(channel).readListings(
+        () => readToken(connectionId, channel),
+        whatsapp ? connection.externalBusinessId : connection.externalAccountId,
         {
           alive: () => channelConnectionRepository.heartbeatRead(connectionId, new Date()),
           account: async (accountId) => {
@@ -213,7 +267,10 @@ export const channelImportService = {
                 const productId = productForListing({ skuKey: row.skuKey, productId: null, unlinkedAt: null }, bySkuKey);
                 return productId ? [{ id: row.id, productId }] : [];
               });
-              linked += await channelListingRepository.linkBySku(links, new Date());
+              const ids = await channelListingRepository.linkBySku(links, new Date());
+              linked += ids.length;
+              // Matched by its exact id after Done: its original goes with the next sync, as a Settle's does (import Q18).
+              if (whatsapp && ids.length > 0) await prisma.$transaction(async (tx) => takeOffOriginals(tx, connection.orgId, ids));
             }
             await channelConnectionRepository.touchRead(connectionId, progress, new Date());
           },
@@ -222,7 +279,7 @@ export const channelImportService = {
     } catch (error) {
       const at = new Date();
       if (error instanceof ReadRefused) {
-        if (error.code === READ_ERROR.OTHER_SHOP) {
+        if (error.code === READ_ERROR.OTHER_SHOP && isMarketplaceChannel(channel)) {
           await channelConnectionService.refuseOtherShop(connectionId, connection.orgId, channel, at);
         } else {
           await channelConnectionRepository.stopRead(connectionId, error.code, at);
@@ -231,6 +288,12 @@ export const channelImportService = {
       }
       if (error instanceof MarketplaceAuthError) {
         await channelConnectionRepository.stopRead(connectionId, READ_ERROR.AUTH, at);
+        if (whatsapp) {
+          // Every social turn to Needs reconnecting tells the shop once (connect-whatsapp D5).
+          const reason = CONNECTION_ERROR.REVOKED;
+          await connectionHealth.lost(connectionId, reason, at, (db) => channelConnectionRepository.markNeedsReconnect(connectionId, reason, at, db));
+          return { claimed: true as const, stopped: READ_ERROR.AUTH };
+        }
         await channelConnectionRepository.markNeedsReconnect(
           connectionId,
           error.reason === "expired" ? CONNECTION_ERROR.EXPIRED : error.reason === "revoked" ? CONNECTION_ERROR.REVOKED : CONNECTION_ERROR.REJECTED,
@@ -241,6 +304,9 @@ export const channelImportService = {
       if (error instanceof MarketplaceRequestError) {
         // Not retried: the same request is refused the same way. The step and status go to the job log.
         await channelConnectionRepository.stopRead(connectionId, READ_ERROR.NOT_ALLOWED, at);
+        // A first read Meta refuses ends the step unreadable: the card offers the bulk sheet or Skip (import D6).
+        const refused = error.status === 403 || error.status === 404;
+        if (whatsapp && refused) await channelConnectionRepository.moveSettle(connectionId, null, SETTLE_STATE.UNREADABLE);
         return { claimed: true as const, stopped: READ_ERROR.NOT_ALLOWED, step: error.step, status: error.status };
       }
       if (error instanceof MarketplaceUnavailableError) {
@@ -255,11 +321,19 @@ export const channelImportService = {
     const at = new Date();
     const gone = await channelListingRepository.markGone(connectionId, startedAt, at);
     await channelConnectionRepository.finishRead(connectionId, seen, at);
+    if (whatsapp) {
+      const settle = seen > 0 ? SETTLE_STATE.OPEN : SETTLE_STATE.DONE;
+      // Read again that reads an unreadable catalogue decides it as a first read would (import Q12).
+      if (!(await channelConnectionRepository.moveSettle(connectionId, null, settle))) {
+        await channelConnectionRepository.moveSettle(connectionId, SETTLE_STATE.UNREADABLE, settle);
+      }
+      return { claimed: true as const, channel, seen, linked, gone };
+    }
     // Locations ride along with each read (inventory-sync Q15); a failure here never fails the read.
     await channelLocationService.refresh(connectionId, at).catch((error: unknown) => {
       console.error(`[channels] location read failed for ${connectionId}: ${error instanceof Error ? error.name : "error"}`);
     });
-    return { claimed: true as const, seen, linked, gone };
+    return { claimed: true as const, channel, seen, linked, gone };
   },
 
   /** The Listings page (ux.md): one marketplace's rows, a tab, a search, a page of fifty. */
@@ -288,9 +362,12 @@ export const channelImportService = {
       .slice(0, 3)
       .map((g) => ({ listingIds: g.map((r) => r.id), titles: g.map((r) => r.title ?? r.sku) }));
     const read = toReadDTO(row);
+    const whatsapp = marketplace === SOCIAL_PLATFORM.WHATSAPP;
+    const handedOver = whatsapp && (row.settleState === SETTLE_STATE.PUSHING || row.settleState === SETTLE_STATE.DONE);
+    const outcome = handedOver ? await catalogueRepository.outcome(row.id) : { sent: 0, refused: 0 };
     return {
       channel: marketplace,
-      label: CHANNEL_LABELS[marketplace],
+      label: LISTING_SOURCE_LABELS[marketplace],
       connected: row.state === CONNECTION_STATE.CONNECTED,
       read,
       counts,
@@ -301,13 +378,17 @@ export const channelImportService = {
       groups,
       firstFamily: !anyFamily,
       sameItem,
+      settle: whatsapp ? { state: row.settleState as SettleState | null, ...outcome } : null,
     };
   },
 
   /** The owner leaves an unsettled listing off Bhendi Bazaar (product-merge Q9). */
   async leaveOff(orgId: string, userId: string, id: string, reason: LeftOffReason | null = null): Promise<void> {
-    await channelPlan.assert(orgId);
-    if (!(await channelListingRepository.leaveOff(id, orgId, userId, new Date(), reason))) throw new NotFoundError("Unsettled listing");
+    await this.assertPlanFor(orgId, [(await channelListingRepository.find(id, orgId))?.channel ?? ""]);
+    await prisma.$transaction(async (tx) => {
+      if (!(await channelListingRepository.leaveOff(id, orgId, userId, new Date(), reason, tx))) throw new NotFoundError("Unsettled listing");
+      await takeOffOriginals(tx, orgId, [id]);
+    });
   },
 
   /** "Not one item" on a suggested group (family-merge Q21). */
@@ -318,8 +399,11 @@ export const channelImportService = {
 
   /** Back to the to-do (Q9). */
   async bringBack(orgId: string, id: string): Promise<void> {
-    await channelPlan.assert(orgId);
-    if (!(await channelListingRepository.bringBack(id, orgId))) throw new NotFoundError("Left-off listing");
+    await this.assertPlanFor(orgId, [(await channelListingRepository.find(id, orgId))?.channel ?? ""]);
+    await prisma.$transaction(async (tx) => {
+      if (!(await channelListingRepository.bringBack(id, orgId, tx))) throw new NotFoundError("Left-off listing");
+      await keepOriginal(tx, id);
+    });
   },
 
   async listing(orgId: string, id: string): Promise<ChannelListingDTO> {
@@ -344,7 +428,10 @@ export const channelImportService = {
   /** The owner unlinks (Q5): back to Not linked, and never linked again by a read. */
   async unlink(orgId: string, userId: string, id: string): Promise<void> {
     await channelPlan.assert(orgId);
-    if (!(await channelListingRepository.unlink(id, orgId, userId, new Date()))) throw new NotFoundError("Linked listing");
+    await prisma.$transaction(async (tx) => {
+      if (!(await channelListingRepository.unlink(id, orgId, userId, new Date(), tx))) throw new NotFoundError("Linked listing");
+      await keepOriginal(tx, id);
+    });
   },
 
   /** Restore the SKU match the owner removed (Q16), and only that one. */
@@ -355,7 +442,10 @@ export const channelImportService = {
     const productId = indexBySkuKey(await productService.listWithSku(orgId)).get(skuKey(row.sku));
     if (!productId) throw new ConflictError("No product here has this SKU any more, so there is nothing to link back to.");
     try {
-      if (!(await channelListingRepository.linkBack(id, orgId, productId, new Date()))) throw new NotFoundError("Unlinked listing");
+      await prisma.$transaction(async (tx) => {
+        if (!(await channelListingRepository.linkBack(id, orgId, productId, new Date(), tx))) throw new NotFoundError("Unlinked listing");
+        await takeOffOriginals(tx, orgId, [id]);
+      });
     } catch (error) {
       // One listing per marketplace per product (product-merge Q22): settled to another meanwhile.
       if (uniqueViolationFields(error) !== null) {

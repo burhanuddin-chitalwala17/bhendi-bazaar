@@ -7,17 +7,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LockedAction } from "@/components/subscriptions/locked-action";
 import { useMutation } from "@/hooks/core/useMutation";
-import type { MarketplaceChannel } from "@server/channels/channel-connection.types";
+import type { ListingSource } from "@server/channels/channel-connection.types";
 
 import { channelsApiClient } from "./channelsApiClient";
 import { MatchPicker } from "./match-picker";
 import { SETTLE_ACTION, SETTLE_TOAST } from "./settle-copy";
 import { ROUTES } from "@server/shared/routes";
-import { FEATURE } from "@/components/subscriptions/features";
+import { featureForSource } from "./source-feature";
 
 interface ListingSettleActionsProps {
   orgId: string;
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   label: string;
   listingId: string;
 }
@@ -50,12 +50,12 @@ export function ListingSettleActions({ orgId, channel, label, listingId }: Listi
 
   return (
     <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:justify-end">
-      <LockedAction feature={FEATURE.CHANNELS} label={SETTLE_ACTION.addNew} className="min-h-10">
+      <LockedAction feature={featureForSource(channel)} label={SETTLE_ACTION.addNew} className="min-h-10">
         <Button asChild className="min-h-10">
           <Link href={addNewHref}>{SETTLE_ACTION.addNew}</Link>
         </Button>
       </LockedAction>
-      <LockedAction feature={FEATURE.CHANNELS} label={SETTLE_ACTION.match} variant="outline" className="min-h-10">
+      <LockedAction feature={featureForSource(channel)} label={SETTLE_ACTION.match} variant="outline" className="min-h-10">
         <MatchPicker
           orgId={orgId}
           listingId={listingId}
@@ -68,7 +68,7 @@ export function ListingSettleActions({ orgId, channel, label, listingId }: Listi
           }
         />
       </LockedAction>
-      <LockedAction feature={FEATURE.CHANNELS} label={SETTLE_ACTION.leaveOff} variant="ghost" className="min-h-10">
+      <LockedAction feature={featureForSource(channel)} label={SETTLE_ACTION.leaveOff} variant="ghost" className="min-h-10">
         <Button
           variant="ghost"
           className="min-h-10"

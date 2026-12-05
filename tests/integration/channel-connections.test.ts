@@ -49,7 +49,7 @@ const fake = vi.hoisted(() => {
   return { state, provider };
 });
 
-vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider }));
+vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider, sourceFor: () => fake.provider }));
 
 describe.skipIf(!isDisposableDb)("marketplace connections (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;

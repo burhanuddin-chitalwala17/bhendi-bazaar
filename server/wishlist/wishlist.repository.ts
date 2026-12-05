@@ -168,6 +168,18 @@ export class WishlistRepository {
     }
   }
 
+  /** Who saved this product: demand-alerts' `wishlisters` (D2). */
+  async userIdsSaving(productId: string): Promise<string[]> {
+    const rows = await prisma.wishlist.findMany({ where: { items: { some: { productId } } }, select: { userId: true } });
+    return rows.map((row) => row.userId);
+  }
+
+  /** Who saved any of the shop's products: the demand an audience list reads (audience Q17). */
+  async userIdsSavingFromOrg(orgId: string): Promise<string[]> {
+    const rows = await prisma.wishlist.findMany({ where: { items: { some: { product: { orgId } } } }, select: { userId: true } });
+    return rows.map((row) => row.userId);
+  }
+
   /**
    * Save a product. Idempotent: hearting something already saved changes nothing and
    * is not an error, because from the buyer's side the wish is already recorded.

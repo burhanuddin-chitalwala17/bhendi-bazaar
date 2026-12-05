@@ -11,9 +11,13 @@
  * outside the database (bidding D5).
  */
 
+import { enqueue } from "@server/shared/jobs/jobs.enqueue";
+import { ENDING_SOON_BEFORE_MS, endingSoonSpec, outbidSpec } from "@server/shared/jobs/demand-alerts.job";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@server/shared/prisma";
+import { catalogueDirty, catalogueDirtyAt } from "@server/shared/jobs/catalogue-dirty.job";
 import { rupeesToPaise } from "@server/shared/money";
+import { normalizePhone } from "@server/shared/phone";
 import { biddingRepository } from "@server/bidding/bidding.repository";
 import { allowedBidRangePaise, biddingPhase } from "@server/bidding/bidding-window";
 import {
@@ -43,6 +47,10 @@ function newSlug(): string {
   const bytes = randomBytes(SLUG_LENGTH);
   return Array.from(bytes, (byte) => SLUG_ALPHABET[byte % SLUG_ALPHABET.length]).join("");
 }
+
+/** One person behind a bid, as demand-alerts counts bidders: their number, else their email (D4, Q21). */
+export const bidderKey = (b: { phone: string | null; email: string | null }): string | null =>
+  b.phone ? (normalizePhone(b.phone) ?? b.phone) : (b.email?.trim().toLowerCase() || null);
 
 export class BiddingService {
   async listForOrg(orgId: string): Promise<OrgBiddingSummary[]> {
@@ -125,7 +133,11 @@ export class BiddingService {
           );
         }
 
-        return await biddingRepository.create(
+        // The WhatsApp catalogue lists a held item as out of stock, from its start and again from its end (whatsapp-catalogue D3).
+        await catalogueDirty(tx, [orgId]);
+        await catalogueDirtyAt(tx, orgId, input.startAt);
+        await catalogueDirtyAt(tx, orgId, input.endAt);
+        const created = await biddingRepository.create(
           {
             orgId,
             productId: input.productId,
@@ -142,6 +154,10 @@ export class BiddingService {
           },
           tx
         );
+        // Not a schedule anything rests on (ADR-0023): the alert re-reads the event when it runs (demand-alerts D1).
+        const due = new Date(input.endAt.getTime() - ENDING_SOON_BEFORE_MS);
+        if (due > new Date()) await enqueue(tx, endingSoonSpec, { eventId: created.id, endAt: input.endAt.toISOString() }, { startAfter: due });
+        return created;
       });
     } catch (error) {
       // The partial unique index is what actually arbitrates two simultaneous
@@ -167,6 +183,7 @@ export class BiddingService {
         "This event is no longer open, so it cannot be cancelled"
       );
     }
+    await catalogueDirty(prisma, [orgId]);
   }
 
   /** What the public page renders — amounts and counts, never a bidder (spec R16). */
@@ -259,6 +276,9 @@ export class BiddingService {
         { eventId: row.id, amountPaise, bidder: params.bidder },
         tx
       );
+      // Only a bid that took someone's lead tells anyone (demand-alerts D1).
+      const outbid = row.highestBidPaise !== null ? await biddingRepository.leaderBefore(row.id, bid.id, tx) : null;
+      if (outbid) await enqueue(tx, outbidSpec, { eventId: row.id, bidId: bid.id, outbidBidId: outbid.id });
       return bid.id;
     });
 
@@ -274,6 +294,42 @@ export class BiddingService {
 
     void this.notifyOutbid(row.id, bidId, params.slug);
     return await this.publicView(params.slug);
+  }
+
+  /**
+   * What demand-alerts reads of an auction: its shop, product, close, whether it still takes bids, and who bid. The
+   * bidders' reach leaves bidding only to be matched to the shop's own contacts (bidding R16 holds: no view shows it).
+   */
+  async alertFacts(eventId: string, now = new Date()) {
+    const event = await biddingRepository.alertFacts(eventId);
+    if (!event) return null;
+    const ladder = await biddingRepository.ladder(eventId);
+    return {
+      orgId: event.orgId,
+      productId: event.productId,
+      slug: event.slug,
+      endAt: event.endAt,
+      live: biddingPhase(event, now) === "LIVE",
+      highestBidPaise: event.highestBidPaise,
+      bids: ladder.map((b) => ({ id: b.id, amountPaise: b.amountPaise, phone: b.bidderPhone, email: b.bidderEmail })),
+    };
+  }
+
+  /** Which product each auction sells: the activity sheet's names and the orders an auction alert led to (demand-alerts Q20). */
+  async productsOfEvents(eventIds: string[]): Promise<Map<string, string>> {
+    return new Map((await biddingRepository.productIdsOf(eventIds)).map((e) => [e.id, e.productId]));
+  }
+
+  /** The shop's bidders as people (an account, else a guest's number or email) and their reach: "Alerts to buyers" (demand-alerts D4). */
+  async bidderReach(orgId: string): Promise<{ people: number; phones: string[]; emails: string[] }> {
+    const bids = await biddingRepository.biddersOfOrg(orgId);
+    const people = new Set(bids.map((b) => bidderKey(b) ?? ""));
+    people.delete("");
+    return {
+      people: people.size,
+      phones: [...new Set(bids.map((b) => (b.phone ? normalizePhone(b.phone) : null)).filter((p): p is string => p !== null))],
+      emails: [...new Set(bids.map((b) => b.email?.trim().toLowerCase()).filter((e): e is string => !!e))],
+    };
   }
 
   /**

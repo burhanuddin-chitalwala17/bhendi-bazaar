@@ -10,15 +10,17 @@ import { THEMED_COPY } from "../themed-copy";
 /**
  * A themed shop's footer (Q6, own-store Q22): the shop's own links, then the platform band —
  * the platform's mark, "Sold on Bhendi Bazaar", its contact and its policies. Buyers reach the
- * shop through the platform's contact, never the shop's phone (Q22).
+ * shop through the platform's contact, never the shop's phone (Q22); the one exception is the
+ * opt-in to the shop's own offers on its connected WhatsApp (audience Q10).
  */
-export function ThemedFooter({ handle, name }: { handle: string; name: string }) {
+export function ThemedFooter({ handle, name, offersHref = null }: { handle: string; name: string; offersHref?: string | null }) {
   return (
     <footer className="border-t border-border bg-background pb-tabbar md:pb-0">
       <nav aria-label={name} className="mx-auto flex max-w-store flex-wrap gap-x-6 gap-y-2 px-gutter py-6 font-label text-tag uppercase tracking-tag">
         <Link href={landingHref(handle)} prefetch={false}>{visitLabel(name)}</Link>
         <Link href={shopHref(handle)} prefetch={false}>{THEMED_COPY.footer.shop}</Link>
         <Link href={dealsHref(handle)} prefetch={false}>{THEMED_COPY.footer.deals}</Link>
+        {offersHref && <a href={offersHref} target="_blank" rel="noopener noreferrer">{THEMED_COPY.getOffersOnWhatsApp}</a>}
       </nav>
 
       <div data-platform-band className="border-t border-border bg-muted text-muted-foreground">

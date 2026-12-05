@@ -1,4 +1,5 @@
 import { SUPPORT_WHATSAPP, SUPPORT_WHATSAPP_MESSAGE } from "@/lib/config";
+import { waMeUrl } from "@/lib/wa-me";
 
 /**
  * A click-to-chat link for the store's WhatsApp number.
@@ -9,7 +10,5 @@ import { SUPPORT_WHATSAPP, SUPPORT_WHATSAPP_MESSAGE } from "@/lib/config";
  * the link resolves to nothing.
  */
 export function whatsappSupportUrl(message: string = SUPPORT_WHATSAPP_MESSAGE): string {
-  const text = message.trim();
-  const query = text ? `?text=${encodeURIComponent(text)}` : "";
-  return `https://wa.me/${SUPPORT_WHATSAPP.digits}${query}`;
+  return waMeUrl(SUPPORT_WHATSAPP.digits, message);
 }

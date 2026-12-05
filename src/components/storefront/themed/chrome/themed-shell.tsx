@@ -15,6 +15,8 @@ export interface ThemedShop {
   paletteKey: PaletteKey;
   /** The shop's heading face; null or absent is the theme's own (storefront-font D5). */
   fontKey?: FontKey | null;
+  /** "Get offers on WhatsApp" (audience Q10), only while the shop's number is connected. */
+  offersHref?: string | null;
 }
 
 /**
@@ -41,7 +43,7 @@ export function ThemedShell({
     >
       <ThemedHeader handle={shop.handle} name={shop.name} logoUrl={shop.logoUrl} />
       <main className="flex-1">{children}</main>
-      <ThemedFooter handle={shop.handle} name={shop.name} />
+      <ThemedFooter handle={shop.handle} name={shop.name} offersHref={shop.offersHref} />
       <ThemedTabBar handle={shop.handle} />
       {aroundProduct && (
         <Suspense fallback={null}>

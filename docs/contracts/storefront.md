@@ -119,6 +119,11 @@ template's own face (absent or any other value is refused, so an old client cann
 (`storefront.dal.ts`) and **`StorefrontPageDto`** gain **`fontKey`** (null unthemed, unchosen, or a key retired from
 code); `storefrontService.storefrontPage` takes a `PreviewLook` whose `font` a preview passes. Stored as `OrgProfile.fontKey` and `previousFontKey`.
 
+Since audience Q40 `Storefront` (`storefront.dal.ts`) gains **`offersButton`**, the shop's switch for "Get offers on
+WhatsApp" (`OrgProfile.offersButton`, default true), read through `PUBLIC_PROFILE_SELECT`; the page shows the button only
+while it is true and WhatsApp is connected. **`offersButtonService`** (`offers-button.service.ts`) answers `isOn(orgId)`
+and `set(orgId, actorId, on)`, behind `PUT /api/org/[orgId]/audience/store-button` `{ on }` → `{ on }`.
+
 Since storefront-themes unit 6 **`StorefrontSettingsInput`** (`storefrontSettingsSchema`, `PATCH
 /api/org/[orgId]/storefront`) loses `accent` and gains a required **`expectedUpdatedAt`** (ISO; the save is a
 compare-and-set on it, a miss 409 "Changed by {Name} just now. Load theirs?") and the editor's optional

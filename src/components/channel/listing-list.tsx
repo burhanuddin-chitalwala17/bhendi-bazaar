@@ -1,4 +1,4 @@
-import type { ChannelListingDTO, ListingGroupDTO, MarketplaceChannel } from "@server/channels/channel-connection.types";
+import type { ChannelListingDTO, ListingGroupDTO, ListingSource } from "@server/channels/channel-connection.types";
 
 import { ListingGroup } from "./listing-group";
 import { ListingRow } from "./listing-row";
@@ -6,7 +6,7 @@ import { ListingRow } from "./listing-row";
 interface ListingListProps {
   orgId: string;
   shopName: string;
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   label: string;
   listings: ChannelListingDTO[];
   hrefFor: (listingId: string) => string;

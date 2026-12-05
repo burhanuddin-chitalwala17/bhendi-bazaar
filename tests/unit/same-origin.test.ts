@@ -134,6 +134,10 @@ describe("callers outside this origin that are meant to post here", () => {
   it.each([
     "/api/webhooks/razorpay",
     "/api/webhooks/shipping/courier",
+    "/api/webhooks/meta/instagram",
+    "/api/webhooks/meta/whatsapp",
+    "/api/channels/instagram/deauthorize",
+    "/api/channels/meta/data-deletion",
     "/api/auth/callback/credentials",
     "/api/auth/signout",
   ])("%s without an Origin is allowed", (path) => {
@@ -145,12 +149,28 @@ describe("callers outside this origin that are meant to post here", () => {
     expect(refused(request("POST", "/api/authors"))).toBe(true);
   });
 
-  it("every exempt webhook is declared externally called, so the two lists cannot drift apart", () => {
-    const reachability = readFileSync("tests/unit/route-reachability.test.ts", "utf8");
-    const declared = reachability.slice(
-      reachability.indexOf("const EXTERNALLY_CALLED"),
-      reachability.indexOf("};", reachability.indexOf("const EXTERNALLY_CALLED")),
+  const reachability = readFileSync("tests/unit/route-reachability.test.ts", "utf8");
+  const declared = reachability.slice(
+    reachability.indexOf("const EXTERNALLY_CALLED"),
+    reachability.indexOf("};", reachability.indexOf("const EXTERNALLY_CALLED")),
+  );
+
+  it("every externally called route that takes a mutation is exempt — a server sends no Origin", () => {
+    // Meta's callbacks were refused with 403 until meta-foundation Q9: declared here, never exempted.
+    const urls = [...declared.matchAll(/^\s*"(\/api\/[^"]+)":/gm)].map((m) => m[1]);
+    const mutating = urls.filter((url) =>
+      /export (async function|const) (POST|PUT|PATCH|DELETE)\b|\bas (POST|PUT|PATCH|DELETE)\b/.test(
+        readFileSync(`src/app${url}/route.ts`, "utf8"),
+      ),
     );
+    expect(mutating.length).toBeGreaterThan(0);
+    for (const url of mutating) {
+      const path = url.replace(/\[\.\.\.[^\]]+\]|\[[^\]]+\]/g, "x");
+      expect(refused(request("POST", path)), `${url} is called by a server but refuses a POST with no Origin`).toBe(false);
+    }
+  });
+
+  it("every exempt webhook is declared externally called, so the two lists cannot drift apart", () => {
     for (const path of ORIGIN_CHECK_EXEMPT.filter((p) => !p.endsWith("/"))) {
       expect(declared, `${path} is exempt from the origin check but has no declared external caller`).toContain(
         `"${path}"`,

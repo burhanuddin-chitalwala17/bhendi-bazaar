@@ -1,0 +1,157 @@
+import { describe, expect, it, vi } from "vitest";
+import { createGraphClient, type GraphTransport } from "@server/channels/providers/meta/graph-client";
+import { instagramMessaging, type ReadConversation } from "@server/channels/providers/meta/instagram-messaging";
+import { splitWebhook } from "@server/channels/providers/meta/webhook-split";
+import { translateEvent } from "@server/channels/providers/meta/translate";
+import { recoveredEvents } from "@server/channels/instagram/recovered-events";
+import { instagramConversationSource } from "@server/channels/instagram/inbox-source";
+import { REPLY_WINDOW, type OutgoingMessage } from "@server/channels/conversation-source.types";
+import { SOCIAL_ERROR } from "@server/channels/social/types";
+import { FACT_KIND, MESSAGE_KIND } from "@server/shared/social-events/facts";
+
+/** social-selling/inbox-instagram unit 3: the conversations re-read (D5, A6) and message access off (D6). Nothing leaves. */
+
+const ACCOUNT = "17841400000000001";
+const BUYER = "IGSID-1";
+const AT = "2026-11-30T10:00:00+0000";
+const EPOCH = new Date(0);
+
+const read = (id: string, over: Partial<ReadConversation["messages"][number]> = {}): ReadConversation["messages"][number] => ({
+  id,
+  created_time: AT,
+  from: { id: BUYER },
+  to: { data: [{ id: ACCOUNT }] },
+  message: "price?",
+  ...over,
+});
+const conversation = (messages: ReadConversation["messages"]): ReadConversation => ({ id: "conv-1", updatedAt: new Date(AT), messages });
+
+function factsOf(event: ReturnType<typeof recoveredEvents>[number]) {
+  return translateEvent({ key: event.dedupeKey, connectionId: "conn-1", product: "instagram", field: event.field, occurredAt: event.occurredAt, payload: event.payload });
+}
+
+describe("a message the re-read found (inbox-instagram D5)", () => {
+  it("is keyed exactly as the webhook keys the same message, so it is stored once (spec A6)", () => {
+    const [recovered] = recoveredEvents(ACCOUNT, [conversation([read("aWdfZAG1-1")])], EPOCH);
+    const webhook = splitWebhook(
+      "instagram",
+      { object: "instagram", entry: [{ id: ACCOUNT, messaging: [{ sender: { id: BUYER }, recipient: { id: ACCOUNT }, timestamp: 1, message: { mid: "aWdfZAG1-1", text: "price?" } }] }] },
+      new Date(),
+    );
+    expect(webhook?.[0].dedupeKey).toBe(recovered.dedupeKey);
+    expect(webhook?.[0].field).toBe(recovered.field);
+  });
+
+  it("becomes the same facts a webhook would: a DM in, the shop's own as an echo, a story reply with its story, a mention (spec A6)", () => {
+    const events = recoveredEvents(ACCOUNT, [
+      conversation([
+        read("m1"),
+        read("m2", { from: { id: ACCOUNT }, to: { data: [{ id: BUYER }] }, message: "₹1,200" }),
+        read("m3", { message: "this one?", story: { reply_to: { id: "S-1", link: "https://cdn.example/story.jpg" } } }),
+        read("m4", { message: undefined, story: { mention: { id: "S-2", link: "https://cdn.example/mention.jpg" } } }),
+        read("m5", { message: undefined, attachments: { data: [{ image_data: { url: "https://cdn.example/a.jpg" } }] } }),
+      ]),
+    ], EPOCH);
+    const facts = events.flatMap(factsOf);
+    expect(facts.map((f) => [f.kind, "personKey" in f ? f.personKey : null, "messageId" in f ? f.messageId : null])).toEqual([
+      [FACT_KIND.INBOUND_MESSAGE, BUYER, "m1"],
+      [FACT_KIND.OUTBOUND_ECHO, BUYER, "m2"],
+      [FACT_KIND.INBOUND_MESSAGE, BUYER, "m3"],
+      [FACT_KIND.INBOUND_MESSAGE, BUYER, "m4"],
+      [FACT_KIND.INBOUND_MESSAGE, BUYER, "m5"],
+    ]);
+    expect(facts.map((f) => ("messageKind" in f ? f.messageKind : null))).toEqual([MESSAGE_KIND.TEXT, MESSAGE_KIND.TEXT, MESSAGE_KIND.STORY_REPLY, MESSAGE_KIND.STORY_MENTION, MESSAGE_KIND.IMAGE]);
+    expect(facts[2]).toMatchObject({ storyRef: "S-1", attachments: [{ ref: "https://cdn.example/story.jpg" }] });
+    expect(events[0].occurredAt.toISOString()).toBe("2026-11-30T10:00:00.000Z");
+  });
+
+  it("skips a message with no time or no recipient rather than storing a guess", () => {
+    expect(recoveredEvents(ACCOUNT, [conversation([read("m1", { created_time: "not a time" }), read("m2", { to: { data: [] } })])], EPOCH)).toEqual([]);
+  });
+
+  it("leaves out the older messages of a conversation that moved: only those written since the cursor are new", () => {
+    const events = recoveredEvents(ACCOUNT, [conversation([read("new", { created_time: "2026-11-30T10:05:00+0000" }), read("old")])], new Date("2026-11-30T10:01:00Z"));
+    expect(events.map((e) => (e.payload.message as { mid: string }).mid)).toEqual(["new"]);
+  });
+
+  it("shows a shared post as a share, and a message with nothing it can read as unsupported, never an empty bubble", () => {
+    const facts = recoveredEvents(
+      ACCOUNT,
+      [conversation([read("s1", { message: undefined, shares: { data: [{ link: "https://www.instagram.com/p/X/" }] } }), read("e1", { message: undefined })])],
+      EPOCH,
+    ).flatMap(factsOf);
+    expect(facts.map((f) => ("messageKind" in f ? f.messageKind : null))).toEqual([MESSAGE_KIND.SHARE, MESSAGE_KIND.UNSUPPORTED]);
+    expect(facts[0]).toMatchObject({ attachments: [{ ref: "https://www.instagram.com/p/X/" }] });
+  });
+});
+
+describe("the conversations read (inbox-instagram D5)", () => {
+  it("asks Instagram's Conversations API with the messages expanded, and pages by cursor", async () => {
+    const urls: URL[] = [];
+    const transport: GraphTransport = async (url) => {
+      urls.push(new URL(url));
+      return Response.json({
+        data: [{ id: "c1", updated_time: AT, messages: { data: [read("m1")] } }],
+        paging: { cursors: { after: "CUR-2" }, next: "https://graph.instagram.com/next" },
+      });
+    };
+    const messaging = instagramMessaging(createGraphClient({ transport, appSecret: () => "unused" }));
+    const page = await messaging.conversations("IGtoken", "CUR-1", "conn-1");
+    expect(urls[0].pathname).toMatch(/\/me\/conversations$/);
+    expect(urls[0].searchParams.get("platform")).toBe("instagram");
+    expect(urls[0].searchParams.get("after")).toBe("CUR-1");
+    expect(urls[0].searchParams.get("fields")).toContain("messages.limit(20){id,created_time,from,to,message,attachments,shares,story");
+    expect(page).toMatchObject({ after: "CUR-2", conversations: [{ id: "c1", messages: [{ id: "m1" }] }] });
+  });
+
+  it("answers no cursor on the last page", async () => {
+    const transport: GraphTransport = async () => Response.json({ data: [], paging: { cursors: { after: "CUR-9" } } });
+    const messaging = instagramMessaging(createGraphClient({ transport, appSecret: () => "unused" }));
+    expect(await messaging.conversations("IGtoken", null, "conn-1")).toEqual({ conversations: [], after: null });
+  });
+});
+
+describe("message access off (inbox-instagram D6; spec R8)", () => {
+  const refused: GraphTransport = async () => Response.json({ error: { code: 10, message: "not allowed" } }, { status: 400 });
+  const source = (messagesRefused: (id: string) => Promise<unknown>) =>
+    instagramConversationSource({
+      graph: createGraphClient({ transport: refused, appSecret: () => "unused" }),
+      tokenFor: async () => "IGtoken",
+      messagesRefused,
+    });
+  const message = (kind: "DM" | "COMMENT", privateReplyTo: string | null = null): OutgoingMessage => ({
+    messageId: "row-1",
+    conversation: { connectionId: "conn-1", kind, personKey: BUYER, threadKey: kind === "DM" ? `dm:${BUYER}` : "comment:C1", postRef: null },
+    text: "hello",
+    imageUrl: null,
+    window: REPLY_WINDOW.OPEN,
+    privateReplyTo,
+  });
+
+  it("a DM Meta refuses for permission marks the connection's message access off, and the send still fails", async () => {
+    const marked = vi.fn(async () => 1);
+    await expect(source(marked).send(message("DM"))).rejects.toMatchObject({ code: SOCIAL_ERROR.PERMISSION });
+    expect(marked).toHaveBeenCalledWith("conn-1");
+  });
+
+  it("so does a private reply, which is a DM", async () => {
+    const marked = vi.fn(async () => 1);
+    await expect(source(marked).send(message("COMMENT", "C1"))).rejects.toMatchObject({ code: SOCIAL_ERROR.PERMISSION });
+    expect(marked).toHaveBeenCalledWith("conn-1");
+  });
+
+  it("a mark that fails leaves the send's own refusal to answer", async () => {
+    const failing = vi.fn(() => {
+      throw new Error("db down");
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(source(failing).send(message("DM"))).rejects.toMatchObject({ code: SOCIAL_ERROR.PERMISSION });
+    quiet.mockRestore();
+  });
+
+  it("a public comment reply refused says nothing about message access", async () => {
+    const marked = vi.fn(async () => 1);
+    await expect(source(marked).send(message("COMMENT"))).rejects.toMatchObject({ code: SOCIAL_ERROR.PERMISSION });
+    expect(marked).not.toHaveBeenCalled();
+  });
+});

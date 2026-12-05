@@ -20,7 +20,7 @@ const fake = vi.hoisted(() => {
   return { state, provider };
 });
 
-vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider }));
+vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider, sourceFor: () => fake.provider }));
 vi.mock("@server/catalog/media-import.service", () => ({ mediaImportService: { fromUrl: async () => "https://store.example/main.jpg" } }));
 
 const TYPE = "BBTEST_RUG";

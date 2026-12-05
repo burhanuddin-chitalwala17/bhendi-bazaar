@@ -1,6 +1,8 @@
 /** A themed shop's words (ADR-0067): its chrome, its sections and its product card. */
 export const THEMED_COPY = {
   aboutThisShop: "About this shop",
+  /** audience R3, ux.md "Buyer-facing words". */
+  getOffersOnWhatsApp: "Get offers on WhatsApp",
   sections: {
     deals: "Deals",
     shopTheDeal: "Shop the deal",

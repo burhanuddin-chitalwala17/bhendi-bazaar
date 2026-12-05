@@ -25,12 +25,18 @@ const ROOT = resolve(__dirname, "../..");
 /** Routes whose caller is not in this repository. Each says who calls it. */
 const EXTERNALLY_CALLED: Record<string, string> = {
   "/api/webhooks/razorpay": "Razorpay posts here; the signature is what authenticates it.",
+  "/api/webhooks/meta/instagram": "Meta posts Instagram events and checks the subscription here; the signature authenticates it (ADR-0088).",
+  "/api/channels/instagram/deauthorize": "Meta posts here when a shop removes our app inside Instagram; the signed request authenticates it.",
+  "/api/channels/meta/data-deletion": "Meta posts a person's data deletion request here; the signed request authenticates it.",
+  "/api/webhooks/meta/whatsapp": "Meta posts WhatsApp events and checks the subscription here; the signature authenticates it (ADR-0088).",
   "/api/webhooks/shipping/courier": "Shiprocket posts tracking updates here (its settings refuse a URL naming it).",
   "/api/auth/verify-email": "The link in the verification email.",
+  "/api/unsubscribe/[token]": "A marketing email's List-Unsubscribe header: mail providers post one-click here; the signed token authenticates it.",
   "/api/auth/[...nextauth]": "next-auth's own handler, reached by its client.",
   "/feeds/google.xml": "Google Merchant Center fetches it on the schedule its data source sets.",
   "/feeds/meta.xml": "Meta Commerce Manager fetches it on the schedule its data feed sets.",
   "/api/health": "The uptime monitor (UptimeRobot) probes it; ?deep=1 also checks the database.",
+  "/api/channels/instagram/callback": "Instagram redirects the shop here after sign-in; the signed state authenticates it (connect-instagram D1).",
   "/api/channels/[channel]/callback": "Amazon and Flipkart redirect the shop here after consent; the signed state authenticates it (channel-connectors D4).",
 };
 

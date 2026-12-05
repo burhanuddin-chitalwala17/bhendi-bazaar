@@ -27,6 +27,8 @@ import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
 import { commercialTermsService } from "@server/catalog/commercial-terms.service";
 import { promotionService } from "@server/promotions/promotion.service";
+import { catalogueDirty } from "@server/shared/jobs/catalogue-dirty.job";
+import { prisma } from "@server/shared/prisma";
 import {
   BULK_MAX_ROWS,
   type BulkProductRow,
@@ -440,6 +442,7 @@ export async function createProducts(
     await adminProductsRepository.importBulk(products, updates, media, stock, editor, answers);
     // The whole shop, as a sheet can touch any of its products (dynamic-form Q9).
     await askCompleteness([orgId]);
+    await catalogueDirty(prisma, [orgId]);
   } catch (error) {
     if (isUniqueViolation(error, "sku")) {
       throw new ConflictError(

@@ -1,0 +1,20 @@
+/** What a failed Instagram destination says (instagram-publishing ux.md, "Failure reasons, in our words"). */
+export const IG_PUBLISH_COPY = {
+  dailyLimit: (when: string) => `Instagram's daily limit reached. Try after ${when}.`,
+  videoRefused: "Instagram couldn't use this video: it must be 3 to 90 seconds and under 300 MB.",
+  pictureRefused: "Instagram couldn't use this picture. Try another, or a smaller one.",
+  captionRefused: "Instagram refused the caption. Remove links and check for banned hashtags.",
+  handleRefused: (handle: string) => `@${handle} isn't an Instagram account we can tag.`,
+  disconnected: "Instagram is disconnected. Reconnect, then publish.",
+  retrying: (minutes: number, retry: number, of: number) => `Instagram didn't answer. Trying again in ${minutes} min (${retry} of ${of}).`,
+  retriesUsed: (of: number) => `Instagram didn't answer after ${of} tries.`,
+  collaborators: "Up to 3 collaborators.",
+  tagsOnReel: "Instagram doesn't allow people tags on reels.",
+  tagOffPicture: "A tag sits outside its picture. Tag people again.",
+  notOnStory: "A story can't have collaborators or a location.",
+  notPostable: "This can't be posted to Instagram. Pick an uploaded picture or video.",
+  mediaMissing: "This picture was deleted from your library. Pick another.",
+  noPlan: "Social selling isn't on your plan, so this wasn't posted.",
+  today: "today",
+  tomorrow: "tomorrow",
+} as const;
