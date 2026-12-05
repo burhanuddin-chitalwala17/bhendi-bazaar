@@ -4,7 +4,7 @@
 - **Status:** Accepted
 - **Domain:** channels, with new tool domains (inbox, social, audience, campaigns, automations)
 - **Phase:** 11 — Listing: one entry, every channel
-- **Verified:** 2026-11-21
+- **Verified:** 2026-12-05
 - **References:** [decisions.md](decisions.md), [INTEGRATIONS.md](../../INTEGRATIONS.md#acting-for-a-shop-on-meta-catalogue-whatsapp-instagram), [shopfront-feeds](../shopfront-feeds/), [marketplace-integration](../marketplace-integration/), [ADR-0041](../../adr/0041-a-channel-is-classed-by-where-the-sale-completes.md), [ADR-0061](../../adr/0061-a-feature-is-cut-to-one-outcome-its-decisions-are-logged-and-its-ux-is-signed-off-before-the-trd.md)
 
 > The parent of the subfeatures below. Each gets its own spec, decisions, UX and TRD when it is
@@ -51,7 +51,9 @@ Making a post (graphics, captions, AI) is a separate vertical, not part of this 
 
 ## The model every subfeature follows
 - **Each platform is its own connection, under one Meta app and one review (Q1, Q2).** Instagram
-  by Instagram's own login: a professional account, no Facebook Page, no business account (Q1).
+  by Meta's Unified login with "Log in with Instagram": a professional account, no Facebook
+  account and no Page (Q1; Instagram's own login closed to new apps in late October 2026,
+  connect-instagram Q21).
   WhatsApp by Meta's signup pop-up, which creates a business account inside the flow when the shop
   has none. A Facebook Page is a later, optional connection.
 - **Only `channels` knows Meta (Q7).** Inbox, posting, audience, campaigns and automations are

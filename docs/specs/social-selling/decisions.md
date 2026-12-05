@@ -1,6 +1,6 @@
 # Decisions — social-selling
 
-- **Verified:** 2026-11-21
+- **Verified:** 2026-12-05
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented ones ([ADR-0062](../../adr/0062-a-decision-is-replaced-until-it-is-implemented-and-superseded-after.md)).
 > Owner decides money, policy, irreversible data, external commitments, taste.
@@ -12,7 +12,7 @@
 
 | Q | Question | Answer | Decided by | Date | Why | State |
 |---|---|---|---|---|---|---|
-| Q1 | How does a shop connect Instagram? | On its own connection, by Instagram's own login (no Facebook Page, no business account): any professional account, business or creator, switched to for free in the Instagram app with our steps shown. Connecting checks that the shop allowed message access (Instagram → Settings → Messages and story replies → Message controls → Connected tools) and shows the three taps when it has not. A Facebook Page is a later, optional connection (Q21) | Owner | 2026-11-21 | The fewest prerequisites for shops; without message access no DM ever arrives and nothing else tells the shop why | decided |
+| Q1 | How does a shop connect Instagram? | On its own connection, by Instagram's own login (no Facebook Page, no business account): any professional account, business or creator, switched to for free in the Instagram app with our steps shown. Connecting checks that the shop allowed message access (Instagram → Settings → Messages and story replies → Message controls → Connected tools) and shows the three taps when it has not. A Facebook Page is a later, optional connection (Q21) | Owner | 2026-11-21 | The fewest prerequisites for shops; without message access no DM ever arrives and nothing else tells the shop why | superseded by connect-instagram Q21 |
 | Q2 | How does social-selling go live? | One Meta app and one review submission, made once steps 2–6 work on our own accounts (app roles grant every permission without review). Subfeatures are accepted against fakes, then live on our own accounts; a webhook that cannot reach us before review is accepted on recorded payloads and checked live after approval (going-live.md). On approval every shop can connect at once; Meta's weekly limit on new WhatsApp shops shows as "Full for now" | Owner | 2026-11-21 | Less paperwork; the cost accepted is that no other shop connects until the whole set works | decided |
 | Q3 | May posting or messaging go from a platform account of ours instead of the shop's? | No. Every post and message goes from the shop's own connected account | Owner | 2026-11-05 | The shop never leaves the platform, and it speaks as itself | decided |
 | Q4 | Direct with Meta or through a WhatsApp provider (Gupshup, Interakt)? | Direct with Meta, as a Tech Provider | Owner | 2026-11-05 | No provider markup; we own the integration | decided |

@@ -1,7 +1,7 @@
 # UX — social-selling/connect-instagram
 
 - **Status:** Signed off 2026-11-23
-- **Verified:** 2026-11-22
+- **Verified:** 2026-12-05
 - **Prototype:** [prototypes/connect.html](../prototypes/connect.html), sections "Instagram"
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux-patterns](../ux-patterns.md), the shipped Channels page (`channel-copy.ts`), [channel-connectors](../../marketplace-integration/channel-connectors/)
 
@@ -9,11 +9,12 @@
 > disconnect dialog. New here: the setup checklist (parent Q111) and the message-access step (Q16).
 
 ## Journeys
-0. **Before Instagram's page.** Under **Connect Instagram** one calm line: "Instagram will ask to
-   let Bhendi Bazaar manage messages. That's what lets you reply from here. Your chats stay between
-   you and your buyers." Shown once, before the shop meets Meta's own wording.
+0. **Before Meta's page.** Under **Connect Instagram** one calm line: "Meta's sign-in opens: choose
+   Log in with Instagram, no Facebook account needed. It will ask to let Bhendi Bazaar manage
+   messages. That's what lets you reply from here. Your chats stay between you and your buyers."
+   Shown once, before the shop meets Meta's own wording (Unified login, TRD D6, Q21).
 1. **Connect.** Channels → Instagram card → **Connect Instagram** (pending: "Opening Instagram…") →
-   Instagram's own page: sign in, Allow → back on Channels: the return note "Instagram connected."
+   Meta's sign-in: **Log in with Instagram** (always offered), Allow → back on Channels: the return note "Instagram connected."
    and the card Connected, its checklist showing **Turn on replies** as the next step.
 2. **Turn on replies.** Card → **Turn on replies** → a `HandoffSheet` with the three taps and
    **Open Instagram** (opens the app's settings page where the phone allows it) → the shop allows
@@ -28,7 +29,7 @@
    personal account" and the three steps to switch for free → **Try again** → journey 1.
 5. **Something goes wrong.** Cancelled on Instagram, link expired, account in another shop, a
    different account on reconnect, Instagram not answering: each a return note, nothing connected.
-6. **Kept alive.** Nobody acts. If renewal fails or Bhendi Bazaar is removed inside Instagram, the
+6. **Kept alive.** Nobody acts; the token never expires (Q21). If Meta stops accepting it or Bhendi Bazaar is removed in Meta's settings, the
    card turns Needs reconnecting and Home shows it once → **Reconnect** → journey 1, same account.
 7. **Disconnect.** Card → **Disconnect** → dialog lists what stops and what stays → **Disconnect**
    (pending: "Disconnecting…") → card Not connected, toast "Instagram disconnected."
@@ -47,10 +48,10 @@
 |---|---|---|---|
 | First use (not connected) | Not connected | "Post, answer comments and DMs, and turn comments into sales. Needs an Instagram business or creator account (free to switch)." | Connect Instagram |
 | Connecting | Not connected | Button pending "Opening Instagram…"; past 3 s "Still working…" | — |
-| Connected, setup open | ● Connected | "@niqab.boutique · Business" + checklist: Connect ✓ · **Turn on replies** · First post · Comment-to-DM | Turn on replies |
+| Connected, setup open | ● Connected | "@niqab.boutique" + checklist: Connect ✓ · **Turn on replies** · First post · Comment-to-DM | Turn on replies |
 | Waiting for a message | ● Connected | Checklist step "Turn on replies · waiting for your first message" (dashed tick) | First post (next) |
 | Message access off (Meta said so) | Needs you | "Replies from here are off in Instagram. Switch them back on to answer DMs here." | Show me how |
-| Setup done | ● Connected | "@niqab.boutique · Business" · "Connected by Farida · 22 Nov 2026" · "Last checked 2 min ago"; "Setup done" | Disconnect (secondary, red) |
+| Setup done | ● Connected | "@niqab.boutique" · "Connected by Farida · 22 Nov 2026" · "Last checked 2 min ago"; "Setup done" | Disconnect (secondary, red) |
 | Needs reconnecting | Needs reconnecting | "Instagram stopped accepting our access." or "Bhendi Bazaar was removed in Instagram's settings." | Reconnect · Disconnect (secondary) |
 | Empty | n/a — the card is the empty state | — | — |
 | Loading | Part of the Channels skeleton, card in place | — | — |
@@ -79,7 +80,7 @@
 - Card title "Instagram"; purpose line "Post, answer comments and DMs, and turn comments into sales."
 - Checklist: "Connect" · "Turn on replies" · "First post" · "Comment-to-DM"; waiting line "waiting for your first message"; folded "Setup done".
 - Turn on replies sheet: title "Turn on replies from Bhendi Bazaar"; body "So you can answer your DMs here, Instagram asks you to switch this on once, in the app:"; foot "🔒 Private to your shop · No one at Bhendi Bazaar reads your chats." (opens the privacy sheet, inbox-core); steps "1. Settings → Messages and story replies", "2. Message controls → Connected tools", "3. Turn on Allow access to messages"; actions "Open Instagram", "Done".
-- Disconnect dialog: title "Disconnect Instagram?"; "Stops: scheduled posts won't publish, and new comments and DMs stop arriving here." "Stays: your posts on Instagram stay as they are." "To remove us completely, also remove Bhendi Bazaar in Instagram: Settings → Website permissions → Apps and websites." Buttons "Disconnect", "Keep connected"; toast "Instagram disconnected."
+- Disconnect dialog: title "Disconnect Instagram?"; "Stops: scheduled posts won't publish, and new comments and DMs stop arriving here." "Stays: your posts on Instagram stay as they are." "To remove us completely, also remove Bhendi Bazaar in Meta's business settings: Settings → Integrations → Connected apps." Buttons "Disconnect", "Keep connected"; toast "Instagram disconnected."
 - Home line: "Instagram needs reconnecting. Posts won't publish until it is." · Reconnect.
 
 ## Sign-off

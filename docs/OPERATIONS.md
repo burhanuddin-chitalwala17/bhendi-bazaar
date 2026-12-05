@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-05
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -57,13 +57,11 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `FLIPKART_APP_ID` / `FLIPKART_APP_SECRET` | ○ | Flipkart third-party app (Partner portal → Manage API Access). Unset means Flipkart shows as unavailable |
 | `CREDENTIAL_KEYS` | ✅ | Encrypts secrets at rest (carrier passwords, marketplace tokens): comma-separated `version:64-hex` pairs; the highest version encrypts, every listed one decrypts. Generate with `openssl rand -hex 32`. Same value on the site and the worker; losing it means every shop reconnects. To rotate, add a higher version and keep the old until the daily job has re-encrypted |
 | `CONTACT_HASH_KEY` | ○ | 64 hex (`openssl rand -hex 32`). Keys the hash of a phone a deletion request leaves as a stop marker, so an upload cannot re-add the person (`server/audience/phone-hash.ts`, consent-core D6). Needed once social selling is open; unset, a deletion request fails and is retried. Same value on the site and the worker. **Never rotate it**: old markers would stop matching |
-| `META_APP_ID` | ○ | The one Meta app every Instagram and WhatsApp connection runs through (social-selling meta-foundation D1). Needed once a platform opens in `SOCIAL_CONNECT`; read only in `server/channels/providers/meta/settings.ts` |
-| `META_APP_SECRET` | ○ | The Meta app's secret: verifies Meta's webhook and signed-request signatures and signs every Graph call (`appsecret_proof`). Same value on the site and the worker |
+| `META_APP_ID` | ○ | The one Meta app every Instagram and WhatsApp connection runs through (social-selling meta-foundation D1; Instagram since connect-instagram D6). Needed once a platform opens in `SOCIAL_CONNECT`; read only in `server/channels/providers/meta/settings.ts`. **The worker needs it too** (`WORKER_ENV_META_APP_ID`) |
+| `META_APP_SECRET` | ○ | The Meta app's secret: verifies Meta's webhook and signed-request signatures for both platforms, exchanges both platforms' login codes, and signs every Graph call (`appsecret_proof`). Same value on the site and the worker (`WORKER_ENV_META_APP_SECRET`): publishing, inbox replies and the WhatsApp catalogue call Meta from the worker |
 | `SOCIAL_CONNECT` | ○ | Social platforms open to connect, comma-separated (`instagram,whatsapp`); a platform opens only when its Meta settings are also present (`server/channels/channel-availability.ts`, meta-foundation D8). Empty or unset: both show Coming soon |
 | `META_APP_SECRET_PREVIOUS` | ○ | Only while Meta's app secret is being rotated: signatures under the previous secret are still accepted (meta-foundation D12). Remove once its matches stop |
-| `META_INSTAGRAM_APP_ID` | ○ | Instagram API with Instagram Login's own app id, from the Meta app's Instagram › API setup (meta-foundation Q5) |
-| `META_INSTAGRAM_APP_SECRET` | ○ | Its secret: exchanges Instagram login codes and verifies Instagram webhook signatures |
-| `META_INSTAGRAM_APP_SECRET_PREVIOUS` | ○ | Only while the Instagram app secret is being rotated (D12) |
+| `META_INSTAGRAM_CONFIG_ID` | ○ | The configuration id of Instagram's Facebook Login for Business flow (Unified login, connect-instagram D6): General variation, system-user token set never to expire, Instagram accounts as the asset, and `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages`. Its redirect URL is `<origin>/api/channels/instagram/callback`. Web only. Instagram Login's own app id and secret (`META_INSTAGRAM_APP_*`) are no longer read: Meta stopped offering that login to new apps in October 2026 |
 | `META_WEBHOOK_VERIFY_TOKEN` | ○ | Any long random string, also entered in Meta's webhook settings; Meta echoes it when it verifies our webhook routes |
 | `META_SIGNUP_CONFIG_ID` | ○ | The configuration id of the WhatsApp Embedded Signup flow, from the Meta app's Facebook Login for Business settings |
 | `RESEND_API_KEY` / `EMAIL_FROM` | ✅ | Transactional email |

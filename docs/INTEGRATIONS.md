@@ -1,6 +1,6 @@
 # INTEGRATIONS.md — external-service behaviour
 
-- **Verified:** 2026-12-04
+- **Verified:** 2026-12-05
 - **Covers:** `server/payments/providers/*/`, `server/shipping/providers/*/`, `server/notifications/**`, `server/catalog/object-store.ts`
 
 ## Purpose
@@ -275,8 +275,7 @@ steps and the review kit built on this are in
   A Tech Partner is a Tech Provider that joined Meta's partner programme; nothing we need.
 - **The permissions:** `business_management`, `catalog_management` (create and update a
   business-owned catalogue), `whatsapp_business_management` and `whatsapp_business_messaging`,
-  and for posting `instagram_content_publish` (Facebook Login) or
-  `instagram_business_content_publish` (Instagram Login). Ask only for what the app uses; extra
+  and for posting `instagram_content_publish` (Unified login, which we use; see below). Ask only for what the app uses; extra
   permissions are a common rejection, as are an app reviewers cannot get into and a non-standard
   login button. WhatsApp's review wants two videos: a message sent from our app arriving in
   WhatsApp, and a template being created.
@@ -340,12 +339,34 @@ steps and the review kit built on this are in
   Captions may @mention; `user_tags` works on images and, since July 2025, stories; up to three
   `collaborators` on feed posts. Stickers (link, poll, location) cannot be published by API.
   Containers expire after 24 hours, 400 per account per day. No scheduling: we hold the time.
-- **Instagram has two logins.** Instagram's own login (`graph.instagram.com`, scopes
+- **A new app gets only Unified login** (Meta's Instagram Platform docs, "Instagram API with
+  Unified Login", read 2026-12-05). Meta stopped offering Instagram Login to new apps in late
+  October 2026; apps that had it keep it, with no retirement date announced, but new features come
+  only to Unified login. Unified login is Facebook Login for Business with a `config_id`: the
+  dialog offers Facebook or Instagram (`prompt=login` keeps both on screen); no Facebook account
+  and no Page are needed, and every Instagram professional account already has the business
+  portfolio the token belongs to. The code is exchanged at graph.facebook.com with the **Meta**
+  app's id and secret for a business integration system-user token, which never expires by
+  default (`set_token_expires_in_60_days` sets a life; the token management API needs
+  `business_management`); it stops working when the client removes the app from its portfolio
+  (Business Settings › Integrations › Connected apps) or moves the account, seen only as an
+  access-token error. `/me` is the system user: `me/assigned_instagram_accounts?fields=id,username`
+  lists the shared accounts, whose `id` equals Instagram Login's `user_id`. Host graph.facebook.com
+  only; paths name the account (`/{ig-id}/messages`, `/conversations`, `/messenger_profile`,
+  `/media`), most bodies unchanged, message ids in a new format. Permissions: `instagram_basic`,
+  `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages` (private
+  replies need the last two), plus the Human Agent feature. Webhooks are set on the Meta app's
+  Instagram object, signed with the Meta app's secret, each account subscribed with
+  `POST /{ig-id}/subscribed_apps?subscribed_fields=…` (required); the app must be Live to receive
+  them. Saving the configuration gives Standard Access, enough for accounts with a role on the app.
+  Deauthorize and data-deletion callbacks for Unified login were not found in the docs. This is
+  what connect-instagram D6 builds.
+- **Instagram's two older logins.** Instagram Login (`graph.instagram.com`, scopes
   `instagram_business_*`) needs only a professional account, no Facebook Page, and covers
   publishing, comments, mentions, messaging and insights; it cannot reach ads or tagging.
   Facebook Login needs the account linked to a Page (scopes `instagram_basic` and friends;
   messages go through the Messenger Platform). The scope strings differ and the wrong one fails.
-- **Instagram's own login does expire** (Meta's business-login page, checked 2026-11-06). The code
+- **Instagram Login's token does expire** (Meta's business-login page, checked 2026-11-06). The code
   becomes a 1-hour token, exchanged for a 60-day one; `GET /refresh_access_token`
   (`grant_type=ig_refresh_token`) renews it once it is 24 hours old and still valid. One left
   unused for 60 days cannot be renewed. The exchange returns the Instagram-scoped user id and the
