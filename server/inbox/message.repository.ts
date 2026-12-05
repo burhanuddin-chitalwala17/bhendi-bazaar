@@ -179,13 +179,14 @@ export const messageRepository = {
    * Our sends in a thread that may have left and have no echo yet, oldest first (inbox-instagram Q15): sent within
    * `around`, or still in flight (claimed, uncertain) and touched since its start.
    */
-  async awaitingEcho(orgId: string, platform: string, threadKey: string, around: { from: Date; to: Date }, take: number) {
+  async awaitingEcho(orgId: string, platform: string, threadKey: string, kind: string, around: { from: Date; to: Date }, page: { skip: number; take: number }) {
     return await prisma.message.findMany({
       where: {
         orgId,
         direction: MESSAGE_DIRECTION.OUT,
         author: { in: [MESSAGE_AUTHOR.MEMBER, MESSAGE_AUTHOR.AUTOMATIC] },
         echoedAt: null,
+        kind,
         conversation: { orgId, platform, threadKey },
         OR: [
           { state: { in: [MESSAGE_STATE.SENT, MESSAGE_STATE.DELIVERED, MESSAGE_STATE.READ] }, sentAt: { gte: around.from, lte: around.to } },
@@ -193,7 +194,8 @@ export const messageRepository = {
         ],
       },
       orderBy: [{ sentAt: "asc" }, { id: "asc" }],
-      take,
+      skip: page.skip,
+      take: page.take,
       select: { id: true, kind: true, bodySealed: true },
     });
   },

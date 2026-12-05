@@ -170,6 +170,17 @@ describe.skipIf(!isDisposableDb)("an echo of our own send is our row, once (loca
     ]);
   });
 
+  it("in a busy thread, an echo still finds its reply behind many still awaiting theirs", async () => {
+    const { personKey, conversationId } = await buyerWrites();
+    for (let i = 0; i < 11; i++) await memberReplies(conversationId, `earlier ${i}`);
+    const target = await memberReplies(conversationId, "Size M is in stock");
+    const mid = `aWdf-busy-${randomUUID()}`;
+    await intake.messages([echo(personKey, "Size M is in stock", true, mid)], false);
+    const rows = await outbound(conversationId);
+    expect(rows.filter((r) => r.author === "APP")).toHaveLength(0);
+    expect(rows.find((r) => r.id === target)).toMatchObject({ platformMessageId: mid });
+  });
+
   it("an echo that beats the send's answer settles the claimed row, and the answer does not undo it", async () => {
     const { personKey, conversationId } = await buyerWrites();
     const mid = `aWdf-race-${randomUUID()}`;

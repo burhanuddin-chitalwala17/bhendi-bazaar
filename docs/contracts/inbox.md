@@ -1,6 +1,6 @@
 # Contracts — inbox
 
-- **Verified:** 2026-12-05
+- **Verified:** 2026-12-06
 - **Covers:** `server/inbox/*.types.ts`
 
 The inbox's shapes that cross a domain or the browser/server boundary (social-selling/inbox-core). Rules, the

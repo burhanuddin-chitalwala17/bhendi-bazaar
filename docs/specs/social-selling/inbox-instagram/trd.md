@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Domain:** channels (Instagram's `ConversationSource` and translator)
 - **Phase:** 11 — Listing: one entry, every channel
-- **Verified:** 2026-12-05
+- **Verified:** 2026-12-06
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md) (A-D6, D7, D11), [inbox-core TRD](../inbox-core/trd.md), [INTEGRATIONS.md](../../../INTEGRATIONS.md)
 
 > Technical approach and decisions. No code — references to existing code only, to justify a decision.

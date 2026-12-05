@@ -131,7 +131,9 @@ async function land(owner: SocialOwner, landing: Landing): Promise<void> {
 /** How far an echo's time may be from our row's: a held or retried send is written before it leaves. */
 const ECHO_BEFORE_MS = 15 * 60_000;
 const ECHO_AFTER_MS = 2 * 60_000;
-const ECHO_CANDIDATES = 10;
+/** Read a page at a time, so a busy thread's unechoed rows cannot hide the one this echo belongs to. */
+const ECHO_PAGE = 10;
+const ECHO_CANDIDATES_MAX = 100;
 
 /** Our row says what the echo says: a file by its kind (the platform hands back its own copy), words exactly. */
 async function sameMessage(orgId: string, row: { id: string; kind: string; bodySealed: string | null }, echo: MessageRow): Promise<boolean> {
@@ -150,17 +152,20 @@ async function attachEcho(orgId: string, fact: FactOf<"outbound-echo">): Promise
   const [echo] = messageRows(fact);
   const at = fact.occurredAt.getTime();
   const around = { from: new Date(at - ECHO_BEFORE_MS), to: new Date(at + ECHO_AFTER_MS) };
-  const candidates = await messageRepository.awaitingEcho(orgId, fact.platform, `dm:${fact.personKey}`, around, ECHO_CANDIDATES);
-  for (const row of candidates) {
-    if (!(await sameMessage(orgId, row, echo))) continue;
-    const attached = await prisma.$transaction(async (tx) => {
-      await conversationRepository.lockFeed(tx, orgId);
-      const conversationId = await messageRepository.attachEcho(tx, orgId, row.id, fact.messageId, fact.occurredAt);
-      if (conversationId) await conversationRepository.touched(tx, [conversationId]);
-      return conversationId !== null;
-    });
-    // Lost to another writer: the next of our rows may still be the one.
-    if (attached) return true;
+  for (let skip = 0; skip < ECHO_CANDIDATES_MAX; skip += ECHO_PAGE) {
+    const candidates = await messageRepository.awaitingEcho(orgId, fact.platform, `dm:${fact.personKey}`, echo.kind, around, { skip, take: ECHO_PAGE });
+    for (const row of candidates) {
+      if (!(await sameMessage(orgId, row, echo))) continue;
+      const attached = await prisma.$transaction(async (tx) => {
+        await conversationRepository.lockFeed(tx, orgId);
+        const conversationId = await messageRepository.attachEcho(tx, orgId, row.id, fact.messageId, fact.occurredAt);
+        if (conversationId) await conversationRepository.touched(tx, [conversationId]);
+        return conversationId !== null;
+      });
+      // Lost to another writer: the next of our rows may still be the one.
+      if (attached) return true;
+    }
+    if (candidates.length < ECHO_PAGE) break;
   }
   return false;
 }

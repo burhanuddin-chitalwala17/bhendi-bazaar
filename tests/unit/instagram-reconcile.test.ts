@@ -113,8 +113,10 @@ describe("the conversations read (inbox-instagram D5)", () => {
       return Response.json({ data: [] });
     };
     await instagramMessaging(createGraphClient({ transport, appSecret: () => "unused" })).conversations({ token: "IGtoken", accountId: "1784" }, null, "conn-1");
-    expect(urls[0].searchParams.get("limit")).toBe("5");
-    expect(RECONCILE_MAX_PAGES * META_LIMITS.instagramConversationsPerPage.value).toBe(250);
+    expect(urls[0].searchParams.get("limit")).toBe("3");
+    const perPage = META_LIMITS.instagramConversationsPerPage.value;
+    expect(RECONCILE_MAX_PAGES * perPage).toBeGreaterThanOrEqual(250);
+    expect((RECONCILE_MAX_PAGES - 1) * perPage).toBeLessThan(250);
   });
 
   it("answers no cursor on the last page", async () => {

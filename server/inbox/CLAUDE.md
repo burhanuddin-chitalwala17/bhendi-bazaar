@@ -1,6 +1,6 @@
 # CLAUDE.md — inbox domain
 
-- **Verified:** 2026-12-05
+- **Verified:** 2026-12-06
 - **Covers:** `server/inbox/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/social-selling/inbox-core/](../../docs/specs/social-selling/inbox-core/); every decision is in its `decisions.md`.
