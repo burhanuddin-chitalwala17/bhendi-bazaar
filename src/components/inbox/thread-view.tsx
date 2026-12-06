@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/shared/states/ErrorState";
@@ -25,6 +24,7 @@ import { useSupportShare } from "./useSupportShare";
 import { useCommentHidden } from "./useCommentHidden";
 import { usePrivateReply } from "./usePrivateReply";
 import { useThread } from "./useThread";
+import { refreshInboxCounts } from "./useInboxCounts";
 
 interface ThreadViewProps {
   orgId: string;
@@ -45,8 +45,8 @@ interface ThreadViewProps {
  * handover line, live changes from the feed, and the reply box at the foot.
  */
 export function ThreadView({ orgId, memberId, initial, names, share, requests, details, header, top }: ThreadViewProps) {
-  const router = useRouter();
-  const thread = useThread(orgId, initial, () => router.refresh());
+  // Read, the thread leaves the counts: they are read again, the page is not.
+  const thread = useThread(orgId, initial, () => void refreshInboxCounts(orgId));
   const sharing = useSupportShare(orgId, initial.conversation.id, share);
   const { conversation, messages } = thread;
   const foot = useRef<HTMLDivElement>(null);

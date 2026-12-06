@@ -94,11 +94,13 @@ describe("the list and the menu (A1)", () => {
     expect(screen.queryByRole("link", { name: /Earnings/ })).toBeNull();
   });
 
-  it("opening an unread thread marks it read for everyone and refreshes the menu count (spec A1)", async () => {
+  it("opening an unread thread marks it read for everyone and refreshes the menu count, not the page (spec A1, Q28)", async () => {
     const markRead = vi.spyOn(inboxApiClient, "markRead").mockResolvedValue({ unread: false });
+    const counts = vi.spyOn(inboxApiClient, "counts").mockResolvedValue({ menu: 0, platforms: [] });
     view(threadOf({ unread: true }));
     await waitFor(() => expect(markRead).toHaveBeenCalledWith("o1", "c1", NOW));
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    await waitFor(() => expect(counts).toHaveBeenCalledWith("o1"));
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("opens the tab needing the shop, on Needs you; All is asked for by name", () => {

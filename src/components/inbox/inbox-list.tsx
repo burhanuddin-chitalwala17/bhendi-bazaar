@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -18,6 +17,7 @@ import { INBOX_COPY, PLATFORM_NAME } from "./inbox-copy";
 import { useChangeFeed } from "./useChangeFeed";
 import { useConversationList } from "./useConversationList";
 import { useInboxSearch } from "./useInboxSearch";
+import { refreshInboxCounts } from "./useInboxCounts";
 
 interface InboxListProps {
   orgId: string;
@@ -35,7 +35,6 @@ interface InboxListProps {
  * changes from the feed held behind "N new" so nothing moves under the thumb (ux "Stale").
  */
 export function InboxList({ orgId, platform, filter, handle, current, initial }: InboxListProps) {
-  const router = useRouter();
   const list = useConversationList(orgId, platform, filter, initial);
   const [searchOpen, setSearchOpen] = useState(false);
   const [term, setTerm] = useState("");
@@ -43,9 +42,8 @@ export function InboxList({ orgId, platform, filter, handle, current, initial }:
 
   useChangeFeed(orgId, { after: initial.after }, (changes) => {
     list.applyChanges(changes.conversations);
-    // The menu's count is the layout's: read again so it follows what changed (A1). Beside a thread
-    // (Q28) a refresh would re-read the whole thread page each poll, so the count waits for navigation.
-    if (changes.conversations.length > 0 && current === undefined) router.refresh();
+    // The counts are read on their own (A1), never by re-rendering the page under the shop's thumb.
+    if (changes.conversations.length > 0) void refreshInboxCounts(orgId);
   });
 
   const closeSearch = () => {
