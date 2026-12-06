@@ -5,6 +5,7 @@ import {
   CONNECTION_ERROR,
   CONNECTION_STATE,
   READ_ERROR,
+  REMOVAL_REASONS,
   READ_STALL_MS,
   READ_STATE,
   type SettleState,
@@ -13,6 +14,7 @@ import {
   type MarketplaceChannel,
   type NumberHealthDTO,
   type ReadError,
+  type RemovalReason,
   type SetupStep,
 } from "./channel-connection.types";
 import type { SocialPlatform } from "./social/types";
@@ -388,12 +390,27 @@ export const channelConnectionRepository = {
 
   /**
    * A platform's notice that our app was removed (meta-foundation D6): conditional on the notice
-   * being newer than the connection, so one delayed past a reconnect never undoes it.
+   * being newer than the connection, so one delayed past a reconnect never undoes it. The access is
+   * deleted as a disconnect deletes it; the card still says Needs reconnecting, so the shop is told.
    */
-  async markRemoved(id: string, reason: ConnectionError, noticeAt: Date, db: ConnectionDb = prisma): Promise<number> {
-    const { count } = await db.channelConnection.updateMany({
-      where: { id, state: CONNECTION_STATE.CONNECTED, OR: [{ connectedAt: null }, { connectedAt: { lt: noticeAt } }] },
-      data: { state: CONNECTION_STATE.NEEDS_RECONNECT, lastErrorCode: reason, lastErrorAt: noticeAt },
+  async markRemoved(id: string, reason: RemovalReason, noticeAt: Date, db: ConnectionDb = prisma): Promise<number> {
+    const older = { OR: [{ connectedAt: null }, { connectedAt: { lt: noticeAt } }] };
+    const removed = {
+      state: CONNECTION_STATE.NEEDS_RECONNECT,
+      lastErrorCode: reason,
+      lastErrorAt: noticeAt,
+      accessToken: null,
+      accessTokenExpiresAt: null,
+      refreshToken: null,
+      refreshTokenExpiresAt: null,
+      registeredPinSealed: null,
+    };
+    const { count } = await db.channelConnection.updateMany({ where: { id, state: CONNECTION_STATE.CONNECTED, ...older }, data: removed });
+    // Already Needs reconnecting for another reason (a dead token is often seen before the notice): the access
+    // still goes and retention starts, but the shop was told once already, so this counts as no change.
+    await db.channelConnection.updateMany({
+      where: { id, state: CONNECTION_STATE.NEEDS_RECONNECT, NOT: { lastErrorCode: { in: [...REMOVAL_REASONS] } }, ...older },
+      data: removed,
     });
     return count;
   },

@@ -382,6 +382,26 @@ npx prisma migrate dev # create + apply a migration
 
 This makes **rate quoting** live. Shipment booking currently uses a mock implementation — see [ARCHITECTURE.md](ARCHITECTURE.md) and shipping-fulfilment (`planning-archive-2026-11-25:docs/specs/shipping-fulfilment/`).
 
+## A person asks to be deleted
+
+The privacy policy (§8) promises anyone who writes to us that their data goes within 30 days.
+
+1. **Check it is them.** Reply on the account they name (a DM from that Instagram account, a WhatsApp message from
+   that number) before deleting anything: a stranger must not be able to delete someone else's chats.
+2. **Dry run**, against the environment's database (`--env-file` wins; anything it lacks falls back to `.env`, so
+   read the database host it prints):
+   ```bash
+   npx tsx --env-file=.env.prod scripts/forget-person.ts --instagram <username>
+   npx tsx --env-file=.env.prod scripts/forget-person.ts --whatsapp <number; without +code it is read as Indian>
+   ```
+3. **Delete:** the same with `--yes`. It cannot be undone.
+4. **Confirm to them by email.**
+
+It deletes their chats in every shop, their comment replies and back-in-stock requests, and on WhatsApp their
+contacts and consent, leaving the phone hash that keeps an upload from adding them back (meta-foundation Q11).
+An Instagram chat is found by username only once the inbox has named the person; if the dry run finds nothing,
+do not confirm: ask which shop they wrote to and when. A request through Meta needs none of this: it runs itself.
+
 ## The worker
 
 The job queue is a set of tables in the application's own Postgres, in the `pgboss` schema, and

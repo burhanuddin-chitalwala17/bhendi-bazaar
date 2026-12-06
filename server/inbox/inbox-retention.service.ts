@@ -1,4 +1,5 @@
 import { socialOwners } from "@server/channels/social-owners.service";
+import type { PersonContact } from "@server/shared/social-events/forget";
 import { conversationCare } from "./conversation.repository";
 
 /**
@@ -27,6 +28,13 @@ export const inboxRetention = {
       }
     }
     return { deleted };
+  },
+
+  /** The ids under which a person wrote to any shop, from the username or number they gave us. */
+  async personKeysFor(contact: PersonContact): Promise<string[]> {
+    return contact.platform === "instagram"
+      ? conversationCare.personKeysByContact(contact.platform, { handle: contact.handle })
+      : conversationCare.personKeysByContact(contact.platform, { phone: contact.phoneE164 });
   },
 
   /** A person Meta asked us to forget (meta-foundation D7): every thread they started, in every shop. Idempotent. */

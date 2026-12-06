@@ -13,8 +13,20 @@ import "./audience.sinks";
 /** Consent history past three years, deleted by the daily `social.retention` pass (consent-core D6). */
 registerRetainer({ name: "audience.consent-history", run: (now) => audienceService.retention(now) });
 
-/** A person Meta asked us to forget: their back-in-stock requests (product-answers D5). */
-registerForgetter({ name: "audience", forget: async (platform, platformUserId) => void (await audienceService.forgetRequests(platform, platformUserId)) });
+/**
+ * A person to forget: their back-in-stock requests (product-answers D5) and, on WhatsApp, their contacts and
+ * consent, leaving the phone hash so an upload cannot add them back (consent-core Q10). A Meta request's
+ * app-scoped id matches no contact, so it removes nothing there; a person who wrote to us does.
+ */
+registerForgetter({
+  name: "audience",
+  forget: async (platform, platformUserId) => {
+    await audienceService.forgetRequests(platform, platformUserId);
+    if (platform === "whatsapp") {
+      await audienceService.forgetPerson(platformUserId.startsWith("+") ? { phoneE164: platformUserId } : { bsuid: platformUserId });
+    }
+  },
+});
 
 /** A ticked checkout box on a paid order (audience D1, Q8); a replay changes nothing. */
 export const checkoutOptInJob = registerJob({

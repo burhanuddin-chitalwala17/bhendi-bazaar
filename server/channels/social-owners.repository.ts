@@ -1,5 +1,5 @@
 import { prisma } from "@server/shared/prisma";
-import { CONNECTION_STATE } from "./channel-connection.types";
+import { CONNECTION_STATE, REMOVAL_REASONS } from "./channel-connection.types";
 import { SOCIAL_PLATFORM } from "./social/types";
 
 /** A read of `ChannelConnection` for the sinks: which shop holds each social connection. Writes stay in `channel-connection.repository`. */
@@ -21,17 +21,21 @@ export const socialOwnersRepository = {
     });
   },
 
-  /** Social connections disconnected on or before `before`, or connected (to whichever account) on or before it. */
+  /**
+   * Social connections disconnected, or removed by the platform (still Needs reconnecting), on or before
+   * `before`; or connected (to whichever account) on or before it.
+   */
   async settledBefore(before: Date) {
     return await prisma.channelConnection.findMany({
       where: {
         channel: { in: Object.values(SOCIAL_PLATFORM) },
         OR: [
           { state: CONNECTION_STATE.DISCONNECTED, disconnectedAt: { lte: before } },
+          { state: CONNECTION_STATE.NEEDS_RECONNECT, lastErrorCode: { in: [...REMOVAL_REASONS] }, lastErrorAt: { lte: before } },
           { state: { not: CONNECTION_STATE.DISCONNECTED }, connectedAt: { lte: before } },
         ],
       },
-      select: OWNER,
+      select: { ...OWNER, lastErrorCode: true, lastErrorAt: true },
       orderBy: { id: "asc" },
     });
   },
