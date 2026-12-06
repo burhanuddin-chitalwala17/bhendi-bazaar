@@ -44,7 +44,7 @@ describe("a message the re-read found (inbox-instagram D5)", () => {
     expect(webhook?.[0].field).toBe(recovered.field);
   });
 
-  // Real shapes: the same message is `ig_dm_item:1:IGMessageID:…` by webhook, `new_ig_dm_item:1:…` by re-read.
+  // Real format: the same message is `ig_dm_item:1:IGMessageID:…` by webhook, `new_ig_dm_item:1:…` by re-read.
   const WEBHOOK_MID =
     "aWdfZAG1faXRlbToxOklHTWVzc2FnZAUlEOjE3ODQxNDAwMDAwMDAwMDAxOjM0MDI4MjM2Njg0MTcxMDMwMDk0OTEyODEyNDU2MDEyNTMyMTozMTQxODEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MAZDZD";
   const REREAD_ID =
@@ -60,6 +60,12 @@ describe("a message the re-read found (inbox-instagram D5)", () => {
     expect(recovered.dedupeKey).toBe(webhook?.[0].dedupeKey);
     const [fact] = factsOf(recovered);
     expect(fact).toMatchObject({ messageId: WEBHOOK_MID });
+  });
+
+  it("names the shop's own message by the webhook's id too, so its echo finds the row we sent", () => {
+    const [recovered] = recoveredEvents(ACCOUNT, [conversation([read(REREAD_ID, { from: { id: ACCOUNT }, to: { data: [{ id: BUYER }] } })])], EPOCH);
+    expect(recovered.payload.message).toMatchObject({ mid: WEBHOOK_MID, is_echo: true });
+    expect(factsOf(recovered)[0]).toMatchObject({ messageId: WEBHOOK_MID });
   });
 
   it("keeps an id it cannot read as Instagram's as it came", () => {
