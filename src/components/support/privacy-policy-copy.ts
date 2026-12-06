@@ -131,7 +131,7 @@ export const PRIVACY_SECTIONS: readonly PolicySection[] = [
         ],
       },
       {
-        p: "We never post or message as ourselves from a shop's account. We keep the access Meta gives us encrypted, show it to no one, and delete it when the shop disconnects in Channels in its shop portal. If the shop removes our app in Instagram or Meta's settings instead, Meta stops our access at once; disconnecting in Channels deletes what we stored.",
+        p: "We never post or message as ourselves from a shop's account. We keep the access Meta gives us encrypted, show it to no one, and delete it when the shop disconnects in Channels in its shop portal or removes our app in Instagram or Meta's settings.",
       },
       {
         p: "**Who reads your messages.** Your conversation with a shop is read by that shop's own team, and answered by the automatic replies that shop set up. **No one at Bhendi Bazaar reads your chats.** Message text is encrypted with a key that belongs to that shop, and no screen our staff use shows it. If a shop asks our support for help with a specific chat, it can share that one chat with us for 48 hours. The shop sees every time our support opens a shared chat, in \"Who has opened your chats\".",
@@ -189,8 +189,8 @@ export const PRIVACY_SECTIONS: readonly PolicySection[] = [
         table: {
           head: ["Data", "Kept"],
           rows: [
-            ["A shop's Instagram and WhatsApp conversations", "While the shop stays connected; deleted **90 days** after it disconnects in Channels"],
-            ["The access Meta gives us for a shop", "Deleted as soon as the shop disconnects in Channels; unusable from the moment it removes our app in Instagram or Meta"],
+            ["A shop's Instagram and WhatsApp conversations", "While the shop stays connected; deleted **90 days** after it disconnects or removes our app"],
+            ["The access Meta gives us for a shop", "Deleted as soon as the shop disconnects or removes our app"],
             ["Your account", "Until you ask us to close it"],
             ["Orders and invoices", "As long as tax and accounting law requires"],
             ["Consent records", "As long as we may message you, and then as long as we need them to show we had your consent"],
@@ -217,7 +217,7 @@ export const PRIVACY_SECTIONS: readonly PolicySection[] = [
       { h3: "Deleting Instagram or WhatsApp data" },
       {
         bullets: [
-          "*If you are a shop:* disconnect Instagram or WhatsApp in Channels in your shop portal; its conversations are deleted 90 days later. Removing Bhendi Bazaar in Instagram (Settings → Apps and websites) or your Meta Business settings stops our access, but does not delete what we stored, so disconnect too.",
+          "*If you are a shop:* disconnect Instagram or WhatsApp in Channels in your shop portal, or remove Bhendi Bazaar in Instagram (Settings → Apps and websites) or your Meta Business settings. We delete our access at once, and the account's conversations 90 days later.",
           "*If you messaged or commented on a shop:* write to us with your Instagram username or WhatsApp number. We delete your messages, comments and consent records within 30 days and confirm by email.",
         ],
       },
