@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-12-05
+- **Verified:** 2026-12-06
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -407,6 +407,12 @@ section 3 of `.env.example`; each needs its `WORKER_ENV_<NAME>` secret (below) b
   new Prisma migration; the library's own runtime migration is switched off and must stay off.
 - **Every timer is set in `server/shared/jobs/jobs.config.ts`**, and `tests/unit/jobs-config.test.ts`
   fails if one is shortened or left to a default: the database bills every poll.
+- **A delayed job runs at its time, not at the next poll.** pg-boss wakes the worker only for a job
+  due now, so a job with `startAfter` sent nothing and waited up to the 5-minute backstop poll (a 30-second
+  greeting arrived minutes late). Queuing one now sends `jobs#due#<due ms>` on pg-boss's channel in the same
+  transaction (`server/shared/jobs/jobs.enqueue.ts`), and the worker sets a timer for it (`jobs.due.ts`).
+  At start the worker re-arms everything due within a day in one query. Cost: a statement per delayed
+  enqueue and a fetch per due second; none while idle ([worker-foundation Q1](specs/worker-foundation/decisions.md)).
 - **ffmpeg is in the image** for hosted video ([ADR-0039](adr/0039-video-is-stored-in-our-object-store-and-transcoded-by-the-worker.md)): a Debian package, pinned by the base image's release. Transcodes run one at a time — the free machine has the CPU for one — and `tests/unit/video-transcode.test.ts` runs the real binary, so a laptop without ffmpeg (`brew install ffmpeg`) skips that one suite while CI never does.
 - **Schedules are in-process timers that enqueue a job** (`server/shared/jobs/jobs.schedule.ts`),
   never pg-boss's cron: the floor is one tick an hour and the count is budgeted in the idle estimate.
