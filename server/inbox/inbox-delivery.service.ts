@@ -41,8 +41,8 @@ export const later = (seconds: number) => new Date(Date.now() + seconds * 1000);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * The queue wakes a worker at once only for a job due now; a delayed one waits for its 5-minute backstop
- * poll. So a send's job is queued due now and waits out the row's `sendAfter` itself, up to this long.
+ * A send's job is queued due now and waits out the row's `sendAfter` itself, up to this long: a hold
+ * is seconds, and a delayed job's timer is lost if the worker restarts (`announceDue`).
  */
 const MAX_INLINE_WAIT_MS = 30_000;
 /** The release is on the database's clock: a worker a little ahead looks again this often, this many times. */

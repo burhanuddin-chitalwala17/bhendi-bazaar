@@ -181,6 +181,10 @@ export function instagramConversationSource(
 
     privateReplyClosesAt: (commentAt) => new Date(commentAt.getTime() + PRIVATE_REPLY_MS),
 
+    async personProfile(connectionId, personKey) {
+      return await messaging.profile(await accessOf(connectionId, "ig.person-profile"), personKey, connectionId);
+    },
+
     async setCommentHidden(connectionId, commentId, hidden) {
       await messaging.setHidden(await accessOf(connectionId, "ig.hide-comment"), commentId, hidden, connectionId);
     },

@@ -163,7 +163,7 @@ describe.skipIf(!isDisposableDb)("inbox intake (local db)", () => {
   it("an echo from the shop's own app is an outbound message and leaves the thread read", async () => {
     const personKey = `p-echo-${RUN}`;
     await hand("inbound-message", [inbound({ personKey, occurredAt: at(1) })]);
-    const echo: FactOf<"outbound-echo"> = { ...inbound({ personKey, occurredAt: at(2), text: "Yes, in stock" }), kind: "outbound-echo" };
+    const echo: FactOf<"outbound-echo"> = { ...inbound({ personKey, occurredAt: at(2), text: "Yes, in stock" }), kind: "outbound-echo", fromOurApp: false };
     await hand("outbound-echo", [echo]);
     const c = await conversationOf(wa, personKey);
     expect(c.unread).toBe(false);
@@ -180,14 +180,14 @@ describe.skipIf(!isDisposableDb)("inbox intake (local db)", () => {
     await prisma.message.create({
       data: { conversationId: c.id, orgId, direction: "OUT", author: "MEMBER", kind: "TEXT", dedupeKey: `own-${RUN}`, platformMessageId: mid, state: "SENT", sentAt: at(2) },
     });
-    const echo: FactOf<"outbound-echo"> = { ...inbound({ personKey, connectionId: ig, platform: "instagram", messageId: mid, occurredAt: at(2) }), kind: "outbound-echo" };
+    const echo: FactOf<"outbound-echo"> = { ...inbound({ personKey, connectionId: ig, platform: "instagram", messageId: mid, occurredAt: at(2) }), kind: "outbound-echo", fromOurApp: true };
     await hand("outbound-echo", [echo]);
     expect((await conversationOf(ig, personKey)).messages.map((m) => m.author)).toEqual(["PERSON", "MEMBER"]);
   });
 
   it("D2: a status never lowers a message: READ then a late DELIVERED stays READ", async () => {
     const personKey = `p-status-${RUN}`;
-    const echo: FactOf<"outbound-echo"> = { ...inbound({ personKey }), kind: "outbound-echo" };
+    const echo: FactOf<"outbound-echo"> = { ...inbound({ personKey }), kind: "outbound-echo", fromOurApp: false };
     await hand("outbound-echo", [echo]);
     const status = (s: FactOf<"message-status">["status"]): FactOf<"message-status"> => ({
       kind: "message-status",
@@ -215,7 +215,7 @@ describe.skipIf(!isDisposableDb)("inbox intake (local db)", () => {
 
   it("a status for another shop's message changes nothing here", async () => {
     const personKey = `p-cross-${RUN}`;
-    const echo: FactOf<"outbound-echo"> = { ...inbound({ personKey }), kind: "outbound-echo" };
+    const echo: FactOf<"outbound-echo"> = { ...inbound({ personKey }), kind: "outbound-echo", fromOurApp: false };
     await hand("outbound-echo", [echo]);
     await hand("message-status", [
       {

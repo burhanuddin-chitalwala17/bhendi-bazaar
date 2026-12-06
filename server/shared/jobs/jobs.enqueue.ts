@@ -1,6 +1,8 @@
 import { fromPrisma } from "pg-boss";
+import { notifyChannelSql } from "pg-boss/dist/plans.js";
 import type { Prisma } from "@prisma/client";
-import { JOBS_QUEUE } from "./jobs.config";
+import { JOBS_QUEUE, JOBS_SCHEMA } from "./jobs.config";
+import { duePayload } from "./jobs.due";
 import { jobsClient } from "./jobs.client";
 import type { JobEnvelope, JobSpec } from "./jobs.types";
 
@@ -18,7 +20,7 @@ export async function enqueue<T>(
   tx: EnqueueTx,
   definition: JobSpec<T>,
   payload: T,
-  /** Not run before this time. The worker is woken only for a job due now, so a delayed one may wait for its backstop poll. */
+  /** Not run before this time; the worker is told when, so it wakes then (`announceDue`). */
   options: { startAfter?: Date } = {},
 ): Promise<string> {
   const data: JobEnvelope = { type: definition.type, payload: definition.schema.parse(payload) };
@@ -31,10 +33,9 @@ export async function enqueue<T>(
     ...(priority !== undefined ? { priority } : {}),
     ...(options.startAfter ? { startAfter: options.startAfter } : {}),
     ...(definition.retry ? { retryLimit: definition.retry.limit, retryDelay: definition.retry.delaySeconds, retryBackoff: true } : {}),
-    // A thing that happens at a time (social-selling A-D10): the row carries its version, so a stale one ends.
-    ...(options.startAfter ? { startAfter: options.startAfter } : {}),
   });
   if (!id) throw new Error(`Job "${definition.type}" was not accepted by the queue`);
+  if (options.startAfter && options.startAfter.getTime() > Date.now()) await announceDue(tx, options.startAfter);
   return id;
 }
 
@@ -84,5 +85,16 @@ export async function enqueueLater<T>(
     singletonSeconds: options.onePerSeconds,
     ...(group ? { group: { id: group } } : {}),
   });
+  if (id !== null) await announceDue(tx, new Date(Date.now() + options.afterSeconds * 1000));
   return id !== null;
+}
+
+/**
+ * pg-boss notifies only for a job due now, so a delayed one waited for the worker's 5-minute backstop
+ * poll. This tells the worker when it falls due, on pg-boss's own channel and only on commit; the worker
+ * sets a timer (`jobs.work.ts`). A lost notice, or a restart, costs only that wait.
+ */
+async function announceDue(tx: EnqueueTx, at: Date): Promise<void> {
+  // pg_notify returns void, which Prisma cannot read; a row from a FROM clause it can.
+  await tx.$queryRawUnsafe(`SELECT 1 AS sent FROM pg_notify(${notifyChannelSql(JOBS_SCHEMA)}, $1)`, duePayload(JOBS_QUEUE, at));
 }

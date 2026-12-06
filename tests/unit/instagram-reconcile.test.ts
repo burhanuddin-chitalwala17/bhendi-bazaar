@@ -7,6 +7,8 @@ import { recoveredEvents } from "@server/channels/instagram/recovered-events";
 import { instagramConversationSource } from "@server/channels/instagram/inbox-source";
 import { REPLY_WINDOW, type OutgoingMessage } from "@server/channels/conversation-source.types";
 import { SOCIAL_ERROR } from "@server/channels/social/types";
+import { META_LIMITS } from "@server/channels/providers/meta/meta-limits";
+import { RECONCILE_MAX_PAGES } from "@server/channels/instagram-reconcile.service";
 import { FACT_KIND, MESSAGE_KIND } from "@server/shared/social-events/facts";
 
 /** social-selling/inbox-instagram unit 3: the conversations re-read (D5, A6) and message access off (D6). Nothing leaves. */
@@ -100,8 +102,21 @@ describe("the conversations read (inbox-instagram D5)", () => {
     expect(urls[0].pathname).toMatch(/\/1784\/conversations$/);
     expect(urls[0].searchParams.get("platform")).toBe("instagram");
     expect(urls[0].searchParams.get("after")).toBe("CUR-1");
-    expect(urls[0].searchParams.get("fields")).toContain("messages.limit(20){id,created_time,from,to,message,attachments,shares,story");
+    expect(urls[0].searchParams.get("fields")).toContain("messages.limit(10){id,created_time,from,to,message,attachments,shares,story");
     expect(page).toMatchObject({ after: "CUR-2", conversations: [{ id: "c1", messages: [{ id: "m1" }] }] });
+  });
+
+  it("asks small pages, which Instagram answers inside the Graph client's ten seconds, and a run still reads 250 conversations", async () => {
+    const urls: URL[] = [];
+    const transport: GraphTransport = async (url) => {
+      urls.push(new URL(url));
+      return Response.json({ data: [] });
+    };
+    await instagramMessaging(createGraphClient({ transport, appSecret: () => "unused" })).conversations({ token: "IGtoken", accountId: "1784" }, null, "conn-1");
+    expect(urls[0].searchParams.get("limit")).toBe("3");
+    const perPage = META_LIMITS.instagramConversationsPerPage.value;
+    expect(RECONCILE_MAX_PAGES * perPage).toBeGreaterThanOrEqual(250);
+    expect((RECONCILE_MAX_PAGES - 1) * perPage).toBeLessThan(250);
   });
 
   it("answers no cursor on the last page", async () => {
@@ -153,5 +168,36 @@ describe("message access off (inbox-instagram D6; spec R8)", () => {
     const marked = vi.fn(async () => 1);
     await expect(source(marked).send(message("COMMENT"))).rejects.toMatchObject({ code: SOCIAL_ERROR.PERMISSION });
     expect(marked).not.toHaveBeenCalled();
+  });
+});
+
+describe("the person's profile (inbox-instagram Q16)", () => {
+  it("asks Instagram's user profile on Unified login for the name and handle only, and answers them", async () => {
+    const urls: URL[] = [];
+    const transport: GraphTransport = async (url) => {
+      urls.push(new URL(url));
+      return Response.json({ name: "Peter Chang", username: "peter_chang_live", id: BUYER });
+    };
+    const source = instagramConversationSource({
+      graph: createGraphClient({ transport, appSecret: () => "unused" }),
+      accessFor: async () => ({ token: "IGtoken", accountId: "1784" }),
+    });
+    expect(await source.personProfile?.("conn-1", BUYER)).toEqual({ name: "Peter Chang", handle: "peter_chang_live" });
+    expect(urls[0].hostname).toBe("graph.facebook.com");
+    expect(urls[0].pathname).toMatch(new RegExp(`/${BUYER}$`));
+    expect(urls[0].searchParams.get("fields")).toBe("name,username");
+  });
+
+  it("a profile with neither answers nulls, and a refusal is Meta's error for the port to read", async () => {
+    const empty = instagramConversationSource({
+      graph: createGraphClient({ transport: async () => Response.json({ id: BUYER }), appSecret: () => "unused" }),
+      accessFor: async () => ({ token: "IGtoken", accountId: "1784" }),
+    });
+    expect(await empty.personProfile?.("conn-1", BUYER)).toEqual({ name: null, handle: null });
+    const refused = instagramConversationSource({
+      graph: createGraphClient({ transport: async () => Response.json({ error: { code: 10, message: "no consent" } }, { status: 400 }), appSecret: () => "unused" }),
+      accessFor: async () => ({ token: "IGtoken", accountId: "1784" }),
+    });
+    await expect(refused.personProfile?.("conn-1", BUYER)).rejects.toMatchObject({ code: SOCIAL_ERROR.PERMISSION });
   });
 });

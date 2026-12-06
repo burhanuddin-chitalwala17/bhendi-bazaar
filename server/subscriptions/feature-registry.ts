@@ -299,6 +299,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
     core: "Only queues a sync per live catalogue; the sync itself asks Social selling and sends nothing for a shop without it (whatsapp-catalogue D3).",
   },
   "inbox.waiting": { core: "Tells a shop a chat has waited four hours: only threads that came through a connection it already made, whatever the plan now." },
+  "inbox.name-person": { core: "Names a chat that came through a connection the shop already made, reading the person's profile once; it sends nothing (inbox-instagram Q16)." },
   "inbox.retention": { core: "Deletes chats 90 days after an account is left: a promise to the people in them, whatever the plan." },
   "inbox.send": {
     core: "Sends what a member already pressed Send on behind the Social selling lock (the reply route); a send queued before a lapse finishes, as image.enhance's does.",

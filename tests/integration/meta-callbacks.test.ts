@@ -48,6 +48,10 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     const { prisma } = await import("@server/shared/prisma");
     return prisma.channelConnection.findUniqueOrThrow({ where: { id }, select: { state: true, lastErrorCode: true } });
   };
+  const tokenOf = async (id: string) => {
+    const { prisma } = await import("@server/shared/prisma");
+    return (await prisma.channelConnection.findUniqueOrThrow({ where: { id }, select: { accessToken: true } })).accessToken;
+  };
 
   const logged: string[] = [];
   beforeEach(() => {
@@ -75,9 +79,30 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     const mine = await connection("instagram", { externalAccountId: ACCOUNT });
     await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, META_SECRET));
     expect(await stateOf(mine)).toEqual({ state: "NEEDS_RECONNECT", lastErrorCode: "removed_in_app" });
+    // The access Meta gave us is deleted, as a disconnect deletes it (privacy policy §4).
+    expect(await tokenOf(mine)).toBeNull();
     // The shop is told once, through the hub (notifications-core A1; connect-whatsapp Q29).
     const { prisma } = await import("@server/shared/prisma");
     expect(await prisma.notificationEvent.count({ where: { eventKey: { startsWith: `connection-needs-you:${mine}:` } } })).toBe(1);
+  });
+
+  it("Q10: a removal reaching a card already Needs reconnecting still deletes the access, and tells the shop no second time", async () => {
+    const { metaCallbacksService } = await import("@server/channels/meta-callbacks.service");
+    const { prisma } = await import("@server/shared/prisma");
+    const mine = await connection("instagram", { externalAccountId: ACCOUNT, connectedAt: new Date(Date.now() - 60_000) });
+    await prisma.channelConnection.update({ where: { id: mine }, data: { state: "NEEDS_RECONNECT", lastErrorCode: "rejected", lastErrorAt: new Date() } });
+    await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, META_SECRET));
+    expect(await stateOf(mine)).toEqual({ state: "NEEDS_RECONNECT", lastErrorCode: "removed_in_app" });
+    expect(await tokenOf(mine)).toBeNull();
+    expect(await prisma.notificationEvent.count({ where: { eventKey: { startsWith: `connection-needs-you:${mine}:` } } })).toBe(0);
+  });
+
+  it("Q10: the database refuses a live social row with no token unless a removal emptied it", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const mine = await connection("instagram", { externalAccountId: ACCOUNT });
+    await expect(
+      prisma.channelConnection.update({ where: { id: mine }, data: { state: "NEEDS_RECONNECT", lastErrorCode: "rejected", accessToken: null } }),
+    ).rejects.toThrow(/ChannelConnection_tokens_check/);
   });
 
   it("A3: a deauthorize Meta signed before the shop reconnected changes nothing", async () => {
@@ -86,6 +111,7 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     const before = Math.floor(Date.now() / 1000) - 3600;
     await metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT, issued_at: before }, META_SECRET));
     expect((await stateOf(mine)).state).toBe("CONNECTED");
+    expect(await tokenOf(mine)).toBe("sealed-placeholder");
   });
 
   it("D12: a callback signed under the previous secret, while rotating, is accepted and counted", async () => {
@@ -122,6 +148,7 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     const mine = await connection("instagram", { externalAccountId: ACCOUNT });
     await expect(metaCallbacksService.deauthorize(signed({ algorithm: "HMAC-SHA256", user_id: ACCOUNT }, STRANGER_SECRET))).rejects.toBeInstanceOf(SignedRequestRefused);
     expect((await stateOf(mine)).state).toBe("CONNECTED");
+    expect(await tokenOf(mine)).toBe("sealed-placeholder");
   });
 
   it("WhatsApp removing our app or offboarding the number turns the card to Needs reconnecting", async () => {
@@ -139,6 +166,7 @@ describe.skipIf(!isDisposableDb)("Meta account callbacks (local db)", () => {
     expect((await stateOf(removed)).state).toBe("CONNECTED");
     await sink.handle([fact("offboarded")] as never);
     expect(await stateOf(removed)).toEqual({ state: "NEEDS_RECONNECT", lastErrorCode: "offboarded" });
+    expect(await tokenOf(removed)).toBeNull();
   });
 
   it("A4: a deletion request answers with a code and a link, stores no plain id, and every domain forgets the person", async () => {
