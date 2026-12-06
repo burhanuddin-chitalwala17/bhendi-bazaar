@@ -62,13 +62,14 @@ export function ImageSlotField({
   const preview = previewOf(value);
 
   return (
-    <fieldset className="space-y-4">
+    // Side by side only when the field itself is wide: in a narrow side panel the two cards overflow.
+    <fieldset className="@container space-y-4">
       <legend className="text-label uppercase text-muted-foreground">{label}</legend>
       <p className="text-small text-muted-foreground">
         {IMAGE_SLOT_FIELD_COPY.uploadOneOrBothIf}
       </p>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 @xl:grid-cols-2">
         <SlotSideCard
           title={`Desktop · ${shapes.desktop.label}`}
           badge="Recommended"
