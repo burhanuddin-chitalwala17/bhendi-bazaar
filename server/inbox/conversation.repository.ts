@@ -270,6 +270,16 @@ export const conversationRepository = {
     return (await tx.conversation.count({ where: { id, kind: CONVERSATION_KIND.DM, personName: null, personHandle: null } })) === 1;
   },
 
+  /** DM threads still with neither name nor handle, newest first, on platforms that can name people: a backfill's list. */
+  async unnamedThreads(platforms: readonly string[], take: number): Promise<Array<{ id: string; orgId: string }>> {
+    return await prisma.conversation.findMany({
+      where: { platform: { in: [...platforms] }, kind: CONVERSATION_KIND.DM, personName: null, personHandle: null },
+      select: { id: true, orgId: true },
+      orderBy: { lastMessageAt: "desc" },
+      take,
+    });
+  },
+
   /** The shop's DM thread still to be named, and whom to ask about; null once it has a name or a handle. */
   async awaitingName(orgId: string, id: string): Promise<{ platform: string; connectionId: string; personKey: string } | null> {
     return await prisma.conversation.findFirst({

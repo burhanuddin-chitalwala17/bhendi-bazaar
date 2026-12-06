@@ -156,4 +156,13 @@ describe.skipIf(!isDisposableDb)("an Instagram DM thread is named from the perso
     expect(await naming.name("another-shop", thread.id)).toBe("already");
     expect(asked).toEqual([]);
   });
+
+  it("a thread from before naming, whose person never wrote again, is queued by the backfill once, however often it runs", async () => {
+    const thread = await buyerWrites(`IGSID-${randomUUID()}`);
+    await prisma.$executeRawUnsafe(`DELETE FROM pgboss.job WHERE data->'payload'->>'conversationId' = $1`, thread.id);
+    expect(await namingJobs(thread.id)).toHaveLength(0);
+    expect(await naming.queueUnnamed(["instagram"])).toBeGreaterThanOrEqual(1);
+    await naming.queueUnnamed(["instagram"]);
+    expect(await namingJobs(thread.id)).toHaveLength(1);
+  });
 });
