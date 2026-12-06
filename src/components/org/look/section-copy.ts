@@ -1,4 +1,4 @@
-import { SECTION, type SectionKey } from "@server/catalog/storefront-themes";
+import { HERO_PHOTOS_MAX, SECTION, type SectionKey } from "@server/catalog/storefront-themes";
 import { PREVIEW_COPY } from "@/components/storefront/preview/preview-copy";
 
 /** The section sheet's words (storefront-themes ux.md: section sheet, preview & publish). */
@@ -53,3 +53,13 @@ export const COUNTER_FROM = 0.8;
 export const SAVE_SLOW_AFTER_MS = 3_000;
 /** ux.md section sheet, Many items: the category search shows past this many. */
 export const SEARCH_CATEGORIES_FROM = 8;
+
+/** The Shop page's way into the top-of-page photos, without opening the preview. */
+export const TOP_PHOTOS_COPY = {
+  title: SECTION_TITLE[SECTION.HERO]!,
+  help: `Up to ${HERO_PHOTOS_MAX} photos at the top of your shop, each with its own phone version if you like, and the line under your name.`,
+  count: (n: number) => `${n} ${n === 1 ? "photo" : "photos"} set`,
+  coverStandsIn: "No photos yet: your cover image is shown instead.",
+  none: "No photos yet: this part draws a pattern.",
+  edit: "Change",
+} as const;
