@@ -1,8 +1,9 @@
 /** The marketplace Home's own words, around the shared sections it renders (ADR-0067). */
 export const HOME_PAGE_COPY = {
   offersMore: "View more",
-  newTitle: "New this week",
-  newDescription: "Fresh from the shops of the bazaar",
-  seeAll: "See all",
-  seeAllCount: (count: string) => `See all ${count}`,
+  allTitle: "All products",
+  allDescription: "Everything from every shop in the bazaar, newest first",
+  allShownLabel: "products",
+  // Desktop's only way from home to the shop page's sort and filters.
+  allAction: "Sort & filter",
 } as const;
