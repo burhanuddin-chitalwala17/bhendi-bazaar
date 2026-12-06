@@ -10,6 +10,7 @@ import { storefrontDAL } from "@/data-access-layer/storefront.dal";
 import { requireOrgMember } from "@/lib/org-auth";
 import { storefrontService } from "@server/catalog/storefront.service";
 import { LOOK_COPY } from "@/components/org/look/look-copy";
+import { TopPhotosCard } from "@/components/org/look/top-photos-card";
 import { ORG_PAGES_COPY } from "@/components/org/pages-copy";
 import { ROUTES } from "@server/shared/routes";
 
@@ -55,13 +56,16 @@ export default async function OrgStorefrontPage({
         <span className="min-w-0 flex-1 font-medium text-foreground">{LOOK_COPY.title}</span>
         <Icon name="next" size="sm" tone="muted" />
       </Link>
+      <TopPhotosCard orgId={orgId} count={settings.heroImages.length} hasCover={Boolean(settings.heroUrl)} />
       <StorefrontBannersManager
         orgId={orgId}
         handle={settings.handle}
         banners={banners}
       />
       {page && <BrandPageStanding page={page} orgId={orgId} />}
+      {/* Keyed on the version: a save from the photos sheet moves it, and a stale editor would be refused. */}
       <StorefrontEditor
+        key={settings.updatedAt}
         orgId={orgId}
         settings={settings}
         oldAddressWorksUntil={
