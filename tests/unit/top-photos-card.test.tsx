@@ -57,3 +57,15 @@ describe("the top-of-page photos card", () => {
     expect(screen.queryByText(SECTION_COPY.heroPhotosHelp)).toBeNull();
   });
 });
+
+describe("the section sheet's frame matches the banner sheet", () => {
+  it("has a close button and a Cancel that closes it", async () => {
+    getSettings.mockResolvedValue(settings);
+    render(<TopPhotosCard orgId="org-1" count={0} hasCover={false} />);
+    fireEvent.click(screen.getByRole("button", { name: TOP_PHOTOS_COPY.edit }));
+    expect(await screen.findByText(SECTION_COPY.heroPhotosHelp)).toBeTruthy();
+    expect(screen.getByRole("button", { name: SECTION_COPY.close })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: SECTION_COPY.cancel }));
+    await waitFor(() => expect(screen.queryByText(SECTION_COPY.heroPhotosHelp)).toBeNull());
+  });
+});

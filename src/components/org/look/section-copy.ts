@@ -15,6 +15,8 @@ export const SECTION_COPY = {
   photo: "Photo",
   removePhoto: "Remove photo",
   save: "Save",
+  cancel: "Cancel",
+  close: "Close",
   saving: "Saving…",
   saved: "Saved",
   saveFailed: "Couldn't save. Your words are kept here.",

@@ -31,6 +31,7 @@ export function TopPhotosCard({ orgId, count, hasCover }: { orgId: string; count
         <SectionSheet
           orgId={orgId}
           section={SECTION.HERO}
+          size="full"
           onClose={() => setOpen(false)}
           onSaved={() => {
             setOpen(false);
