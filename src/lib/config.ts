@@ -22,7 +22,9 @@ export const SUPPORT_WHATSAPP = {
  */
 export const LEGAL = {
   entityName: "Bhendi-Bazaar.com",
-  address: "204 Najmi Building, Bhoirwadi, Dombivli (east), Thane, Maharashtra,India. 421201",
+  /** Who runs the business, as its GST registration names them; Meta's Business Verification matches it. */
+  operator: "Farida Abbas Chitalwala, sole proprietor of BHENDI-BAZAAR.COM",
+  address: "204 Najmi Building, Bhoirwadi, Dombivli (East), Thane, Maharashtra 421201, India",
   jurisdiction: "Mumbai, Maharashtra",
   grievanceOfficer: {
     name: "Burhanuddin Chitalwala",

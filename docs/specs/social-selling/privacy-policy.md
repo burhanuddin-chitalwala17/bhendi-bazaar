@@ -1,21 +1,21 @@
 # Privacy policy — Bhendi Bazaar
 
-- **Status:** Draft for owner approval, not legal advice. Have a lawyer read it before it goes live
-- **Verified:** 2026-12-05
+- **Status:** Built at `/privacy` (words in `src/components/support/privacy-policy-copy.ts`, which wins if they differ). Not legal advice: have a lawyer read it
+- **Verified:** 2026-12-06
 - **Replaces:** the Privacy section of `/policies`, and the privacy parts of [policy-drafts.md](policy-drafts.md). Who reads chats follows decisions Q116, which supersedes the draft's staff-access paragraph
 - **Goes live at:** its own public URL (`/privacy`), which is what the Meta app's Privacy Policy URL field points at
 
-> Placeholders in [brackets] are facts only the owner can fill in. Everything else is checked against the
-> code on `develop` as of the Verified date. A promise here has to stay true, because Meta's App Review and
+> Owner's answers (2026-12-06): the current Gmail addresses, WhatsApp +91 84529 59340, the Dombivli address
+> (it is the GST address), and the proprietor named. Everything else is checked against the code on `develop` as of the Verified date. A promise here has to stay true, because Meta's App Review and
 > India's DPDP Act both hold us to it.
 
 ---
 
 ## Privacy policy
 
-**Last updated:** [date it goes live]
+**Last updated:** 6 December 2026
 
-Bhendi Bazaar (bhendi-bazaar.com) is operated by **Farida Abbas Chitalwala, proprietor of BHENDI-BAZAAR.COM**,
+Bhendi Bazaar (bhendi-bazaar.com) is operated by **Farida Abbas Chitalwala, sole proprietor of BHENDI-BAZAAR.COM**,
 204 Najmi Building, Bhoirwadi, Dombivli (East), Thane, Maharashtra 421201, India ("we", "us").
 
 This policy explains what personal data we collect, why, who we share it with, how long we keep it and
@@ -25,7 +25,7 @@ Act, 2023 and the rules made under it.
 
 ### 1. Who this is for
 - **Shoppers:** people who browse, buy, bid or ask for offers on Bhendi Bazaar.
-- **Shops:** sellers who list products here, and the people on their team.
+- **Shops:** businesses that list products here, and the people on their team.
 - **People who message a shop:** anyone who messages or comments on a shop's Instagram or WhatsApp
   account that the shop has connected to Bhendi Bazaar, even if they never visit our website.
 
@@ -49,14 +49,15 @@ Act, 2023 and the rules made under it.
 
 **From people who message a shop on Instagram or WhatsApp**
 - The messages, story replies and comments you send the shop, and its replies to you.
-- Your Instagram username or WhatsApp name and number, and the ID Meta gives you for that shop.
+- Your Instagram name and username, or WhatsApp name and number, and the ID Meta gives you for that shop.
 - Carts you send from the shop's WhatsApp catalogue.
 - When things were sent, delivered and read.
 - If the shop uses the WhatsApp Business app alongside Bhendi Bazaar, Meta shares the shop's contacts with us.
   A contact arrives marked as not having agreed to marketing, and stays that way until you agree yourself.
 
 **Automatically**
-- One cookie that keeps you signed in. We set no advertising or tracking cookies.
+- Cookies only to keep you signed in, to keep sign-in secure, and to recognise a guest's device when they open a
+  shop's checkout link. Your cart is kept in your browser's own storage. We set no advertising or tracking cookies.
 - Server logs (IP address, browser and the pages requested), used to keep the service running and secure.
 
 ### 3. Why we use it
@@ -84,13 +85,14 @@ permission lets us do only what the shop asks:
 - send WhatsApp messages to people who agreed to receive them, using templates the shop has had approved by Meta.
 
 We never post or message as ourselves from a shop's account. We keep the access Meta gives us encrypted, show it to
-no one, and delete it when the shop disconnects or removes our app in Instagram or Meta's settings.
+no one, and delete it when the shop disconnects in Channels in its shop portal. If the shop removes our app in
+Instagram or Meta's settings instead, Meta stops our access at once; disconnecting in Channels deletes what we stored.
 
 **Who reads your messages.** Your conversation with a shop is read by that shop's own team, and answered by the
 automatic replies that shop set up. **No one at Bhendi Bazaar reads your chats.** Message text is encrypted with a
 key that belongs to that shop, and no screen our staff use shows it. If a shop asks our support for help with a
-specific chat, it can share that one chat with us for 48 hours. The shop sees every such share in "Who has opened
-your chats".
+specific chat, it can share that one chat with us for 48 hours. The shop sees every time our support opens a shared
+chat, in "Who has opened your chats".
 
 ### 5. Marketing: your consent, and how to stop
 - We send marketing only to people who agreed. You can agree through the box at checkout, the "Get offers on
@@ -115,9 +117,10 @@ We share data only with the services that run Bhendi Bazaar, and only what each 
 | Shiprocket and its courier partners | To deliver and return parcels |
 | Resend | To send order and account emails |
 | Google | Sign-in, only if you choose "Sign in with Google" |
-| Cloudflare | To store and serve product photos and videos, and to make product images with AI ([confirm: product photos only, no personal data]) |
-| Google Gemini | To make product images with AI ([confirm: product photos only, no personal data]) |
-| Vercel and [database host] | To host the website and its database |
+| Cloudflare | To store and serve product photos and videos, and to make product images and post text with AI from a shop's product photos and details; no shopper or chat data |
+| Google Gemini | To make product images and post text with AI from a shop's product photos and details; no shopper or chat data |
+| Vercel and Prisma | To host the website and its database, and to count visits without identifying you |
+| Upstash | To limit repeated requests, which uses your IP address |
 
 We also disclose data when the law requires it, for example to answer a lawful request from a court or government
 authority. Some of these providers process data outside India, under their own security commitments.
@@ -125,8 +128,8 @@ authority. Some of these providers process data outside India, under their own s
 ### 7. How long we keep it
 | Data | Kept |
 |---|---|
-| A shop's Instagram and WhatsApp conversations | While the shop stays connected; deleted **90 days** after it disconnects |
-| The access Meta gives us for a shop | Deleted as soon as the shop disconnects or removes our app |
+| A shop's Instagram and WhatsApp conversations | While the shop stays connected; deleted **90 days** after it disconnects in Channels |
+| The access Meta gives us for a shop | Deleted as soon as the shop disconnects in Channels; unusable from the moment it removes our app in Instagram or Meta |
 | Your account | Until you ask us to close it |
 | Orders and invoices | As long as tax and accounting law requires |
 | Consent records | As long as we may message you, and then as long as we need them to show we had your consent |
@@ -140,17 +143,19 @@ Under the DPDP Act you can ask us to:
 - withdraw any consent you gave, as easily as you gave it;
 - name someone to act for you if you die or cannot act yourself.
 
-Write to [privacy email on our own domain] or use the contact details below. We act on a deletion request at once
+Write to burhanuddinchital25151@gmail.com or use the contact details below. We act on a deletion request at once
 and complete it **within 30 days**.
 
 **Deleting Instagram or WhatsApp data**
-- *If you are a shop:* disconnect Instagram or WhatsApp in Channels in your shop portal, or remove Bhendi Bazaar in
-  Instagram (Settings → Apps and websites) or in your Meta Business settings.
+- *If you are a shop:* disconnect Instagram or WhatsApp in Channels in your shop portal; its conversations are deleted
+  90 days later. Removing Bhendi Bazaar in Instagram (Settings → Apps and websites) or your Meta Business settings
+  stops our access, but does not delete what we stored, so disconnect too.
 - *If you messaged or commented on a shop:* write to us with your Instagram username or WhatsApp number. We delete
   your messages, comments and consent records within 30 days and confirm by email.
 - *If you asked through Meta:* when you remove our app in Instagram or Facebook and ask for your data to be deleted,
-  Meta tells us. We delete it and give you a confirmation code, which you can check at
-  bhendi-bazaar.com/data-deletion/[your code].
+  Meta tells us. We delete what we can match to that request and give you a confirmation code, which you can check
+  at bhendi-bazaar.com/data-deletion/ followed by your code. Meta's request may not name your messages to a shop, so
+  to be sure they go too, write to us as above.
 
 ### 9. Security
 Data travels over HTTPS. The access Meta gives us, and every shop's message text, are encrypted when stored, the
@@ -167,10 +172,10 @@ When we change this policy we update the date at the top. If a change affects ho
 us, we tell you before it takes effect.
 
 ### 12. Contact and grievances
-**Contact:** [support email on our own domain] · WhatsApp [number]
+**Contact:** bharmalits@gmail.com · WhatsApp +91 84529 59340
 
 **Grievance Officer** (Consumer Protection (E-Commerce) Rules, 2020, and the DPDP Act):
-Burhanuddin Chitalwala, Grievance Officer, [grievance email on our own domain],
+Burhanuddin Chitalwala, Grievance Officer, burhanuddinchital25151@gmail.com,
 204 Najmi Building, Bhoirwadi, Dombivli (East), Thane, Maharashtra 421201.
 We acknowledge every complaint within 48 hours and resolve it within one month. If you are not satisfied, you
 may complain to the Data Protection Board of India.
