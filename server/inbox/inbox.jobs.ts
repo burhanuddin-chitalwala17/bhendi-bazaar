@@ -2,7 +2,9 @@
 import "./inbox.sinks";
 import { registerJob } from "@server/shared/jobs/jobs.registry";
 import { prisma } from "@server/shared/prisma";
-import { registerForgetter } from "@server/shared/social-events/forget";
+import { registerForgetter, registerPersonFinder } from "@server/shared/social-events/forget";
+import { inboxNamingSpec } from "./inbox-naming.job";
+import { inboxNaming } from "./inbox-naming.service";
 import { inboxSendSpec } from "./inbox-send.job";
 import { inboxSendService } from "./inbox-send.service";
 import { RETENTION_EVERY_SECONDS, retentionDaily, retentionSpec, waitingSweepSpec } from "./inbox-care.job";
@@ -27,11 +29,20 @@ export const retentionJob = registerJob({
 });
 
 registerForgetter({ name: "inbox", forget: (platform, platformUserId) => inboxRetention.forgetPerson(platform, platformUserId) });
+registerPersonFinder({ name: "inbox", find: (contact) => inboxRetention.personKeysFor(contact) });
 
 /** One outbound message's next step: released at the hold's end, claimed, sent (D6). */
 export const inboxSendJob = registerJob({
   ...inboxSendSpec,
   handler: async ({ payload }) => {
     await inboxSendService.deliver(payload.orgId, payload.messageId);
+  },
+});
+
+/** A DM thread named from the person's profile, once (inbox-instagram Q16); a platform that did not answer throws for a retry. */
+export const inboxNamingJob = registerJob({
+  ...inboxNamingSpec,
+  handler: async ({ jobId, payload }) => {
+    console.log(`[jobs] inbox.name-person ${jobId}: ${await inboxNaming.name(payload.orgId, payload.conversationId)}`);
   },
 });

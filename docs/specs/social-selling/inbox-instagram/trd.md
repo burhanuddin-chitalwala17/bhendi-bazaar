@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Domain:** channels (Instagram's `ConversationSource` and translator)
 - **Phase:** 11 — Listing: one entry, every channel
-- **Verified:** 2026-11-23
+- **Verified:** 2026-12-06
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md), the architecture [TRD](../trd.md) (A-D6, D7, D11), [inbox-core TRD](../inbox-core/trd.md), [INTEGRATIONS.md](../../../INTEGRATIONS.md)
 
 > Technical approach and decisions. No code — references to existing code only, to justify a decision.
@@ -26,6 +26,8 @@ a reconciliation re-reads conversations because Instagram's webhooks are known t
   health read shows the tab note (R2).
 - **D2 — Echoes (R6).** `is_echo` messages not matching one of our `platformMessageId`s are
   `OutboundEcho` → author `APP` ("From the app").
+  *(2026-12-05, decisions Q15: Instagram's echo names our send by a different id than the Send API
+  answered, so an echo is first attached to our own matching row unless Meta names another app.)*
 - **D3 — Sending (R3, R4).** DM: Send API with `HUMAN_AGENT` tag when the window is in days 2–7.
   Public reply: `/{comment}/replies`. Private reply: Send API `recipient.comment_id`; one per
   comment, recorded on the comment thread (`privateReplySentAt`, a unique guard) so the second is

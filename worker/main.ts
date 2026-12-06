@@ -22,7 +22,7 @@ import {
   JOBS_SWITCHES,
 } from "@server/shared/jobs/jobs.config";
 import { registeredSchedules, startSchedules } from "@server/shared/jobs/jobs.schedule";
-import { isLastTry, startWorkLoops } from "@server/shared/jobs/jobs.work";
+import { armPendingDue, isLastTry, startWorkLoops } from "@server/shared/jobs/jobs.work";
 // Job registrations. Each domain adds its `*.jobs.ts` here and nowhere else.
 import "@server/shared/jobs/ping.job";
 import "@server/catalog/media.jobs";
@@ -73,6 +73,7 @@ async function main() {
     const { definition, payload } = resolveJob(job.data);
     await definition.handler({ jobId: job.id, payload, lastTry: isLastTry(job) });
   });
+  const pendingDue = await armPendingDue(boss, JOBS_QUEUE);
 
   const beat = async () => {
     try {
@@ -88,7 +89,7 @@ async function main() {
   const stopSchedules = startSchedules(({ data, options }) => boss.send(JOBS_QUEUE, data, options));
 
   console.log(
-    `[worker] ${environment} ${VERSION} up; job types: ${registeredJobTypes().join(", ")}; schedules: ${
+    `[worker] ${environment} ${VERSION} up; ${pendingDue} delayed due times armed; job types: ${registeredJobTypes().join(", ")}; schedules: ${
       registeredSchedules().map((s) => `${s.definition.type} every ${s.everySeconds}s`).join(", ") || "none"
     }`,
   );

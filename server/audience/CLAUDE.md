@@ -1,6 +1,6 @@
 # CLAUDE.md — audience domain
 
-- **Verified:** 2026-12-04
+- **Verified:** 2026-12-06
 - **Covers:** `server/audience/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in
@@ -58,7 +58,7 @@ current-state projection) and `StopMarker` (what a deletion request leaves), and
 | `checkout-opt-in.service.ts` | A paid order's ticked checkout box into consent for each shop and the platform (audience D1), from the `audience.checkout-opt-in` job |
 | `audience.sinks.ts` | Registers the two sinks after the inbox's (imported by `audience.jobs.ts`) |
 | `phone-hash.ts` | The stop marker's keyed phone hash |
-| `audience.jobs.ts` | Registers the retention pass, the checkout opt-in job, the import job, the first-offer job, the sinks and the forgetter (imported by the worker) |
+| `audience.jobs.ts` | Registers the retention pass, the checkout opt-in job, the import job, the first-offer job, the sinks and the forgetter, which on WhatsApp also runs `forgetPerson` (meta-foundation Q11) (imported by the worker) |
 | `contact-list.service.ts`, `contact-list.types.ts` | Lists by filter or picked; counted and read for campaigns only through members opted in on WhatsApp now (audience R5, D4) |
 | `contact-import.ts`, `contact-import.types.ts`, `contact-import.service.ts`, `contact-import.job.ts` | Files of contacts: column guess and row reading (pure), preview, Add, and the `audience.import-contacts` job (audience R4, D3) |
 | `contact-import.repository.ts` | The one repository of `ContactImport` and `ContactImportMember` |

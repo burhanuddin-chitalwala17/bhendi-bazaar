@@ -2906,7 +2906,10 @@ model Message {
   attachmentRef     String?
   /// For a reaction or an edit: the platform id of the message it acts on; for a private reply, the comment it answers.
   refersTo          String?
+  /// The id the platform's webhooks name the message by: for our own send, its echo's once one arrived.
   platformMessageId String?
+  /// When the platform's echo of our own send was attached here (inbox-instagram Q15); an echo is attached once.
+  echoedAt          DateTime?
   /// Unique per shop and platform event, so a message delivered twice is stored once (R12).
   dedupeKey         String       @unique
   /// `MESSAGE_STATE` for what the shop sent; null for what the person sent.

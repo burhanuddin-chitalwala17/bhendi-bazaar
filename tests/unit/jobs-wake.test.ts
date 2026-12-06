@@ -4,13 +4,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Manager from "pg-boss/dist/manager.js";
 import { isLastTry, startWorkLoops, wakeOneLoopPerJob } from "@server/shared/jobs/jobs.work";
+import { DUE_GRACE_MS, DUE_HORIZON_MS, duePayload, dueTimers, parseDue } from "@server/shared/jobs/jobs.due";
 
 const PG_BOSS = resolve(__dirname, "../../node_modules/pg-boss/dist");
 const busy = () => ((globalThis as unknown as Record<symbol, Set<string>>)[Symbol.for("bhendi-bazaar.jobs-busy")] ??= new Set());
-const notifyQueue = (workers: Array<{ id: string; name: string; notify: () => void }>) =>
+const notifyQueue = (workers: Array<{ id: string; name: string; notify: () => void }>, payload = "jobs") =>
   (Manager.prototype as unknown as { notifyQueue(this: unknown, name: string): void }).notifyQueue.call(
     { workers: new Map(workers.map((w) => [w.id, w])) },
-    "jobs",
+    payload,
   );
 
 describe("pg-boss still has the shape the wake rule relies on", () => {
@@ -104,5 +105,63 @@ describe("a handler knows its last try (whatsapp-catalogue-import Q14)", () => {
     expect(isLastTry({ retryCount: 8, retryLimit: 8 })).toBe(true);
     expect(isLastTry({ retryCount: 0, retryLimit: 0 })).toBe(true);
     expect(isLastTry({})).toBe(false);
+  });
+});
+
+describe("a delayed job wakes the worker when it falls due, not at the backstop poll", () => {
+  const loops = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: "jobs", notify: vi.fn() }));
+  const woken = (workers: ReturnType<typeof loops>) => workers.filter((w) => w.notify.mock.calls.length > 0).length;
+
+  it("the notice round-trips, and a plain queue name is not one", () => {
+    expect(parseDue(duePayload("jobs", new Date(1_700_000_000_000)))).toEqual({ queue: "jobs", at: 1_700_000_000_000 });
+    expect(parseDue("jobs")).toBeNull();
+    expect(parseDue("jobs#due#soon")).toBeNull();
+    expect(parseDue("jobs@1700000000000")).toBeNull();
+  });
+
+  it("a due notice wakes one of the queue's loops at its time and none before", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    try {
+      const notifyWorker = vi.fn();
+      let n = 0;
+      await startWorkLoops({ work: async () => `due-${n++}`, notifyWorker } as never, "jobs", async () => {}, 3);
+      const workers = loops(3);
+      notifyQueue(workers, duePayload("jobs", new Date(1_000_000 + 30_000)));
+      expect(woken(workers)).toBe(0); // not pg-boss's wake-now
+      vi.advanceTimersByTime(30_000 + DUE_GRACE_MS - 1);
+      expect(notifyWorker).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(notifyWorker.mock.calls).toEqual([["due-0"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("many due in the same second arm one timer; one past the horizon arms none", () => {
+    vi.useFakeTimers({ now: 5_000_000 });
+    try {
+      const wake = vi.fn();
+      const timers = dueTimers(wake);
+      for (let i = 0; i < 40; i++) timers.arm("jobs", 5_000_000 + 30_001 + (i % 2) * 998);
+      timers.arm("jobs", 5_000_000 + DUE_HORIZON_MS + 1);
+      expect(timers.size).toBe(1);
+      vi.runAllTimers();
+      expect(wake).toHaveBeenCalledTimes(1);
+      expect(timers.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a notice for a time already past wakes at once", () => {
+    vi.useFakeTimers({ now: 9_000_000 });
+    try {
+      const wake = vi.fn();
+      dueTimers(wake).arm("jobs", 9_000_000 - 60_000);
+      vi.advanceTimersByTime(0);
+      expect(wake).toHaveBeenCalledWith("jobs");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

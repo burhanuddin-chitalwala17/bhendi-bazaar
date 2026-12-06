@@ -20,7 +20,7 @@ export const catalogueDirtySpec: JobSpec<CatalogueDirtyPayload> = {
 
 /**
  * One job per shop per window, run when its window has closed, so every change in the window is read
- * by it; 4 minutes plus the queue's 5-minute backstop poll keeps a change inside Q4's 15 (Q18).
+ * by it; 4 minutes, now woken on time (`announceDue`), keeps a change well inside Q4's 15 (Q18).
  */
 export const CATALOGUE_DIRTY_WINDOW_SECONDS = 240;
 

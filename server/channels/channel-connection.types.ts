@@ -76,6 +76,10 @@ export const CONNECTION_ERROR = {
 } as const;
 export type ConnectionError = (typeof CONNECTION_ERROR)[keyof typeof CONNECTION_ERROR];
 
+/** A platform's notice that our access ended: the stored access goes, and retention counts from it (privacy policy §4, §7). */
+export const REMOVAL_REASONS = [CONNECTION_ERROR.REMOVED_IN_APP, CONNECTION_ERROR.OFFBOARDED] as const;
+export type RemovalReason = (typeof REMOVAL_REASONS)[number];
+
 /** Every state a channel card can show (ux.md, "State matrix — Marketplace card"). */
 export const CARD_STATE = {
   ALWAYS_ON: "always_on",
