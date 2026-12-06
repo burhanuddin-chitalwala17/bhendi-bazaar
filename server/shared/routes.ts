@@ -25,6 +25,8 @@ export const ROUTES = {
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
   policies: "/policies",
+  /** Its own page, because Meta's App Review needs a privacy policy URL (social-selling privacy-policy.md). */
+  privacy: "/privacy",
   /** A person's data deletion request, by the reference Meta gave them (social-selling meta-foundation R7). */
   dataDeletion: (code: string) => `/data-deletion/${code}`,
   /** A marketing email's unsubscribe page, and where its Undo lands (notification-hub/hub-marketing D3). */
