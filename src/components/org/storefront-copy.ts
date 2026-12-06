@@ -12,7 +12,7 @@ export const STOREFRONT_EDITOR_COPY = {
     "Everything below is saved together by the button at the end. Your logo, the line about your shop and everything buyers read about you are on",
   shopDetails: "Shop details",
   look: "Your shop's look",
-  cover: "Cover image — the picture at the top of your About page",
+  cover: "About page picture — also fills the top of your shop until you add photos there",
   leaveOut: "What to leave out",
   leaveOutHint:
     "Anything you have written is yours to withhold. What buyers said, what you have sold and the goods themselves are not switched off here — those are their account of you, not your claim about yourself.",

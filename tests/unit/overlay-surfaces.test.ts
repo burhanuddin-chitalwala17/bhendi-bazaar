@@ -24,7 +24,7 @@ const MAY_USE_SHEET: Record<string, string> = {
   "src/components/org/media-library-grid.tsx":
     "Decision 3: the details of a selected item, beside a list that stays visible and whose selection moves.",
   "src/components/org/look/section-sheet.tsx":
-    "Decision 3: one section's fields beside the preview they change (storefront-themes D13): a bottom sheet on a phone, a side panel from md.",
+    "Decision 3: one section's fields beside the preview they change (storefront-themes D13): a bottom sheet on a phone, a side panel from md; off the preview, on the Shop page, the whole phone and a wide panel like the banner sheet.",
   "src/components/org/add-promotion-sheet.tsx":
     "Decision 3: a banner's words and pictures beside the preview they change: the whole phone, a wide side panel from md.",
   "src/components/cart/console/CartsTable.tsx":

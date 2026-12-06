@@ -63,7 +63,7 @@ export function SlotSideCard({
   };
 
   return (
-    <section className="space-y-3 rounded-card border border-border p-3" aria-label={title}>
+    <section className="@container space-y-3 rounded-card border border-border p-3" aria-label={title}>
       <header className="flex items-center justify-between gap-2">
         <h3 className="text-title">{title}</h3>
         <span className="text-caption text-muted-foreground">{value ? "Uploaded" : badge}</span>
@@ -88,7 +88,7 @@ export function SlotSideCard({
           )}
           {note && <p className="text-small">{note}</p>}
           {choosable && (
-            <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label={SLOT_SIDE_CARD_COPY.howToFitIt}>
+            <div className="grid gap-2 @sm:grid-cols-2" role="group" aria-label={SLOT_SIDE_CARD_COPY.howToFitIt}>
               <Button
                 type="button"
                 variant={value.fit === IMAGE_FIT.CROP ? "default" : "outline"}

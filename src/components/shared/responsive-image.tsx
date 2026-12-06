@@ -1,3 +1,6 @@
+"use client";
+
+// A client module because getImageProps calls the custom loader, which Next only allows on the client.
 import type { CSSProperties } from "react";
 import { getImageProps } from "next/image";
 
