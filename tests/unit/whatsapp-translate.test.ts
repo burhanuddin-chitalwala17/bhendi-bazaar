@@ -49,7 +49,8 @@ describe("WhatsApp inbound types (spec A1)", () => {
   it("an echo from the Business app is outbound, to the person by the same key as their messages (R2)", () => {
     const [echo] = translateEvent(whatsapp("smb_message_echoes", { message_echoes: [{ id: "e1", from: "919800000000", to: "919811111111", type: "text", text: { body: "Yes, in M" } }] }));
     const [inbound] = translateEvent(msg({ type: "text", text: { body: "M?" } }));
-    expect(echo).toMatchObject({ kind: FACT_KIND.OUTBOUND_ECHO, text: "Yes, in M" });
+    // Our own sends never echo here: this one is the Business app's.
+    expect(echo).toMatchObject({ kind: FACT_KIND.OUTBOUND_ECHO, text: "Yes, in M", fromOurApp: false });
     expect(echo.kind === FACT_KIND.OUTBOUND_ECHO && echo.personKey).toBe(inbound.kind === FACT_KIND.INBOUND_MESSAGE && inbound.personKey);
   });
 });

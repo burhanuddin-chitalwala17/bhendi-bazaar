@@ -1,6 +1,6 @@
 # CLAUDE.md — inbox domain
 
-- **Verified:** 2026-12-04
+- **Verified:** 2026-12-06
 - **Covers:** `server/inbox/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/social-selling/inbox-core/](../../docs/specs/social-selling/inbox-core/); every decision is in its `decisions.md`.
@@ -13,7 +13,9 @@ A shop's conversations on its social platforms, and every message in them: what 
 
 ## Rules
 - **Sinks are idempotent on the dedupe key** (D2, R12): `<orgId>:<platform>:<message id>` (a file beyond the first adds `#n`; comments, reactions and edits add their own word). A drain that hands a fact again writes nothing and moves no cursor.
+- **A thread with no name asks the platform once** (inbox-instagram Q16): an Instagram DM names only an id, so the intake queues `inbox.name-person` (one per thread a day) for a DM thread with neither name nor handle; the job asks `conversationSources.personProfile` and fills only empty fields. Never on the message's path.
 - **Platform time orders a thread** (hazard: late delivery). A message's `sentAt` is when it happened; only one at least as new as the newest moves the preview and the unread flag.
+- **Our own send's echo is our row, once** (inbox-instagram Q15): an echo the platform does not say another app sent is attached to the oldest of our sends in the thread that says the same and has no echo yet, claimed on `echoedAt` being empty; its id becomes the row's `platformMessageId`, so receipts and reactions naming it land there. Anything else is the shop's own reply from the platform's app (`APP`).
 - **A status only raises a row** (D2): `STATE_RANK` in `inbox.types.ts`, applied in one conditional statement scoped to the shop.
 - **Bodies and previews are sealed before they are written** (A-D12), bound to their own row (`Message` / `Conversation`). No file outside this domain names a sealed column, and no log or `admin.*` file here does: `tests/unit/sealed-columns.test.ts`.
 - **A cart's and a location's body is sealed JSON, not words** (`STRUCTURED_KINDS`, `LocationBody` in `message-rows.ts`; inbox-whatsapp Q12): the list names them by kind, never by a preview.
@@ -46,6 +48,7 @@ A shop's conversations on its social platforms, and every message in them: what 
 | `inbox-privacy.service.ts`, `inbox-privacy.types.ts` | Support shares, support's one open, the shop's open log |
 | `inbox-retention.service.ts` | Retention and a person's deletion |
 | `inbox-care.job.ts` | The sweep's and retention's job specs and their wake-ups |
+| `inbox-naming.service.ts`, `inbox-naming.job.ts` | A DM thread named from the person's profile through the source, and its once-a-day job (inbox-instagram Q16) |
 | `support-grant.repository.ts`, `seal-access.repository.ts` | The one writers of `SupportGrant` and `SealAccess` |
 | `inbox-media.ts` | How a message's file is answered: what is served inline, byte ranges; pure |
 | `message.repository.ts` | The one writer of `Message`; `outboxRepository` there holds an outbound row's conditional steps |

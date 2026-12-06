@@ -8,6 +8,7 @@ import { connectionLaneRepository, LANE } from "./connection-lane.repository";
 import { metaEventRepository, type PendingEvent } from "./meta-event.repository";
 import { META_EVENT_STATE } from "./meta-event.types";
 import { drainEventsSpec } from "./meta-drain.job";
+import { metaAppIdIfSet } from "./providers/meta/settings";
 import { translateEvent } from "./providers/meta/translate";
 import type { SocialPlatform } from "./social/types";
 
@@ -55,6 +56,7 @@ function factsOf(event: PendingEvent): SocialFact[] {
     field: event.field,
     occurredAt: event.occurredAt,
     payload,
+    ourAppId: metaAppIdIfSet(),
   });
 }
 

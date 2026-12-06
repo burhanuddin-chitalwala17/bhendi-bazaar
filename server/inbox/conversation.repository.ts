@@ -264,6 +264,29 @@ export const conversationRepository = {
   async touched(tx: Tx, ids: readonly string[]): Promise<void> {
     for (const id of new Set(ids)) await bump(tx, id);
   },
+
+  /** Whether a DM thread has neither name nor handle yet (inbox-instagram Q16). */
+  async unnamed(tx: Tx, id: string): Promise<boolean> {
+    return (await tx.conversation.count({ where: { id, kind: CONVERSATION_KIND.DM, personName: null, personHandle: null } })) === 1;
+  },
+
+  /** The shop's DM thread still to be named, and whom to ask about; null once it has a name or a handle. */
+  async awaitingName(orgId: string, id: string): Promise<{ platform: string; connectionId: string; personKey: string } | null> {
+    return await prisma.conversation.findFirst({
+      where: { id, orgId, kind: CONVERSATION_KIND.DM, personName: null, personHandle: null },
+      select: { platform: true, connectionId: true, personKey: true },
+    });
+  },
+
+  /** The person's profile on a thread, filling only what is empty. Answers whether it changed. */
+  async namedFromProfile(tx: Tx, orgId: string, id: string, profile: { name: string | null; handle: string | null }): Promise<boolean> {
+    const changed = await tx.$executeRaw`
+      UPDATE "Conversation"
+      SET "personName" = COALESCE("personName", ${profile.name}), "personHandle" = COALESCE("personHandle", ${profile.handle}),
+          "changeSeq" = nextval('"Conversation_changeSeq_seq"'), "updatedAt" = timezone('UTC', now())
+      WHERE "id" = ${id} AND "orgId" = ${orgId} AND "personName" IS NULL AND "personHandle" IS NULL`;
+    return changed === 1;
+  },
 };
 
 /** A thread the waiting sweep claimed: told about once per waiting spell (D5, decisions Q19). */

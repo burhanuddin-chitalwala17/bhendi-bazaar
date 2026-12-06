@@ -10,6 +10,7 @@ import type {
   ConversationSource,
   InboxTabNote,
   OutgoingMessage,
+  ProfileOutcome,
   ReplyButton,
   ReplyWindow,
   SendOutcome,
@@ -29,6 +30,9 @@ import { SOCIAL_ERROR, SOCIAL_PLATFORM } from "./social/types";
 const LEASE_SECONDS = 30;
 
 const sources = new Map<string, ConversationSource>();
+
+/** A profile the platform could not give now; any other refusal (no consent, unknown person) will not change. */
+const PROFILE_LATER: readonly string[] = [SOCIAL_ERROR.UNAVAILABLE, SOCIAL_ERROR.RATE_LIMITED, SOCIAL_ERROR.UNCERTAIN];
 
 export function registerConversationSource(source: ConversationSource): void {
   if (sources.has(source.platform)) throw new Error(`A conversation source for "${source.platform}" is registered twice`);
@@ -152,6 +156,29 @@ export const conversationSources = {
       }
     }
     return set;
+  },
+
+  /** Whether the platform's messages leave the person unnamed, so the inbox asks their profile (inbox-instagram Q16). */
+  namesPeople(platform: string): boolean {
+    return typeof sources.get(platform)?.personProfile === "function";
+  },
+
+  /**
+   * The person's name and handle, for the shop's own connected account (inbox-instagram Q16). Never a platform's
+   * error: one it may answer later (down, busy, unsure) is `later`; any other refusal is `none`.
+   */
+  async personProfile(orgId: string, platform: string, connectionId: string, personKey: string): Promise<ProfileOutcome> {
+    const source = sources.get(platform);
+    if (!source?.personProfile || !(await liveConnection(orgId, connectionId))) return { outcome: "none" };
+    try {
+      return { outcome: "found", ...(await source.personProfile(connectionId, personKey)) };
+    } catch (error) {
+      if (!(error instanceof MetaError)) {
+        console.error(JSON.stringify({ scope: "channels.person-profile", connectionId, error: (error as Error)?.name ?? "Error" }));
+        return { outcome: "later" };
+      }
+      return PROFILE_LATER.includes(error.code) ? { outcome: "later" } : { outcome: "none" };
+    }
   },
 
   /** "typing…" in a thread (enquiry-autoreplies D3): a courtesy, safe to lose, so it never throws and takes no lease. */

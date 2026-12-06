@@ -135,7 +135,14 @@ const messageBody = {
 };
 
 export const inboundMessage = z.object({ kind: z.literal(FACT_KIND.INBOUND_MESSAGE), ...base, ...person, ...messageBody });
-export const outboundEcho = z.object({ kind: z.literal(FACT_KIND.OUTBOUND_ECHO), ...base, ...person, ...messageBody });
+export const outboundEcho = z.object({
+  kind: z.literal(FACT_KIND.OUTBOUND_ECHO),
+  ...base,
+  ...person,
+  ...messageBody,
+  /** Whether our own app sent it, as the platform says; null when it does not say (inbox-instagram Q15). */
+  fromOurApp: z.boolean().nullable(),
+});
 
 export const messageStatus = z.object({
   kind: z.literal(FACT_KIND.MESSAGE_STATUS),

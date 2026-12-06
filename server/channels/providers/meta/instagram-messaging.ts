@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createGraphClient, type GraphClient } from "./graph-client";
 import type { IgAccess } from "./instagram-access";
+import { META_LIMITS } from "./meta-limits";
 
 /**
  * Instagram's messaging and comment calls (inbox-instagram D3, D4), on the Instagram API with
@@ -14,6 +15,8 @@ const REPLIED = z.object({ id: z.string().min(1) }).passthrough();
 /** Instagram answers `success: false` when it declined: never stored as done. */
 const OK = z.object({ success: z.literal(true) }).passthrough();
 const ANY = z.unknown();
+/** A person's profile; either field may be missing. */
+const PROFILE = z.object({ name: z.string().optional(), username: z.string().optional() }).passthrough();
 
 const PARTY = z.object({ id: z.string().min(1) }).passthrough();
 const STORY_LINK = z.object({ id: z.string().optional(), link: z.string().optional() }).passthrough();
@@ -54,9 +57,8 @@ export interface ReadConversation {
   messages: ReadMessage[];
 }
 
-/** Each conversation's newest messages, enough to cover a 15-minute gap in a busy thread. */
-const MESSAGES_PER_CONVERSATION = 20;
-const CONVERSATIONS_PER_PAGE = 25;
+const MESSAGES_PER_CONVERSATION = META_LIMITS.instagramMessagesPerConversation.value;
+const CONVERSATIONS_PER_PAGE = META_LIMITS.instagramConversationsPerPage.value;
 
 /** Who a Send API message goes to: the person's scoped id, or the comment a private reply answers. */
 export type InstagramRecipient = { id: string } | { comment_id: string };
@@ -191,6 +193,26 @@ export function instagramMessaging(graph: GraphClient = createGraphClient()) {
         },
         ANY,
       );
+    },
+
+    /**
+     * The person's display name and handle (inbox-core Q15): Instagram's user profile on Unified login, allowed
+     * once they have messaged the account. Never the profile photo, whose link expires.
+     */
+    async profile(access: IgAccess, personId: string, connectionId: string): Promise<{ name: string | null; handle: string | null }> {
+      const { data } = await graph.call(
+        {
+          host: "facebook",
+          method: "GET",
+          path: `/${encodeURIComponent(personId)}`,
+          step: "ig.person-profile",
+          token: access.token,
+          query: { fields: "name,username" },
+          context: { connectionId },
+        },
+        PROFILE,
+      );
+      return { name: data.name || null, handle: data.username || null };
     },
 
     /** Seen and typing: a courtesy, safe to lose. */
