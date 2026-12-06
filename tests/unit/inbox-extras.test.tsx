@@ -88,6 +88,7 @@ const row = (over: Partial<ConversationRowDTO> = {}): ConversationRowDTO => ({
   postRef: "p1",
   lastMessageAt: NOW,
   lastMessageKind: "TEXT",
+  lastMessageInbound: true,
   preview: "Price?",
   unread: false,
   needsYou: false,

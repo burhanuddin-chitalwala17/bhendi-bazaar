@@ -35,6 +35,8 @@ export interface ConversationRowDTO {
   postRef: string | null;
   lastMessageAt: string;
   lastMessageKind: InboxMessageKind | null;
+  /** Whether the newest message came from the person: the shop's own reply is not news to the list. */
+  lastMessageInbound: boolean;
   /** The last message's first line, opened; null when the row names it by kind or it would not open. */
   preview: string | null;
   unread: boolean;

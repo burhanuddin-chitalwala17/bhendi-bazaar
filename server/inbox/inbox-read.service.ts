@@ -59,6 +59,7 @@ async function rowDTO(orgId: string, row: ConversationRow): Promise<Conversation
     postRef: row.postRef,
     lastMessageAt: row.lastMessageAt.toISOString(),
     lastMessageKind: row.lastMessageKind as InboxMessageKind | null,
+    lastMessageInbound: row.lastInboundAt?.getTime() === row.lastMessageAt.getTime(),
     preview: await opened(orgId, "Conversation", row.id, row.lastPreviewSealed),
     unread: row.unread,
     needsYou: row.needsYou,

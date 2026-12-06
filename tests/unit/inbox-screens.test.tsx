@@ -4,7 +4,7 @@
  * sent with Try again (A5), and Send held 7 s with Undo putting the text back (A8).
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }), usePathname: () => "/org/o1/inbox" }));
@@ -17,6 +17,7 @@ import { TemplatePicker } from "@/components/inbox/template-picker";
 import { useTemplatePicker } from "@/components/inbox/useTemplatePicker";
 import { replyNote } from "@/components/inbox/reply-box";
 import { ThreadView } from "@/components/inbox/thread-view";
+import { useConversationList } from "@/components/inbox/useConversationList";
 import { pickFilter, pickTab } from "@/components/inbox/inbox-view";
 import { OrgTabBar } from "@/components/layout/org-tab-bar";
 import type { ConversationRowDTO, MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
@@ -32,6 +33,7 @@ const row = (over: Partial<ConversationRowDTO> = {}): ConversationRowDTO => ({
   postRef: null,
   lastMessageAt: NOW,
   lastMessageKind: "TEXT",
+  lastMessageInbound: true,
   preview: "Is the blue kurta in M?",
   unread: false,
   needsYou: false,
@@ -223,5 +225,23 @@ describe("the reply box (A3, A8)", () => {
     });
     expect(send).not.toHaveBeenCalled();
     expect(screen.getByText("Up to 1,000 characters.")).toBeTruthy();
+  });
+});
+
+describe("the list's new count", () => {
+  const list = () => renderHook(() => useConversationList("o1", "instagram", undefined, { rows: [row({ lastMessageAt: "2026-12-06T10:00:00.000Z" })], next: null }));
+
+  it("a shown row the shop just replied on updates in place and is not counted as new", () => {
+    const { result } = list();
+    act(() => result.current.applyChanges([row({ lastMessageAt: "2026-12-07T00:28:00.000Z", lastMessageKind: "IMAGE", lastMessageInbound: false, preview: null })]));
+    expect(result.current.pendingCount).toBe(0);
+    expect(result.current.rows[0]).toMatchObject({ lastMessageKind: "IMAGE", lastMessageAt: "2026-12-07T00:28:00.000Z" });
+  });
+
+  it("a shown row with a newer message from the person still waits for Show", () => {
+    const { result } = list();
+    act(() => result.current.applyChanges([row({ lastMessageAt: "2026-12-07T00:28:00.000Z", preview: "hi" })]));
+    expect(result.current.pendingCount).toBe(1);
+    expect(result.current.rows[0].preview).toBe("Is the blue kurta in M?");
   });
 });

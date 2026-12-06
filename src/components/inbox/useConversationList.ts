@@ -62,8 +62,9 @@ export function useConversationList(
         if (!row) {
           if (fits(change, platform, filter)) fresh.add(change.id);
         }
-        // A newer message moves the row: that waits for Show, but its flags change now.
-        else if (change.lastMessageAt !== row.lastMessageAt) {
+        // A newer message from the person moves the row: that waits for Show, but its flags change now.
+        // The shop's own reply is not news, so it updates where it stands.
+        else if (change.lastMessageAt !== row.lastMessageAt && change.lastMessageInbound) {
           fresh.add(row.id);
           updates.set(row.id, { ...change, lastMessageAt: row.lastMessageAt, preview: row.preview, lastMessageKind: row.lastMessageKind });
         } else updates.set(row.id, change);
