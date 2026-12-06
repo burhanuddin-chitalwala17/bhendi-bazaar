@@ -1,4 +1,4 @@
-import { CONNECTION_STATE } from "./channel-connection.types";
+import { CONNECTION_STATE, REMOVAL_REASONS } from "./channel-connection.types";
 import { SOCIAL_PLATFORM, type SocialPlatform } from "./social/types";
 import { socialOwnersRepository } from "./social-owners.repository";
 
@@ -60,11 +60,15 @@ export const socialOwners = {
     return rows.map((row) => ({ platform: row.channel as SocialPlatform, connected: row.state === CONNECTION_STATE.CONNECTED, handle: row.externalUsername }));
   },
 
-  /** Connections disconnected, or on their present account, since at least `before`. */
+  /** Connections disconnected or removed, or on their present account, since at least `before`. */
   async settledBefore(before: Date): Promise<SettledConnection[]> {
     const rows = await socialOwnersRepository.settledBefore(before);
+    const removal = new Set<string>(REMOVAL_REASONS);
     return rows.map((row) => {
-      const disconnected = row.state === CONNECTION_STATE.DISCONNECTED;
+      // Removed in the platform's app, long enough ago, counts as a disconnect: every thread goes, not only another account's.
+      const removed =
+        row.state === CONNECTION_STATE.NEEDS_RECONNECT && removal.has(row.lastErrorCode ?? "") && row.lastErrorAt !== null && row.lastErrorAt <= before;
+      const disconnected = row.state === CONNECTION_STATE.DISCONNECTED || removed;
       return { connectionId: row.id, disconnected, liveAccountId: disconnected ? null : accountOf(row) };
     });
   },

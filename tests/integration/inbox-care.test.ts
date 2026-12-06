@@ -312,6 +312,39 @@ describe.skipIf(!isDisposableDb)("inbox care (local db)", () => {
       expect(await prisma.conversation.count({ where: { id: { in: [present.id, unknown.id] } } })).toBe(2);
     });
 
+    it("R13: 90 days after the shop removed our app in the platform, the account's chats are deleted, as after a disconnect", async () => {
+      const { inboxRetention } = await import("@server/inbox/inbox-retention.service");
+      const { prisma } = await import("@server/shared/prisma");
+      const now = new Date();
+      const { wa: conn } = await newShop("r");
+      const chat = await writes(conn, new Date(now.getTime() - HOUR));
+      // Connected long ago, removed recently: kept, and not mistaken for a live account's thread past its time.
+      await prisma.channelConnection.update({
+        where: { id: conn },
+        data: { state: "NEEDS_RECONNECT", lastErrorCode: "removed_in_app", lastErrorAt: new Date(now.getTime() - 89 * DAY), connectedAt: new Date(now.getTime() - 200 * DAY) },
+      });
+      await inboxRetention.run(now);
+      expect(await prisma.conversation.count({ where: { id: chat.id } })).toBe(1);
+
+      await prisma.channelConnection.update({ where: { id: conn }, data: { lastErrorAt: new Date(now.getTime() - 91 * DAY) } });
+      await inboxRetention.run(now);
+      expect(await prisma.conversation.count({ where: { id: chat.id } })).toBe(0);
+    });
+
+    it("R13: a connection needing the shop for any other reason keeps its present account's chats", async () => {
+      const { inboxRetention } = await import("@server/inbox/inbox-retention.service");
+      const { prisma } = await import("@server/shared/prisma");
+      const now = new Date();
+      const { wa: conn } = await newShop("x");
+      const chat = await writes(conn, new Date(now.getTime() - HOUR));
+      await prisma.channelConnection.update({
+        where: { id: conn },
+        data: { state: "NEEDS_RECONNECT", lastErrorCode: "rejected", lastErrorAt: new Date(now.getTime() - 120 * DAY), connectedAt: new Date(now.getTime() - 200 * DAY) },
+      });
+      await inboxRetention.run(now);
+      expect(await prisma.conversation.count({ where: { id: chat.id } })).toBe(1);
+    });
+
     it("R13: a person's deletion request removes their chats in every shop at once", async () => {
       const { allForgetters } = await import("@server/shared/social-events/forget");
       const { prisma } = await import("@server/shared/prisma");

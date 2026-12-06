@@ -383,6 +383,21 @@ export const conversationCare = {
     return rows.map((row) => row.id);
   },
 
+  /** The ids a person had in every shop, by the username or number they gave us (privacy policy §8). */
+  async personKeysByContact(platform: string, contact: { handle?: string; phone?: string }): Promise<string[]> {
+    const rows = await prisma.conversation.findMany({
+      where: {
+        platform,
+        ...(contact.handle ? { personHandle: { equals: contact.handle, mode: "insensitive" } } : {}),
+        ...(contact.phone ? { personPhone: contact.phone } : {}),
+      },
+      select: { personKey: true },
+      distinct: ["personKey"],
+      take: 100,
+    });
+    return rows.map((row) => row.personKey);
+  },
+
   /** A person's threads in every shop (meta-foundation D7): what they started, by their platform id. */
   async ofPerson(platform: string, personKey: string, take: number): Promise<string[]> {
     const rows = await prisma.conversation.findMany({ where: { platform, personKey }, select: { id: true }, take });

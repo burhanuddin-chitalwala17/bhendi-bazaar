@@ -38,7 +38,7 @@ A shop's conversations on its social platforms, and every message in them: what 
 | `inbox.types.ts` | The closed sets: kinds, directions, authors, states and their rank |
 | `message-rows.ts` | What a message fact becomes in a thread, named lines included; pure |
 | `inbox-intake.service.ts` | Facts into conversations and messages, one transaction per fact |
-| `inbox.sinks.ts`, `inbox.jobs.ts` | The sinks, the jobs and the forgetter, registered when the worker imports `inbox.jobs.ts` |
+| `inbox.sinks.ts`, `inbox.jobs.ts` | The sinks, the jobs, the forgetter and the person finder, registered when the worker imports `inbox.jobs.ts` |
 | `inbox-read.service.ts`, `inbox-view.types.ts` | What members read: list, search, thread with its reply box's state, read state, counts, the change feed (unit 2), the tabs and a message's file (unit 5); a member's library picture answers as its stored copy's address (Q28) |
 | `inbox-details.service.ts` | The thread's details panel: the chat's products through catalog, the buyer's recent orders through checkout, by number and by the orders its checkout links became through cart (Q28, Q31), their offers state through audience (Q30) |
 | `inbox-post.service.ts` | The post a comment thread opens with, through social's `postService.onPlatform` (Q29) |
@@ -46,7 +46,7 @@ A shop's conversations on its social platforms, and every message in them: what 
 | `inbox-waiting.service.ts` | Needs you, the waiting sweep and its still-open check |
 | `inbox-context.service.ts` | What a DM is about (`productContext`, product-answers D1), set by automations, read back with `forAutomaticReply` |
 | `inbox-privacy.service.ts`, `inbox-privacy.types.ts` | Support shares, support's one open, the shop's open log |
-| `inbox-retention.service.ts` | Retention and a person's deletion |
+| `inbox-retention.service.ts` | Retention (a removal in the platform's app counts as a disconnect, meta-foundation Q10) and a person's deletion, found by username or number |
 | `inbox-care.job.ts` | The sweep's and retention's job specs and their wake-ups |
 | `inbox-naming.service.ts`, `inbox-naming.job.ts` | A DM thread named from the person's profile through the source, and its once-a-day job (inbox-instagram Q16) |
 | `support-grant.repository.ts`, `seal-access.repository.ts` | The one writers of `SupportGrant` and `SealAccess` |
