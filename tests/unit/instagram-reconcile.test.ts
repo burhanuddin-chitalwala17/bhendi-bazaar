@@ -44,6 +44,30 @@ describe("a message the re-read found (inbox-instagram D5)", () => {
     expect(webhook?.[0].field).toBe(recovered.field);
   });
 
+  // Real shapes: the same message is `ig_dm_item:1:IGMessageID:…` by webhook, `new_ig_dm_item:1:…` by re-read.
+  const WEBHOOK_MID =
+    "aWdfZAG1faXRlbToxOklHTWVzc2FnZAUlEOjE3ODQxNDAwMDAwMDAwMDAxOjM0MDI4MjM2Njg0MTcxMDMwMDk0OTEyODEyNDU2MDEyNTMyMTozMTQxODEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MAZDZD";
+  const REREAD_ID =
+    "bmV3X2lnX2RtX2l0ZAW06MTpJR01lc3NhZA2VJRDoxNzg0MTQwMDAwMDAwMDAwMTozNDAyODIzNjY4NDE3MTAzMDA5NDkxMjgxMjQ1NjAxMjUzMjE6MzE0MTgxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAZD";
+
+  it("names a message by the webhook's id when the re-read answers Instagram's other id for it, so it is stored once", () => {
+    const [recovered] = recoveredEvents(ACCOUNT, [conversation([read(REREAD_ID)])], EPOCH);
+    const webhook = splitWebhook(
+      "instagram",
+      { object: "instagram", entry: [{ id: ACCOUNT, messaging: [{ sender: { id: BUYER }, recipient: { id: ACCOUNT }, timestamp: 1, message: { mid: WEBHOOK_MID, text: "price?" } }] }] },
+      new Date(),
+    );
+    expect(recovered.dedupeKey).toBe(webhook?.[0].dedupeKey);
+    const [fact] = factsOf(recovered);
+    expect(fact).toMatchObject({ messageId: WEBHOOK_MID });
+  });
+
+  it("keeps an id it cannot read as Instagram's as it came", () => {
+    for (const id of ["m1", "bmV3X2lnX2RtX2l0!!", WEBHOOK_MID]) {
+      expect(recoveredEvents(ACCOUNT, [conversation([read(id)])], EPOCH)[0].payload.message).toMatchObject({ mid: id });
+    }
+  });
+
   it("becomes the same facts a webhook would: a DM in, the shop's own as an echo, a story reply with its story, a mention (spec A6)", () => {
     const events = recoveredEvents(ACCOUNT, [
       conversation([

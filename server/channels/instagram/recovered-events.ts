@@ -28,8 +28,31 @@ function attachmentOf(entry: Record<string, unknown>): { type: string; payload: 
   return { type: "unsupported", payload: {} };
 }
 
+/** Instagram's ids are base64 with `Z` written `ZA` and `=` written `ZD`. Null: not one we can read back exactly. */
+const unescapeId = (id: string): string | null => {
+  if (!/^[A-Za-z0-9]+$/.test(id)) return null;
+  const text = Buffer.from(id.replace(/Z([AD])/g, (_, c: string) => (c === "A" ? "Z" : "=")), "base64").toString("latin1");
+  return escapeId(text) === id ? text : null;
+};
+const escapeId = (text: string): string | null => {
+  const base64 = Buffer.from(text, "latin1").toString("base64");
+  return /[+/]/.test(base64) ? null : base64.replace(/Z/g, "ZA").replace(/=/g, "ZD");
+};
+
+const REREAD_PREFIX = "new_ig_dm_item:";
+
+/**
+ * The Conversations API names a message `new_ig_dm_item:…` where its webhook said `ig_dm_item:…`: one message, two ids.
+ * Answered in the webhook's form, so both paths dedupe on one key and match the same row.
+ */
+export function webhookMid(id: string): string {
+  const text = unescapeId(id);
+  if (!text?.startsWith(REREAD_PREFIX)) return id;
+  return escapeId(text.slice("new_".length)) ?? id;
+}
+
 function messageOf(read: ReadMessage, echo: boolean): Record<string, unknown> {
-  const message: Record<string, unknown> = { mid: read.id };
+  const message: Record<string, unknown> = { mid: webhookMid(read.id) };
   if (echo) message.is_echo = true;
   if (read.message) message.text = read.message;
   if (read.is_unsupported) message.is_unsupported = true;
@@ -60,7 +83,7 @@ export function recoveredEvents(accountId: string, conversations: readonly ReadC
       events.push({
         field: "messaging.message",
         occurredAt,
-        dedupeKey: instagramMessageKey(accountId, read.id),
+        dedupeKey: instagramMessageKey(accountId, webhookMid(read.id)),
         payload: {
           sender: { id: read.from.id },
           recipient: { id: recipient },
