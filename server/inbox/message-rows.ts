@@ -34,7 +34,7 @@ const NAMED: Partial<Record<MessageKind, string>> = {
   [MESSAGE_KIND.STORY_MENTION]: NAMED_LINE.STORY_MENTION,
 };
 
-const FILE_KINDS: ReadonlySet<InboxMessageKind> = new Set([
+export const FILE_KINDS: ReadonlySet<InboxMessageKind> = new Set([
   INBOX_MESSAGE_KIND.IMAGE,
   INBOX_MESSAGE_KIND.VIDEO,
   INBOX_MESSAGE_KIND.AUDIO,

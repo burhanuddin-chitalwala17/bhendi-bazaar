@@ -25,6 +25,8 @@ function optional<T>(name: string, schema: z.ZodType<T>): T | undefined {
 
 /** The Meta app: WhatsApp, catalogues, and Instagram under Unified login (connect-instagram D6). */
 export const metaAppId = () => required("META_APP_ID", APP_ID);
+/** For reading what Meta sent, where a missing setting must not stop the read. */
+export const metaAppIdIfSet = (): string | null => APP_ID.safeParse(env("META_APP_ID")).data ?? null;
 export const metaAppSecret = () => required("META_APP_SECRET", SECRET);
 export const webhookVerifyToken = () => required("META_WEBHOOK_VERIFY_TOKEN", SECRET);
 /** Facebook Login for Business configurations: WhatsApp's Embedded Signup, and Instagram's. */

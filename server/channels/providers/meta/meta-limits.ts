@@ -136,6 +136,22 @@ export const META_LIMITS = {
     source: "developers.facebook.com Instagram Platform › Messaging API › Ice Breakers",
     checked: "2026-12-01",
   },
+  /**
+   * Conversations per page of the re-read, and messages expanded in each. Meta publishes no figure: its answer
+   * time grows with both, and 25 × 20 outran the Graph client's ten seconds on every run (inbox-instagram Q17).
+   */
+  instagramConversationsPerPage: {
+    value: 3,
+    unit: "conversations / page",
+    source: "Measured on the dev account: 25 × 20 timed out at 10 s; 5 × 10 took 5.0–6.4 s, 5 × 5 5.7 s, 3 × 10 3.8 s, so 3 × 10 keeps the most margin under the client's 10 s",
+    checked: "2026-12-06",
+  },
+  instagramMessagesPerConversation: {
+    value: 10,
+    unit: "messages / conversation",
+    source: "Measured on the dev account: 25 × 20 timed out at 10 s; 5 × 10 took 5.0–6.4 s, 5 × 5 5.7 s, 3 × 10 3.8 s, so 3 × 10 keeps the most margin under the client's 10 s",
+    checked: "2026-12-06",
+  },
 } as const satisfies Record<string, MetaLimit>;
 
 /**

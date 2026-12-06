@@ -184,16 +184,18 @@ describe.skipIf(!isDisposableDb)("Instagram's conversations re-read (local db)",
   it("a sweep cut short by its page limit goes on at once from Instagram's cursor; the next sweep starts from when this one did (spec R7)", async () => {
     await clearJobs();
     calls.length = 0;
-    pages = Array.from({ length: 11 }, (_, i) => [{ id: `conv-${i}`, updatedAt: at(1 + i), messages: [] }]);
+    const { RECONCILE_MAX_PAGES: limit } = await import("@server/channels/instagram-reconcile.service");
+    // A second apart, all inside the cursor, so only the page limit stops the run.
+    pages = Array.from({ length: limit + 1 }, (_, i) => [{ id: `conv-${i}`, updatedAt: new Date(now.getTime() - i * 1000), messages: [] }]);
     const started = at(0);
     expect(await reconcile(at(30))).toMatchObject({ outcome: "read", truncated: true, next: true });
-    expect(calls).toEqual([null, "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
-    expect(await reconcileJobs()).toEqual([{ since: at(30).toISOString(), after: "10", sweep: started.toISOString() }]);
+    expect(calls).toEqual([null, ...Array.from({ length: limit - 1 }, (_, i) => String(i + 1))]);
+    expect(await reconcileJobs()).toEqual([{ since: at(30).toISOString(), after: String(limit), sweep: started.toISOString() }]);
 
     await clearJobs();
     calls.length = 0;
-    expect(await reconcile(at(30), { after: "10", sweepStartedAt: started })).toMatchObject({ outcome: "read", truncated: false, next: true });
-    expect(calls).toEqual(["10"]);
+    expect(await reconcile(at(30), { after: String(limit), sweepStartedAt: started })).toMatchObject({ outcome: "read", truncated: false, next: true });
+    expect(calls).toEqual([String(limit)]);
     expect(await reconcileJobs()).toEqual([{ since: new Date(started.getTime() - 5 * MIN).toISOString(), after: null, sweep: null }]);
     pages = [];
   });
