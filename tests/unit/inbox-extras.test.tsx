@@ -10,7 +10,7 @@ vi.mock("@/components/product/media-library-picker", () => ({
   MediaLibraryPicker: ({ open, onPick }: { open: boolean; onPick: (asset: { id: string; ref: string; kind: string }) => void }) =>
     open ? <button type="button" onClick={() => onPick({ id: "a1", ref: "https://media.example.invalid/p.jpg", kind: "IMAGE" })}>pick a1</button> : null,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/org/o1/inbox" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/org/o1/inbox", useParams: () => ({ conversationId: "c1" }) }));
 
 import { MessageBubble } from "@/components/inbox/message-bubble";
 import { ThreadView } from "@/components/inbox/thread-view";
@@ -18,6 +18,7 @@ import { replyApiClient } from "@/components/inbox/replyApiClient";
 import { DetailsSheet } from "@/components/inbox/details-sheet";
 import { InboxList } from "@/components/inbox/inbox-list";
 import { ListPane } from "@/components/inbox/list-pane";
+import { ThreadPaneMark, ThreadPaneProvider } from "@/components/inbox/thread-pane";
 import { inboxApiClient } from "@/components/inbox/inboxApiClient";
 import type { ConversationRowDTO, MessageDTO, ThreadDTO } from "@server/inbox/inbox-view.types";
 
@@ -319,11 +320,19 @@ describe("side by side from lg: and xl: (inbox-core ux Screens, 'Phone / tablet 
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: desktop && query === "(min-width: 1024px)", addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   afterEach(() => vi.unstubAllGlobals());
 
+  // The list lives in the threads' layout; the open thread's page names its tab (Q28).
+  const pane = () => (
+    <ThreadPaneProvider>
+      <ListPane orgId="o1" />
+      <ThreadPaneMark platform="instagram" />
+    </ThreadPaneProvider>
+  );
+
   it("on a desktop the thread page shows the tab's list beside it, the open chat marked", async () => {
     widths(true);
     const list = vi.spyOn(inboxApiClient, "list").mockResolvedValue({ rows: [row({ id: "c1" }), row({ id: "c2", personName: "Bilal" })], next: null, after: "1", notes: [] });
     vi.spyOn(inboxApiClient, "changes").mockResolvedValue(null);
-    render(<ListPane orgId="o1" platform="instagram" current="c1" />);
+    render(pane());
     expect(list).toHaveBeenCalledWith("o1", { platform: "instagram" });
     const open = await screen.findByRole("link", { current: "page" });
     expect(open.getAttribute("href")).toBe("/org/o1/inbox/c1");
@@ -333,7 +342,7 @@ describe("side by side from lg: and xl: (inbox-core ux Screens, 'Phone / tablet 
   it("on a phone it asks for nothing and draws nothing: the list is its own page", () => {
     widths(false);
     const list = vi.spyOn(inboxApiClient, "list");
-    const { container } = render(<ListPane orgId="o1" platform="instagram" current="c1" />);
+    const { container } = render(pane());
     expect(list).not.toHaveBeenCalled();
     expect(container.innerHTML).toBe("");
   });

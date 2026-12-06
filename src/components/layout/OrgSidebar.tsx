@@ -16,6 +16,7 @@ import {
 } from "@/components/layout/portal-nav";
 import { ContactSheet } from "@/components/support/contact-sheet";
 import { OrgSwitcher, type SwitcherOrg } from "@/components/org/org-switcher";
+import { useInboxCounts } from "@/components/inbox/useInboxCounts";
 
 /**
  * The shop portal's navigation: the phone tab bar, and the grouped list that is More on a
@@ -26,15 +27,21 @@ export function OrgSidebar({
   orgs,
   signedIn,
   counts,
+  countsReadAt = 0,
   features,
 }: {
   orgId: string;
   orgs: SwitcherOrg[];
   signedIn: boolean;
   counts?: TabCounts;
+  /** When the server read `counts`, ms: the inbox's later reads replace its badge. */
+  countsReadAt?: number;
   features?: TabFeatures;
 }) {
   const pathname = usePathname();
+  // The inbox's badge follows the feed once it has read the counts; until then, the server's number.
+  const live = useInboxCounts(orgId, countsReadAt);
+  const shown: TabCounts | undefined = live ? { ...counts, inbox: live.menu } : counts;
   const [moreOpen, setMoreOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const activeKey = activePortalEntry(orgId, pathname)?.key;
@@ -45,7 +52,7 @@ export function OrgSidebar({
     icon: entry.icon,
     href: portalHref(entry, orgId) ?? undefined,
     active: entry.key === activeKey,
-    count: counts?.[entry.key],
+    count: shown?.[entry.key],
     onSelect:
       "action" in entry.target && entry.target.action === PORTAL_ACTION.CONTACT
         ? () => setHelpOpen(true)
@@ -70,7 +77,7 @@ export function OrgSidebar({
         open={moreOpen}
         onOpenChange={setMoreOpen}
       />
-      <OrgTabBar orgId={orgId} moreOpen={moreOpen} onMore={() => setMoreOpen(true)} counts={counts} features={features} />
+      <OrgTabBar orgId={orgId} moreOpen={moreOpen} onMore={() => setMoreOpen(true)} counts={shown} features={features} />
       <ContactSheet open={helpOpen} onOpenChange={setHelpOpen} signedIn={signedIn} />
     </>
   );

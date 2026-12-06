@@ -47,7 +47,7 @@
 | Screen | Route / place | New or changed | Serves |
 |---|---|---|---|
 | Inbox list | `/org/[orgId]/inbox?tab=<platform>&filter=needs-you\|unread\|auto` | New | R1, R2, R4, R4a, R11 |
-| Thread | `/org/[orgId]/inbox/[conversationId]`: full page on a phone; right pane from `lg:` | New | R2, R3, R5–R9 |
+| Thread | `/org/[orgId]/inbox/[conversationId]` (in the `(thread)` layout, which keeps the list, Q32): full page on a phone; right pane from `lg:` | New | R2, R3, R5–R9 |
 | Details panel | Thread's ⓘ: person, platform, products tied, recent orders; a sheet on a phone, third pane from `xl:` | New | R2 |
 | Inbox settings | `/org/[orgId]/inbox/settings`, tabs Auto-replies (enquiry-autoreplies) · Privacy ("Who has opened your chats") | New | R11, R14 |
 | Privacy sheet | `HandoffSheet` from the 🔒 line | New | R14 |

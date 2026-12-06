@@ -36,12 +36,14 @@ async function toPackCount(orgId: string): Promise<number> {
 }
 
 /** The Inbox item's count (inbox-core R4, Q24): chats needing the shop. None without Social selling, or on a failed read. */
-async function inboxCount(orgId: string, socialSelling: boolean): Promise<number> {
-  if (!socialSelling) return 0;
+async function inboxCount(orgId: string, socialSelling: boolean): Promise<{ menu: number; readAt: number }> {
+  // When it was read: the inbox's own later reads replace it in the menu, older ones never do (Q32).
+  const readAt = Date.now();
+  if (!socialSelling) return { menu: 0, readAt };
   try {
-    return (await inboxRead.counts(orgId)).menu;
+    return { menu: (await inboxRead.counts(orgId)).menu, readAt };
   } catch {
-    return 0;
+    return { menu: 0, readAt };
   }
 }
 
@@ -93,7 +95,7 @@ export default async function OrgLayout({
 
   return (
     <div className="flex min-h-screen">
-      <OrgSidebar orgId={orgId} orgs={orgs} signedIn={Boolean(session.user.email)} counts={{ orders: packCount, inbox: chatCount }} features={{ socialSelling: features.socialSelling }} />
+      <OrgSidebar orgId={orgId} orgs={orgs} signedIn={Boolean(session.user.email)} counts={{ orders: packCount, inbox: chatCount.menu }} countsReadAt={chatCount.readAt} features={{ socialSelling: features.socialSelling }} />
       <div className="flex min-w-0 flex-1 flex-col">
         <PortalHeader
           name={session.user.name}

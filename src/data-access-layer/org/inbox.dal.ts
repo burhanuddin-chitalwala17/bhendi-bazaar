@@ -23,9 +23,10 @@ export type InboxThreadView = ThreadDTO & { after: string; messagesAfter: string
 
 /** What the inbox's pages read (inbox-core unit 5). A failed list costs the list, not the page. */
 export const inboxDAL = {
-  async overview(orgId: string): Promise<{ tabs: InboxTabDTO[]; counts: InboxCountsDTO }> {
+  async overview(orgId: string): Promise<{ tabs: InboxTabDTO[]; counts: InboxCountsDTO; readAt: number }> {
+    const readAt = Date.now();
     const [tabs, counts] = await Promise.all([inboxRead.tabs(orgId), inboxRead.counts(orgId)]);
-    return { tabs, counts };
+    return { tabs, counts, readAt };
   },
 
   /** The tab's first page and the cursor to poll from; null when the read failed. */
