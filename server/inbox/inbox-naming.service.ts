@@ -1,6 +1,7 @@
 import { conversationSources } from "@server/channels/conversation-source.service";
 import { prisma } from "@server/shared/prisma";
 import { conversationRepository } from "./conversation.repository";
+import { nameLater } from "./inbox-naming.job";
 
 /** The platform could not give the profile now; the queue asks again. */
 export class ProfileLaterError extends Error {
@@ -26,5 +27,15 @@ export const inboxNaming = {
       return conversationRepository.namedFromProfile(tx, orgId, conversationId, { name: answer.name, handle: answer.handle });
     });
     return named ? "named" : "already";
+  },
+
+  /**
+   * Threads from before naming existed, or whose person never wrote again: each queued once, so the worker names
+   * them at its own pace with the job's retries. The one-a-day slot keeps a second run from asking twice.
+   */
+  async queueUnnamed(platforms: readonly string[], max = 1000): Promise<number> {
+    const threads = await conversationRepository.unnamedThreads(platforms.filter((p) => conversationSources.namesPeople(p)), max);
+    for (const thread of threads) await prisma.$transaction((tx) => nameLater(tx, { orgId: thread.orgId, conversationId: thread.id }));
+    return threads.length;
   },
 };
