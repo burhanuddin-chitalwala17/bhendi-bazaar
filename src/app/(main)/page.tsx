@@ -73,7 +73,11 @@ async function AllProducts() {
   if (products.length === 0) return null;
   return (
     <section className="space-y-4">
-      <SectionHeader title={HOME_PAGE_COPY.allTitle} description={HOME_PAGE_COPY.allDescription} />
+      <SectionHeader
+        title={HOME_PAGE_COPY.allTitle}
+        description={HOME_PAGE_COPY.allDescription}
+        action={{ label: HOME_PAGE_COPY.allAction, href: ROUTES.shopAll }}
+      />
       <PaginatedProductGrid initial={products} initiallyDone={done} query={{}} total={total} emptyLabel={HOME_PAGE_COPY.allShownLabel} />
     </section>
   );
