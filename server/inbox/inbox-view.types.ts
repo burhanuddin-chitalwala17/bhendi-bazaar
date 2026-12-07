@@ -35,8 +35,8 @@ export interface ConversationRowDTO {
   postRef: string | null;
   lastMessageAt: string;
   lastMessageKind: InboxMessageKind | null;
-  /** Whether the newest message came from the person: the shop's own reply is not news to the list. */
-  lastMessageInbound: boolean;
+  /** The person's newest message: the list counts a row as new when this moves, never for the shop's own reply. */
+  lastInboundAt: string | null;
   /** The last message's first line, opened; null when the row names it by kind or it would not open. */
   preview: string | null;
   unread: boolean;
@@ -123,7 +123,6 @@ export interface InboxTabDTO {
 export interface ThreadDTO {
   conversation: ConversationRowDTO & {
     reply: ReplyBoxDTO;
-    lastInboundAt: string | null;
     /** What the thread's ⋯ may offer, as the platform declares (inbox-core R7). */
     actions: ConversationAction[];
     /** Null for a DM. */

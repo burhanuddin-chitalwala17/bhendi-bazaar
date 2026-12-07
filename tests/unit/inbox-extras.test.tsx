@@ -88,7 +88,7 @@ const row = (over: Partial<ConversationRowDTO> = {}): ConversationRowDTO => ({
   postRef: "p1",
   lastMessageAt: NOW,
   lastMessageKind: "TEXT",
-  lastMessageInbound: true,
+  lastInboundAt: NOW,
   preview: "Price?",
   unread: false,
   needsYou: false,
@@ -101,7 +101,6 @@ const commentThread = (over: Partial<ThreadDTO["conversation"]> = {}, messages: 
   conversation: {
     ...row(),
     reply: { state: "open" as const, closesAt: null, freeEndedAt: null },
-    lastInboundAt: NOW,
     actions: ["hide_comment", "unhide_comment", "private_reply"] as ThreadDTO["conversation"]["actions"],
     privateReply: { sentAt: null, conversationId: null, closesAt: new Date(Date.now() + 86_400_000).toISOString() },
     ...over,

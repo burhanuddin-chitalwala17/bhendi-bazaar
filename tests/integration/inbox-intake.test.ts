@@ -168,6 +168,10 @@ describe.skipIf(!isDisposableDb)("inbox intake (local db)", () => {
     const c = await conversationOf(wa, personKey);
     expect(c.unread).toBe(false);
     expect(c.messages.at(-1)).toMatchObject({ direction: "OUT", author: "APP", state: "SENT" });
+    // The list's "N new" keys on the person's newest message, so the shop's reply must not move it.
+    const { inboxRead } = await import("@server/inbox/inbox-read.service");
+    const listed = (await inboxRead.list(orgId, { platform: "whatsapp" })).rows.find((r) => r.id === c.id);
+    expect(listed).toMatchObject({ lastMessageAt: at(2).toISOString(), lastInboundAt: at(1).toISOString() });
   });
 
   it("Instagram's echo of a message we sent through the API is not stored a second time", async () => {

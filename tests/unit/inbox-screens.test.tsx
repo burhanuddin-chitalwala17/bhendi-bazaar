@@ -33,7 +33,7 @@ const row = (over: Partial<ConversationRowDTO> = {}): ConversationRowDTO => ({
   postRef: null,
   lastMessageAt: NOW,
   lastMessageKind: "TEXT",
-  lastMessageInbound: true,
+  lastInboundAt: NOW,
   preview: "Is the blue kurta in M?",
   unread: false,
   needsYou: false,
@@ -68,7 +68,7 @@ const bubble = (m: MessageDTO, platform: "instagram" | "whatsapp" = "instagram",
     </ul>,
   );
 const threadOf = (over: Partial<ThreadDTO["conversation"]> = {}, messages: MessageDTO[] = [message()]) => ({
-  conversation: { ...row(), reply: { state: "open" as const, closesAt: null, freeEndedAt: null }, lastInboundAt: NOW, actions: [], privateReply: null, ...over },
+  conversation: { ...row(), reply: { state: "open" as const, closesAt: null, freeEndedAt: null }, actions: [], privateReply: null, ...over },
   messages,
   older: null,
   after: "1",
@@ -229,19 +229,27 @@ describe("the reply box (A3, A8)", () => {
 });
 
 describe("the list's new count", () => {
-  const list = () => renderHook(() => useConversationList("o1", "instagram", undefined, { rows: [row({ lastMessageAt: "2026-12-06T10:00:00.000Z" })], next: null }));
+  const BEFORE = "2026-12-06T10:00:00.000Z";
+  const LATER = "2026-12-07T00:28:00.000Z";
+  const list = () => renderHook(() => useConversationList("o1", "instagram", undefined, { rows: [row({ lastMessageAt: BEFORE, lastInboundAt: BEFORE })], next: null }));
 
   it("a shown row the shop just replied on updates in place and is not counted as new", () => {
     const { result } = list();
-    act(() => result.current.applyChanges([row({ lastMessageAt: "2026-12-07T00:28:00.000Z", lastMessageKind: "IMAGE", lastMessageInbound: false, preview: null })]));
+    act(() => result.current.applyChanges([row({ lastMessageAt: LATER, lastInboundAt: BEFORE, lastMessageKind: "IMAGE", preview: null })]));
     expect(result.current.pendingCount).toBe(0);
-    expect(result.current.rows[0]).toMatchObject({ lastMessageKind: "IMAGE", lastMessageAt: "2026-12-07T00:28:00.000Z" });
+    expect(result.current.rows[0]).toMatchObject({ lastMessageKind: "IMAGE", lastMessageAt: LATER });
   });
 
   it("a shown row with a newer message from the person still waits for Show", () => {
     const { result } = list();
-    act(() => result.current.applyChanges([row({ lastMessageAt: "2026-12-07T00:28:00.000Z", preview: "hi" })]));
+    act(() => result.current.applyChanges([row({ lastMessageAt: LATER, lastInboundAt: LATER, preview: "hi" })]));
     expect(result.current.pendingCount).toBe(1);
     expect(result.current.rows[0].preview).toBe("Is the blue kurta in M?");
+  });
+
+  it("the person's message is counted even when a reply lands after it in the same poll", () => {
+    const { result } = list();
+    act(() => result.current.applyChanges([row({ lastMessageAt: "2026-12-07T00:28:05.000Z", lastInboundAt: LATER, preview: "Thanks, we'll check!" })]));
+    expect(result.current.pendingCount).toBe(1);
   });
 });

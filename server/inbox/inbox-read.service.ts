@@ -59,7 +59,7 @@ async function rowDTO(orgId: string, row: ConversationRow): Promise<Conversation
     postRef: row.postRef,
     lastMessageAt: row.lastMessageAt.toISOString(),
     lastMessageKind: row.lastMessageKind as InboxMessageKind | null,
-    lastMessageInbound: row.lastInboundAt?.getTime() === row.lastMessageAt.getTime(),
+    lastInboundAt: row.lastInboundAt?.toISOString() ?? null,
     preview: await opened(orgId, "Conversation", row.id, row.lastPreviewSealed),
     unread: row.unread,
     needsYou: row.needsYou,
@@ -226,7 +226,6 @@ export const inboxRead = {
       conversation: {
         ...(await rowDTO(orgId, conversation)),
         reply: await replyBoxOf(orgId, conversation, new Date()),
-        lastInboundAt: conversation.lastInboundAt?.toISOString() ?? null,
         actions: [...conversationSources.actions(conversation.platform, conversation.kind === CONVERSATION_KIND.COMMENT ? CONVERSATION_KIND.COMMENT : CONVERSATION_KIND.DM)],
         privateReply: await privateReplyOf(orgId, conversation),
       },
