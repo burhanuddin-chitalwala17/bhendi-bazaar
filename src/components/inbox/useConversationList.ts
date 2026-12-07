@@ -62,10 +62,11 @@ export function useConversationList(
         if (!row) {
           if (fits(change, platform, filter)) fresh.add(change.id);
         }
-        // A newer message moves the row: that waits for Show, but its flags change now.
-        else if (change.lastMessageAt !== row.lastMessageAt) {
+        // A new message from the person moves the row: that waits for Show, but its flags change now.
+        // Judged on lastInboundAt, not the newest message, so a reply landing in the same poll cannot hide it.
+        else if (change.lastInboundAt !== row.lastInboundAt) {
           fresh.add(row.id);
-          updates.set(row.id, { ...change, lastMessageAt: row.lastMessageAt, preview: row.preview, lastMessageKind: row.lastMessageKind });
+          updates.set(row.id, { ...change, lastMessageAt: row.lastMessageAt, lastInboundAt: row.lastInboundAt, preview: row.preview, lastMessageKind: row.lastMessageKind });
         } else updates.set(row.id, change);
       }
       if (updates.size > 0) setRows((current) => current.map((row) => updates.get(row.id) ?? row));
