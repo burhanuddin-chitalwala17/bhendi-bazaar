@@ -15,25 +15,30 @@ import {
   ENHANCEMENT_TOOL,
   PROPOSAL_MIME,
   STYLED_FACE,
+  STYLED_PURPOSE,
   isStyledAspect,
+  isStyledPurpose,
   proposalKeyFor,
   toEnhancementDto,
   type EnhancementDto,
   type EnhancementUsage,
   type RequestStyledInput,
   type StyledFace,
+  type StyledPurpose,
   type StyledQuoteDto,
 } from "@server/content/enhancement.types";
 import {
   GENERATION_ASPECT,
   type GenerationAspect,
   GENERATION_FAILURE,
-  GENERATION_PURPOSE,
   GENERATION_SIZE,
   GenerationFailure,
 } from "@server/content/generation/generation.types";
 import { generate, quoteRange } from "@server/content/generation/generator";
-import { listingPrompt } from "@server/content/generation/prompts";
+import { listingPrompt, socialLetteringPrompt, socialPrompt } from "@server/content/generation/prompts";
+import { letteringService } from "@server/content/lettering.service";
+import { LETTERED_PICTURES, LETTERING_READS } from "@server/content/lettering/rules";
+import { LETTERING_COPY, readLettering } from "@server/content/lettering.types";
 import { WEBP_QUALITY } from "@server/content/tools/tool";
 
 /**
@@ -46,6 +51,9 @@ import { WEBP_QUALITY } from "@server/content/tools/tool";
 const DEFAULT_ASPECT: GenerationAspect = GENERATION_ASPECT.SQUARE;
 const asAspect = (value: string | null): GenerationAspect => (isStyledAspect(value) ? value : DEFAULT_ASPECT);
 const SIZE = GENERATION_SIZE.S1K;
+/** A run from before purposes were recorded was a listing picture (social-posts D1). */
+const asPurpose = (value: string | null): StyledPurpose => (isStyledPurpose(value) ? value : STYLED_PURPOSE.LISTING);
+const PROMPT_FOR = { [STYLED_PURPOSE.LISTING]: listingPrompt, [STYLED_PURPOSE.SOCIAL]: socialPrompt } as const;
 
 export const STYLED_REFUSED_MESSAGE =
   "This description could not be made into a picture. Try describing it differently — nothing was charged.";
@@ -70,21 +78,43 @@ const toDto = (row: Parameters<typeof toEnhancementDto>[0]): EnhancementDto =>
   toEnhancementDto(row, mediaAssetService.publicUrlOf);
 
 /** The quote for this many pictures to follow, the photo itself counted, or a refusal the modal can show. */
-async function range(references: number, aspect: GenerationAspect) {
-  const quoted = await quoteRange(GENERATION_PURPOSE.LISTING, { references, aspect, size: SIZE }).catch((cause: unknown) => {
+async function range(purpose: StyledPurpose, references: number, aspect: GenerationAspect) {
+  const quoted = await quoteRange(purpose, { references, aspect, size: SIZE }).catch((cause: unknown) => {
     throw new DomainError(NOT_SET_UP, { cause });
   });
   if (!quoted) throw new DomainError(NOT_SET_UP);
   return quoted;
 }
 
+/**
+ * What a run is expected to cost and what it must hold (shop-credits D5). Words on the picture add a
+ * read-back to the expected cost, and to the worst case a second painted picture, a plain one and two
+ * read-backs (social-posts D2, Q54).
+ */
+async function costs(quoted: Awaited<ReturnType<typeof range>>, lettered: boolean): Promise<{ costPaise: number; worstCostPaise: number }> {
+  if (!lettered) return { costPaise: quoted.first.costPaise, worstCostPaise: quoted.worstCostPaise };
+  const read = await letteringService.quoteRead();
+  return {
+    costPaise: quoted.first.costPaise + read.costPaise,
+    worstCostPaise: LETTERED_PICTURES * quoted.worstCostPaise + LETTERING_READS * read.worstCostPaise,
+  };
+}
+
 export const styledService = {
   /** The cost line and the reference limit (D4): the server's numbers, never the browser's. */
-  async quote(orgId: string, extraReferences: number, aspect: GenerationAspect = DEFAULT_ASPECT): Promise<StyledQuoteDto> {
-    const quoted = await range(1 + extraReferences, aspect);
+  async quote(
+    orgId: string,
+    extraReferences: number,
+    aspect: GenerationAspect = DEFAULT_ASPECT,
+    purpose: StyledPurpose = STYLED_PURPOSE.LISTING,
+    lettered = false,
+  ): Promise<StyledQuoteDto> {
+    if (lettered && purpose !== STYLED_PURPOSE.SOCIAL) throw new DomainError(LETTERING_COPY.postsOnly, { field: "lettering" });
+    const quoted = await range(purpose, 1 + extraReferences, aspect);
+    const expected = await costs(quoted, lettered);
     const [{ chargePaise }, { chargePaise: heldPaise }, account] = await Promise.all([
-      creditService.priceFor(orgId, quoted.first.costPaise),
-      creditService.priceFor(orgId, quoted.worstCostPaise),
+      creditService.priceFor(orgId, expected.costPaise),
+      creditService.priceFor(orgId, expected.worstCostPaise),
       creditService.account(orgId),
     ]);
     return {
@@ -124,17 +154,24 @@ export const styledService = {
       if (!found) throw new NotFoundError("A reference picture was not found in your library", { field: "referenceRefs" });
       if (found.id !== source.id) references.push(found);
     }
+    const purpose = input.purpose ?? STYLED_PURPOSE.LISTING;
     if (input.previousId) {
       const previous = await enhancementRepository.findForOrg(orgId, input.previousId);
-      if (!previous || previous.tool !== ENHANCEMENT_TOOL.STYLED) throw new NotFoundError("Earlier picture not found");
+      // A Regenerate stays what it was made for: a post picture is never redone as a listing one (review).
+      if (!previous || previous.tool !== ENHANCEMENT_TOOL.STYLED || asPurpose(previous.purpose) !== purpose) {
+        throw new NotFoundError("Earlier picture not found");
+      }
     }
-
-    const quoted = await range(1 + references.length, input.aspect);
+    const choices = input.lettering ?? [];
+    if (choices.length > 0 && purpose !== STYLED_PURPOSE.SOCIAL) throw new DomainError(LETTERING_COPY.postsOnly, { field: "lettering" });
+    const lettering = await letteringService.resolve(orgId, choices);
+    const quoted = await range(purpose, 1 + references.length, input.aspect);
     if (references.length > quoted.first.maxReferences - 1) {
       throw new DomainError(`This picture can follow at most ${quoted.first.maxReferences - 1} more pictures`, {
         field: "referenceRefs",
       });
     }
+    const expected = await costs(quoted, lettering.length > 0);
     const marginBps = await creditService.marginFor(orgId);
 
     const row = await prisma.$transaction(async (tx) => {
@@ -150,6 +187,8 @@ export const styledService = {
           brief: input.brief,
           referenceRefs: references.map((reference) => reference.ref),
           aspect: input.aspect,
+          purpose,
+          lettering: lettering.length > 0 ? lettering : null,
           previousId: input.previousId ?? null,
         },
         tx,
@@ -157,8 +196,8 @@ export const styledService = {
       await creditService.charge(tx, {
         orgId,
         enhancementId: created.id,
-        costPaise: quoted.first.costPaise,
-        worstCostPaise: quoted.worstCostPaise,
+        costPaise: expected.costPaise,
+        worstCostPaise: expected.worstCostPaise,
         marginBps,
       });
       await enqueue(tx, enhancementSpec, { enhancementId: created.id, orgId });
@@ -202,25 +241,44 @@ export const styledService = {
         assetId: ids[index] as string,
       }));
       const face: StyledFace = row.preset === STYLED_FACE.WITH_FACE ? STYLED_FACE.WITH_FACE : STYLED_FACE.NO_FACE;
-      const prompt = listingPrompt(face, row.brief ?? "");
-      const result = await generate(
-        {
-          purpose: GENERATION_PURPOSE.LISTING,
-          prompt: prompt.text,
-          promptVersion: prompt.version,
-          brief: row.brief,
-          references,
-          aspect: asAspect(row.aspect),
-          size: SIZE,
-          idempotencyKey: `enhancement:${row.id}:styled`,
-          // A listing picture may show a person; recorded so publishing can tag it (handoff, compliance).
-          containsPerson: true,
-          enhancementId: row.id,
-        },
-        now,
-      );
-      const [image] = result.images;
-      if (!image) throw new DomainError(STYLED_FAILED_MESSAGE);
+      const purpose = asPurpose(row.purpose);
+      const words = readLettering(row.lettering).map((item) => item.text);
+      const make = async (attempt: 1 | 2 | "plain") => {
+        const prompt = words.length > 0 && attempt !== "plain" ? socialLetteringPrompt(face, row.brief ?? "", words) : PROMPT_FOR[purpose](face, row.brief ?? "");
+        // The first attempt keeps the key every run has had, so a run from before lettering replays.
+        const key = attempt === 1 ? "styled" : attempt === 2 ? "styled:2" : "plain";
+        const result = await generate(
+          {
+            purpose,
+            prompt: prompt.text,
+            promptVersion: prompt.version,
+            brief: row.brief,
+            references,
+            aspect: asAspect(row.aspect),
+            size: SIZE,
+            idempotencyKey: `enhancement:${row.id}:${key}`,
+            // A styled picture may show a person; recorded so publishing can tag it (handoff, compliance).
+            containsPerson: true,
+            enhancementId: row.id,
+          },
+          now,
+        );
+        const [image] = result.images;
+        if (!image) throw new DomainError(STYLED_FAILED_MESSAGE);
+        console.log(`[jobs] image.enhance ${jobId}: ${row.id} ${key} by ${result.modelId}`);
+        return image;
+      };
+      const image =
+        words.length > 0
+          ? (
+              await letteringService.paint({
+                words,
+                make,
+                read: letteringService.readerFor(row.id, now),
+                family: () => letteringService.headingFamily(row.orgId),
+              })
+            ).picture
+          : await make(1);
       const output = await sharp(image).webp({ quality: WEBP_QUALITY }).toBuffer();
       const proposalKey = proposalKeyFor(row.id, row.tool);
       await mediaAssetService.putLooseObject(proposalKey, output, PROPOSAL_MIME.WEBP);
@@ -235,7 +293,6 @@ export const styledService = {
       await creditService.settle(row.id, spent);
       // The picture is kept; the model's copy is no longer needed by any retry (review, 2026-11-21).
       await releaseGenerationOutputs(row.id);
-      console.log(`[jobs] image.enhance ${jobId}: ${row.id} styled by ${result.modelId}`);
       return true;
     } catch (error) {
       const message =

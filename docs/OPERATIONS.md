@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-06
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -46,7 +46,7 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `IMAGE_MODEL_ENDPOINT` | ○ | Where those model requests go. Unset, the code uses the service's public host; set it to point at a proxy or a staging host without a release |
 | `IMAGE_GEN_CLOUDFLARE_ACCOUNT_ID` / `IMAGE_GEN_CLOUDFLARE_API_TOKEN` | ○ | The multi-model image gateway account (Cloudflare AI today) and an API token with Workers AI access. Both set makes every `cf/…` model in `server/content/generation/registry.ts` available; read only in `server/content/generation/adapters/` (generation-foundation (`planning-archive-2026-11-25:docs/specs/ai-images/generation-foundation/`) D5). The scene's first-choice model is here, so without it scenes fall back to `IMAGE_MODEL_API_KEY` |
 | `IMAGE_GEN_GEMINI_API_KEY` | ○ | A Gemini API key (Google AI Studio). Makes every `gemini/…` model available — the direct route to Nano Banana, which takes up to 14 reference pictures where the gateway's takes 3 |
-| `IMAGE_GEN_MODELS_SCENE` / `IMAGE_GEN_MODELS_LISTING` | ○ | The ordered model list for a purpose, comma-separated registry ids (`cf/flux-2-klein-4b,fal/bria-product-shot`). Unset is the default in the registry. The first configured model that can take a request runs; the next is tried only when one is unavailable or out of credit, never after a refusal. Changing it needs no code change, only a redeploy for the variable |
+| `IMAGE_GEN_MODELS_SCENE` / `IMAGE_GEN_MODELS_LISTING` / `IMAGE_GEN_MODELS_SOCIAL` / `IMAGE_GEN_MODELS_LETTERING_CHECK` | ○ | The ordered model list for a purpose, comma-separated registry ids (`cf/flux-2-klein-4b,fal/bria-product-shot`). Unset is the default in the registry. `LETTERING_CHECK` reads a post picture's words back and takes only text models that read pictures; without one, words on pictures are refused. The first configured model that can take a request runs; the next is tried only when one is unavailable or out of credit, never after a refusal. Changing it needs no code change, only a redeploy for the variable |
 | `RATE_LIMIT_STORE_URL` / `RATE_LIMIT_STORE_TOKEN` | ✅ preview, production | The shared rate-limit store's REST URL and token (Upstash). **Required when `APP_ENV` is `preview` or `production`** — without them the build and the boot refuse. Unset locally, where limits are in-process. `KV_REST_API_URL` / `KV_REST_API_TOKEN` are read as a fallback for one release, so the Vercel integration's values work unrenamed; see [Rate limiting](#rate-limiting) |
 | `RATE_LIMIT_CLIENT_IP_HEADER` | ✅ preview, production | The header the edge sets with the caller's address: `x-vercel-forwarded-for` on Vercel. **Required when deployed**; never `x-forwarded-for` unless the edge overwrites it, because a caller can send that one. Unset locally |
 | `ENCRYPTION_KEY` | ○ | Decrypts shipping credentials stored before 2026-10-20 only (`server/shared/crypto.ts`). Keep it set while any such row exists; new values use `CREDENTIAL_KEYS` |
@@ -56,6 +56,14 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `AMAZON_SOLUTION_ID` | ○ | The Amazon app's own id, `amzn1.sp.solution…`, used in the consent link |
 | `FLIPKART_APP_ID` / `FLIPKART_APP_SECRET` | ○ | Flipkart third-party app (Partner portal → Manage API Access). Unset means Flipkart shows as unavailable |
 | `CREDENTIAL_KEYS` | ✅ | Encrypts secrets at rest (carrier passwords, marketplace tokens): comma-separated `version:64-hex` pairs; the highest version encrypts, every listed one decrypts. Generate with `openssl rand -hex 32`. Same value on the site and the worker; losing it means every shop reconnects. To rotate, add a higher version and keep the old until the daily job has re-encrypted |
+| `CONTACT_HASH_KEY` | ○ | 64 hex (`openssl rand -hex 32`). Keys the hash of a phone a deletion request leaves as a stop marker, so an upload cannot re-add the person (`server/audience/phone-hash.ts`, consent-core D6). Needed once social selling is open; unset, a deletion request fails and is retried. Same value on the site and the worker. **Never rotate it**: old markers would stop matching |
+| `META_APP_ID` | ○ | The one Meta app every Instagram and WhatsApp connection runs through (social-selling meta-foundation D1; Instagram since connect-instagram D6). Needed once a platform opens in `SOCIAL_CONNECT`; read only in `server/channels/providers/meta/settings.ts`. **The worker needs it too** (`WORKER_ENV_META_APP_ID`) |
+| `META_APP_SECRET` | ○ | The Meta app's secret: verifies Meta's webhook and signed-request signatures for both platforms, exchanges both platforms' login codes, and signs every Graph call (`appsecret_proof`). Same value on the site and the worker (`WORKER_ENV_META_APP_SECRET`): publishing, inbox replies and the WhatsApp catalogue call Meta from the worker |
+| `SOCIAL_CONNECT` | ○ | Social platforms open to connect, comma-separated (`instagram,whatsapp`); a platform opens only when its Meta settings are also present (`server/channels/channel-availability.ts`, meta-foundation D8). Empty or unset: both show Coming soon |
+| `META_APP_SECRET_PREVIOUS` | ○ | Only while Meta's app secret is being rotated: signatures under the previous secret are still accepted (meta-foundation D12). Remove once its matches stop |
+| `META_INSTAGRAM_CONFIG_ID` | ○ | The configuration id of Instagram's Facebook Login for Business flow (Unified login, connect-instagram D6): General variation, system-user token set never to expire, Instagram accounts as the asset, and `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages`. Its redirect URL is `<origin>/api/channels/instagram/callback`. Web only. Instagram Login's own app id and secret (`META_INSTAGRAM_APP_*`) are no longer read: Meta stopped offering that login to new apps in October 2026 |
+| `META_WEBHOOK_VERIFY_TOKEN` | ○ | Any long random string, also entered in Meta's webhook settings; Meta echoes it when it verifies our webhook routes |
+| `META_SIGNUP_CONFIG_ID` | ○ | The configuration id of the WhatsApp Embedded Signup flow, from the Meta app's Facebook Login for Business settings |
 | `RESEND_API_KEY` / `EMAIL_FROM` | ✅ | Transactional email |
 | `NEXT_PUBLIC_APP_URL` | ✅ | The app's public origin. **Every outbound link is built from it** — verification, password reset, order tracking (`server/shared/app-url.ts`, `appUrl()`). Unset and email sends throw rather than mailing `undefined/...` |
 | `DATABASE_POOL_MAX` | ○ | Connections each server instance may hold (`server/shared/prisma.ts`). Unset keeps 10 in production. Set 3–5 once `DATABASE_URL` is the **pooled** string, so many instances cannot exhaust the database's connections. Never below 3 (refused, with an error in the log): a transaction holding one connection can need a second, and two checkouts at once would wait out the pool. Web only; leave it unset for the worker, whose four concurrent jobs need the default |
@@ -374,6 +382,26 @@ npx prisma migrate dev # create + apply a migration
 
 This makes **rate quoting** live. Shipment booking currently uses a mock implementation — see [ARCHITECTURE.md](ARCHITECTURE.md) and shipping-fulfilment (`planning-archive-2026-11-25:docs/specs/shipping-fulfilment/`).
 
+## A person asks to be deleted
+
+The privacy policy (§8) promises anyone who writes to us that their data goes within 30 days.
+
+1. **Check it is them.** Reply on the account they name (a DM from that Instagram account, a WhatsApp message from
+   that number) before deleting anything: a stranger must not be able to delete someone else's chats.
+2. **Dry run**, against the environment's database (`--env-file` wins; anything it lacks falls back to `.env`, so
+   read the database host it prints):
+   ```bash
+   npx tsx --env-file=.env.prod scripts/forget-person.ts --instagram <username>
+   npx tsx --env-file=.env.prod scripts/forget-person.ts --whatsapp <number; without +code it is read as Indian>
+   ```
+3. **Delete:** the same with `--yes`. It cannot be undone.
+4. **Confirm to them by email.**
+
+It deletes their chats in every shop, their comment replies and back-in-stock requests, and on WhatsApp their
+contacts and consent, leaving the phone hash that keeps an upload from adding them back (meta-foundation Q11).
+An Instagram chat is found by username only once the inbox has named the person; if the dry run finds nothing,
+do not confirm: ask which shop they wrote to and when. A request through Meta needs none of this: it runs itself.
+
 ## The worker
 
 The job queue is a set of tables in the application's own Postgres, in the `pgboss` schema, and
@@ -399,6 +427,12 @@ section 3 of `.env.example`; each needs its `WORKER_ENV_<NAME>` secret (below) b
   new Prisma migration; the library's own runtime migration is switched off and must stay off.
 - **Every timer is set in `server/shared/jobs/jobs.config.ts`**, and `tests/unit/jobs-config.test.ts`
   fails if one is shortened or left to a default: the database bills every poll.
+- **A delayed job runs at its time, not at the next poll.** pg-boss wakes the worker only for a job
+  due now, so a job with `startAfter` sent nothing and waited up to the 5-minute backstop poll (a 30-second
+  greeting arrived minutes late). Queuing one now sends `jobs#due#<due ms>` on pg-boss's channel in the same
+  transaction (`server/shared/jobs/jobs.enqueue.ts`), and the worker sets a timer for it (`jobs.due.ts`).
+  At start the worker re-arms everything due within a day in one query. Cost: a statement per delayed
+  enqueue and a fetch per due second; none while idle ([worker-foundation Q1](specs/worker-foundation/decisions.md)).
 - **ffmpeg is in the image** for hosted video ([ADR-0039](adr/0039-video-is-stored-in-our-object-store-and-transcoded-by-the-worker.md)): a Debian package, pinned by the base image's release. Transcodes run one at a time — the free machine has the CPU for one — and `tests/unit/video-transcode.test.ts` runs the real binary, so a laptop without ffmpeg (`brew install ffmpeg`) skips that one suite while CI never does.
 - **Schedules are in-process timers that enqueue a job** (`server/shared/jobs/jobs.schedule.ts`),
   never pg-boss's cron: the floor is one tick an hour and the count is budgeted in the idle estimate.

@@ -10,6 +10,8 @@ export const GENERATION_PURPOSE = {
   SCENE: "scene",
   /** A styled picture of the product for a listing (improve-with-ai). */
   LISTING: "listing",
+  /** A picture for a social post, shaped and referenced from the post (ai-images/social-posts D1). */
+  SOCIAL: "social",
 } as const;
 export type GenerationPurpose = (typeof GENERATION_PURPOSE)[keyof typeof GENERATION_PURPOSE];
 
@@ -104,6 +106,46 @@ export interface GenerationRequest {
   containsPerson: boolean;
   /** The enhancement run this serves, for the ledger. */
   enhancementId: string | null;
+}
+
+/**
+ * What text is for (ADR-0091). A text purpose has its own ordered model list, read the same way as
+ * a picture's; it is a separate set because a text model takes no shape, size or reference.
+ */
+export const TEXT_PURPOSE = {
+  /** A post's caption and hashtags from its products' facts (ai-images/social-posts D3). */
+  CAPTION: "caption",
+  /** The words read back from a post picture, to check its lettering (social-posts D2). */
+  LETTERING_CHECK: "lettering-check",
+} as const;
+export type TextPurpose = (typeof TEXT_PURPOSE)[keyof typeof TEXT_PURPOSE];
+
+/** What a caller asks a text model for. */
+export interface TextGenerationRequest {
+  purpose: TextPurpose;
+  /** The composed prompt; built from facts, never a shop's free text (ADR-0091 D4). */
+  prompt: string;
+  promptVersion: string;
+  /** The most the answer may run to: the bound the worst-case price is quoted at. */
+  maxOutputTokens: number;
+  idempotencyKey: string;
+  /** Pictures the model reads; only a model that reads images is asked (social-posts D2). */
+  images?: TextImage[];
+  /** The enhancement run this serves, so its cost settles with the run's pictures. */
+  enhancementId?: string | null;
+}
+
+export interface TextImage {
+  bytes: Buffer;
+  mimeType: string;
+}
+
+export interface TextGenerationResult {
+  generationId: string;
+  text: string;
+  modelId: string;
+  costMicroUsd: number;
+  costPaise: number;
 }
 
 /** What comes back (spec R6). */

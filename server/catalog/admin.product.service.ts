@@ -21,6 +21,8 @@ import { DomainError } from "@server/shared/domain-error";
 import { promotionService } from "@server/promotions/promotion.service";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { askCompleteness } from "@server/listing/completeness.queue";
+import { catalogueDirty } from "@server/shared/jobs/catalogue-dirty.job";
+import { prisma } from "@server/shared/prisma";
 
 /**
  * Pure, exported for tests: every submitted stock row must name a location the
@@ -158,6 +160,7 @@ export class ProductsService {
     );
     // An archived product sells nowhere, so it holds no completeness rows (dynamic-form Q9).
     await askCompleteness([scope.orgId], [id]);
+    await catalogueDirty(prisma, [scope.orgId]);
     return archived;
   }
 
@@ -167,6 +170,7 @@ export class ProductsService {
     if (!product.archivedAt) return product;
     const restored = await adminProductsRepository.setArchived(id, null, scope.userId);
     await askCompleteness([scope.orgId], [id]);
+    await catalogueDirty(prisma, [scope.orgId]);
     return restored;
   }
 
@@ -195,6 +199,7 @@ export class ProductsService {
     const product = await adminProductsRepository.createProduct(priced, editor);
     await this.syncMarkdown(product.id, priced);
     await askCompleteness([data.orgId], [product.id]);
+    await catalogueDirty(prisma, [data.orgId]);
     return product;
   }
 
@@ -205,7 +210,9 @@ export class ProductsService {
   async createForListingIn(tx: Prisma.TransactionClient, data: ProductFormInput, archived: boolean) {
     await this.checkLocations(data);
     const filled = { ...data, ...(await this.fill(data)) };
-    return await adminProductsRepository.createInTransaction(tx, filled, archived ? new Date() : null);
+    const product = await adminProductsRepository.createInTransaction(tx, filled, archived ? new Date() : null);
+    if (!archived) await catalogueDirty(tx, [data.orgId]);
+    return product;
   }
 
   /** Name or description taken from a marketplace listing at a merge (product-merge Q6, Q13). */
@@ -263,6 +270,7 @@ export class ProductsService {
     await this.syncMarkdown(id, priced);
     // What each channel still needs from it is recomputed off the request (dynamic-form D3).
     await askCompleteness([data.orgId], [id]);
+    await catalogueDirty(prisma, [data.orgId]);
     return product;
   }
 

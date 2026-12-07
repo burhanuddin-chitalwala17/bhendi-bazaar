@@ -1,6 +1,6 @@
 # CONTRACTS.md — client ↔ server DTO contracts
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-04
 - **Covers:** `src/lib/validation/schemas/*.ts`, `src/app/api/*/`, `src/lib/api-error-response.ts`
 - **Scope:** shapes that cross the browser/server boundary via `src/app/api/**` route handlers.
 
@@ -70,7 +70,7 @@ Each domain's shapes are in its own file, so a change reads only the one it touc
 
 | Domain | File | Holds |
 |---|---|---|
-| cart | [contracts/cart.md](contracts/cart.md) | Cart persistence and the sign-in merge |
+| cart | [contracts/cart.md](contracts/cart.md) | Cart persistence, the sign-in merge, and checkout links |
 | checkout | [contracts/checkout.md](contracts/checkout.md) | Orders and their lifecycle |
 | promotions | [contracts/promotions.md](contracts/promotions.md) | Offers, coupons and the effective price |
 | payments | [contracts/payments.md](contracts/payments.md) | Gateway conversation and payment state |
@@ -83,6 +83,13 @@ Each domain's shapes are in its own file, so a change reads only the one it touc
 | identity | [contracts/identity.md](contracts/identity.md) | Addresses and phone numbers |
 | requests | [contracts/requests.md](contracts/requests.md) | Setup requests |
 | subscriptions | [contracts/subscriptions.md](contracts/subscriptions.md) | Feature access |
+| audience | [contracts/audience.md](contracts/audience.md) | Contacts and marketing consent |
+| campaigns | [contracts/campaigns.md](contracts/campaigns.md) | The WhatsApp send port and messaging settings |
+| inbox | [contracts/inbox.md](contracts/inbox.md) | Conversations, threads, counts and the change feed |
+| automations | [contracts/automations.md](contracts/automations.md) | Comment-to-DM: match outcomes, the after-schedule hook, activity and Pause/Resume, and the inbox, social and catalog calls it added |
+| social | [contracts/social.md](contracts/social.md) | Posts and their drafts |
+| notifications | [contracts/notifications.md](contracts/notifications.md) | The hub's event: what a module emits |
+| inbox | [contracts/inbox.md](contracts/inbox.md) | Needs you, the waiting event, support shares and the open log; replies and the `ConversationSource` port |
 
 Shapes every domain shares stay here.
 

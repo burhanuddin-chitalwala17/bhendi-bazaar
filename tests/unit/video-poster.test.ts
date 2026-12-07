@@ -10,10 +10,13 @@ import { ZodError } from "zod";
 import { VIDEO_TRANSFORM } from "@server/catalog/video";
 
 const repo = {
-  findForOrg: vi.fn(),
   setPoster: vi.fn(),
 };
+const readRepo = {
+  findForOrg: vi.fn(),
+};
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: readRepo }));
 vi.mock("@server/catalog/object-store", () => ({}));
 
 const { mediaAssetService } = await import("@server/catalog/media-asset.service");
@@ -102,34 +105,34 @@ describe("the poster and renditions the library shows", () => {
 
 describe("replacePoster", () => {
   it("links this org's ready photograph and hands back the video as it now reads", async () => {
-    repo.findForOrg.mockResolvedValueOnce(photo()).mockResolvedValueOnce(libraryRow({ posterAsset: { ref: CHOSEN } }));
+    readRepo.findForOrg.mockResolvedValueOnce(photo()).mockResolvedValueOnce(libraryRow({ posterAsset: { ref: CHOSEN } }));
     repo.setPoster.mockResolvedValue(true);
     const dto = await mediaAssetService.replacePoster("org-1", "v1", "p1");
-    expect(repo.findForOrg).toHaveBeenNthCalledWith(1, "org-1", "p1");
+    expect(readRepo.findForOrg).toHaveBeenNthCalledWith(1, "org-1", "p1");
     expect(repo.setPoster).toHaveBeenCalledWith("org-1", "v1", "p1");
     expect(dto.poster).toBe(CHOSEN);
   });
 
   it("refuses another org's photograph as not found, before writing anything", async () => {
-    repo.findForOrg.mockResolvedValue(null);
+    readRepo.findForOrg.mockResolvedValue(null);
     await expect(mediaAssetService.replacePoster("org-1", "v1", "p-theirs")).rejects.toMatchObject({ name: "NotFoundError", message: "Photo not found" });
     expect(repo.setPoster).not.toHaveBeenCalled();
   });
 
   it("refuses a photograph that is not ready, and a video posing as one", async () => {
-    repo.findForOrg.mockResolvedValueOnce(photo({ state: "PENDING" }));
+    readRepo.findForOrg.mockResolvedValueOnce(photo({ state: "PENDING" }));
     await expect(mediaAssetService.replacePoster("org-1", "v1", "p1")).rejects.toMatchObject({ name: "NotFoundError" });
-    repo.findForOrg.mockResolvedValueOnce(libraryRow({ id: "v2" }));
+    readRepo.findForOrg.mockResolvedValueOnce(libraryRow({ id: "v2" }));
     await expect(mediaAssetService.replacePoster("org-1", "v1", "v2")).rejects.toMatchObject({ name: "NotFoundError" });
     expect(repo.setPoster).not.toHaveBeenCalled();
   });
 
   it("null goes back to the worker's frame without looking any photograph up", async () => {
     repo.setPoster.mockResolvedValue(true);
-    repo.findForOrg.mockResolvedValueOnce(libraryRow());
+    readRepo.findForOrg.mockResolvedValueOnce(libraryRow());
     const dto = await mediaAssetService.replacePoster("org-1", "v1", null);
     expect(repo.setPoster).toHaveBeenCalledWith("org-1", "v1", null);
-    expect(repo.findForOrg).toHaveBeenCalledTimes(1);
+    expect(readRepo.findForOrg).toHaveBeenCalledTimes(1);
     expect(dto.poster).toBe(FRAME);
   });
 

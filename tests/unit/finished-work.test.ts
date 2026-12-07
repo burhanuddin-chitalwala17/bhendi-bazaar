@@ -25,7 +25,7 @@ const PREDATES_DECISION_LOGS = new Map<string, string>(
     "org-storefront/storefront-pages", "payment-confirmation", "product-archive", "product-reviews",
     "product-reviews/review-media", "product-video", "product-weight-and-rates", "seller-profile",
     "seller-profile/brand-page", "server-side-pricing-authority", "shared-phone-numbers", "shipment-lifecycle",
-    "shopfront-feeds", "worker-foundation",
+    "shopfront-feeds",
   ].map((f) => [f, "shipped before ADR-0061 gave every feature a decisions.md"]),
 );
 

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { APP_NAME, APP_SUPPORT_EMAIL, LEGAL, SUPPORT_WHATSAPP } from "@/lib/config";
 import { whatsappSupportUrl } from "@/lib/support-contact";
+import { ROUTES } from "@server/shared/routes";
 import { STORE_POLICIES_COPY } from "./support-copy";
 
 /**
@@ -90,7 +91,7 @@ export function StorePolicies({
         <p>
           {APP_NAME} is an online marketplace. Products are listed and sold by independent shops;
           each product page names its shop under &ldquo;Sold by&rdquo;. The marketplace is operated
-          by {LEGAL.entityName}, {LEGAL.address}.
+          by {LEGAL.operator}, {LEGAL.address}.
         </p>
         <p>{STORE_POLICIES_COPY.weTakeYourPayment}</p>
       </Section>
@@ -179,29 +180,9 @@ export function StorePolicies({
       </Section>
 
       <Section id="privacy">
-        <p>{STORE_POLICIES_COPY.weCollectOnlyWhat}</p>
-        <Bullets
-          items={[
-            STORE_POLICIES_COPY.accountNameEmailAddress,
-            STORE_POLICIES_COPY.deliveryAddressesRecipientS,
-            STORE_POLICIES_COPY.ordersReviewsWishlist,
-            STORE_POLICIES_COPY.ifBidWithoutAccount,
-          ]}
-        />
-        <p>{STORE_POLICIES_COPY.weShareDataOnly}</p>
-        <Bullets
-          items={[
-            STORE_POLICIES_COPY.razorpayTakePaymentsWe,
-            STORE_POLICIES_COPY.shiprocketCourierPartnersDeliver,
-            STORE_POLICIES_COPY.resendSendOrderAccount,
-            STORE_POLICIES_COPY.googleIfChooseSign,
-            STORE_POLICIES_COPY.vercelHostingAnonymousVisit,
-            STORE_POLICIES_COPY.shopSellingItemBuy,
-          ]}
-        />
-        <p>{STORE_POLICIES_COPY.weDoNotSell}</p>
-        <p>{STORE_POLICIES_COPY.seeCorrectCloseAccount}<ReachUs />. A closed account is deactivated rather
-          than erased, because order and payment records must be kept for accounting and tax law.
+        <p>
+          {STORE_POLICIES_COPY.privacyLivesOnItsPage}
+          <Link href={ROUTES.privacy} className={LINK}>{STORE_POLICIES_COPY.readPrivacyPolicy}</Link>.
         </p>
       </Section>
 

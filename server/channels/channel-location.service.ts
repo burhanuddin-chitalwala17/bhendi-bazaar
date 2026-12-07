@@ -4,6 +4,7 @@ import { DomainError, NotFoundError } from "@server/shared/domain-error";
 import { orgAddressService } from "@server/catalog/org.address.service";
 
 import { isMarketplaceChannel, type MarketplaceChannel } from "./channel-connection.types";
+import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelLocationRepository } from "./channel-location.repository";
@@ -19,7 +20,7 @@ import { channelPlan } from "./channel-plan";
 export const channelLocationService = {
   /** Read the marketplace's locations and record them; a refusal leaves what was recorded. */
   async refresh(connectionId: string, now = new Date()): Promise<void> {
-    const connection = await channelConnectionRepository.forRead(connectionId);
+    const connection = await connectionPassesRepository.forRead(connectionId);
     if (!connection || !isMarketplaceChannel(connection.channel)) return;
     const seen = await providerFor(connection.channel).readLocations(() => channelConnectionService.accessToken(connectionId), connection.externalAccountId);
     await channelLocationRepository.recordSeen({ id: connection.id, orgId: connection.orgId }, seen, now);

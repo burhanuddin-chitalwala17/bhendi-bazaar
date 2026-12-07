@@ -341,6 +341,26 @@ export class AdminOrderRepository {
     return { rows: rows.map((row) => toShopOrderView(row, new Set(statuses))), total };
   }
 
+  /**
+   * One shop's paid orders whose delivery number is one of these spellings or whose id is among these, newest first,
+   * with only its own parcels' states (inbox-core Q28, Q31). Scoped by parcel, as `getShopOrder` is, so every row opens there.
+   */
+  async shopOrdersForBuyer(orgId: string, buyer: { mobiles: readonly string[]; ids: readonly string[] }, take: number) {
+    const which = [...buyer.mobiles.map((mobile) => ({ address: { path: ["mobile"], equals: mobile } })), ...(buyer.ids.length > 0 ? [{ id: { in: [...buyer.ids] } }] : [])];
+    if (which.length === 0) return [];
+    return await prisma.order.findMany({
+      where: {
+        ...VISIBLE_ORDER_WHERE,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        shipments: { some: { orgId } },
+        OR: which,
+      },
+      orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
+      take,
+      select: { id: true, code: true, paidAt: true, createdAt: true, address: true, shipments: { where: { orgId }, select: { status: true } } },
+    });
+  }
+
   /** One paid order, only if this org has a parcel in it — otherwise null (not-found, never forbidden). */
   async getShopOrder(orderId: string, orgId: string) {
     const row = await prisma.order.findFirst({

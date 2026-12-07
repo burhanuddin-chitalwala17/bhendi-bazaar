@@ -7,15 +7,17 @@ import { MediaTag as PrismaMediaTag } from "@prisma/client";
 import { MEDIA_TAG, MEDIA_TAGS, toMediaAssetDto, type MediaAssetRow } from "@server/catalog/media-library.types";
 import { mediaLibraryFilterSchema, mediaTagSchema } from "@/lib/validation/schemas/media-library.schema";
 
-const repo = { setTag: vi.fn(), findForOrg: vi.fn() };
+const repo = { setTag: vi.fn() };
+const readRepo = { findForOrg: vi.fn() };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: readRepo }));
 vi.mock("@server/catalog/object-store", () => ({}));
 
 const { mediaAssetService } = await import("@server/catalog/media-asset.service");
 
 beforeEach(() => {
   repo.setTag.mockReset();
-  repo.findForOrg.mockReset();
+  readRepo.findForOrg.mockReset();
 });
 
 describe("the closed set", () => {
@@ -41,7 +43,7 @@ describe("the filter", () => {
 describe("the shop's toggle (R6)", () => {
   it("answers the image as it now reads", async () => {
     repo.setTag.mockResolvedValue(true);
-    repo.findForOrg.mockResolvedValue(row({ tags: [MEDIA_TAG.PRODUCT, MEDIA_TAG.REFERENCE] }));
+    readRepo.findForOrg.mockResolvedValue(row({ tags: [MEDIA_TAG.PRODUCT, MEDIA_TAG.REFERENCE] }));
     const dto = await mediaAssetService.setTag("org-1", "a1", MEDIA_TAG.REFERENCE, true);
     expect(repo.setTag).toHaveBeenCalledWith("org-1", "a1", "REFERENCE", true);
     expect(dto.tags).toEqual(["PRODUCT", "REFERENCE"]);
@@ -50,7 +52,7 @@ describe("the shop's toggle (R6)", () => {
   it("is not found for another org's image, without saying it exists", async () => {
     repo.setTag.mockResolvedValue(false);
     await expect(mediaAssetService.setTag("org-2", "a1", MEDIA_TAG.REFERENCE, false)).rejects.toThrow("Image not found");
-    expect(repo.findForOrg).not.toHaveBeenCalled();
+    expect(readRepo.findForOrg).not.toHaveBeenCalled();
   });
 });
 
@@ -67,6 +69,7 @@ function row(over: Partial<MediaAssetRow> = {}): MediaAssetRow {
     state: "READY",
     durationMs: null,
     failureReason: null,
+    transform: null,
     createdAt: new Date("2026-11-21"),
     orgId: "org-1",
     retiredAt: null,

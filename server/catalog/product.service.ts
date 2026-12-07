@@ -7,7 +7,11 @@ import type { Prisma } from "@prisma/client";
 
 import { adminProductsRepository } from "@server/catalog/product.repository";
 import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/product.read.repository";
+import { alertFacts } from "@server/catalog/product-alert.read.repository";
 import { categoryRepository } from "@server/catalog/category.read.repository";
+import { productPhotoRepository } from "@server/catalog/product-photo.read.repository";
+import { productMessageRepository } from "@server/catalog/product-message.read.repository";
+import { productCatalogueRepository } from "@server/catalog/product-catalogue.read.repository";
 import { collectSubtreeIds } from "@server/catalog/category.tree";
 import type { ProductFilter, ProductSuggestion } from "@server/catalog/product.types";
 import type { MarketplaceEntry, MarketplaceFill, MarketplaceFilled } from "@server/catalog/admin.product.types";
@@ -16,8 +20,35 @@ import {
   type PriceContext,
 } from "@server/promotions/price-context";
 import { DomainError } from "@server/shared/domain-error";
+import { catalogueDirty } from "@server/shared/jobs/catalogue-dirty.job";
+import { prisma } from "@server/shared/prisma";
+
+/** One product as an automatic answer reads it (product-answers D3): price is the list price in paise; offers are promotions'. */
+export interface AnswerProductFacts {
+  id: string;
+  orgId: string;
+  name: string;
+  slug: string;
+  price: number;
+  categoryId: string;
+  thumbnail: string;
+  onSale: boolean;
+  onHand: number;
+  /** Its answer on the family's axis ("M", "Indigo"), or null. */
+  label: string | null;
+}
+
+export interface AnswerProduct extends AnswerProductFacts {
+  /** Its family's unarchived members, itself included; empty when it has no family. */
+  members: AnswerProductFacts[];
+}
 
 export class ProductService {
+  /** Price, shop, category and units on hand of live products, for demand-alerts (D1). */
+  async alertFacts(productIds: readonly string[]) {
+    return await alertFacts(prisma, productIds);
+  }
+
   /**
    * Get all products with optional filtering
    */
@@ -151,6 +182,7 @@ export class ProductService {
   /** Put copied photos on a product, appended or replacing its images (product-merge D6). */
   async setImages(productId: string, orgId: string, refs: string[], mode: "append" | "replace") {
     await adminProductsRepository.setImages(productId, orgId, refs, mode);
+    await catalogueDirty(prisma, [orgId]);
   }
 
   /** What filling from a marketplace and its card read of a product (marketplace-facts D5, D6). Null when not this org's. */
@@ -178,6 +210,20 @@ export class ProductService {
   /** A product's counts per location, archived included (inventory-sync D3): an archived product sends 0 (Q6). */
   async stockForPush(productId: string, db?: ProductDb) {
     return await productsRepository.stockForPush(productId, db);
+  }
+
+  /** A page of the shop's live products, as its WhatsApp catalogue is computed from them (whatsapp-catalogue D4). */
+  async liveForCatalogue(orgId: string, afterId: string | null, take: number) {
+    return await productCatalogueRepository.livePage(orgId, afterId, take);
+  }
+
+  /** A shop's every product with its photos' sizes and description, for a channel's bulk counts and runs (bulk-publish D1, D3). */
+  async forBulk(orgId: string) {
+    return await productCatalogueRepository.forBulk(orgId);
+  }
+
+  async orgsOf(productIds: readonly string[]): Promise<string[]> {
+    return await productCatalogueRepository.orgsOf(productIds);
   }
 
   /** What each product's marketplace listings are computed from (channel-listings D3), archived included. */
@@ -299,6 +345,59 @@ export class ProductService {
    */
   async countOutsideOrg(productIds: string[], orgId: string): Promise<number> {
     return await productsRepository.countOutsideOrg(productIds, orgId);
+  }
+
+  /** A shop's own products a message names, in the order asked; an archived one is marked, not dropped (comment-automations R8). */
+  async forMessage(orgId: string, productIds: readonly string[]): Promise<Array<{ id: string; name: string; slug: string; archived: boolean }>> {
+    const rows = new Map((await productMessageRepository.forMessage(orgId, productIds)).map((r) => [r.id, r]));
+    return productIds.flatMap((id) => {
+      const row = rows.get(id);
+      return row ? [{ id, name: row.name, slug: row.slug, archived: row.archivedAt !== null }] : [];
+    });
+  }
+
+  /** A page of the shop's unarchived products among `productIds`, by name or SKU (whatsapp-campaigns Q24). */
+  async searchAmong(orgId: string, productIds: readonly string[], term: string, page: { skip: number; take: number }): Promise<{ products: Array<{ id: string; name: string }>; total: number }> {
+    return await productMessageRepository.searchAmong(orgId, productIds, term, page.skip, page.take);
+  }
+
+  /** A shop's own products by the slugs in a link a buyer sent (product-answers D1); unknown slugs are dropped. */
+  async idsBySlug(orgId: string, slugs: readonly string[]): Promise<Map<string, string>> {
+    return new Map((await productMessageRepository.idsBySlug(orgId, slugs)).map((r) => [r.slug, r.id]));
+  }
+
+  /** The asked products as an answer card reads them, each with its family's members (product-answers D3); another shop's are never read. */
+  async forAnswer(orgId: string, productIds: readonly string[]): Promise<AnswerProduct[]> {
+    const { products, members, facts } = await productMessageRepository.forAnswer(orgId, productIds);
+    type Row = (typeof products)[number];
+    const toFacts = (row: Row): AnswerProductFacts => {
+      const axis = row.family?.variantAxis[0];
+      const label = axis ? facts.get(row.id)?.facts[axis] : undefined;
+      return {
+        id: row.id,
+        orgId: row.orgId,
+        name: row.name,
+        slug: row.slug,
+        price: row.price,
+        categoryId: row.categoryId,
+        thumbnail: row.thumbnail,
+        onSale: row.archivedAt === null && row.org.isActive && !row.org.isBlocked,
+        onHand: row.stockLocations.reduce((sum, s) => sum + s.quantity, 0),
+        label: typeof label === "string" && label.trim() ? label.trim() : Array.isArray(label) && label.length ? label.map(String).join("/") : null,
+      };
+    };
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return productIds.flatMap((id) => {
+      const row = byId.get(id);
+      if (!row) return [];
+      const family = row.familyId ? members.filter((m) => m.familyId === row.familyId).map(toFacts) : [];
+      return [{ ...toFacts(row), members: family }];
+    });
+  }
+
+  /** Each named product's main photo in this org's library, for a post picture (ai-images/social-posts D1). */
+  async mainPhotos(orgId: string, productIds: readonly string[]) {
+    return await productPhotoRepository.mainPhotos(orgId, productIds);
   }
 
   /** Price and owner of each product, for `promotions` to check an offer against a shop's ceiling. */

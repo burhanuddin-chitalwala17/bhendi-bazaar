@@ -25,7 +25,7 @@ Docs are split by **volatility**, not by topic ([ADR-0001](adr/0001-monorepo-doc
 | [DEPENDENCIES.md](DEPENDENCIES.md) | Why each package is here | A package is added, bumped, or removed |
 | [TESTING.md](TESTING.md) | Test strategy and coverage targets | The strategy changes |
 | [OPERATIONS.md](OPERATIONS.md) | Env vars, deploy, runbook | The deployment or an external service changes |
-| [INTEGRATIONS.md](INTEGRATIONS.md) | How Razorpay, Shiprocket, Resend, Cloudflare R2, Vercel and Prisma actually behave | A spike or an incident teaches something durable |
+| [INTEGRATIONS.md](INTEGRATIONS.md) | How Razorpay, Shiprocket, Resend, Cloudflare R2, Vercel, Prisma, the marketplaces and Meta actually behave | A spike or an incident teaches something durable |
 | [TRACKER.md](TRACKER.md) | Bugs and features from the platform audit | A bug is fixed or a feature is built |
 | [GTM-READINESS.md](GTM-READINESS.md) | The 2026-10-31 production/GTM review: scores, blockers, roadmap, progress checks | Never edited; a later review supersedes it |
 
@@ -39,7 +39,12 @@ Docs are split by **volatility**, not by topic ([ADR-0001](adr/0001-monorepo-doc
 | [server/payments/CLAUDE.md](../server/payments/CLAUDE.md) | Payments — the gateway conversation and the single-writer rule |
 | [server/bidding/CLAUDE.md](../server/bidding/CLAUDE.md) | Bidding — timed auctions, and the sale gate that suspends an item from normal sale |
 | [server/notifications/CLAUDE.md](../server/notifications/CLAUDE.md) | Notifications — transactional email |
+| [server/inbox/CLAUDE.md](../server/inbox/CLAUDE.md) | Inbox — a shop's social conversations, fed by sinks, sealed per shop |
 | [server/subscriptions/CLAUDE.md](../server/subscriptions/CLAUDE.md) | Subscriptions — the paid-feature switches and the one check every domain asks |
+| [server/audience/CLAUDE.md](../server/audience/CLAUDE.md) | Audience — a shop's contacts, their marketing consent, and the one `may` every sender asks |
+| [server/automations/CLAUDE.md](../server/automations/CLAUDE.md) | Automations — comment-to-DM: rules, the claim per comment, the private reply through the inbox |
+| [server/campaigns/CLAUDE.md](../server/campaigns/CLAUDE.md) | Campaigns — the WhatsApp send port, spend against the limit, and messaging settings |
+| [server/social/CLAUDE.md](../server/social/CLAUDE.md) | Social — a shop's posts and their destinations, knowing no platform |
 | [src/components/CLAUDE.md](../src/components/CLAUDE.md) | The front end — its layers, and the gates each rule answers to (not a domain; loads when a component is read) |
 | [src/app/api/CLAUDE.md](../src/app/api/CLAUDE.md) | Route handlers — authorize, parse, delegate, answer (not a domain) |
 

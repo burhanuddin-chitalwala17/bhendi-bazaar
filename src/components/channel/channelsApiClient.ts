@@ -6,6 +6,10 @@ import type { ChannelListingDTO, LeftOffReason, SettlePickerProductDTO, SettleRe
 import type { SettleListingFormValues } from "@/lib/validation/schemas/settle-listing.schema";
 import type { ChannelTypeChangeInput } from "@/lib/validation/schemas/channel-mapping.schema";
 import type { Channel } from "@server/shared/channels";
+import type { SocialPlatform } from "@server/channels/social/types";
+import type { CatalogueDetailsDTO, CatalogueSyncNowDTO, WhatsAppCatalogueDTO } from "@server/channels/whatsapp-catalogue/catalogue-view.types";
+import type { ConnectResult, WhatsAppSignupStart } from "@server/channels/channel-connection.types";
+import type { WhatsAppSignupInput } from "@/lib/validation/schemas/whatsapp-signup.schema";
 import type { MarketplaceFactsChangeInput } from "@/lib/validation/schemas/marketplace-facts.schema";
 import type { FillNowOutcome } from "@server/channels/channel-facts.types";
 import type { FamilySettleFormValues } from "@/lib/validation/schemas/family-settle.schema";
@@ -39,35 +43,79 @@ export const channelsApiClient = {
   },
 
   /** A link, not a request: the browser follows it to the marketplace's consent page (connectors D5). */
-  connectUrl(orgId: string, channel: Channel) {
+  connectUrl(orgId: string, channel: Channel | SocialPlatform) {
     return `/api/org/${orgId}/channels/${channel}/connect`;
   },
 
   /** Stop acting for the shop on this marketplace (connectors R7). */
-  disconnect(orgId: string, channel: Channel) {
+  disconnect(orgId: string, channel: Channel | SocialPlatform) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/connection`, { method: "DELETE" });
   },
 
   /** "Check now": one read against the marketplace, recorded (connectors D7). */
-  checkNow(orgId: string, channel: Channel) {
+  checkNow(orgId: string, channel: Channel | SocialPlatform) {
     return apiRequest<{ result: "ok" | "needs_reconnect" | "unreachable" }>(
       `/api/org/${orgId}/channels/${channel}/connection/check`,
       { method: "POST" },
     );
   },
 
+  /** Open a WhatsApp sign-up attempt: the state and ids Meta's pop-up opens with (connect-whatsapp D1). */
+  whatsappStart(orgId: string) {
+    return apiRequest<WhatsAppSignupStart>(`/api/org/${orgId}/channels/whatsapp/connect`, { method: "POST" });
+  },
+
+  /** Whether WhatsApp setup is still running, for the card's poll (connect-whatsapp ux.md "Setting up"). */
+  whatsappSettingUp(orgId: string) {
+    return apiRequest<{ settingUp: boolean }>(`/api/org/${orgId}/channels/whatsapp/connection`);
+  },
+
+  /** The WhatsApp catalogue's line and details (whatsapp-catalogue D7); both null with no live catalogue. */
+  whatsappCatalogue(orgId: string, signal?: AbortSignal) {
+    return apiRequest<{ line: WhatsAppCatalogueDTO | null; details: CatalogueDetailsDTO | null }>(`/api/org/${orgId}/channels/whatsapp/catalogue`, { signal });
+  },
+
+  /** The line's counts alone, for the card's polls (first use, Sync now). */
+  whatsappCatalogueLine(orgId: string, signal?: AbortSignal) {
+    return apiRequest<{ line: WhatsAppCatalogueDTO | null }>(`/api/org/${orgId}/channels/whatsapp/catalogue?part=line`, { signal });
+  },
+
+  /** "Sync now" on the WhatsApp catalogue line (whatsapp-catalogue D7). */
+  whatsappCatalogueSync(orgId: string) {
+    return apiRequest<CatalogueSyncNowDTO>(`/api/org/${orgId}/channels/whatsapp/catalogue/sync`, { method: "POST" });
+  },
+
+  /** What Meta's pop-up returned; the server confirms it with Meta before claiming the number. */
+  whatsappSignup(body: WhatsAppSignupInput) {
+    return apiRequest<{ result: ConnectResult }>("/api/channels/whatsapp/signup", { method: "POST", body });
+  },
+
+  /** "Done" on Instagram's Turn on replies sheet: the step waits for the first message (connect-instagram D3). */
+  repliesTurnedOn(orgId: string) {
+    return apiRequest(`/api/org/${orgId}/channels/instagram/replies`, { method: "POST" });
+  },
+
   /** "Read again": queue a read of every listing (channel-import R2). */
-  readListings(orgId: string, channel: Channel) {
+  readListings(orgId: string, channel: Channel | SocialPlatform) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/read`, { method: "POST" });
   },
 
+  /** Done on the WhatsApp Listings page: the settled catalogue handed over once (whatsapp-catalogue-import D4). */
+  settleWhatsAppDone(orgId: string) {
+    return apiRequest<{ result: { started: boolean } }>(`/api/org/${orgId}/channels/whatsapp/settle/done`, { method: "POST" });
+  },
+  /** Skip on the card when the WhatsApp catalogue could not be read (whatsapp-catalogue-import D6). */
+  settleWhatsAppSkip(orgId: string) {
+    return apiRequest<{ result: { started: boolean } }>(`/api/org/${orgId}/channels/whatsapp/settle/skip`, { method: "POST" });
+  },
+
   /** Undo a link; no later read links it again by itself (channel-import Q5). */
-  unlinkListing(orgId: string, channel: Channel, id: string) {
+  unlinkListing(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/unlink`, { method: "POST" });
   },
 
   /** Restore the SKU match the owner removed (channel-import Q16). */
-  linkBackListing(orgId: string, channel: Channel, id: string) {
+  linkBackListing(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest<{ listing: ChannelListingDTO }>(
       `/api/org/${orgId}/channels/${channel}/listings/${id}/link-back`,
       { method: "POST" },
@@ -88,7 +136,7 @@ export const channelsApiClient = {
   },
 
   /** "Not one item" on a suggested group (family-merge Q21). */
-  dismissGroup(orgId: string, channel: Channel, listingIds: string[]) {
+  dismissGroup(orgId: string, channel: Channel | SocialPlatform, listingIds: string[]) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/dismiss-group`, { method: "POST", body: { listingIds } });
   },
 
@@ -103,12 +151,12 @@ export const channelsApiClient = {
   },
 
   /** Leave a listing off Bhendi Bazaar (product-merge Q9). */
-  leaveOffListing(orgId: string, channel: Channel, id: string, reason?: LeftOffReason) {
+  leaveOffListing(orgId: string, channel: Channel | SocialPlatform, id: string, reason?: LeftOffReason) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/leave-off`, { method: "POST", body: reason ? { reason } : {} });
   },
 
   /** Back to the to-do (product-merge Q9). */
-  bringBackListing(orgId: string, channel: Channel, id: string) {
+  bringBackListing(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/bring-back`, { method: "POST" });
   },
 
@@ -127,7 +175,7 @@ export const channelsApiClient = {
   },
 
   /** Copy a listing's photos onto its product again (product-merge Q21). */
-  retryListingPhotos(orgId: string, channel: Channel, id: string) {
+  retryListingPhotos(orgId: string, channel: Channel | SocialPlatform, id: string) {
     return apiRequest(`/api/org/${orgId}/channels/${channel}/listings/${id}/photos/retry`, { method: "POST" });
   },
 

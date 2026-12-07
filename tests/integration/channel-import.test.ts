@@ -54,7 +54,7 @@ const fake = vi.hoisted(() => {
   return { state, provider };
 });
 
-vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider }));
+vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider, sourceFor: () => fake.provider }));
 
 const listing = (sku: string, extra: Partial<ReadListing> = {}): ReadListing => ({
   sku,

@@ -7,7 +7,7 @@ import {
   LISTING_STATUS,
   SUGGESTION_KIND,
   type ChannelListingDTO,
-  type MarketplaceChannel,
+  type ListingSource,
 } from "@server/channels/channel-connection.types";
 
 import { ListingImage } from "./listing-image";
@@ -25,7 +25,7 @@ interface ListingRowProps {
   orgId: string;
   /** For the message a parked listing asks the admin with (marketplace-facts Q13). */
   shopName: string;
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   label: string;
   listing: ChannelListingDTO;
   /** Opens the details panel: the same page with `?listing=<id>`. */

@@ -1,6 +1,7 @@
 import type { PgBoss } from "pg-boss";
 import Manager from "pg-boss/dist/manager.js";
-import { JOBS_GROUP_CONCURRENCY, JOBS_INTERVALS, JOBS_LOCAL_CONCURRENCY } from "./jobs.config";
+import { JOBS_GROUP_CONCURRENCY, JOBS_INTERVALS, JOBS_LOCAL_CONCURRENCY, JOBS_SCHEMA } from "./jobs.config";
+import { dueTimers, parseDue } from "./jobs.due";
 
 /** The few pg-boss internals the wake rule needs; `tests/unit/jobs-wake.test.ts` fails if an upgrade moves them. */
 interface InternalWorker {
@@ -27,10 +28,39 @@ export function wakeOneLoopPerJob(): void {
   const proto = Manager.prototype as unknown as InternalManager & { __wakeOne?: true };
   if (proto.__wakeOne) return;
   proto.__wakeOne = true;
-  proto.notifyQueue = function (this: InternalManager, name: string) {
-    const loops = [...this.workers.values()].filter((w) => w.name === name);
+  // A delayed job's notice names when it falls due (`announceDue`); a plain one names a queue to wake now.
+  proto.notifyQueue = function (this: InternalManager, payload: string) {
+    const due = parseDue(payload);
+    if (due) return dueTimersOf().arm(due.queue, due.at);
+    const loops = [...this.workers.values()].filter((w) => w.name === payload);
     (loops.find((w) => !busy().has(w.id)) ?? loops[0])?.notify();
   };
+}
+
+/** Each queue's way to wake one of its loops, which the due timers call when a delayed job falls due. */
+const wakers = new Map<string, () => void>();
+const TIMERS = Symbol.for("bhendi-bazaar.jobs-due-timers");
+const dueTimersOf = (): ReturnType<typeof dueTimers> =>
+  ((registry as unknown as Record<symbol, ReturnType<typeof dueTimers>>)[TIMERS] ??= dueTimers((queue) => wakers.get(queue)?.()));
+
+/**
+ * A worker that restarts has no timers for what was queued before it (a deploy restarts it), and a
+ * retry's delay never sent a notice: one query at start arms them all, so neither waits for the poll.
+ */
+export async function armPendingDue(boss: Pick<PgBoss, "getDb">, queue: string): Promise<number> {
+  const { rows } = await boss.getDb().executeSql(
+    `SELECT DISTINCT (extract(epoch FROM start_after) * 1000)::bigint AS at FROM ${JOBS_SCHEMA}.job
+     WHERE name = $1 AND state IN ('created', 'retry') AND start_after > now() AND start_after < now() + interval '1 day'
+     LIMIT 1000`,
+    [queue],
+  );
+  for (const row of rows as Array<{ at: string | number }>) dueTimersOf().arm(queue, Number(row.at));
+  return rows.length;
+}
+
+/** pg-boss counts a try when it hands the job over, so at the limit a throw fails the job for good. */
+export function isLastTry(job: { retryCount?: number; retryLimit?: number }): boolean {
+  return job.retryCount !== undefined && job.retryLimit !== undefined && job.retryCount >= job.retryLimit;
 }
 
 /**
@@ -42,7 +72,7 @@ export function wakeOneLoopPerJob(): void {
 export async function startWorkLoops(
   boss: Pick<PgBoss, "work" | "notifyWorker">,
   queue: string,
-  handle: (job: { id: string; data: unknown }) => Promise<void>,
+  handle: (job: { id: string; data: unknown; retryCount?: number; retryLimit?: number }) => Promise<void>,
   slots = JOBS_LOCAL_CONCURRENCY,
 ): Promise<string[]> {
   wakeOneLoopPerJob();
@@ -57,6 +87,8 @@ export async function startWorkLoops(
       queue,
       {
         localConcurrency: 1,
+        // retryCount and retryLimit, so a handler knows its last try.
+        includeMetadata: true,
         groupConcurrency: JOBS_GROUP_CONCURRENCY,
         pollingIntervalSeconds: JOBS_INTERVALS.pollingIntervalSeconds,
         notifyPollingIntervalSeconds: JOBS_INTERVALS.notifyPollingIntervalSeconds,
@@ -76,5 +108,9 @@ export async function startWorkLoops(
     );
     ids.push(workerId);
   }
+  wakers.set(queue, () => {
+    const id = ids.find((i) => !busy().has(i)) ?? ids[0];
+    if (id) boss.notifyWorker(id);
+  });
   return ids;
 }

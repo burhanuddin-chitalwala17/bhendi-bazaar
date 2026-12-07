@@ -40,10 +40,15 @@ Each is a directory under `server/`, owning its own service, repository, and typ
 | analytics | `server/analytics/` | Aggregating read-model for the admin dashboard. **Read-only**, and the one documented exception to the no-cross-domain-reads rule |
 | wishlist | `server/wishlist/` | Saved products, and the demand signal an org reads off them |
 | channels | `server/channels/` | A shop's authorised connections to marketplaces: consent, encrypted tokens, renewal, health. Tokens never leave it |
+| inbox | `server/inbox/` | A shop's conversations on its social platforms and every message in them, sealed under the shop's key. Fed by sinks of neutral facts; knows no platform |
 | content | `server/content/` | What is made from an image: enhancement proposals and their ledger, renditions, what each channel asks of a photograph, and every AI-generated picture through one provider-agnostic port ([ADR-0076](docs/adr/0076-image-generation-goes-through-one-port-and-models-are-data.md)). Reads catalog's assets through catalog's public surface, never its repositories |
 | requests | `server/requests/` | Tickets for what a shop can't fix itself: requirements the admin enables, issues a developer fixes. Keyed by the fix, never by the shop |
-| subscriptions | `server/subscriptions/` | What each shop may use of the paid features (Channels, Storefront, Image enhancement), and the one check every domain asks. Imports only `shared` |
-| *(shared)* | `server/shared/` | Prisma client, audit log, pagination, retry, the job-queue seam, the closed set of channels, and the one writer of `Address`. Only what genuinely spans domains — not a dumping ground |
+| subscriptions | `server/subscriptions/` | What each shop may use of the paid features (Channels, Storefront, Image enhancement, Social selling), and the one check every domain asks. Imports only `shared` |
+| audience | `server/audience/` | A shop's contacts and their marketing consent: the append-only log, its projection, and the one `may` every marketing sender asks |
+| automations | `server/automations/` | What a shop's social accounts answer on their own: comment rules and the comments they answered, sent as DMs through the inbox |
+| campaigns | `server/campaigns/` | The one door every business-initiated WhatsApp message goes through (consent, how often, the spending limit), what each costs, and the shop's messaging settings |
+| social | `server/social/` | A shop's posts: drafts, destinations and their states. Knows no platform; a destination is a plug |
+| *(shared)* | `server/shared/` | Prisma client, audit log, pagination, retry, the job-queue seam, the closed set of channels, the one writer of `Address`, the neutral social facts (`social-events/`) and each shop's sealing key (`seal/`, ADR-0089). Only what genuinely spans domains — not a dumping ground |
 
 **There is no `admin` domain.** An admin listing is a query on its domain, kept as `admin.*` files there — and those files are read models: every write is a named command on the aggregate's one repository ([ADR-0055](docs/adr/0055-an-admin-surface-reads-through-projections-and-writes-through-the-aggregates-one-repository.md)). Admin *pages* are grouped by audience in `src/app/(admin)/`, which is a UI concern.
 

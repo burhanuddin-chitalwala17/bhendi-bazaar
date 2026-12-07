@@ -25,10 +25,6 @@ const PINNED: Record<string, { kb: number; split: string }> = {
     kb: 31,
     split: "Seen/link/settle commands, family hints, push queries and problem records are four callers of one table; split the reads by caller and keep the writes here.",
   },
-  "server/catalog/media-asset.repository.ts": {
-    kb: 29,
-    split: "Upload lifecycle (pending, confirm, processing), library listing and tags, and retirement/renditions; split the read projections out first.",
-  },
   "server/channels/listing-publish.service.ts": {
     kb: 28,
     split: "Review and publish of one product versus the bulk send and the daily check; the scheduled check is the natural second module.",
@@ -36,10 +32,6 @@ const PINNED: Record<string, { kb: number; split: string }> = {
   "server/channels/providers/amazon/amazon.publish.ts": {
     kb: 28,
     split: "The catalogue-type reads (type definition, required attributes, themes, search) are separate from building and sending a listing; move them to amazon.catalogue.ts.",
-  },
-  "server/catalog/media-asset.service.ts": {
-    kb: 27,
-    split: "Uploads and sweeps, the library and tags, and the loose-object/derived-bytes storage seam; the storage seam is the cleanest first cut.",
   },
   "server/channels/channel-family.service.ts": {
     kb: 27,
@@ -53,6 +45,7 @@ const PINNED: Record<string, { kb: number; split: string }> = {
     kb: 26,
     split: "Storefront reads (by slug, similar, hero, offers, search) versus the reads other domains call (checkout, stock, pricing, channel feed); the second set is a public surface.",
   },
+
   "server/catalog/storefront.service.ts": {
     kb: 26,
     split: "The storefront page and its settings versus banner management (list, add, edit, remove, reorder); banners can be their own service.",

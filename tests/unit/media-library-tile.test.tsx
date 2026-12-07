@@ -33,7 +33,7 @@ import { MEDIA_GRID_COPY, MEDIA_VIEWER_COPY } from "@/components/org/media-libra
 const base: MediaAssetDto = {
   id: "a0", kind: "IMAGE", ref: "/p0.jpg", width: 600, height: 1200, bytes: 2048, mimeType: "image/jpeg",
   source: "UPLOAD", state: "READY", uses: 0, derivedCount: 0, tags: [], createdAt: "2026-11-01T00:00:00Z",
-  orgId: "org-1", retiredAt: null, retiredBy: null, retiredReason: null, poster: null, posterChosen: false,
+  orgId: "org-1", retiredAt: null, retiredBy: null, retiredReason: null, poster: null, posterChosen: false, aiMade: false,
   durationMs: null, renditions: [], failureReason: null,
 };
 const photo = (n: number): MediaAssetDto => ({ ...base, id: `a${n}`, ref: `/p${n}.jpg` });

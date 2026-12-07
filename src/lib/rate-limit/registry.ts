@@ -14,6 +14,10 @@ type Classification =
 
 const PUBLIC_READ = "A public read: it shows what the pages already render, and guesses nothing.";
 const OWN_READ = "The signed-in caller's own data, read-only.";
+const META_EVENTS =
+  "Meta's signed webhook (ADR-0088): a 429 loses events Meta retries for days, then disables the webhook.";
+const META_ACCOUNT_CALLBACK = "Meta's signed account callback: refused unless the signed request verifies under our app secret.";
+const META_HANDSHAKE = "Meta's subscription check: answers only to our verify token, compared in constant time.";
 
 export const ROUTE_RATE_LIMITS = {
   "GET /api/addresses": { exempt: OWN_READ },
@@ -40,9 +44,19 @@ export const ROUTE_RATE_LIMITS = {
   "DELETE /api/cart": { policy: P.CART },
   "POST /api/cart/sync": { policy: P.CART },
 
+  "GET /api/channels/instagram/callback": {
+    exempt: "Instagram's sign-in redirect, once per connection; its signed state authenticates it.",
+  },
+  // The sign-up a signed-in member's page posts once per pop-up; counted as an account action.
+  "POST /api/channels/whatsapp/signup": { policy: P.ACCOUNT },
   "GET /api/channels/[channel]/callback": {
     exempt: "The marketplace's consent redirect, once per connection; its signed state authenticates it.",
   },
+
+  // A buyer opens a link once; a token guesser many times (checkout-links D3).
+  "POST /api/checkout-links/open": { policy: P.LINK },
+  // Checkout reads what changed about the links in its lines, once per checkout (checkout-links D4).
+  "POST /api/checkout-links/notes": { policy: P.CHECKOUT },
 
   "POST /api/checkout/allocate": { policy: P.CHECKOUT },
   "POST /api/checkout/promotions/quote": { policy: P.COUPON },
@@ -83,6 +97,20 @@ export const ROUTE_RATE_LIMITS = {
 
   "POST /api/shipping/rates": { policy: P.CHECKOUT },
 
+  "GET /api/webhooks/meta/instagram": { exempt: META_HANDSHAKE },
+  "POST /api/webhooks/meta/instagram": { exempt: META_EVENTS },
+  "GET /api/webhooks/meta/whatsapp": { exempt: META_HANDSHAKE },
+  "POST /api/webhooks/meta/whatsapp": { exempt: META_EVENTS },
+  "POST /api/channels/instagram/deauthorize": { exempt: META_ACCOUNT_CALLBACK },
+  "POST /api/channels/meta/data-deletion": { exempt: META_ACCOUNT_CALLBACK },
+
+  "POST /api/unsubscribe/[token]": {
+    exempt: "A mail provider's one-click unsubscribe from shared addresses; a refused one is a buyer still mailed. The signed token authenticates it.",
+  },
+  "GET /api/unsubscribe/[token]": { exempt: "Redirects to the unsubscribe page; reads and writes nothing." },
+  "POST /api/unsubscribe-undo/[token]": {
+    exempt: "The unsubscribe page's Undo; the signed token authenticates it and it writes one consent row at most.",
+  },
   "POST /api/webhooks/razorpay": {
     exempt: "Razorpay's signed webhook; a refused retry is a payment never recorded.",
   },

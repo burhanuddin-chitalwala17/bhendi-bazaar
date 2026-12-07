@@ -3,6 +3,7 @@
 import { MediaAssetKind, MediaAssetState } from "@prisma/client";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
+import { mediaAssetReadRepository } from "@server/catalog/media-asset.read.repository";
 import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { orgRepository } from "@server/catalog/org.repository";
 import { presignDownload } from "@server/catalog/object-store";
@@ -21,7 +22,7 @@ const BULK_LINK_TTL_SECONDS = 15 * 60;
 
 /** Every lookup is scoped to the org, so another shop's id reads as unknown (R8). */
 async function rowsById(orgId: string, ids: string[]) {
-  const rows = await mediaAssetRepository.findManyForOrg(orgId, ids);
+  const rows = await mediaAssetReadRepository.findManyForOrg(orgId, ids);
   return new Map(rows.map((row) => [row.id, row]));
 }
 

@@ -11,7 +11,7 @@ import type {
   UpdateProfileInput,
 } from "@server/identity/profile.types";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
-import { isValidPhone, PHONE_MESSAGE } from "@server/shared/phone";
+import { isValidPhone, normalizePhone, PHONE_MESSAGE } from "@server/shared/phone";
 
 export class ProfileService {
   /**
@@ -27,6 +27,14 @@ export class ProfileService {
    */
   async findLoginEmail(userId: string): Promise<string | null> {
     return await profileRepository.findEmailById(userId);
+  }
+
+  /** The accounts' numbers (E.164) and emails (lower-cased), nothing else (audience Q17). */
+  async reachOf(userIds: string[]): Promise<{ phones: string[]; emails: string[] }> {
+    const rows = await profileRepository.findReachByIds(userIds);
+    const phones = rows.map((r) => (r.mobile ? normalizePhone(r.mobile) : null)).filter((p): p is string => p !== null);
+    const emails = rows.map((r) => r.email?.trim().toLowerCase()).filter((e): e is string => !!e);
+    return { phones, emails };
   }
 
   async getProfile(userId: string): Promise<ServerProfileData> {
