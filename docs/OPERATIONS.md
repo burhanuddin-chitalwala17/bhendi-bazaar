@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-07
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -100,7 +100,7 @@ SEED_ALLOWED_DATABASE_URL=<the exact same string as your dev DATABASE_URL>
 
 `SEED_ALLOWED_DATABASE_URL` exists because **hostname cannot tell dev from production here** — Prisma Postgres serves both from `db.prisma.io`, so allowing the host would allow production. Matching the full connection string identifies one specific database. Keep these variables in your local `.env` only; production stays protected precisely by never having them.
 
-To seed reference data that production also needs, do not reach for the seed — write a data migration. `vercel.json` runs `prisma migrate deploy` before the build, so a migration reaches every environment on merge, while the seed reaches none of them.
+To seed reference data that production also needs, do not reach for the seed — write a data migration. The `deploy` job runs `prisma migrate deploy` before it restarts the site, so a migration reaches every environment on merge, while the seed reaches none of them.
 
 ### Setting up the R2 bucket
 Images live in Cloudflare R2 ([ADR-0028](adr/0028-images-live-in-cloudflare-r2.md)). From a fresh Cloudflare account:
@@ -228,10 +228,10 @@ live once, in `src/lib/rate-limit/policies.ts`; the reasoning per policy is in
 | `local` (or unset outside a production build) | In-process, per process; warns once on first use | Nothing |
 | `preview`, `production` | Shared Upstash store; keys carry `APP_ENV`, so the two never share a budget even on one store | `RATE_LIMIT_STORE_URL`, `RATE_LIMIT_STORE_TOKEN` (or the `KV_REST_API_*` fallback), `RATE_LIMIT_CLIENT_IP_HEADER` |
 
-**A deploy without them does not go live.** `next.config.ts` throws during `next build` when
-`APP_ENV` is `preview` or `production` and a value is missing, so the Vercel build fails; the same
-check runs again at boot. `vercel.json` runs `prisma migrate deploy` *before* the build, so a
-refused deploy may already have applied its migrations — set the variables before merging.
+**A deploy without them does not go live.** The image is built without `APP_ENV`, so the check
+that matters is the one at boot: the container refuses to start, `/api/health` never answers and
+the `deploy` job fails. Migrations run *before* the restart, so a refused deploy may already have
+applied its migrations — set the variables in `/opt/web/.env` before merging.
 
 **A store outage does not take the store down.** The limiter fails open and logs
 `[rate-limit] <policy>: store unreachable, request allowed` on every request it could not count; a
@@ -564,7 +564,7 @@ Who owns what. Verified 2026-08-05 from `.vercel/project.json`, `.env`, and whic
 
 | Concern | Provider | Notes |
 |---|---|---|
-| Hosting | **Vercel** | Project `bhendi-bazaar`; deployed from GitHub Actions, not the Git integration — see [Deploy](#deploy) |
+| Hosting | **Oracle Cloud** (the worker's A1 machine, Mumbai) behind **Cloudflare Tunnel** | A container from `infra/web/`, deployed by GitHub Actions — see [Deploy](#deploy) |
 | Domain | **GoDaddy** (registrar), **Cloudflare** (DNS) | `bhendi-bazaar.com`; nameservers at Cloudflare, records there point at Vercel. Add any DNS record in Cloudflare, never GoDaddy |
 | Database | **Prisma Postgres** (`db.prisma.io`), **Mumbai region** | Provisioned through the Vercel marketplace integration. **Not** Vercel Postgres/Neon — a different dashboard, different connection limits, and its own backup story. Anything that talks to it constantly — the worker of [worker-foundation](specs/worker-foundation/) — is placed in the same region |
 | Connection pooling | **Prisma Accelerate** — provisioned, **not in use** | See below |
@@ -583,25 +583,30 @@ The code reads only `DATABASE_URL` from the connection-string set, plus the rate
 
 ## Deploy
 
-Vercel, project `bhendi-bazaar`. All routes are server-rendered on demand.
+The website runs as a container on the worker's machine (Oracle A1, Mumbai), beside the worker, from `infra/web/`. Cloudflare Tunnel is the only way in: `cloudflared` on the machine connects out to Cloudflare, so no web port is open and the origin address is never public. Vercel hosted it until 2026-12; `vercel.json` stays only while that project is kept as a fallback.
 
-**Functions run in `bom1` (Mumbai)**, beside the database (`vercel.json` `regions`); Vercel's default is `iad1`, which puts every query a round trip across the world. Confirm with `curl -sI <origin> | grep -i x-vercel-id`, which should read `bom1::bom1`.
+**How a push to `main` ships** (`.github/workflows/ci.yml`):
+1. `web-image` builds `infra/web/Dockerfile` natively on an arm64 runner and pushes `ghcr.io/<owner>/bhendi-bazaar-web:<sha>`. The build is production's: `NEXT_PUBLIC_APP_URL` and `R2_PUBLIC_BASE_URL` are inlined into the bundle, `BLOCK_CRAWLERS` (a repository *variable*) fixes headers and robots.txt, and the sitemap is prerendered from the catalogue. It reuses the worker's secrets: `WORKER_ENV_NEXT_PUBLIC_APP_URL`, `WORKER_ENV_R2_PUBLIC_BASE_URL`, and `WORKER_ENV_DATABASE_URL` as a BuildKit secret, never a build argument.
+2. `deploy` waits for every gate, `e2e` included, then runs `prisma migrate deploy` from the runner against the direct production string ([ADR-0014](adr/0014-deploys-run-their-own-migrations.md)), then copies `infra/web/compose.yml` to `/opt/web`, pulls the image, restarts the container and waits for `/api/health`. A restart is a few seconds of 502s.
+3. `deploy-worker` follows, as before.
 
-**Uptime probe: `/api/health`.** A plain GET answers from the function without touching the database, so it can be pinged freely. `?deep=1` also asks the database (at most once per 30 s, 5 s deadline) and checks the required variables, and answers **503** when either fails; which variables are missing goes to the server log, not the public response. Point an uptime monitor (UptimeRobot, 5-minute interval) at `https://www.bhendi-bazaar.com/api/health?deep=1` and alert on any non-200. The deep response carries the deployed commit.
+A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATABASE_URL`) and hosts nothing: there is no staging website yet. **Rollback** is re-running the `deploy` job of an earlier commit, or on the machine `cd /opt/web && WEB_IMAGE=ghcr.io/<owner>/bhendi-bazaar-web:<old sha> docker compose up -d`. A rollback past a migration needs a backward-compatible schema.
 
-**Load smoke before launch and before each sale.** Actions → *Load smoke* runs `perf/k6-smoke.js` (home → category → product → cart, reads only) at the peak you give it, against the preview by default. Give it 3× the concurrent shoppers you expect; it fails if more than 1% of requests fail or a page's p95 passes 1.5 s. Every request is a billed database read, so do not point it at production casually.
+**One container, on purpose.** The read cache (ADR-0065) lives in the process; a second instance would not hear the first's revalidations and would serve stale prices and stock.
 
-**CI is hardened** (`tests/unit/deploy-safety.test.ts`): workflows are `contents: read` unless a job asks for more, every action is pinned to a commit SHA (Dependabot, `.github/dependabot.yml`, proposes bumps), the Vercel CLI is pinned to a version, and `node scripts/audit-prod.mjs` blocks the test job: a high or critical advisory in a production dependency stops the deploy until it is upgraded, or listed in `audit-allowlist.json` with a reason and an expiry. **`deploy` also needs `e2e`**: a production build of the same commit must pass the browser journeys first ([TESTING.md](TESTING.md)).
+**The machine, once** (after `infra/worker/provision.sh`):
+1. Copy `infra/web/` to the machine and run `sudo ./setup.sh`. It creates `/opt/web` and an `.env` listing every runtime variable with empty values; fill it in (section 1 of `.env.example`; `DATABASE_URL` is the **pooled** string). It stays `0600` and is never written by the deploy.
+2. Cloudflare → Zero Trust → Networks → Tunnels → create a tunnel, run the install command it shows (`cloudflared service install <token>`), and add public hostnames `bhendi-bazaar.com` and `www.bhendi-bazaar.com`, each to `http://localhost:3000`. Cloudflare replaces their DNS records with proxied ones pointing at the tunnel.
+3. `RATE_LIMIT_CLIENT_IP_HEADER=cf-connecting-ip`: trustworthy only because nothing reaches the container except through Cloudflare.
 
-**The reconcile cron runs once a day, and that is the plan's limit, not a judgement.** Hobby permits one cron invocation per day, so `vercel.json`'s `30 3 * * *` is as often as it can run. Nothing depends on it: since [checkout-abandonment](specs/checkout-abandonment/) a buyer who closes the payment window releases their own reservation immediately, and a checkout blocked by a stale hold releases it and retries. The cron only catches the buyer whose browser never asked. If the project ever moves to Pro, tightening the schedule is a one-line edit and needs no code change.
+**Uptime probe: `/api/health`.** A plain GET answers without touching the database. `?deep=1` also asks the database (at most once per 30 s, 5 s deadline) and checks the required variables, answering **503** when either fails; which variables are missing goes to the server log. Point an uptime monitor (UptimeRobot, 5-minute interval) at `https://www.bhendi-bazaar.com/api/health?deep=1`. The deep response carries the deployed commit (`APP_COMMIT`, stamped into the image).
 
-**Deployments come from GitHub Actions, not from Vercel's Git integration.** Hobby only git-deploys commits authored by the Vercel account owner, so a collaborator's push silently never shipped. `vercel.json` sets `git.deploymentEnabled: false`, and `.github/workflows/ci.yml`'s `deploy` job runs `vercel pull` / `vercel build` / `vercel deploy --prebuilt` with an account token — authorship stops mattering. `main` deploys with `--prod`; `develop` deploys a preview. The job needs `test` to pass first, and needs three repository secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (the latter two are in `.vercel/project.json`).
+**Load smoke before launch and before each sale.** Actions → *Load smoke* runs `perf/k6-smoke.js` at the peak you give it. Give it 3× the concurrent shoppers you expect; it fails if more than 1% of requests fail or a page's p95 passes 1.5 s. Every request is a billed database read, so do not point it at production casually.
 
-- **Set every variable above in Vercel per environment.** `NEXTAUTH_URL` must be the deployed origin. The CI runner has no env of its own — `vercel pull` supplies the build's variables from the target Vercel environment, so a variable missing there is missing at build.
-- `vercel env pull` before running migrations locally against a deployed database.
-- **Migrations run in the build** ([ADR-0014](adr/0014-deploys-run-their-own-migrations.md)): `vercel.json`'s `buildCommand` is `npx prisma migrate deploy && next build`, so every Vercel build applies pending migrations to that environment's `DATABASE_URL` before compiling. A merge to `main` **is** a prod schema change; preview builds migrate whatever database the Preview environment points at — so if Preview has no database of its own, a push to `develop` migrates production. `migrate deploy` only applies pending migrations in order — never resets or drops. Manual `migrate deploy` remains only for local runs against a deployed database (`vercel env pull` first).
-- Register the Razorpay webhook at `<origin>/api/webhooks/razorpay` and the Shiprocket webhook at `<origin>/api/webhooks/shipping/courier`, with `SHIPROCKET_WEBHOOK_TOKEN` as its token. Local webhook testing needs a tunnel.
-- Use a pooled connection string (pgbouncer / Neon) in production: `server/shared/prisma.ts` creates a `pg` Pool per module evaluation with default sizing, so many warm instances can exhaust `max_connections`.
+**CI is hardened** (`tests/unit/deploy-safety.test.ts`): workflows are `contents: read` unless a job asks for more, every action is pinned to a commit SHA, `deploy` migrates before it restarts the site, the database URL never reaches a build argument, and `node scripts/audit-prod.mjs` blocks the test job on a high or critical advisory in a production dependency.
+
+- Register the Razorpay webhook at `<origin>/api/webhooks/razorpay` and the Shiprocket webhook at `<origin>/api/webhooks/shipping/courier`, with `SHIPROCKET_WEBHOOK_TOKEN` as its token. The origin is unchanged by the move, so neither needs re-registering.
+- Logs: `cd /opt/web && docker compose logs -f web` (rotated at 5 × 20 MB).
 
 ## Backups
 
@@ -649,9 +654,9 @@ date in a commit subject (`ops: restore drill <date>`); a drill older than 90 da
 ## Recovering a failed migration
 
 A migration that raises leaves the deploy dead in a specific way, and the second symptom is
-worse than the first. `vercel.json` runs `npx prisma migrate deploy && next build`, so the
+worse than the first. The `deploy` job runs `npx prisma migrate deploy` first, so the
 failure is recorded in `_prisma_migrations` and **every later deploy stops with P3009 before it
-compiles anything** — the branch is un-shippable until the record is cleared, not just this
+restarts anything** — the branch is un-shippable until the record is cleared, not just this
 build. Migrations run in a transaction unless they say otherwise, so the schema itself is
 untouched; it is the bookkeeping that blocks.
 

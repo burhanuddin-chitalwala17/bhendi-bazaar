@@ -82,7 +82,7 @@ Stock moves only through catalog's stock commands (`server/catalog/stock.service
 - **Wiping is a second intent** — `SEED_ALLOW_DESTRUCTIVE=1`, separate from seeding.
 - **A deployed or CI environment is refused first**, whatever else is set. `SEED_ALLOWED_DATABASE_URL` and `SEED_ALLOW_DESTRUCTIVE` belong in a local `.env` and never in a deployment.
 
-**Reference data does not belong in the seed.** It is permanently dev-only, so anything production cannot run without — product types, listing values, channel maps — ships as a data migration, which `vercel.json` applies on deploy. The test is whether production breaks without it. A test never uses or deletes a reference row as a fixture.
+**Reference data does not belong in the seed.** It is permanently dev-only, so anything production cannot run without — product types, listing values, channel maps — ships as a data migration, which the `deploy` job applies (`.github/workflows/ci.yml`). The test is whether production breaks without it. A test never uses or deletes a reference row as a fixture.
 
 ---
 

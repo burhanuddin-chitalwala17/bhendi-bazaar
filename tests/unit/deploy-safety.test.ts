@@ -42,9 +42,20 @@ describe("workflows", () => {
     expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
   });
 
-  it("pins the Vercel CLI", () => {
-    expect(ci).toMatch(/npm install --global vercel@\d+\.\d+\.\d+\s*$/m);
-    expect(ci).not.toMatch(/vercel@(latest|\^|~)|npx vercel(?!@\d)/);
+  it("migrates before it restarts the website, and only main restarts it", () => {
+    const job = ci.slice(ci.indexOf("\n  deploy:"), ci.indexOf("\n  deploy-worker:"));
+    const migrate = job.indexOf("npx prisma migrate deploy");
+    const restart = job.indexOf("- name: Restart the website");
+    expect(migrate).toBeGreaterThan(-1);
+    expect(restart).toBeGreaterThan(migrate);
+    expect(job.slice(restart)).toMatch(/^\s+if: github\.ref_name == 'main'$/m);
+  });
+
+  it("passes the database URL to the web build as a secret, never as a build argument", () => {
+    const job = ci.slice(ci.indexOf("\n  web-image:"), ci.indexOf("\n  e2e:"));
+    expect(job).toMatch(/^\s+database_url=\$\{\{ secrets\.WORKER_ENV_DATABASE_URL \}\}$/m);
+    const args = job.slice(job.indexOf("build-args:"), job.indexOf("secrets:", job.indexOf("build-args:")));
+    expect(args).not.toMatch(/DATABASE_URL/);
   });
 
   it("is read-only by default", () => {
@@ -95,10 +106,11 @@ describe("dependencies", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
 
-  // GHSA-2464-fhr4-w9xw (unauthenticated RCE via Image Optimization) and its siblings are fixed in 16.4.1.
+  // GHSA-2464-fhr4-w9xw (RCE via Image Optimization) is fixed in 16.4.1; GHSA-pc58-hwjq-p385
+  // (cross-client response injection when self-hosted) in 16.4.5.
   it("locks next past the critical advisories, pinned exactly, with its lint config alongside", () => {
     const locked = lock.packages["node_modules/next"].version;
-    expect(atLeast(locked, [16, 4, 1])).toBe(true);
+    expect(atLeast(locked, [16, 4, 5])).toBe(true);
     expect(pkg.dependencies.next).toBe(locked);
     expect(pkg.devDependencies["eslint-config-next"]).toBe(locked);
   });

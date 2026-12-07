@@ -98,7 +98,7 @@ export const STORE_POLICIES_COPY = {
   shiprocketCourierPartnersDeliver: "Shiprocket and its courier partners, to deliver your order: your name, address and phone number.",
   resendSendOrderAccount: "Resend, to send order and account emails.",
   googleIfChooseSign: "Google, if you choose to sign in with Google.",
-  vercelHostingAnonymousVisit: "Vercel (hosting and anonymous visit statistics), Cloudflare (image storage) and Upstash (protecting the site from abuse).",
+  hostingImageStorageAbuse: "Oracle Cloud (hosting), Cloudflare (network delivery and image storage) and Upstash (protecting the site from abuse).",
   shopSellingItemBuy: "The shop selling an item you buy, to pack and send it.",
   usingSitePlacingOrder: "By using this site or placing an order, you accept these policies.",
   keepAccountDetailsAccurate: "Keep your account details accurate and your password private. You are responsible for orders placed from your account.",
