@@ -1,5 +1,5 @@
-# One instance per environment: the read cache (ADR-0065) is per process. Production on 3000, staging
-# on WEB_PORT=3001 (`-p web-staging`); .env is written by hand. Loopback only: cloudflared is the way in.
+# One serving instance per environment: the read cache (ADR-0065) is per process. Production runs as
+# slots web-blue/web-green behind proxy.yml (deploy.sh); staging as web-staging on WEB_PORT=3001.
 services:
   web:
     image: ${WEB_IMAGE:-bhendi-bazaar-web:local}

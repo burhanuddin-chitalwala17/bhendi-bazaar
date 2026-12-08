@@ -433,7 +433,7 @@ and photo enhancement — so it is work that is owed rather than work that is wa
 
 An Ubuntu 24.04 virtual machine the project administers, provisioned and rebuilt by
 `infra/worker/provision.sh` (worker-foundation R7, trd D8). The current machine is an Oracle Cloud
-Always Free instance in **India West (Mumbai)**, the database's region, on a Pay As You Go account.
+Always Free instance in **India West (Mumbai)**, beside the site (the database is in Singapore; Infrastructure), on a Pay As You Go account.
 That is a deployment fact ([ADR-0037](adr/0037-the-host-is-a-deployment-fact-not-an-architectural-input.md)); nothing in the repository knows it.
 
 **Account setup, once.** After the Pay As You Go upgrade completes:
@@ -561,13 +561,13 @@ Report first, without `--write`, and read the summary before committing to it. R
 
 ## Infrastructure
 
-Who owns what. Verified 2026-08-05 from `.vercel/project.json`, `.env`, and which variables the code actually reads.
+Who owns what, and where it runs: Mumbai unless the provider has no region there ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). Verified 2026-08-05 from `.vercel/project.json`, `.env`, and which variables the code reads; the database region on 2026-12-08 from Prisma's console.
 
 | Concern | Provider | Notes |
 |---|---|---|
 | Hosting | **Oracle Cloud** (the worker's A1 machine, Mumbai) behind **Cloudflare Tunnel** | A container from `infra/web/`, deployed by GitHub Actions — see [Deploy](#deploy) |
-| Domain | **GoDaddy** (registrar), **Cloudflare** (DNS) | `bhendi-bazaar.com`; nameservers at Cloudflare, records there point at Vercel. Add any DNS record in Cloudflare, never GoDaddy |
-| Database | **Prisma Postgres** (`db.prisma.io`), **Mumbai region** | Provisioned through the Vercel marketplace integration. **Not** Vercel Postgres/Neon — a different dashboard, different connection limits, and its own backup story. Anything that talks to it constantly — the worker of [worker-foundation](specs/worker-foundation/) — is placed in the same region |
+| Domain | **GoDaddy** (registrar), **Cloudflare** (DNS) | `bhendi-bazaar.com`; nameservers at Cloudflare, records there point at the tunnel. Add any DNS record in Cloudflare, never GoDaddy |
+| Database | **Prisma Postgres** (`db.prisma.io`), **Singapore** (`ap-southeast-1`): Prisma offers no Mumbai region | Provisioned through the Vercel marketplace integration: confirm it is owned and billed in Prisma's own console before the Vercel project or integration is removed. **Not** Vercel Postgres/Neon — a different dashboard, different connection limits, and its own backup story. Anything that talks to it constantly — the worker of [worker-foundation](specs/worker-foundation/) — is placed in the same region |
 | Connection pooling | **Prisma Accelerate** — provisioned, **not in use** | See below |
 | Redis (rate limiting) | **Upstash** | Required in preview and production ([Rate limiting](#rate-limiting)); provisioned through the Vercel integration, hence the `KV_REST_API_*` fallback names |
 | File storage | **Cloudflare R2** | `R2_*` variables; `R2_PUBLIC_BASE_URL` is read by `next.config.ts` at build time for the image loader. No egress meter; photographs are stored at each delivery width, so there is no optimizer meter either ([ADR-0075](adr/0075-photographs-are-stored-at-each-delivery-width-and-served-without-an-optimizer.md)) ([ADR-0028](adr/0028-images-live-in-cloudflare-r2.md)) |
@@ -588,21 +588,24 @@ The website runs as a container on the worker's machine (Oracle A1, Mumbai), bes
 
 **How a push to `main` ships** (`.github/workflows/ci.yml`):
 1. `web-image` builds `infra/web/Dockerfile` natively on an arm64 runner and pushes `ghcr.io/<owner>/bhendi-bazaar-web:<sha>`. The build is production's: `NEXT_PUBLIC_APP_URL` and `R2_PUBLIC_BASE_URL` are inlined into the bundle, `BLOCK_CRAWLERS` (a repository *variable*) fixes headers and robots.txt, and the sitemap is prerendered from the catalogue. It reuses the worker's secrets: `WORKER_ENV_NEXT_PUBLIC_APP_URL`, `WORKER_ENV_R2_PUBLIC_BASE_URL`, and `WORKER_ENV_DATABASE_URL` as a BuildKit secret, never a build argument.
-2. `deploy` waits for every gate, `e2e` included, then runs `prisma migrate deploy` from the runner against the direct production string ([ADR-0014](adr/0014-deploys-run-their-own-migrations.md)), then copies `infra/web/compose.yml` to `/opt/web`, pulls the image, restarts the container and waits for `/api/health`. A restart is a few seconds of 502s.
+2. `deploy` waits for every gate, `e2e` included, then runs `prisma migrate deploy` from the runner against the direct production string ([ADR-0014](adr/0014-deploys-run-their-own-migrations.md)), then copies `infra/web/` to `/opt/web` and runs `deploy.sh` there: a **blue-green release** with no downtime (below).
 3. `deploy-worker` follows, as before.
 
-A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATABASE_URL`) and builds `bhendi-bazaar-web:develop` from the `WORKER_STAGING_ENV_` values, always with `BLOCK_CRAWLERS=1`. Nothing starts it: see **Staging site** below. **Rollback** is re-running the `deploy` job of an earlier commit, or on the machine `cd /opt/web && WEB_IMAGE=ghcr.io/<owner>/bhendi-bazaar-web:<old sha> docker compose up -d`. A rollback past a migration needs a backward-compatible schema.
+A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATABASE_URL`) and builds `bhendi-bazaar-web:develop` from the `WORKER_STAGING_ENV_` values, always with `BLOCK_CRAWLERS=1`. Nothing starts it: see **Staging site** below. **Rollback** is re-running the `deploy` job of an earlier commit, or on the machine `bash /opt/web/deploy.sh ghcr.io/<owner>/bhendi-bazaar-web:<old sha>`, which is itself a blue-green release. A rollback past a migration needs a backward-compatible schema.
 
-**One container, on purpose.** The read cache (ADR-0065) lives in the process; a second instance would not hear the first's revalidations and would serve stale prices and stock.
+**Blue-green, so a release never interrupts a shopper** ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). Caddy (`proxy.yml`) owns `127.0.0.1:3000`, where cloudflared sends everything, and forwards to one of two slots, `web-blue` on 3010 or `web-green` on 3011; `/opt/web/live/slot` names the live one. `deploy.sh` starts the new image in the idle slot and waits for its `/api/health`. If it never answers, the new slot is removed and the live one never stopped serving. If it does, the proxy is reloaded onto it gracefully (requests already in flight finish on the old slot), the old slot is stopped after `DRAIN_SECONDS` (30), and the proxy is checked once more, routing back if it fails.
+- **A page opened before the release keeps working.** Every release's `/_next/static` files are copied to `/opt/web/static` and served by the proxy for 14 days, so an old page that lazily loads code still finds it. Navigating from an old page loads the new build in full (Next compares build ids), rather than mixing the two.
+- **The schema must suit both builds** for those seconds, because migrations run before the switch: add first, remove in a later release.
+- **Two instances only during the switch.** The read cache (ADR-0065) lives in the process; the old slot takes no new requests once the proxy moves, so nobody reads its stale copy for long.
 
 **The machine, once** (after `infra/worker/provision.sh`):
 1. Copy `infra/web/` to the machine and run `sudo ./setup.sh`. It creates `/opt/web` and an `.env` listing every runtime variable with empty values; fill it in (section 1 of `.env.example`; `DATABASE_URL` is the **pooled** string). It stays `0600` and is never written by the deploy.
-2. Cloudflare → Zero Trust → Networks → Tunnels → create a tunnel, run the install command it shows (`cloudflared service install <token>`), and add public hostnames `bhendi-bazaar.com` and `www.bhendi-bazaar.com`, each to `http://localhost:3000`. Cloudflare replaces their DNS records with proxied ones pointing at the tunnel.
+2. Cloudflare → Zero Trust → Networks → Tunnels → create a tunnel, run the install command it shows (`cloudflared service install <token>`), and add public hostnames `bhendi-bazaar.com` and `www.bhendi-bazaar.com`, each to `http://127.0.0.1:3000` (the proxy). Cloudflare replaces their DNS records with proxied ones pointing at the tunnel.
 3. `RATE_LIMIT_CLIENT_IP_HEADER=cf-connecting-ip`: trustworthy only because nothing reaches the container except through Cloudflare.
 
 **Staging site, on demand.** The dev site runs only while somebody is testing, beside its worker: Actions → *Staging* → `up` starts both from the `develop` images, `down` (or the timer) stops both. The site is the same compose file as project `web-staging` on `127.0.0.1:3001`, with its files in `/opt/web-staging`; while it is down, `dev.bhendi-bazaar.com` answers with Cloudflare's 502. Once:
 1. `sudo ./setup.sh staging`: `/opt/web-staging/.env` with `APP_ENV=preview`, the dev origin and `BLOCK_CRAWLERS=1`. Fill it from the dev values (the dev database's **pooled** string). The workflow refuses to start when its `DATABASE_URL` is empty or equals `/opt/web/.env`'s, compared on the machine.
-2. In the same tunnel, add public hostname `dev.bhendi-bazaar.com` → `http://localhost:3001`.
+2. In the same tunnel, add public hostname `dev.bhendi-bazaar.com` → `http://127.0.0.1:3001`.
 3. Zero Trust → Access → Applications: put `dev.bhendi-bazaar.com` behind an Access policy (testers' emails), except the webhook paths if dev payments are tested.
 
 **Uptime probe: `/api/health`.** A plain GET answers without touching the database. `?deep=1` also asks the database (at most once per 30 s, 5 s deadline) and checks the required variables, answering **503** when either fails; which variables are missing goes to the server log. Point an uptime monitor (UptimeRobot, 5-minute interval) at `https://www.bhendi-bazaar.com/api/health?deep=1`. The deep response carries the deployed commit (`APP_COMMIT`, stamped into the image).
@@ -612,7 +615,7 @@ A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATAB
 **CI is hardened** (`tests/unit/deploy-safety.test.ts`): workflows are `contents: read` unless a job asks for more, every action is pinned to a commit SHA, `deploy` migrates before it restarts the site, the database URL never reaches a build argument, and `node scripts/audit-prod.mjs` blocks the test job on a high or critical advisory in a production dependency.
 
 - Register the Razorpay webhook at `<origin>/api/webhooks/razorpay` and the Shiprocket webhook at `<origin>/api/webhooks/shipping/courier`, with `SHIPROCKET_WEBHOOK_TOKEN` as its token. The origin is unchanged by the move, so neither needs re-registering.
-- Logs: `cd /opt/web && docker compose logs -f web` (rotated at 5 × 20 MB).
+- Logs: `cd /opt/web && docker compose -p web-$(cat live/slot) logs -f web`; the proxy's with `docker compose -p web-proxy -f proxy.yml logs -f` (both rotated at 5 × 20 MB).
 
 ## Backups
 

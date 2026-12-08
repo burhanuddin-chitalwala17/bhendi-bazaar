@@ -214,6 +214,35 @@ describe("database backup", () => {
   });
 });
 
+describe("infra/web/deploy.sh", () => {
+  const script = code(readFileSync(join(ROOT, "infra/web/deploy.sh"), "utf8")).join("\n");
+  const at = (needle: string) => {
+    const i = script.indexOf(needle);
+    expect(i, needle).toBeGreaterThan(-1);
+    return i;
+  };
+
+  it("is what the deploy job runs", () => {
+    expect(ci).toMatch(/bash \/opt\/web\/deploy\.sh '\$\{IMAGE\}:\$\{\{ github\.sha \}\}'/);
+  });
+
+  it("moves traffic only once the new slot is healthy, and stops the old one only after", () => {
+    const start = at('slot "$next" up -d');
+    const health = at('if ! healthy "$WEB_PORT"');
+    const assets = at("docker cp");
+    const switched = at('route "$WEB_PORT"');
+    const stop = at('slot "$live" down');
+    expect([start, health, assets, switched, stop]).toEqual([start, health, assets, switched, stop].sort((a, b) => a - b));
+  });
+
+  it("removes a release that never became healthy without touching the live slot", () => {
+    const failed = script.slice(at('if ! healthy "$WEB_PORT"'), at("docker cp"));
+    expect(failed).toContain('slot "$next" down');
+    expect(failed).toContain("exit 1");
+    expect(failed).not.toContain("$live\" down");
+  });
+});
+
 describe("staging-worker.yml", () => {
   it("starts and stops the staging site with its worker", () => {
     expect(staging).toMatch(/docker compose -p web-staging up -d/);

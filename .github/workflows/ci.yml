@@ -471,14 +471,13 @@ jobs:
           chmod 600 ~/.ssh/worker
           SSH="ssh -i ~/.ssh/worker -o StrictHostKeyChecking=accept-new -o BatchMode=yes $WORKER_SSH_USER@$WORKER_HOST"
           $SSH 'test -f /opt/web/.env' || { echo "::error::/opt/web/.env is missing on the machine: run infra/web/setup.sh and write it first."; exit 1; }
-          scp -i ~/.ssh/worker -o StrictHostKeyChecking=accept-new infra/web/compose.yml "$WORKER_SSH_USER@$WORKER_HOST:/opt/web/compose.yml"
+          scp -i ~/.ssh/worker -o StrictHostKeyChecking=accept-new \
+            infra/web/compose.yml infra/web/proxy.yml infra/web/Caddyfile infra/web/deploy.sh \
+            "$WORKER_SSH_USER@$WORKER_HOST:/opt/web/"
           # The token goes over stdin, never into the remote command line.
           printf '%s' "$GHCR_PULL_TOKEN" | $SSH "docker login ghcr.io -u '$GHCR_PULL_USER' --password-stdin"
-          $SSH "cd /opt/web && export WEB_IMAGE='${IMAGE}:${{ github.sha }}' && \
-            docker compose pull -q && docker compose up -d --remove-orphans"
-          # Up is not serving: wait for the health route, and show the logs if it never answers.
-          $SSH 'for i in $(seq 1 45); do curl -fsS -o /dev/null http://127.0.0.1:3000/api/health && exit 0; sleep 2; done; \
-            cd /opt/web && docker compose logs --tail 80 web; exit 1'
+          # Blue-green: the live slot serves until the new one is healthy (infra/web/deploy.sh).
+          $SSH "bash /opt/web/deploy.sh '${IMAGE}:${{ github.sha }}'"
 
       - name: Summary
         run: |

@@ -1,0 +1,19 @@
+# The proxy in front of the two slots (deploy.sh). Host network, so it reaches their loopback ports.
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11-alpine}
+    network_mode: host
+    restart: always
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./live:/etc/caddy/live:ro
+      - ./static:/srv/_next/static:ro
+      - caddy-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  caddy-data:

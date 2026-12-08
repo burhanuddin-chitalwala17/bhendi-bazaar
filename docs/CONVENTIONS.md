@@ -1,6 +1,6 @@
 # Conventions index
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-08
 - **Covers:** `docs/adr/*.md`, `docs/specs/*/`
 
 The canonical index of *how we work*, moved out of the root `CLAUDE.md` on 2026-11-01 so it is read when
