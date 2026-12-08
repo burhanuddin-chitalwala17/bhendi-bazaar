@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# One-time, idempotent: `sudo ./setup.sh` after infra/worker/provision.sh. Creates /opt/web and an
-# env file of empty values to fill in (docs/OPERATIONS.md, Deploy); never holds a secret.
+# One-time, idempotent: `sudo ./setup.sh [staging]` after infra/worker/provision.sh. Creates the directory
+# and an env file of empty values to fill in (docs/OPERATIONS.md, Deploy); never holds a secret.
 set -euo pipefail
 
-WEB_DIR=/opt/web
 DEPLOY_USER=${DEPLOY_USER:-ubuntu}
+case "${1:-production}" in
+  production) WEB_DIR=/opt/web APP_ENV=production ORIGIN=https://www.bhendi-bazaar.com BLOCK=;;
+  # Staging never asks to be indexed; its own database is checked by staging-worker.yml.
+  staging) WEB_DIR=/opt/web-staging APP_ENV=preview ORIGIN=https://dev.bhendi-bazaar.com BLOCK=1;;
+  *) echo "Usage: sudo $0 [production|staging]" >&2; exit 1;;
+esac
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run as root: sudo $0" >&2
@@ -17,13 +22,13 @@ install -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 0640 "$(dirname "$0")/compose.yml
 if [ ! -f "$WEB_DIR/.env" ]; then
   # Every name the site reads at runtime (.env.example section 1), values left for you to fill.
   install -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 0600 /dev/null "$WEB_DIR/.env"
-  cat >"$WEB_DIR/.env" <<'ENV'
-APP_ENV=production
+  cat >"$WEB_DIR/.env" <<ENV
+APP_ENV=$APP_ENV
 # The POOLED string (pooled.db.prisma.io) for the running site.
 DATABASE_URL=
 NEXTAUTH_SECRET=
-NEXTAUTH_URL=https://www.bhendi-bazaar.com
-NEXT_PUBLIC_APP_URL=https://www.bhendi-bazaar.com
+NEXTAUTH_URL=$ORIGIN
+NEXT_PUBLIC_APP_URL=$ORIGIN
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 RAZORPAY_KEY_ID=
@@ -58,7 +63,7 @@ RATE_LIMIT_STORE_TOKEN=
 # Cloudflare is the only way in (cloudflared), so its header is the real client address.
 RATE_LIMIT_CLIENT_IP_HEADER=cf-connecting-ip
 ORG_HANDLE_HOLD_DAYS=
-BLOCK_CRAWLERS=
+BLOCK_CRAWLERS=$BLOCK
 GOOGLE_VERIFICATION_TOKEN=
 ENV
   chown "$DEPLOY_USER:$DEPLOY_USER" "$WEB_DIR/.env"

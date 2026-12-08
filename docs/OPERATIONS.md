@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-12-07
+- **Verified:** 2026-12-08
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -517,8 +517,9 @@ in the Actions tab with two choices: up or down, and how long before it stops it
 the same machine over the same connection, keeps its files in `/opt/worker-staging` beside the
 production stack, and schedules the shutdown **on the machine** — a job that slept for eight hours
 would spend eight hours of the Actions allowance doing nothing. Running it again extends the
-session rather than stacking a second timer. This is how somebody tests the dev site without a
-terminal, and it is why `WORKER_STAGING_ENV_FILE` exists.
+session rather than stacking a second timer. It starts and stops the staging site with the worker
+(Deploy, **Staging site**). This is how somebody tests the dev site without a terminal, and it is
+why `WORKER_STAGING_ENV_FILE` exists.
 
 **Run it on the worker's own machine, not a laptop**, whenever somebody else is doing the testing.
 The stack publishes no port and mounts no named volume, so a second project beside the production
@@ -590,7 +591,7 @@ The website runs as a container on the worker's machine (Oracle A1, Mumbai), bes
 2. `deploy` waits for every gate, `e2e` included, then runs `prisma migrate deploy` from the runner against the direct production string ([ADR-0014](adr/0014-deploys-run-their-own-migrations.md)), then copies `infra/web/compose.yml` to `/opt/web`, pulls the image, restarts the container and waits for `/api/health`. A restart is a few seconds of 502s.
 3. `deploy-worker` follows, as before.
 
-A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATABASE_URL`) and hosts nothing: there is no staging website yet. **Rollback** is re-running the `deploy` job of an earlier commit, or on the machine `cd /opt/web && WEB_IMAGE=ghcr.io/<owner>/bhendi-bazaar-web:<old sha> docker compose up -d`. A rollback past a migration needs a backward-compatible schema.
+A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATABASE_URL`) and builds `bhendi-bazaar-web:develop` from the `WORKER_STAGING_ENV_` values, always with `BLOCK_CRAWLERS=1`. Nothing starts it: see **Staging site** below. **Rollback** is re-running the `deploy` job of an earlier commit, or on the machine `cd /opt/web && WEB_IMAGE=ghcr.io/<owner>/bhendi-bazaar-web:<old sha> docker compose up -d`. A rollback past a migration needs a backward-compatible schema.
 
 **One container, on purpose.** The read cache (ADR-0065) lives in the process; a second instance would not hear the first's revalidations and would serve stale prices and stock.
 
@@ -598,6 +599,11 @@ A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATAB
 1. Copy `infra/web/` to the machine and run `sudo ./setup.sh`. It creates `/opt/web` and an `.env` listing every runtime variable with empty values; fill it in (section 1 of `.env.example`; `DATABASE_URL` is the **pooled** string). It stays `0600` and is never written by the deploy.
 2. Cloudflare → Zero Trust → Networks → Tunnels → create a tunnel, run the install command it shows (`cloudflared service install <token>`), and add public hostnames `bhendi-bazaar.com` and `www.bhendi-bazaar.com`, each to `http://localhost:3000`. Cloudflare replaces their DNS records with proxied ones pointing at the tunnel.
 3. `RATE_LIMIT_CLIENT_IP_HEADER=cf-connecting-ip`: trustworthy only because nothing reaches the container except through Cloudflare.
+
+**Staging site, on demand.** The dev site runs only while somebody is testing, beside its worker: Actions → *Staging* → `up` starts both from the `develop` images, `down` (or the timer) stops both. The site is the same compose file as project `web-staging` on `127.0.0.1:3001`, with its files in `/opt/web-staging`; while it is down, `dev.bhendi-bazaar.com` answers with Cloudflare's 502. Once:
+1. `sudo ./setup.sh staging`: `/opt/web-staging/.env` with `APP_ENV=preview`, the dev origin and `BLOCK_CRAWLERS=1`. Fill it from the dev values (the dev database's **pooled** string). The workflow refuses to start when its `DATABASE_URL` is empty or equals `/opt/web/.env`'s, compared on the machine.
+2. In the same tunnel, add public hostname `dev.bhendi-bazaar.com` → `http://localhost:3001`.
+3. Zero Trust → Access → Applications: put `dev.bhendi-bazaar.com` behind an Access policy (testers' emails), except the webhook paths if dev payments are tested.
 
 **Uptime probe: `/api/health`.** A plain GET answers without touching the database. `?deep=1` also asks the database (at most once per 30 s, 5 s deadline) and checks the required variables, answering **503** when either fails; which variables are missing goes to the server log. Point an uptime monitor (UptimeRobot, 5-minute interval) at `https://www.bhendi-bazaar.com/api/health?deep=1`. The deep response carries the deployed commit (`APP_COMMIT`, stamped into the image).
 

@@ -51,11 +51,29 @@ describe("workflows", () => {
     expect(job.slice(restart)).toMatch(/^\s+if: github\.ref_name == 'main'$/m);
   });
 
-  it("passes the database URL to the web build as a secret, never as a build argument", () => {
+  describe("web-image", () => {
     const job = ci.slice(ci.indexOf("\n  web-image:"), ci.indexOf("\n  e2e:"));
-    expect(job).toMatch(/^\s+database_url=\$\{\{ secrets\.WORKER_ENV_DATABASE_URL \}\}$/m);
-    const args = job.slice(job.indexOf("build-args:"), job.indexOf("secrets:", job.indexOf("build-args:")));
-    expect(args).not.toMatch(/DATABASE_URL/);
+    const step = (name: string) => {
+      const start = job.indexOf(`- name: ${name}`);
+      const next = job.indexOf("- name:", start + 1);
+      return job.slice(start, next === -1 ? undefined : next);
+    };
+    const builds = [
+      { step: step("Build and push the production image"), branch: "main", db: "WORKER_ENV_DATABASE_URL" },
+      { step: step("Build and push the staging image"), branch: "develop", db: "WORKER_STAGING_ENV_DATABASE_URL" },
+    ];
+
+    it.each(builds)("builds $branch's image with its own database URL as a secret, never a build argument", (b) => {
+      expect(b.step).toMatch(new RegExp(`^\\s+if: github\\.ref_name == '${b.branch}'$`, "m"));
+      expect(b.step).toMatch(new RegExp(`^\\s+database_url=\\$\\{\\{ secrets\\.${b.db} \\}\\}$`, "m"));
+      const args = b.step.slice(b.step.indexOf("build-args:"), b.step.indexOf("secrets:", b.step.indexOf("build-args:")));
+      expect(args).toContain("NEXT_PUBLIC_APP_URL=");
+      expect(args).not.toMatch(/DATABASE_URL/);
+    });
+
+    it("never lets search engines index the staging site", () => {
+      expect(builds[1].step).toMatch(/^\s+BLOCK_CRAWLERS=1$/m);
+    });
   });
 
   it("is read-only by default", () => {
@@ -193,6 +211,21 @@ describe("database backup", () => {
     expect(script).toMatch(/: "\$\{BACKUP_DATABASE_URL:\?/);
     expect(script).toMatch(/refusing to call that a backup/);
     expect(script).toMatch(/pg_dump [^|]*\|\s*age --encrypt/);
+  });
+});
+
+describe("staging-worker.yml", () => {
+  it("starts and stops the staging site with its worker", () => {
+    expect(staging).toMatch(/docker compose -p web-staging up -d/);
+    // The down branch, and the timer that stops both.
+    expect(staging.match(/docker compose -p web-staging down/g)?.length).toBe(2);
+  });
+
+  it("refuses to start the staging site on production's database", () => {
+    const body = code(staging).join("\n");
+    const check = body.indexOf('[ "$(db /opt/web-staging/.env)" != "$(db /opt/web/.env');
+    expect(check).toBeGreaterThan(-1);
+    expect(body.indexOf("docker compose -p web-staging up")).toBeGreaterThan(check);
   });
 });
 

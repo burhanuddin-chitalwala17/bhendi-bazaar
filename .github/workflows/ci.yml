@@ -232,8 +232,8 @@ jobs:
             -o ConnectTimeout=10 -o BatchMode=yes "$WORKER_SSH_USER@$WORKER_HOST" \
             "docker login ghcr.io -u '$GHCR_PULL_USER' --password-stdin && docker pull -q '${IMAGE}:${{ github.sha }}'"
 
-  # The website's image, native arm64 (infra/web/Dockerfile). It bakes in production's values, so
-  # only main builds one; on develop the job passes empty because `deploy` waits on it.
+  # The website's image, native arm64 (infra/web/Dockerfile), with one environment's values baked in:
+  # main builds production's; develop builds staging's as `:develop`, which the Staging workflow runs.
   web-image:
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04-arm
@@ -246,15 +246,29 @@ jobs:
 
     steps:
       - name: Checkout code
-        if: github.ref_name == 'main'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Two build steps, not one with a chosen value: `a && x || y` falls through to the other
+      # environment's value whenever x is empty, and an image must never carry the wrong one.
+      - name: Check this environment's build values exist
+        env:
+          PROD_APP_URL: ${{ secrets.WORKER_ENV_NEXT_PUBLIC_APP_URL }}
+          PROD_STORE_URL: ${{ secrets.WORKER_ENV_R2_PUBLIC_BASE_URL }}
+          STAGING_APP_URL: ${{ secrets.WORKER_STAGING_ENV_NEXT_PUBLIC_APP_URL }}
+          STAGING_STORE_URL: ${{ secrets.WORKER_STAGING_ENV_R2_PUBLIC_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            test -n "$PROD_APP_URL" && test -n "$PROD_STORE_URL" || { echo "::error::Set WORKER_ENV_NEXT_PUBLIC_APP_URL and WORKER_ENV_R2_PUBLIC_BASE_URL."; exit 1; }
+          else
+            test -n "$STAGING_APP_URL" && test -n "$STAGING_STORE_URL" || { echo "::error::Set WORKER_STAGING_ENV_NEXT_PUBLIC_APP_URL and WORKER_STAGING_ENV_R2_PUBLIC_BASE_URL."; exit 1; }
+            [ "$STAGING_APP_URL" != "$PROD_APP_URL" ] || { echo "::error::The staging app URL is production's."; exit 1; }
+          fi
+
       - name: Set up Docker Buildx
-        if: github.ref_name == 'main'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to the container registry
-        if: github.ref_name == 'main'
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
@@ -262,7 +276,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # The production values the worker already uses: the same database, app URL and image host.
-      - name: Build and push the web image
+      - name: Build and push the production image
         if: github.ref_name == 'main'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -278,8 +292,30 @@ jobs:
           secrets: |
             database_url=${{ secrets.WORKER_ENV_DATABASE_URL }}
           tags: ${{ env.IMAGE }}:${{ github.sha }}
-          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
-          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-main
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache-main,mode=max,image-manifest=true,oci-mediatypes=true
+
+      # Staging's: the staging worker's values, and never indexed.
+      - name: Build and push the staging image
+        if: github.ref_name == 'develop'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/web/Dockerfile
+          platforms: linux/arm64
+          push: true
+          build-args: |
+            APP_COMMIT=${{ github.sha }}
+            NEXT_PUBLIC_APP_URL=${{ secrets.WORKER_STAGING_ENV_NEXT_PUBLIC_APP_URL }}
+            R2_PUBLIC_BASE_URL=${{ secrets.WORKER_STAGING_ENV_R2_PUBLIC_BASE_URL }}
+            BLOCK_CRAWLERS=1
+          secrets: |
+            database_url=${{ secrets.WORKER_STAGING_ENV_DATABASE_URL }}
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:develop
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-develop
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache-develop,mode=max,image-manifest=true,oci-mediatypes=true
 
   # Builds the app, starts it, and walks the journeys a broken deploy breaks first (e2e/,
   # docs/GTM-READINESS.md B8). On every event: `deploy` needs it, so nothing ships to customers
@@ -386,7 +422,8 @@ jobs:
           retention-days: 14
 
   # Migrates, then restarts the website from `web-image`'s image (docs/OPERATIONS.md, Deploy).
-  # On develop it migrates the development database only: no staging site is hosted yet.
+  # On develop it migrates the development database only; the staging site starts on demand
+  # (.github/workflows/staging-worker.yml).
   deploy:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -452,7 +489,7 @@ jobs:
             if [ "${{ github.ref_name }}" = "main" ]; then
               echo "- Website: \`${{ env.IMAGE }}:${{ github.sha }}\` serving on the machine"
             else
-              echo "- No staging website is hosted; develop migrates its database only"
+              echo "- Staging image \`${{ env.IMAGE }}:develop\` ready: run the Staging workflow to start it"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
