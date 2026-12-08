@@ -1,12 +1,12 @@
-name: Staging worker
+name: Staging
 
-# Start and stop the worker that serves the dev site, from the Actions tab (worker-foundation
-# spec R6). It runs only while somebody is testing, and a tester should not need a terminal.
+# Start and stop the staging site and its worker together, from the Actions tab (worker-foundation
+# spec R6). They run only while somebody is testing, and a tester should not need a terminal.
 on:
   workflow_dispatch:
     inputs:
       state:
-        description: What the staging worker should be doing
+        description: What the staging site and worker should be doing
         type: choice
         required: true
         default: up
@@ -80,6 +80,7 @@ jobs:
           GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/bhendi-bazaar-worker:develop
+          WEB_IMAGE: ghcr.io/${{ github.repository_owner }}/bhendi-bazaar-web:develop
           STATE: ${{ inputs.state }}
           HOURS: ${{ inputs.hours }}
         run: |
@@ -117,9 +118,25 @@ jobs:
           $SSH 'cd /opt/worker-staging && { [ -f stop.pid ] && kill "$(cat stop.pid)" 2>/dev/null; true; } && rm -f stop.pid'
 
           if [ "$STATE" = "down" ]; then
+            # Absent until `setup.sh staging` has run; stopping the worker must not wait on it.
+            $SSH 'if [ -f /opt/web-staging/compose.yml ]; then cd /opt/web-staging && docker compose -p web-staging down --remove-orphans; fi'
             $SSH 'cd /opt/worker-staging && docker compose -p worker-staging down --remove-orphans && docker compose -p worker-staging ps'
             echo "stopped=true" >> "$GITHUB_ENV"
             exit 0
+          fi
+
+          # The site's env file is written by hand (infra/web/setup.sh staging). Like the worker's, it
+          # must not name production's database: compared on the machine, so neither string leaves it.
+          $SSH 'test -f /opt/web-staging/.env' || { echo "::error::/opt/web-staging/.env is missing: run infra/web/setup.sh staging and fill it in."; exit 1; }
+          $SSH 'db() { grep -m1 "^DATABASE_URL=" "$1" | cut -d= -f2-; }; test -n "$(db /opt/web-staging/.env)" && [ "$(db /opt/web-staging/.env)" != "$(db /opt/web/.env 2>/dev/null)" ]' \
+            || { echo "::error::/opt/web-staging/.env has no DATABASE_URL, or names production's. Point it at dev."; exit 1; }
+          scp -i ~/.ssh/worker -o StrictHostKeyChecking=accept-new infra/web/compose.yml \
+            "$WORKER_SSH_USER@$WORKER_HOST:/opt/web-staging/compose.yml"
+
+          # The timer runs on the machine (a job sleeping eight hours spends eight hours of Actions),
+          # and is set before anything starts, so a start that fails halfway is still stopped.
+          if [ "$HOURS" != "0" ]; then
+            $SSH "cd /opt/worker-staging && nohup sh -c 'sleep $((HOURS * 3600)); cd /opt/web-staging && docker compose -p web-staging down --remove-orphans; cd /opt/worker-staging && docker compose -p worker-staging down --remove-orphans' >/dev/null 2>&1 & echo \$! > /opt/worker-staging/stop.pid"
           fi
 
           printf '%s\n' "$STAGING_ENV" | $SSH 'umask 077 && cat > /opt/worker-staging/.env'
@@ -128,12 +145,10 @@ jobs:
             WORKER_IMAGE='${IMAGE}' docker compose -p worker-staging pull && \
             WORKER_IMAGE='${IMAGE}' docker compose -p worker-staging up -d --remove-orphans && \
             docker compose -p worker-staging ps"
-
-          # The timer runs on the machine, not here: a job that slept for eight hours would
-          # spend eight hours of the Actions allowance doing nothing.
-          if [ "$HOURS" != "0" ]; then
-            $SSH "cd /opt/worker-staging && nohup sh -c 'sleep $((HOURS * 3600)); cd /opt/worker-staging && docker compose -p worker-staging down --remove-orphans' >/dev/null 2>&1 & echo \$! > /opt/worker-staging/stop.pid"
-          fi
+          $SSH "cd /opt/web-staging && export WEB_IMAGE='${WEB_IMAGE}' WEB_PORT=3001 && \
+            docker compose -p web-staging pull -q && docker compose -p web-staging up -d --remove-orphans"
+          $SSH 'for i in $(seq 1 45); do curl -fsS -o /dev/null http://127.0.0.1:3001/api/health && exit 0; sleep 2; done; \
+            cd /opt/web-staging && docker compose -p web-staging logs --tail 80 web; exit 1'
 
           rm -f ~/.ssh/worker
 
@@ -141,12 +156,12 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Staging worker"
+            echo "### Staging"
             echo ""
             if [ "${{ inputs.state }}" = "down" ]; then
-              echo "- Stopped. The dev site still works; only video and photo improvement need it."
+              echo "- Stopped: the staging site and its worker."
             else
-              echo "- Running against the dev database, from the \`develop\` image."
+              echo "- The staging site and its worker are running against the dev database, from the \`develop\` images."
               if [ "${{ inputs.hours }}" = "0" ]; then
                 echo "- **No automatic stop.** Run this again with \`down\` when testing is finished."
               else

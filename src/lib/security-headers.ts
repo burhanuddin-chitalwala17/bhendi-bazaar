@@ -123,7 +123,6 @@ export function contentSecurityPolicy(nonce: string, isDev: boolean, selfFramed 
       "'self'",
       RAZORPAY,
       "https://lumberjack.razorpay.com",
-      "https://vitals.vercel-insights.com",
       // Where the bytes of a direct upload actually go. See `uploadHosts()` for why
       // this is a different host from the one images are read back from.
       ...uploadHosts(),

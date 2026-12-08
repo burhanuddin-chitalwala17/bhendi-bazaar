@@ -15,8 +15,6 @@ import { appUrl } from "@server/shared/app-url";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-config";
 import { redirect } from "next/navigation";
-import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Analytics } from "@vercel/analytics/next";
 
 const headingFont = Playfair_Display({
   variable: "--font-heading-face",
@@ -94,8 +92,6 @@ export default async function RootLayout({
               set a 404 (Next's loading.md "Status codes"). Boundaries belong in pages. */}
           {children}
           <FloatingAdminButton />
-          <SpeedInsights />
-          <Analytics />
         </Providers>
       </body>
     </html>

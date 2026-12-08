@@ -10,6 +10,10 @@ import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-b
 assertRateLimitConfigAtBuild();
 
 const nextConfig: NextConfig = {
+  // Self-hosted on the worker's machine as a container (infra/web/Dockerfile).
+  output: "standalone",
+  // Loaded from node_modules, not bundled: unzipper (under exceljs) requires an S3 SDK it never installs.
+  serverExternalPackages: ["exceljs"],
   // Next's own list plus Googlebot, so Google gets the canonical and title in <head> rather than
   // streamed into <body> (docs/GTM-READINESS.md B10). Setting this replaces the default, hence the extension.
   experimental: {

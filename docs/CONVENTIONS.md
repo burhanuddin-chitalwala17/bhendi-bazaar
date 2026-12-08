@@ -1,6 +1,6 @@
 # Conventions index
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-08
 - **Covers:** `docs/adr/*.md`, `docs/specs/*/`
 
 The canonical index of *how we work*, moved out of the root `CLAUDE.md` on 2026-11-01 so it is read when
@@ -62,6 +62,7 @@ nothing more; detail lives in the ADR so it has one wording ([ADR-0009](adr/0009
 - **Video is stored in our own object store and transcoded by the worker; a YouTube link stays an embed.** [ADR-0039](adr/0039-video-is-stored-in-our-object-store-and-transcoded-by-the-worker.md)
 - **Every response carries a nonce-based CSP** — `script-src` never gains `'unsafe-inline'`. [ADR-0035](adr/0035-every-response-carries-a-nonce-based-csp.md)
 - **The host is a deployment fact, not an architectural input** — seams, app-named environment, no vendor names in config; a free tier is used, never depended on. [ADR-0037](adr/0037-the-host-is-a-deployment-fact-not-an-architectural-input.md)
+- **A release is blue-green, so a migration suits both the old and the new build** — add first, remove in a later release; one serving instance per environment. [ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)
 - **A channel is classed by where the sale completes** — storefront, shopfront, marketplace; the kind decides the machinery. [ADR-0041](adr/0041-a-channel-is-classed-by-where-the-sale-completes.md)
 - **A canonical fact is admitted by answerability, not by agreement** — one platform asking is enough, none is enough; a fact the shop cannot answer from the product is a channel extra declared as a schema, never a bag, never the union. Store the fact that derives the other. [ADR-0047](adr/0047-a-canonical-fact-is-admitted-by-answerability-not-by-agreement.md), [ADR-0042](adr/0042-the-shared-vocabulary-is-the-intersection-and-a-channel-declares-its-own-extras.md)
 - **A variant is a product in a family** — its own SKU, price and stock; the family carries facts, measurements and type. [ADR-0043](adr/0043-a-variant-is-a-product-in-a-family.md), [ADR-0051](adr/0051-a-products-facts-are-one-json-column-each-entry-carrying-its-origin.md)
