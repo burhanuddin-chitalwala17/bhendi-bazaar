@@ -63,6 +63,7 @@
 | `@types/*` | — | Type definitions |
 | `vite` | `^7.3.0` | Not imported — declared to satisfy the `overrides` entry that pins Vitest's transitive copy onto one patched version |
 | `effect` (override only) | `3.22.5` | Not declared or imported. `prisma`'s `@prisma/config@7.10.1` pins `effect@3.20.0`, which carries GHSA-7589-6fvf-x4pw (high, ReDoS); the override lifts it to the patched release in the same major. Drop it once a Prisma release ships `effect` ≥3.22.1 |
+| `unzipper` (override only) | `0.12.5` | Not declared or imported. `exceljs@4.4.0` asks for `^0.10.11`, which carries GHSA-2756-j7rr-9464 (high, Zip Slip on extraction); the override lifts it to the patched release. Only exceljs's streaming reader uses it, which the bulk import does not call (`xlsx.load` reads through JSZip). Drop it once exceljs ships `unzipper` ≥0.12.4 |
 
 ## Removed
 
