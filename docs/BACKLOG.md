@@ -83,8 +83,8 @@ Making Phase 2 and 3 stick rather than landing once. Mostly process, governed by
 
 - Restore the test suite, prioritised by the Invariants ([TESTING.md](TESTING.md) sets the targets)
 - Quality gates block the pipeline
-- ~~`prisma migrate deploy` in the pipeline~~ ✅ Done — PR-57 put it in the Vercel build ([ADR-0014](adr/0014-deploys-run-their-own-migrations.md))
-- `validateEnv()` called at boot ✅ for the rate-limit configuration, which it refuses; the rest of its list is reported, not refused, until each is checked against Vercel, and it still omits `ENCRYPTION_KEY` ([rate-limiting](specs/rate-limiting/) Q11)
+- ~~`prisma migrate deploy` in the pipeline~~ ✅ Done — PR-57 put it in the Vercel build; since the move off Vercel the `deploy` job runs it before the release ([ADR-0014](adr/0014-deploys-run-their-own-migrations.md), [ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md))
+- `validateEnv()` called at boot ✅ for the rate-limit configuration, which it refuses; the rest of its list is reported, not refused, until each is checked against every deployed environment, and it still omits `ENCRYPTION_KEY` ([rate-limiting](specs/rate-limiting/) Q11)
 - `/bb-review` in use before every PR
 
 ## Phase 5 — Scale & operability
@@ -404,7 +404,7 @@ Not a phase, but tracked:
     - Verify the domain in **Google Search Console** and **Bing Webmaster Tools**, and check both for a manual action inherited from the gambling era — one would cap the store's ranking regardless of the store's quality.
     - Submit the sitemap in each, and use removals for the old URL set.
     - Review the backlink profile; gambling and adult inbound links are disavow candidates.
-    - Confirm `NEXT_PUBLIC_APP_URL` is set in the Vercel production environment — `appUrl()` throws without it, and both `robots.txt` and `sitemap.xml` are built from it.
+    - Confirm `NEXT_PUBLIC_APP_URL` is set in `/opt/web/.env` and as the `WORKER_ENV_NEXT_PUBLIC_APP_URL` build secret — `appUrl()` throws without it, and both `robots.txt` and `sitemap.xml` are built from it.
 
 - **Two idioms for every cross-cutting job in a route handler** — validation is `schema.parse(await request.json())` in 32 handlers and `validateRequest(request, schema)` in 11; errors are `toErrorResponse` in 57 files and a bare `NextResponse.json({ error })` in 19, with **13 files using both**. Neither split is a correctness bug today — 43 of 52 mutating handlers do validate, and the 9 that do not are uploads taking FormData, signature-verifying webhooks, and no-body actions. The cost is that a reviewer cannot tell a correct handler from an incorrect one by shape. [ADR-0013](adr/0013-one-error-envelope-and-useserverform.md) already makes error conversion obligatory on touch; validation wants the same rule and one chosen idiom.
 

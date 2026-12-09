@@ -1,6 +1,6 @@
 # Documentation
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-08
 - **Covers:** `docs/*.md`, `docs/adr/*.md`, `docs/specs/*/`
 
 A map of this directory. Every link here points at a file that exists — if one does not, that is a defect ([ADR-0009](adr/0009-docs-reference-code-never-copy-it.md)).
@@ -25,7 +25,7 @@ Docs are split by **volatility**, not by topic ([ADR-0001](adr/0001-monorepo-doc
 | [DEPENDENCIES.md](DEPENDENCIES.md) | Why each package is here | A package is added, bumped, or removed |
 | [TESTING.md](TESTING.md) | Test strategy and coverage targets | The strategy changes |
 | [OPERATIONS.md](OPERATIONS.md) | Env vars, deploy, runbook | The deployment or an external service changes |
-| [INTEGRATIONS.md](INTEGRATIONS.md) | How Razorpay, Shiprocket, Resend, Cloudflare R2, Vercel, Prisma, the marketplaces and Meta actually behave | A spike or an incident teaches something durable |
+| [INTEGRATIONS.md](INTEGRATIONS.md) | How Razorpay, Shiprocket, Resend, Cloudflare (R2, Tunnel), Oracle Cloud, Prisma, the marketplaces and Meta actually behave | A spike or an incident teaches something durable |
 | [TRACKER.md](TRACKER.md) | Bugs and features from the platform audit | A bug is fixed or a feature is built |
 | [GTM-READINESS.md](GTM-READINESS.md) | The 2026-10-31 production/GTM review: scores, blockers, roadmap, progress checks | Never edited; a later review supersedes it |
 

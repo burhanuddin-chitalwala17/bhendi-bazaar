@@ -171,7 +171,7 @@ export const PRIVACY_SECTIONS: readonly PolicySection[] = [
             ["Google", "Sign-in, only if you choose \"Sign in with Google\""],
             ["Cloudflare", "To store and serve product photos and videos, and to make product images and post text with AI from a shop's product photos and details; no shopper or chat data"],
             ["Google Gemini", "To make product images and post text with AI from a shop's product photos and details; no shopper or chat data"],
-            ["Vercel and Prisma", "To host the website and its database, and to count visits without identifying you"],
+            ["Oracle Cloud, Cloudflare and Prisma", "To host the website and its database; Cloudflare also carries every visit to it"],
             ["Upstash", "To limit repeated requests, which uses your IP address"],
           ],
         },
