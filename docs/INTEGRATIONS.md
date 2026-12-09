@@ -53,17 +53,48 @@ the webhook read `localOrderId`, and every webhook silently no-op'd while return
 - **Sending is a network call that can be slow.** ⚠️ Awaiting it inside a request handler makes response latency depend on it; where that latency differs between two code paths, it becomes observable. Prefer dispatching outside the response path.
 - **A send takes an `Idempotency-Key`** (the SDK's second argument, `{ idempotencyKey }`): Resend sends once per key, which is what makes a send from an at-least-once job safe to retry. Keys are remembered for 24 hours, per Resend's documentation; a job redelivered later than that would send again.
 
-## Vercel (platform)
+## Cloudflare Tunnel (the way in)
 
-- **Serverless request bodies are capped at roughly 4.5 MB.** Our upload validation permits 5 MB, so a file between the two limits is rejected by the platform rather than by our handler, producing a less useful error. Worth aligning.
-- **No state survives between requests.** Any in-memory counter, cache, or rate limiter is per-instance and resets on cold start — which is why rate limiting uses Redis ([ADR-0001](adr/0001-monorepo-doc-structure.md) is not the reason; the reason is here).
-- **Each warm instance holds its own database connections.** With default pool sizing, a modest number of concurrent instances can exhaust Postgres `max_connections`. Use a pooled connection string in production.
-- **Environment variables are per-environment** and require a redeploy to take effect. `vercel env pull` brings them locally.
-- **Upstash provisioned through Vercel's integration is named `KV_REST_API_URL` / `KV_REST_API_TOKEN`** — *not* the `UPSTASH_REDIS_REST_*` names in Upstash's own documentation. See [OPERATIONS.md](OPERATIONS.md) for why this specific mismatch is unusually costly.
-- **A function may run for 300 s on Hobby, and that is a hard cap under Fluid Compute.** Pro defaults to 300 s and allows 800 s, with 1800 s in beta per function. It is set per route with `export const maxDuration`; nothing in this app sets it, so every handler runs at the 300 s default. Checked against Vercel's duration docs 2026-09-25.
-- **Work deferred past the response (`after()` from `next/server`, or `waitUntil`) shares the function's deadline.** It is cancelled at `maxDuration`, not granted more time, so deferring work buys nothing against the limit. Only a queue does.
-- **A Hobby cron schedule more frequent than once a day fails the deployment**, rather than running at the plan's floor. Precision is roughly hourly. Pro allows once a minute. [OPERATIONS.md](OPERATIONS.md) has why the daily backstop is acceptable.
-- **Hobby is licensed for non-commercial use only.** Vercel's fair-use guidelines name "requesting or processing payment from visitors of the site" as commercial usage, which requires Pro or Enterprise. This store takes payments. Flagged 2026-09-25; not yet acted on.
+The only route from the internet to the site since 2026-12-08 ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)).
+`cloudflared` on the machine dials out to Cloudflare, so no web port is open and the origin address is never public.
+
+- **It lives under Zero Trust, which must be activated first**, on its Free plan. Activation asks for a card and
+  consent to bill usage beyond the free limits (Access seats past 50); tunnel traffic itself is not metered.
+- **The connector token is a credential.** Anyone holding it can attach a machine to the tunnel and receive its
+  traffic. If it is ever shown anywhere, rotate it in the tunnel's settings, then `cloudflared service uninstall`
+  and `service install <new token>` on the machine: the running service keeps the old one until reinstalled.
+- **Install it as a service, once.** `cloudflared service install <token>` (systemd) survives logout and reboot.
+  `cloudflared tunnel run --token …` in a terminal starts a second connector. A package-manager install never
+  updates itself: `apt-get upgrade cloudflared` is ours.
+- **A route is a "Published application"**: hostname → `http://127.0.0.1:3000` (plain HTTP to the proxy on
+  loopback; Cloudflare holds the certificate). Adding one creates a proxied DNS record of that name, and fails
+  while another record has it, so the old A or CNAME is deleted first.
+- **Nothing redirects the bare domain any more.** Vercel sent `bhendi-bazaar.com` to `www`; on the tunnel both
+  would serve the site, splitting sign-in cookies (`NEXTAUTH_URL` is `www`) and search ranking. A Redirect Rule
+  (template *Redirect from Root to WWW*, 301, path kept) does it.
+- **`cf-connecting-ip` is the caller's address**, and trustworthy only because nothing reaches the container
+  except through the tunnel (`RATE_LIMIT_CLIENT_IP_HEADER`).
+- Its ICMP warnings at start (`ping_group_range`) concern pinging through the tunnel and do not affect HTTP.
+
+## Oracle Cloud (the machine)
+
+- **Always Free A1 is arm64**: 2 OCPU, 12 GB, Mumbai. Every image is built natively on an arm64 runner;
+  `sharp`'s binary is traced for the platform that built it, so an amd64 build would not run.
+- **A Pay As You Go account keeps Always Free resources free** and is not subject to idle reclamation, which an
+  always-free-only account is.
+- **The firewall allows SSH only** (`infra/worker/provision.sh`); the site needs no inbound port because of the tunnel.
+
+## Vercel (retired 2026-12)
+
+Hosted the site until the team used its Hobby Active CPU (4 hours) and was paused on 2026-12-08. What it taught,
+recorded in ADR-0087: a cold start cost about 2.5 s of CPU against 20–36 ms for a warm render, and each of some 188
+monthly deploys started cold. Hobby also forbids taking payments. The project is kept, not deleted, until the
+database's ownership in Prisma's console is confirmed (OPERATIONS.md, Infrastructure). Its GitHub app still posts
+a failing "Vercel" status on every commit; disconnecting the project's Git repository stops it.
+
+- **Upstash provisioned through its integration is named `KV_REST_API_URL` / `KV_REST_API_TOKEN`**, not the
+  `UPSTASH_REDIS_REST_*` names in Upstash's documentation; the code still accepts the old names. The VM uses a
+  store created in Upstash's own console, under `RATE_LIMIT_STORE_URL` / `RATE_LIMIT_STORE_TOKEN`.
 
 ## Cloudflare R2 (storage)
 

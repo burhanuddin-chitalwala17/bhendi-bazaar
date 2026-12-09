@@ -120,7 +120,7 @@
 - **Testing**: [Vitest](https://vitest.dev/) + [Testing Library](https://testing-library.com/)
 - **Linting**: ESLint
 - **Type Checking**: TypeScript
-- **Deployment**: [Vercel](https://vercel.com/) (optimized)
+- **Deployment**: a container on an Oracle Cloud VM (Mumbai) behind Cloudflare Tunnel, released blue-green by GitHub Actions ([ADR-0087](docs/adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md))
 
 ---
 
@@ -134,7 +134,6 @@ Before you begin, ensure you have the following installed:
 - **PostgreSQL** 14 or higher ([Download](https://www.postgresql.org/download/))
 - **Git** ([Download](https://git-scm.com/downloads))
 - A **Razorpay** account ([Sign up](https://razorpay.com/))
-- A **Vercel** account for deployment ([Sign up](https://vercel.com/))
 
 ### Installation
 
@@ -468,112 +467,17 @@ named in `tests/unit/route-reachability.test.ts`, so that list is the live index
 
 ## 🚀 Deployment
 
-### Deploying to Vercel (Recommended)
+Production runs on the worker's Oracle Cloud machine in Mumbai, as a container behind Cloudflare
+Tunnel ([ADR-0087](docs/adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). A merge
+to `main` deploys itself: `.github/workflows/ci.yml` builds the arm64 image, runs every gate, applies
+migrations, then releases blue-green with no downtime (`infra/web/deploy.sh`). There is nothing to deploy
+by hand.
 
-1. **Push your code to GitHub**
-
-```bash
-git add .
-git commit -m "Initial commit"
-git push origin main
-```
-
-2. **Import project to Vercel**
-
-- Go to [Vercel Dashboard](https://vercel.com/dashboard)
-- Click "Add New" → "Project"
-- Import your GitHub repository
-- Vercel auto-detects Next.js configuration
-
-3. **Configure environment variables**
-
-Add all environment variables from your `.env` file in Vercel:
-- Project Settings → Environment Variables
-- Add production values for all variables
-- Use `rzp_live_*` for Razorpay in production
-
-4. **Set up database**
-
-Option A: Vercel Postgres
-```bash
-vercel postgres create
-```
-
-Option B: External database (Supabase, Railway, etc.)
-- Create PostgreSQL database
-- Add `DATABASE_URL` to Vercel environment variables
-
-5. **Run migrations**
-
-After deployment, run migrations:
-```bash
-# Install Vercel CLI
-npm i -g vercel
-
-# Pull environment
-vercel env pull
-
-# Run migrations
-npx prisma migrate deploy
-```
-
-6. **Configure webhooks**
-
-Update webhook URLs in:
-- **Razorpay**: Dashboard → Webhooks → `https://yourdomain.com/api/webhooks/razorpay`
-- **Shiprocket**: Settings → Webhooks → `https://yourdomain.com/api/webhooks/shipping/courier`
-
-7. **Set up domain** (Optional)
-
-- Go to Project Settings → Domains
-- Add your custom domain
-- Update `NEXTAUTH_URL` to your production domain
-
-### Alternative Deployment Options
-
-<details>
-<summary><b>Docker</b></summary>
-
-```dockerfile
-FROM node:20-alpine AS base
-
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-
-COPY . .
-RUN npx prisma generate
-RUN npm run build
-
-EXPOSE 3000
-CMD ["npm", "start"]
-```
-
-Build and run:
-```bash
-docker build -t bhendi-bazaar .
-docker run -p 3000:3000 --env-file .env bhendi-bazaar
-```
-</details>
-
-<details>
-<summary><b>Other Platforms</b></summary>
-
-The application can be deployed to any platform that supports Node.js:
-
-- **Railway**: Connect GitHub, auto-deploy on push
-- **Render**: Supports Node.js and PostgreSQL
-- **AWS Amplify**: Full-stack hosting
-- **Google Cloud Run**: Containerized deployment
-- **DigitalOcean App Platform**: Node.js hosting
-
-**Key Requirements:**
-- Node.js 20+
-- PostgreSQL database
-- Environment variables configured
-- `npm run build` for production build
-- `npm start` to run server
-</details>
+- **The runbook** (machine setup, env file, GitHub secrets, Cloudflare Tunnel, rollback, logs):
+  [docs/OPERATIONS.md](docs/OPERATIONS.md), *Deploy*.
+- **The dev site** starts on demand from the Actions tab (*Staging*), with its worker, and stops itself.
+- **Webhooks:** Razorpay → `https://www.bhendi-bazaar.com/api/webhooks/razorpay`; Shiprocket →
+  `https://www.bhendi-bazaar.com/api/webhooks/shipping/courier`.
 
 ### Post-Deployment Checklist
 
@@ -587,7 +491,7 @@ The application can be deployed to any platform that supports Node.js:
 - [ ] Test order creation
 - [ ] Test admin panel access
 - [ ] Configure domain (optional)
-- [ ] Set up monitoring (Vercel Analytics, Sentry)
+- [ ] Set up monitoring (an uptime probe on `/api/health?deep=1`, Sentry)
 - [ ] Enable analytics (Google Analytics, Posthog)
 
 ---
