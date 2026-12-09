@@ -18,7 +18,7 @@ Browser ──▶ Next.js 16 (App Router, React 19)      ──▶ PostgreSQL (P
             └── api/                 185 handlers  ──▶ YouTube          (embedded video; hosted video plays natively from R2)
 ```
 
-Deployed on Vercel; every route is server-rendered on demand. There is no static generation and no ISR.
+Deployed as one container on an Oracle Cloud machine in Mumbai, behind Cloudflare Tunnel, released blue-green ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). Every route is server-rendered on demand except `sitemap.xml`, which is built at build time and revalidated hourly.
 
 A second entrypoint, `worker/main.ts`, runs the job queue: a pg-boss schema in the same Postgres, reached through one seam (`server/shared/jobs/`), worked by a long-running process that imports each domain's handlers and calls them as functions ([ADR-0038](adr/0038-background-work-runs-on-an-owned-worker-against-a-postgres-job-queue.md)). The site enqueues inside its own transactions; the worker writes a heartbeat the admin dashboard reads. Its image is `infra/worker/Dockerfile`, its machine is provisioned by `infra/worker/provision.sh`, and both are deployment facts recorded in [OPERATIONS.md](OPERATIONS.md), not in code ([ADR-0037](adr/0037-the-host-is-a-deployment-fact-not-an-architectural-input.md)).
 

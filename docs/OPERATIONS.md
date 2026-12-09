@@ -1,7 +1,7 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
 - **Verified:** 2026-12-08
-- **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
+- **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `infra/web/**`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
 Node 22.x (CI pins `22.x`, as the worker image does) · PostgreSQL 14+ · npm · a Razorpay account (test mode for development).
@@ -32,7 +32,7 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `NEXT_PUBLIC_RAZORPAY_KEY_ID` | ➖ | **Read by nothing.** Marked required here until 2026-09-23; no `process.env` reference exists. The checkout widget is handed the key id in the server's response (`server/payments/providers/razorpay/razorpay.repository.ts`), so setting it changes nothing and leaving it unset breaks nothing |
 | `RAZORPAY_WEBHOOK_SECRET` | ✅ | Verifies webhook signatures. Without it the webhook fails closed |
 | `SHIPROCKET_WEBHOOK_TOKEN` | ✅ | The security token set in Shiprocket's webhook settings, which Shiprocket sends as `x-api-key`. The tracking webhook refuses (401) any request without it, and refuses everything while it is unset |
-| `APP_ENV` | ✅ | The environment, named by us: `local`, `preview` or `production` ([ADR-0037](adr/0037-the-host-is-a-deployment-fact-not-an-architectural-input.md) D2). **Set it in Vercel for both Preview and Production** — a production build without it refuses to guess, and the admin dashboard's worker card shows "status unavailable" until it is set (it took the whole dashboard down once, PR-158). Defaults to `local` only outside a production build. The worker keys its heartbeat on it. `NODE_ENV` is never set by us: Vercel and Next.js set it to `production` for every build, which is why `APP_ENV` is required there |
+| `APP_ENV` | ✅ | The environment, named by us: `local`, `preview` or `production` ([ADR-0037](adr/0037-the-host-is-a-deployment-fact-not-an-architectural-input.md) D2). **Set it in `/opt/web/.env` and `/opt/web-staging/.env`** (`infra/web/setup.sh` writes it) — a production build without it refuses to guess, and the admin dashboard's worker card shows "status unavailable" until it is set (it took the whole dashboard down once, PR-158). Defaults to `local` only outside a production build. The worker keys its heartbeat on it. `NODE_ENV` is never set by us: Next.js and the image set it to `production` for every build, which is why `APP_ENV` is required there |
 | `WORKER_VERSION` | ○ | What the worker reports as its version in its heartbeat — the image tag once it is deployed, `dev` locally |
 | `CRON_SECRET` | ➖ | **Read by nothing since PR-210.** Reconciliation moved onto the worker, which calls the domain directly and needs no bearer token; the route it guarded is gone. Safe to remove from the deployment |
 | `R2_PUBLIC_BASE_URL` | ✅ | Where a stored image is read from — a custom domain on the Cloudflare zone for each bucket, the production one and `dev.bhendi-bazaar.com` for the development bucket. An `r2.dev` URL also works and is the fallback before a domain is attached, but it can serve no image transformations, which is what background removal is (`IMAGE_SEGMENT_PROVIDER`). **Also read by `next.config.ts` at build time**, which inlines it as `IMAGE_STORE_BASE_URL` for the image loader, so a wrong value serves every photograph at full size with no error anywhere |
@@ -47,8 +47,8 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `IMAGE_GEN_CLOUDFLARE_ACCOUNT_ID` / `IMAGE_GEN_CLOUDFLARE_API_TOKEN` | ○ | The multi-model image gateway account (Cloudflare AI today) and an API token with Workers AI access. Both set makes every `cf/…` model in `server/content/generation/registry.ts` available; read only in `server/content/generation/adapters/` (generation-foundation (`planning-archive-2026-11-25:docs/specs/ai-images/generation-foundation/`) D5). The scene's first-choice model is here, so without it scenes fall back to `IMAGE_MODEL_API_KEY` |
 | `IMAGE_GEN_GEMINI_API_KEY` | ○ | A Gemini API key (Google AI Studio). Makes every `gemini/…` model available — the direct route to Nano Banana, which takes up to 14 reference pictures where the gateway's takes 3 |
 | `IMAGE_GEN_MODELS_SCENE` / `IMAGE_GEN_MODELS_LISTING` | ○ | The ordered model list for a purpose, comma-separated registry ids (`cf/flux-2-klein-4b,fal/bria-product-shot`). Unset is the default in the registry. The first configured model that can take a request runs; the next is tried only when one is unavailable or out of credit, never after a refusal. Changing it needs no code change, only a redeploy for the variable |
-| `RATE_LIMIT_STORE_URL` / `RATE_LIMIT_STORE_TOKEN` | ✅ preview, production | The shared rate-limit store's REST URL and token (Upstash). **Required when `APP_ENV` is `preview` or `production`** — without them the build and the boot refuse. Unset locally, where limits are in-process. `KV_REST_API_URL` / `KV_REST_API_TOKEN` are read as a fallback for one release, so the Vercel integration's values work unrenamed; see [Rate limiting](#rate-limiting) |
-| `RATE_LIMIT_CLIENT_IP_HEADER` | ✅ preview, production | The header the edge sets with the caller's address: `x-vercel-forwarded-for` on Vercel. **Required when deployed**; never `x-forwarded-for` unless the edge overwrites it, because a caller can send that one. Unset locally |
+| `RATE_LIMIT_STORE_URL` / `RATE_LIMIT_STORE_TOKEN` | ✅ preview, production | The shared rate-limit store's REST URL and token (Upstash). **Required when `APP_ENV` is `preview` or `production`** — without them the build and the boot refuse. Unset locally, where limits are in-process. `KV_REST_API_URL` / `KV_REST_API_TOKEN` are still read as a fallback, the names Vercel's integration used; see [Rate limiting](#rate-limiting) |
+| `RATE_LIMIT_CLIENT_IP_HEADER` | ✅ preview, production | The header the edge sets with the caller's address: `cf-connecting-ip` behind Cloudflare Tunnel. **Required when deployed**; never `x-forwarded-for` unless the edge overwrites it, because a caller can send that one. Unset locally |
 | `ENCRYPTION_KEY` | ○ | Decrypts shipping credentials stored before 2026-10-20 only (`server/shared/crypto.ts`). Keep it set while any such row exists; new values use `CREDENTIAL_KEYS` |
 | `CHANNELS_CONNECT` | ○ | Marketplaces open to connect, comma-separated (`amazon,flipkart`); empty or unset means none (`server/channels/channel-availability.ts`). The only switch for marketplace connections |
 | `HOME_BRAND_ORG_ID` | ○ | The platform's own shop (Niqab Boutique) whose marketplace connections read the published type definitions for setup requests (`server/shared/home-brand.ts`, setup-requests Q14). Unset: the admin's previews say so, and a category can still be applied by name. **The worker needs it too** (`WORKER_ENV_HOME_BRAND_ORG_ID`): without it the worker reads the home brand's paid features as off and skips its publishes |
@@ -59,8 +59,8 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `RESEND_API_KEY` / `EMAIL_FROM` | ✅ | Transactional email |
 | `NEXT_PUBLIC_APP_URL` | ✅ | The app's public origin. **Every outbound link is built from it** — verification, password reset, order tracking (`server/shared/app-url.ts`, `appUrl()`). Unset and email sends throw rather than mailing `undefined/...` |
 | `DATABASE_POOL_MAX` | ○ | Connections each server instance may hold (`server/shared/prisma.ts`). Unset keeps 10 in production. Set 3–5 once `DATABASE_URL` is the **pooled** string, so many instances cannot exhaust the database's connections. Never below 3 (refused, with an error in the log): a transaction holding one connection can need a second, and two checkouts at once would wait out the pool. Web only; leave it unset for the worker, whose four concurrent jobs need the default |
-| `APP_COMMIT` | ○ | The deployed commit, for `/api/health?deep=1`. Unset on Vercel, which supplies its own (`server/shared/deployment.ts` falls back to it); set it on any other host |
-| `VERCEL_GIT_COMMIT_SHA` / `NEXT_RUNTIME` | ➖ | Set by the platform, never by us. Read only through `server/shared/deployment.ts` and by `src/instrumentation.ts`, which checks the environment in Node, not in middleware |
+| `APP_COMMIT` | ○ | The deployed commit, for `/api/health?deep=1`. Stamped into the image at build (`infra/web/Dockerfile`), never set by hand |
+| `VERCEL_GIT_COMMIT_SHA` / `NEXT_RUNTIME` | ➖ | Set by the platform, never by us; the first only on Vercel, so no longer set. Read only through `server/shared/deployment.ts` and by `src/instrumentation.ts`, which checks the environment in Node, not in middleware |
 | `PROD_ADMIN_EMAIL` / `PROD_ADMIN_PASSWORD` | ○ | Read by `prisma/seed/prod.ts`, the one-off bootstrap that grants platform ADMIN where an environment has none. Set them for that single run and unset them afterwards. Until 2026-09-23 that script hashed the literal `'STRONG_RANDOM_PASSWORD'`, so anyone who could read the repository knew the admin password — CLAUDE.md Invariant 7's "no credential literal lives in a seed", broken in the one script that may legitimately be pointed at production. It now refuses a placeholder value, refuses to run without both variables, and will **not** reset the password of an account that already exists |
 | `SEED_ALLOW_DESTRUCTIVE` | ○ | Set to `1` to let `prisma/seed.ts` wipe and reseed. **Never set in a deployment environment** |
 | `SEED_ALLOWED_DATABASE_URL` | ○ | The exact development connection string. Required to seed any non-localhost database — see below. **Never set in a deployment environment** |
@@ -70,7 +70,7 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `BLOCK_CRAWLERS` | ○ | Pre-launch only. `1` turns every compliant crawler away: robots.txt disallows all, the sitemap goes empty, and every response carries `X-Robots-Tag: noindex, nofollow` (`src/lib/crawl-block.ts`). **Delete at launch** — while set, the 410 purge of the old WordPress index is paused, and the site cannot be indexed |
 | `GOOGLE_VERIFICATION_TOKEN` | ○ | The content value of Google Search Console's HTML-meta verification tag. Rendered into the page `<head>` (`src/app/layout.tsx`) only when set; unset, no tag is emitted |
 
-There are four env files. `.env` is local (local Postgres); `.env.dev` and `.env.prod` run the local app against the live dev or production database (`npm run dev:dev` / `npm run dev:prod`, passed with `node --env-file`, so they win over `.env`); `.env.example` is the committed shape of this table, in sections — Vercel, local only, worker, ops — with sample values only, and the one file `.gitignore` admits out of `.env*`. Deploy and ops secrets (worker SSH, image registry, backups) live only in GitHub secrets and Vercel. `src/lib/env.ts` holds the required-variable list, and is kept in step with this table. `src/instrumentation.ts` runs it at boot: `APP_ENV` and the rate-limit variables are **refused** (the instance will not start); the rest of the list is **logged** as `[startup] Missing required environment variables: …`, not refused, until each is checked against every Vercel environment (rate-limiting Q11), and `/api/health?deep=1` answers 503 while any is missing. It still omits `ENCRYPTION_KEY`, which this table marks required.
+There are four env files. `.env` is local (local Postgres); `.env.dev` and `.env.prod` run the local app against the live dev or production database (`npm run dev:dev` / `npm run dev:prod`, passed with `node --env-file`, so they win over `.env`); `.env.example` is the committed shape of this table, in sections — the web app, local only, worker, ops — with sample values only, and the one file `.gitignore` admits out of `.env*`. Deploy and ops secrets (worker SSH, image registry, backups) live only in GitHub secrets and on the machine (`/opt/web/.env`, `/opt/worker/.env`). `src/lib/env.ts` holds the required-variable list, and is kept in step with this table. `src/instrumentation.ts` runs it at boot: `APP_ENV` and the rate-limit variables are **refused** (the instance will not start); the rest of the list is **logged** as `[startup] Missing required environment variables: …`, not refused, until each is checked against every deployed environment (rate-limiting Q11), and `/api/health?deep=1` answers 503 while any is missing. It still omits `ENCRYPTION_KEY`, which this table marks required.
 
 ### Local development database
 Development runs against a local Postgres, never a metered cloud one — a hot-reload session against Prisma Postgres is what exhausted the workspace's operation quota in August 2026 (PR-70; `git log -S "PR-70"` finds the entry). One-time setup:
@@ -141,9 +141,9 @@ R2 refuses a domain it does not host DNS for: *"Public bucket access supports on
 
    Copy `MX` priorities exactly — this domain has two at the apex and the lower number wins, so reversing them reroutes all inbound mail.
 2. Cloudflare → **Add a site** → `bhendi-bazaar.com`, Free plan. Compare the scanned records against your list and fix the gaps **before** switching.
-3. **Keep every Vercel record DNS-only (grey cloud).** Vercel [advises against a reverse proxy in front of it](https://vercel.com/kb/guide/cloudflare-with-vercel) — an orange-clouded record is the usual cause of "Invalid Configuration" and failed certificate generation, and it puts two CDNs in series.
+3. **The site's own records are made by the tunnel, not by hand.** Delete any old `A`/`CNAME` for the name first: a tunnel route fails when the name exists. The record it creates is proxied (orange) and must be — see [Deploy](#deploy). (Until 2026-12 these pointed at Vercel and were kept grey.)
 4. Change the nameservers at GoDaddy to the two Cloudflare gives you. Activation is usually under an hour, occasionally up to 24.
-5. Once active: R2 → bucket → Settings → Public access → **Custom domain** → `images.bhendi-bazaar.com`. Cloudflare creates the record itself. **This one is proxied (orange) and must be** — that is how R2 serves it, and it is unrelated to rule 3, which is about the records pointing at Vercel.
+5. Once active: R2 → bucket → Settings → Public access → **Custom domain** → `images.bhendi-bazaar.com`. Cloudflare creates the record itself. **This one is proxied (orange) and must be** — that is how R2 serves it, as every tunnel record is.
 6. Set `R2_PUBLIC_BASE_URL=https://images.bhendi-bazaar.com` and **redeploy** — `next.config.ts` reads it at build time.
 
 Until this is done, `r2.dev` works. It is rate-limited and Cloudflare says not to use it in production, so it is a way to defer the DNS move, not to skip it.
@@ -162,9 +162,9 @@ Until this is done, `r2.dev` works. It is rate-limited and Cloudflare says not t
 ]
 ```
 
-Every origin that uploads or downloads must be listed — add Vercel preview URLs if you use them. `PUT` is the bulk wizards' upload. `GET` is the Library's zip download ([media-library/bulk-actions](specs/media-library/bulk-actions/spec.md) D5, Q14): the page fetches each selected file's presigned link and reads its bytes to build the zip on the phone, and a script reading bytes cross-origin needs CORS even though the files are public. **On a bucket set up before bulk-actions, add `"GET"` to the existing rule** — until then every zip ends "Couldn't fetch any of these files". Showing an image never needs it.
+Every origin that uploads or downloads must be listed — add the staging origin (`https://dev.bhendi-bazaar.com`) if it uploads. `PUT` is the bulk wizards' upload. `GET` is the Library's zip download ([media-library/bulk-actions](specs/media-library/bulk-actions/spec.md) D5, Q14): the page fetches each selected file's presigned link and reads its bytes to build the zip on the phone, and a script reading bytes cross-origin needs CORS even though the files are public. **On a bucket set up before bulk-actions, add `"GET"` to the existing rule** — until then every zip ends "Couldn't fetch any of these files". Showing an image never needs it.
 
-**5. Set the five variables** locally and in Vercel (see the table above), then redeploy. `R2_PUBLIC_BASE_URL` is read by `next.config.ts` **at build time** for the image loader, so a change to it needs a new build, not just a restart.
+**5. Set the five variables** locally and in `/opt/web/.env` (see the table above), and `R2_PUBLIC_BASE_URL` also as the `WORKER_ENV_R2_PUBLIC_BASE_URL` secret: `next.config.ts` reads it **at build time** for the image loader, so a change to it needs a new image (merge to `main`), not just a restart.
 
 **6. Smoke-test before trusting it.** Upload one image through the admin UI. That exercises the whole path — presign, PUT, public URL, optimizer — and is where a wrong endpoint or a missing CORS rule shows up. Then check the image renders on the storefront, which proves `remotePatterns` too.
 
@@ -245,16 +245,16 @@ until it has a line in the registry. Pick a policy and call
 read, so a signed-in caller is counted by account), or write `{ exempt: "<why>" }`. A new policy is
 a constant and a budget in `policies.ts`, and a row in decisions.md.
 
-**The Upstash naming trap.** Vercel's Upstash integration provisions `KV_REST_API_URL` and
-`KV_REST_API_TOKEN`; Upstash's own dashboard calls them `UPSTASH_REDIS_REST_*`, which nothing
-reads. Prefer the neutral `RATE_LIMIT_STORE_*` names; the `KV_*` fallback is for one release.
+**The Upstash naming trap.** Upstash's own console calls the values `UPSTASH_REDIS_REST_*`, which nothing
+reads; Vercel's integration called them `KV_REST_API_*`, still read as a fallback. Set them as
+`RATE_LIMIT_STORE_URL` / `RATE_LIMIT_STORE_TOKEN`, the names the code asks for first.
 
 ### Two origin variables, two jobs
-`NEXTAUTH_URL` is **NextAuth's own** configuration — it builds OAuth callback URLs and nothing else should read it. `NEXT_PUBLIC_APP_URL` is the app's public origin, used for links that leave the server. They hold the same value locally and *must* diverge on Vercel previews, so keep the responsibilities separate.
+`NEXTAUTH_URL` is **NextAuth's own** configuration — it builds OAuth callback URLs and nothing else should read it. `NEXT_PUBLIC_APP_URL` is the app's public origin, used for links that leave the server. They hold the same value in every environment today (staging has the fixed origin `https://dev.bhendi-bazaar.com`), but keep the responsibilities separate.
 
 **The dev port is pinned:** `npm run dev` runs `next dev -p 3000`. This is deliberate. Google OAuth matches the registered redirect URI exactly (`http://localhost:3000/api/auth/callback/google`), so the port is a contract with an external service, not a preference. Unpinned, `next dev` silently falls back to 3001 when 3000 is busy — the app then serves from one port while both origin variables claim another, which breaks OAuth *and* puts the wrong host into every verification and reset email sent that session. Pinned, it fails loudly instead.
 
-**Vercel previews:** preview deployments get dynamic origins, so a fixed `NEXTAUTH_URL` cannot match and OAuth will fail there. NextAuth v4 does not infer it — derive it from `VERCEL_URL` when `VERCEL_ENV === "preview"`. (NextAuth v5 removes the variable entirely, inferring the origin from request headers.)
+**Staging OAuth:** staging is one fixed origin, so its `NEXTAUTH_URL` is set like production's, and Google needs `https://dev.bhendi-bazaar.com/api/auth/callback/google` registered beside the production one.
 
 ### Local webhook testing (tunnel)
 Gateway and courier webhooks need a publicly reachable URL, so local testing needs a tunnel:
@@ -490,11 +490,12 @@ That is a deployment fact ([ADR-0037](adr/0037-the-host-is-a-deployment-fact-not
 | `WORKER_ENV_FILE` | Optional, the old whole-file form. Still read as the base; an individual `WORKER_ENV_<NAME>` replaces its line. Move values out of it one at a time, then delete it |
 | `GHCR_PULL_USER` / `GHCR_PULL_TOKEN` | A GitHub user and a personal access token with `read:packages`, so the machine can pull the private image |
 
-**Redeploys and the dev domain.** `dev.bhendi-bazaar.com` is moved onto a deployment by the pipeline's
-alias step, and only by it. A Redeploy from the Vercel dashboard rebuilds the source of the deployment
-you clicked — not the branch's latest commit — and leaves the domain where it was. To get current
-`develop` code onto dev with current variables, push, or re-run the workflow from the Actions tab.
-A new or changed environment variable also reaches only deployments created after it was saved.
+**Build-time values.** The web image is built with `WORKER_ENV_NEXT_PUBLIC_APP_URL`, `WORKER_ENV_R2_PUBLIC_BASE_URL`
+and `WORKER_ENV_DATABASE_URL` (and the `WORKER_STAGING_ENV_` three for `develop`), so those must be individual
+secrets even when `WORKER_ENV_FILE` also holds them; the `web-image` job refuses to build without the first two.
+A change to one reaches the site only with a new image: push, or re-run the workflow. Every other web variable
+is read at start from `/opt/web/.env` (`/opt/web-staging/.env`), so editing it needs only a release, or
+`bash /opt/web/deploy.sh <the live image>` to restart onto it without a build.
 
 **Deploy.** A push to `main` waits for the web `deploy` job, whose build applies migrations, then builds the image, then over SSH writes the env file, copies
 `compose.yml`, pulls the commit's image and restarts the stack. The heartbeat on the admin dashboard
@@ -561,7 +562,7 @@ Report first, without `--write`, and read the summary before committing to it. R
 
 ## Infrastructure
 
-Who owns what, and where it runs: Mumbai unless the provider has no region there ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). Verified 2026-08-05 from `.vercel/project.json`, `.env`, and which variables the code reads; the database region on 2026-12-08 from Prisma's console.
+Who owns what, and where it runs: Mumbai unless the provider has no region there ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). Verified 2026-08-05 from `.env` and which variables the code reads; the database region and the hosting on 2026-12-08.
 
 | Concern | Provider | Notes |
 |---|---|---|
@@ -569,7 +570,7 @@ Who owns what, and where it runs: Mumbai unless the provider has no region there
 | Domain | **GoDaddy** (registrar), **Cloudflare** (DNS) | `bhendi-bazaar.com`; nameservers at Cloudflare, records there point at the tunnel. Add any DNS record in Cloudflare, never GoDaddy |
 | Database | **Prisma Postgres** (`db.prisma.io`), **Singapore** (`ap-southeast-1`): Prisma offers no Mumbai region | Provisioned through the Vercel marketplace integration: confirm it is owned and billed in Prisma's own console before the Vercel project or integration is removed. **Not** Vercel Postgres/Neon — a different dashboard, different connection limits, and its own backup story. Anything that talks to it constantly — the worker of [worker-foundation](specs/worker-foundation/) — is placed in the same region |
 | Connection pooling | **Prisma Accelerate** — provisioned, **not in use** | See below |
-| Redis (rate limiting) | **Upstash** | Required in preview and production ([Rate limiting](#rate-limiting)); provisioned through the Vercel integration, hence the `KV_REST_API_*` fallback names |
+| Redis (rate limiting) | **Upstash** | Required in preview and production ([Rate limiting](#rate-limiting)); a database from Upstash's own console since 2026-12, under the `RATE_LIMIT_STORE_*` names. The `KV_REST_API_*` fallback names are from the retired Vercel integration |
 | File storage | **Cloudflare R2** | `R2_*` variables; `R2_PUBLIC_BASE_URL` is read by `next.config.ts` at build time for the image loader. No egress meter; photographs are stored at each delivery width, so there is no optimizer meter either ([ADR-0075](adr/0075-photographs-are-stored-at-each-delivery-width-and-served-without-an-optimizer.md)) ([ADR-0028](adr/0028-images-live-in-cloudflare-r2.md)) |
 | Payments | **Razorpay** | Test keys locally (`rzp_test_*`) |
 | Email | **Resend** | |
@@ -584,7 +585,7 @@ The code reads only `DATABASE_URL` from the connection-string set, plus the rate
 
 ## Deploy
 
-The website runs as a container on the worker's machine (Oracle A1, Mumbai), beside the worker, from `infra/web/`. Cloudflare Tunnel is the only way in: `cloudflared` on the machine connects out to Cloudflare, so no web port is open and the origin address is never public. Vercel hosted it until 2026-12; `vercel.json` stays only while that project is kept as a fallback.
+The website runs as a container on the worker's machine (Oracle A1, Mumbai), beside the worker, from `infra/web/`. Cloudflare Tunnel is the only way in: `cloudflared` on the machine connects out to Cloudflare, so no web port is open and the origin address is never public. Vercel hosted it until the cutover on 2026-12-08; `vercel.json` stays only while that project is kept as a fallback. Disconnect the Vercel project's Git integration, or every commit carries its failing status; delete the project only once the database is confirmed owned in Prisma's console ([Infrastructure](#infrastructure)).
 
 **How a push to `main` ships** (`.github/workflows/ci.yml`):
 1. `web-image` builds `infra/web/Dockerfile` natively on an arm64 runner and pushes `ghcr.io/<owner>/bhendi-bazaar-web:<sha>`. The build is production's: `NEXT_PUBLIC_APP_URL` and `R2_PUBLIC_BASE_URL` are inlined into the bundle, `BLOCK_CRAWLERS` (a repository *variable*) fixes headers and robots.txt, and the sitemap is prerendered from the catalogue. It reuses the worker's secrets: `WORKER_ENV_NEXT_PUBLIC_APP_URL`, `WORKER_ENV_R2_PUBLIC_BASE_URL`, and `WORKER_ENV_DATABASE_URL` as a BuildKit secret, never a build argument.
@@ -599,8 +600,10 @@ A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATAB
 - **Two instances only during the switch.** The read cache (ADR-0065) lives in the process; the old slot takes no new requests once the proxy moves, so nobody reads its stale copy for long.
 
 **The machine, once** (after `infra/worker/provision.sh`):
-1. Copy `infra/web/` to the machine and run `sudo ./setup.sh`. It creates `/opt/web` and an `.env` listing every runtime variable with empty values; fill it in (section 1 of `.env.example`; `DATABASE_URL` is the **pooled** string). It stays `0600` and is never written by the deploy.
-2. Cloudflare → Zero Trust → Networks → Tunnels → create a tunnel, run the install command it shows (`cloudflared service install <token>`), and add public hostnames `bhendi-bazaar.com` and `www.bhendi-bazaar.com`, each to `http://127.0.0.1:3000` (the proxy). Cloudflare replaces their DNS records with proxied ones pointing at the tunnel.
+1. Copy `infra/web/` to the machine and run `sudo ./setup.sh`. It creates `/opt/web` and an `.env` listing every runtime variable with empty values; fill it in (section 1 of `.env.example`). `DATABASE_URL` may be the pooled string or the direct one: production runs the direct one, which suits one long-lived process holding its own pool. It stays `0600` and is never written by the deploy. On cutover the empty lines were filled from `/opt/worker/.env` wherever the worker already held the value, since Vercel's sensitive values cannot be read back.
+2. Cloudflare → Zero Trust (activate the Free plan once) → Networks → Tunnels → create a `cloudflared` tunnel and run the install command it shows (`sudo cloudflared service install <token>`) **once**: it is a systemd service from then on, so never `cloudflared tunnel run` by hand. The token is a credential; if it leaks, rotate it in the dashboard and run `sudo cloudflared service uninstall`, then the install command with the new one.
+   Then add a **published application** route for `www.bhendi-bazaar.com` and for `bhendi-bazaar.com`, each to `http://127.0.0.1:3000` (the proxy). **Delete the old `A`/`CNAME` for the name first**: the route creates its proxied DNS record and fails when one exists. Test with a spare name (`new.`), then remove that route.
+   Nothing redirects the bare domain now (Vercel used to): Rules → Redirect Rules → the *Redirect from Root to WWW* template, `301`, query string kept, so `https://bhendi-bazaar.com/x` lands on `https://www.bhendi-bazaar.com/x`.
 3. `RATE_LIMIT_CLIENT_IP_HEADER=cf-connecting-ip`: trustworthy only because nothing reaches the container except through Cloudflare.
 
 **Staging site, on demand.** The dev site runs only while somebody is testing, beside its worker: Actions → *Staging* → `up` starts both from the `develop` images, `down` (or the timer) stops both. The site is the same compose file as project `web-staging` on `127.0.0.1:3001`, with its files in `/opt/web-staging`; while it is down, `dev.bhendi-bazaar.com` answers with Cloudflare's 502. Once:
@@ -711,6 +714,6 @@ That rehearsal is what caught the `RAISE NOTICE` archive being invisible.
 | `PrismaClientOptions` error in a script | Prisma 7 needs the `pg` adapter — construct the client the way `server/shared/prisma.ts` does, not bare |
 | Port 3000 in use | `lsof -ti:3000 \| xargs kill` or `npm run dev -- -p 3001` |
 | Rate limiting not applying | Look for `[rate-limit] … store unreachable` (store down or wrong URL) or the missing-header line (`RATE_LIMIT_CLIENT_IP_HEADER` wrong for the host). Locally, limits are per process and reset on restart |
-| Build fails with `Rate limiting cannot be enforced` | `APP_ENV` is `preview` or `production` and a rate-limit variable is missing in that Vercel environment; the message names it |
+| Build or start fails with `Rate limiting cannot be enforced` | `APP_ENV` is `preview` or `production` and a rate-limit variable is missing from that environment's `/opt/web*/.env`; the message names it, and the new slot never becomes healthy |
 | Stale types or unexplained build errors | `rm -rf .next && npx prisma generate` |
 | Webhook not arriving locally | No tunnel, or the secret is unset. Check the gateway dashboard's delivery log first — it records attempts and responses |
