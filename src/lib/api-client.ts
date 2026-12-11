@@ -10,6 +10,10 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 export const TRANSFER_TIMEOUT_MS = 300_000;
 
 export const OFFLINE_MESSAGE = API_CLIENT_COPY.offline;
+/** Online, yet nothing came back: a stopped server or a blocked request, not the connection. */
+export const UNREACHABLE_MESSAGE = API_CLIENT_COPY.unreachable;
+/** Chrome refuses, with a bare TypeError, a picked file that was edited on disk afterwards. */
+export const FILE_NOT_SENT_MESSAGE = API_CLIENT_COPY.fileNotSent;
 export const TIMEOUT_MESSAGE = API_CLIENT_COPY.timeout;
 /** A write that timed out may still have landed; a blind retry could do it twice. */
 export const TIMEOUT_UNSURE_MESSAGE = API_CLIENT_COPY.timeoutUnsure;
@@ -45,8 +49,8 @@ export async function apiRequest<T = void>(url: string, init: ApiRequestInit = {
     if (signal?.aborted) throw error;
     if (isTimeout(error)) throw new ApiError(timedOut, 0);
     if (typeof navigator !== "undefined" && navigator.onLine === false) throw new ApiError(OFFLINE_MESSAGE, 0);
-    // fetch rejects only when nothing came back at all: the network, not the server.
-    if (error instanceof TypeError) throw new ApiError(OFFLINE_MESSAGE, 0);
+    // fetch rejects only when nothing came back at all.
+    if (error instanceof TypeError) throw new ApiError(raw ? FILE_NOT_SENT_MESSAGE : UNREACHABLE_MESSAGE, 0);
     throw error;
   }
 
@@ -75,7 +79,11 @@ export async function apiDownload(
     response = await fetch(url, { ...init, signal: withTimeout(null, timeoutMs) });
   } catch (error) {
     if (isTimeout(error)) throw new ApiError(TIMEOUT_MESSAGE, 0);
-    if (error instanceof TypeError) throw new ApiError(OFFLINE_MESSAGE, 0);
+    if (typeof navigator !== "undefined" && navigator.onLine === false) throw new ApiError(OFFLINE_MESSAGE, 0);
+    if (error instanceof TypeError) {
+      const raw = init.body instanceof FormData || init.body instanceof Blob;
+      throw new ApiError(raw ? FILE_NOT_SENT_MESSAGE : UNREACHABLE_MESSAGE, 0);
+    }
     throw error;
   }
   if (!response.ok) throw await readApiError(response);

@@ -9,13 +9,21 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { useMutation } from "@/hooks/core/useMutation";
 import { useServerForm } from "@/hooks/core/useServerForm";
-import { apiRequest, OFFLINE_MESSAGE, TIMEOUT_MESSAGE, TIMEOUT_UNSURE_MESSAGE } from "@/lib/api-client";
+import {
+  apiRequest,
+  FILE_NOT_SENT_MESSAGE,
+  OFFLINE_MESSAGE,
+  TIMEOUT_MESSAGE,
+  TIMEOUT_UNSURE_MESSAGE,
+  UNREACHABLE_MESSAGE,
+} from "@/lib/api-client";
 import { ApiError } from "@/lib/api-error";
 import { Button } from "@/components/ui/button";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -131,11 +139,29 @@ describe("apiRequest", () => {
     expect(error.message).toBe(TIMEOUT_MESSAGE);
   });
 
-  it("says so when the network, not the server, failed", async () => {
+  it("says offline only when the browser knows it is offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const error = await apiRequest("/api/x").catch((e) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error.message).toBe(OFFLINE_MESSAGE);
+  });
+
+  it("does not blame the connection when online and nothing came back", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const error = await apiRequest("/api/x").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(UNREACHABLE_MESSAGE);
+  });
+
+  it("points at the file when a file upload could not be sent", async () => {
+    // Chrome rejects a picked file edited on disk afterwards with a bare TypeError.
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const form = new FormData();
+    form.append("sheet", new Blob(["x"]), "sheet.xlsx");
+    const error = await apiRequest("/api/x", { method: "POST", body: form }).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(FILE_NOT_SENT_MESSAGE);
   });
 
   it("leaves a caller's own cancellation alone", async () => {
