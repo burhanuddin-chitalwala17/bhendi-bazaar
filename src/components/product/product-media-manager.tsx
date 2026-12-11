@@ -36,8 +36,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Spinner } from "@/components/ui/spinner";
 import { useLocalPreviews } from "@/hooks/core/useLocalPreviews";
-import { useVideoStatuses } from "@/hooks/product/useVideoStatuses";
-import { LazyImageLightbox } from "@/components/shared/LazyImageLightbox";
+import { useGalleryVideos } from "@/hooks/product/useVideoStatuses";
+import { LazyGalleryViewer } from "@/components/product/LazyGalleryViewer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -45,7 +45,6 @@ import {
   parseYoutubeRef,
   type ProductMediaDto,
   type ProductMediaInput,
-  type ProductMediaState,
 } from "@server/catalog/media";
 import { buildImagePath } from "@server/catalog/image-paths";
 import { isVideoContentType } from "@server/catalog/video";
@@ -100,13 +99,7 @@ interface ProductMediaManagerProps {
    * poster and whether the worker is done with it (video-hosting spec R3, R7). A row not in
    * here was uploaded in this session and is processing.
    */
-  savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state">>;
-}
-
-/** What a hosted video's row shows about its readiness. */
-interface VideoStatus {
-  poster: string | null;
-  state: ProductMediaState;
+  savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state" | "renditions" | "durationMs">>;
 }
 
 /** A photo waiting in the crop sheet: what was picked, what will be stored, and where it goes. */
@@ -188,31 +181,11 @@ export function ProductMediaManager({
   const { filled, extras } = splitGallery(media, shotList);
   const current = queue[0] ?? null;
 
-  // A finished video is final in the saved gallery; anything else is asked of the server, which
-  // knows even for a row this form has not saved.
-  const unsettledVideos = media
-    .filter((item) => item.kind === "VIDEO")
-    .filter((item) => {
-      const state = savedMedia.find((row) => row.ref === item.ref)?.state;
-      return state !== "ready" && state !== "failed";
-    })
-    .map((item) => item.ref);
-  const liveStatuses = useVideoStatuses(endpoints.videoStatus, unsettledVideos);
-
-  const videoStatus = (item: ProductMediaInput): VideoStatus | null => {
-    if (item.kind !== "VIDEO") return null;
-    const live = liveStatuses.get(item.ref);
-    const saved = savedMedia.find((row) => row.ref === item.ref);
-    return { poster: live?.poster ?? saved?.poster ?? null, state: live?.state ?? saved?.state ?? "processing" };
-  };
-
-  // The full view is handed the photographs only, in gallery order (the storefront's lightbox).
-  const photographs = media.filter((item) => item.kind === "IMAGE").map((item) => item.ref);
+  // A hosted video's state, poster and files: the saved gallery's, or the server's while it is not final.
+  const videoStatus = useGalleryVideos(endpoints.videoStatus, media, savedMedia);
+  // The full view walks the whole gallery in the order shown: photos, hosted videos and links.
   const [viewing, setViewing] = useState<number | null>(null);
-  const viewPhoto = (ref: string) => {
-    const index = photographs.indexOf(ref);
-    if (index >= 0) setViewing(index);
-  };
+  const view = (ref: string) => setViewing(Math.max(0, media.findIndex((item) => item.ref === ref)));
 
   const roleOf = (slot: string | null | undefined): ShotRole | null =>
     shotList.find((candidate) => candidate.key === slot)?.role ?? null;
@@ -661,7 +634,7 @@ export function ProductMediaManager({
               key={slot.key}
               slot={slot}
               item={item}
-              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} onView={() => viewPhoto(item.ref)} /> : null}
+              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} onView={() => view(item.ref)} /> : null}
               warnings={item ? warningsFor(item) : []}
               uploading={isUploading && uploadingSlot === slot.key}
               busy={isUploading}
@@ -711,7 +684,7 @@ export function ProductMediaManager({
                     item={item}
                     preview={localPreview(item.ref)}
                     poster={videoStatus(item)?.poster ?? null}
-                    onView={() => viewPhoto(item.ref)}
+                    onView={() => view(item.ref)}
                   />
                 }
                 status={videoStatus(item)?.state ?? null}
@@ -870,13 +843,12 @@ export function ProductMediaManager({
       )}
       <LockedSheet feature={FEATURE.IMAGE_ENHANCEMENT} shop={plan.shop} open={planSheet} onOpenChange={setPlanSheet} />
 
-      <LazyImageLightbox
-        images={photographs}
-        alt={identifier || MEDIA_COPY.manager.fullViewAlt}
-        open={viewing !== null && photographs.length > 0}
-        onOpenChange={(open) => !open && setViewing(null)}
-        activeIndex={Math.min(viewing ?? 0, Math.max(0, photographs.length - 1))}
+      <LazyGalleryViewer
+        items={media.map((item) => ({ kind: item.kind, ref: item.ref, video: videoStatus(item) }))}
+        index={viewing}
         onIndexChange={setViewing}
+        onClose={() => setViewing(null)}
+        title={identifier || MEDIA_COPY.manager.fullViewAlt}
       />
 
       <CropDialog

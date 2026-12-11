@@ -18,7 +18,7 @@ export const videoStatusService = {
     );
     return found.flatMap((row) =>
       row
-        ? [{ ref: row.ref, state: galleryStateOf(row.state), poster: resolveVideoDerivatives(row.derivatives, row.posterAsset).poster }]
+        ? [{ ref: row.ref, state: galleryStateOf(row.state), durationMs: row.durationMs, ...resolveVideoDerivatives(row.derivatives, row.posterAsset) }]
         : [],
     );
   },

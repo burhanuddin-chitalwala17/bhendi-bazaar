@@ -15,6 +15,7 @@ export const MEDIA_COPY = {
     fromLibrary: "From library",
     addVideo: "Add video",
     viewFullImage: "View full image",
+    viewFullVideo: "Play video full screen",
     fullViewAlt: "Product photo",
   },
   rows: {
@@ -81,6 +82,18 @@ export const MEDIA_COPY = {
     retry: "Retry",
     close: "Close",
   },
+} as const;
+
+/** The editor's full view of the gallery: photos, hosted videos and links, in gallery order. */
+export const GALLERY_VIEWER_COPY = {
+  title: (position: number, total: number) => `Item ${position} of ${total}`,
+  close: "Close full view",
+  previous: "Previous item",
+  next: "Next item",
+  thumbnail: (position: number) => `View item ${position}`,
+  processingTitle: "Still being made playable",
+  processingHint: "It usually takes a minute or two. It will play here once it's ready.",
+  failed: "This video could not be made playable. Remove it and upload it again.",
 } as const;
 
 export const GALLERY_VIDEO_COPY = {

@@ -13,9 +13,9 @@ vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository:
 const statuses = vi.fn();
 vi.mock("@/components/product/videoStatusApiClient", () => ({ videoStatusApiClient: { statuses } }));
 
-vi.mock("@/components/shared/LazyImageLightbox", () => ({
-  LazyImageLightbox: ({ open, images, activeIndex }: { open: boolean; images: string[]; activeIndex: number }) =>
-    open ? <div role="dialog">{`showing ${images[activeIndex]} of ${images.length}`}</div> : null,
+vi.mock("@/components/product/LazyGalleryViewer", () => ({
+  LazyGalleryViewer: ({ index, items }: { index: number | null; items: { kind: string; ref: string }[] }) =>
+    index === null ? null : <div role="dialog">{`showing ${items[index].kind} ${items[index].ref} of ${items.length}`}</div>,
 }));
 
 const { videoStatusService } = await import("@server/catalog/video-status.service");
@@ -35,11 +35,12 @@ describe("videoStatusService", () => {
     repo.findForOrg.mockResolvedValue({
       ref: VIDEO,
       state: "READY",
+      durationMs: 12_000,
       derivatives: [{ ref: "https://img.test/org/ab/clip-poster.jpg", width: 720, height: 1280, transform: { kind: "poster" } }],
       posterAsset: null,
     });
     await expect(videoStatusService.statuses("org-1", [VIDEO])).resolves.toEqual([
-      { ref: VIDEO, state: "ready", poster: "https://img.test/org/ab/clip-poster.jpg" },
+      { ref: VIDEO, state: "ready", poster: "https://img.test/org/ab/clip-poster.jpg", renditions: [], durationMs: 12_000 },
     ]);
     expect(repo.findForOrg).toHaveBeenCalledWith("org-1", "v1");
   });
@@ -121,17 +122,24 @@ describe("ProductMediaManager", () => {
         onChange={() => {}}
         endpoints={endpoints}
         shotList={[]}
-        savedMedia={[{ ref: VIDEO, poster: null, state: "ready" }]}
+        savedMedia={[{ ref: VIDEO, poster: null, state: "ready", renditions: [], durationMs: null }]}
       />,
     );
     await act(async () => {});
     expect(statuses).not.toHaveBeenCalled();
   });
 
-  it("opens a photograph full screen from its thumbnail, among the gallery's photographs", () => {
+  it("opens the full view on the tapped photo, over the whole gallery", () => {
     statuses.mockResolvedValue([]);
     render(<ProductMediaManager value={gallery} onChange={() => {}} endpoints={endpoints} shotList={[]} savedMedia={[]} />);
     fireEvent.click(screen.getAllByRole("button", { name: "View full image" })[1]);
-    expect(screen.getByRole("dialog").textContent).toBe(`showing ${OTHER_PHOTO} of 2`);
+    expect(screen.getByRole("dialog").textContent).toBe(`showing IMAGE ${OTHER_PHOTO} of 3`);
+  });
+
+  it("opens the full view on a video too", () => {
+    statuses.mockResolvedValue([]);
+    render(<ProductMediaManager value={gallery} onChange={() => {}} endpoints={endpoints} shotList={[]} savedMedia={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Play video full screen" }));
+    expect(screen.getByRole("dialog").textContent).toBe(`showing VIDEO ${VIDEO} of 3`);
   });
 });
