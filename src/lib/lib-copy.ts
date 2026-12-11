@@ -48,8 +48,11 @@ export const REFERENCED_BY_COPY: Record<string, string> = {
 /** api-client.ts: a request that never answered. */
 export const API_CLIENT_COPY = {
   offline: "You seem to be offline. Check your connection and try again.",
+  offlineUnsure: "You seem to be offline, and this may still have gone through. Once you're back online, refresh to check before trying again.",
   unreachable: "We couldn't reach the store. Please try again in a moment.",
+  unreachableUnsure: "We lost the connection to the store, and this may still have gone through. Refresh to check before trying again.",
   fileNotSent: "Your file couldn't be sent. If you edited it after choosing it, choose it again and retry.",
+  fileNotSentUnsure: "We didn't hear back after sending your file, so it may still have gone through. Refresh to check before trying again.",
   timeout: "This is taking too long. Check your connection and try again.",
   timeoutUnsure: "This is taking too long, and it may still go through. Refresh to check before trying again.",
 } as const;
