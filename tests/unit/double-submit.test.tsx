@@ -10,6 +10,7 @@ import { z } from "zod";
 import { useMutation } from "@/hooks/core/useMutation";
 import { useServerForm } from "@/hooks/core/useServerForm";
 import {
+  apiDownload,
   apiRequest,
   FILE_NOT_SENT_MESSAGE,
   OFFLINE_MESSAGE,
@@ -162,6 +163,30 @@ describe("apiRequest", () => {
     const error = await apiRequest("/api/x", { method: "POST", body: form }).catch((e) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error.message).toBe(FILE_NOT_SENT_MESSAGE);
+  });
+
+  it("says offline on a download only when the browser knows it is offline", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const error = await apiDownload("/api/x").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(OFFLINE_MESSAGE);
+  });
+
+  it("points at the file when a download that sends one could not be sent", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const form = new FormData();
+    form.append("sheet", new Blob(["x"]), "sheet.xlsx");
+    const error = await apiDownload("/api/x", { method: "POST", body: form }).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(FILE_NOT_SENT_MESSAGE);
+  });
+
+  it("does not blame the connection on a plain download that got no answer", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const error = await apiDownload("/api/x").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(UNREACHABLE_MESSAGE);
   });
 
   it("leaves a caller's own cancellation alone", async () => {

@@ -20,6 +20,11 @@ export const TIMEOUT_UNSURE_MESSAGE = API_CLIENT_COPY.timeoutUnsure;
 
 const READS = new Set(["GET", "HEAD"]);
 
+/** A body sent as it is (a file or a form), rather than as JSON. */
+function isRawBody(body: unknown): body is FormData | Blob {
+  return body instanceof FormData || body instanceof Blob;
+}
+
 export function withTimeout(signal: AbortSignal | null | undefined, ms: number): AbortSignal {
   const timeout = AbortSignal.timeout(ms);
   if (!signal) return timeout;
@@ -34,7 +39,7 @@ export function withTimeout(signal: AbortSignal | null | undefined, ms: number):
  */
 export async function apiRequest<T = void>(url: string, init: ApiRequestInit = {}): Promise<T> {
   const { body, headers, timeoutMs = DEFAULT_TIMEOUT_MS, signal, ...rest } = init;
-  const raw = body instanceof FormData || body instanceof Blob;
+  const raw = isRawBody(body);
   const timedOut = READS.has((rest.method ?? "GET").toUpperCase()) ? TIMEOUT_MESSAGE : TIMEOUT_UNSURE_MESSAGE;
   let response: Response;
   try {
@@ -80,10 +85,7 @@ export async function apiDownload(
   } catch (error) {
     if (isTimeout(error)) throw new ApiError(TIMEOUT_MESSAGE, 0);
     if (typeof navigator !== "undefined" && navigator.onLine === false) throw new ApiError(OFFLINE_MESSAGE, 0);
-    if (error instanceof TypeError) {
-      const raw = init.body instanceof FormData || init.body instanceof Blob;
-      throw new ApiError(raw ? FILE_NOT_SENT_MESSAGE : UNREACHABLE_MESSAGE, 0);
-    }
+    if (error instanceof TypeError) throw new ApiError(isRawBody(init.body) ? FILE_NOT_SENT_MESSAGE : UNREACHABLE_MESSAGE, 0);
     throw error;
   }
   if (!response.ok) throw await readApiError(response);
