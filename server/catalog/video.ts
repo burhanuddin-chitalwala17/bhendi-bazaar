@@ -33,6 +33,9 @@ export const VIDEO_RENDITIONS: readonly VideoRendition[] = [
 /** Where the poster frame is taken: past the first frame, which is often black or a hand. */
 export const VIDEO_POSTER_AT_MS = 1000;
 
+/** What the shop reads when every attempt at a transcode failed, which is ours to fix, not their file's. */
+export const VIDEO_GAVE_UP_REASON = "Every attempt to convert it failed. Remove it and upload it again.";
+
 export const VIDEO_TRANSFORM = { RENDITION: "rendition", POSTER: "poster" } as const;
 
 /** What every rendition is encoded as (D3): the worker writes it, the player's `<source>` declares it. */

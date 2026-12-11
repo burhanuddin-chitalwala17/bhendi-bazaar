@@ -20,7 +20,11 @@ export interface JobDefinition<TPayload> {
    * worker may not know yet (a deploy ships the site first) keeps retrying until the new worker is up.
    */
   retry?: { limit: number; delaySeconds: number };
-  handler: (job: { jobId: string; payload: TPayload }) => Promise<void>;
+  /**
+   * `finalAttempt`: the queue will not retry this delivery if it throws, so a handler that owes
+   * someone a visible outcome writes it now. Absent means not the last.
+   */
+  handler: (job: { jobId: string; payload: TPayload; finalAttempt?: boolean }) => Promise<void>;
 }
 
 /**

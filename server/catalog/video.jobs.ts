@@ -8,7 +8,7 @@ import { DomainError } from "@server/shared/domain-error";
 import { sha256Hex } from "@server/shared/hash";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { deleteObject, getObject, publicUrlFor, putObject } from "@server/catalog/object-store";
-import { VIDEO_TRANSFORM } from "@server/catalog/video";
+import { VIDEO_GAVE_UP_REASON, VIDEO_TRANSFORM } from "@server/catalog/video";
 import {
   assertWithinLimits,
   probeVideo,
@@ -45,7 +45,7 @@ const outputKey = (transform: VideoTransform) =>
  * is no longer PROCESSING is left alone, and a rendition that already exists for this source is
  * not made twice. Exported so the handler can be run without the lock in tests.
  */
-export async function transcodeAsset(assetId: string, jobId: string): Promise<void> {
+export async function transcodeAsset(assetId: string, jobId: string, finalAttempt = false): Promise<void> {
   const asset = await mediaAssetRepository.findById(assetId);
   if (!asset || asset.kind !== MediaAssetKind.VIDEO || asset.state !== MediaAssetState.PROCESSING || !asset.objectKey) {
     console.log(`[jobs] media.transcode ${jobId}: ${assetId} is not a video awaiting processing; nothing to do`);
@@ -123,9 +123,17 @@ export async function transcodeAsset(assetId: string, jobId: string): Promise<vo
   } catch (error) {
     // Anything else — the store refusing a GET or PUT, ffmpeg crashing — may be transient, so it
     // is the queue's to retry and, when spent, to park for an operator (worker-foundation R3).
-    // The source stays PROCESSING with its bytes; nothing is written on the asset it might not
-    // deserve. A refusal (above) is the only failure that is the org member's to read.
-    console.error(`[jobs] media.transcode ${jobId}: ${assetId} failed, will retry`, error);
+    // Until the last attempt the source stays PROCESSING with its bytes. On the last, it is marked
+    // FAILED (bytes kept) so the shop sees an outcome rather than "processing" for good.
+    if (!finalAttempt) {
+      console.error(`[jobs] media.transcode ${jobId}: ${assetId} failed, will retry`, error);
+      throw error;
+    }
+    console.error(`[jobs] media.transcode ${jobId}: ${assetId} failed on its last attempt`, error);
+    // The transcode's error is what the parked job should record, not a failure to write this.
+    await mediaAssetRepository
+      .failProcessing(asset.id, VIDEO_GAVE_UP_REASON, { dropObject: false })
+      .catch((cause) => console.error(`[jobs] media.transcode ${jobId}: could not mark ${assetId} failed`, cause));
     throw error;
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -139,5 +147,6 @@ export async function transcodeAsset(assetId: string, jobId: string): Promise<vo
  */
 export const videoTranscodeJob = registerJob({
   ...videoTranscodeSpec,
-  handler: ({ jobId, payload }) => withTranscodeLock(() => transcodeAsset(payload.assetId, jobId)),
+  handler: ({ jobId, payload, finalAttempt }) =>
+    withTranscodeLock(() => transcodeAsset(payload.assetId, jobId, finalAttempt)),
 });

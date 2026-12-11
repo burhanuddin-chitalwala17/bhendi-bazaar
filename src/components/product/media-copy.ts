@@ -9,12 +9,15 @@ export const MEDIA_COPY = {
     uploadingCount: (done: number, total: number) => `Uploading ${done}/${total}…`,
     youtubePlaceholder: "Paste a YouTube link",
     youtubeLabel: "YouTube link",
+    youtubeToggle: "YouTube video",
+    youtubeToggleHint: "Add a YouTube video link here",
     takePhoto: "Take photo",
     choosePhotosOrVideo: "Choose photos or video",
     addYouTube: "Add YouTube link",
     fromLibrary: "From library",
     addVideo: "Add video",
     viewFullImage: "View full image",
+    viewFullVideo: "Play video full screen",
     fullViewAlt: "Product photo",
   },
   rows: {
@@ -81,6 +84,14 @@ export const MEDIA_COPY = {
     retry: "Retry",
     close: "Close",
   },
+} as const;
+
+/** The editor's full view of the gallery: photos, hosted videos and links, in gallery order. */
+/** What each surface calls a slide of the shared full-screen viewer. */
+export const PRODUCT_VIEWER_COPY = {
+  slide: (name: string, position: number, total: number) => `${name}, ${position} of ${total}`,
+  reviewSlide: (author: string, position: number, total: number) =>
+    `Photo ${position} of ${total} from ${author}'s review`,
 } as const;
 
 export const GALLERY_VIDEO_COPY = {

@@ -36,16 +36,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Spinner } from "@/components/ui/spinner";
 import { useLocalPreviews } from "@/hooks/core/useLocalPreviews";
-import { useVideoStatuses } from "@/hooks/product/useVideoStatuses";
-import { LazyImageLightbox } from "@/components/shared/LazyImageLightbox";
+import { useGalleryVideos } from "@/hooks/product/useVideoStatuses";
+import { LazyMediaViewer } from "@/components/shared/LazyMediaViewer";
+import { productViewerItem } from "@/components/shared/media-viewer";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   MAX_MEDIA_PER_PRODUCT,
   parseYoutubeRef,
   type ProductMediaDto,
   type ProductMediaInput,
-  type ProductMediaState,
 } from "@server/catalog/media";
 import { buildImagePath } from "@server/catalog/image-paths";
 import { isVideoContentType } from "@server/catalog/video";
@@ -70,12 +69,14 @@ import {
 } from "@/components/product/gallery-order";
 import { ExtraRow, SlotRow } from "@/components/product/gallery-rows";
 import { MediaThumb } from "@/components/product/media-thumb";
+import { YouTubeLinkField } from "@/components/product/youtube-link-field";
+import { useYouTubeLinkField } from "@/hooks/product/useYouTubeLinkField";
 import { CropDialog } from "@/components/product/crop-dialog";
 import { ImproveDialog, type ImproveTarget } from "@/components/product/improve-dialog";
 import { LockedSheet } from "@/components/subscriptions/locked-sheet";
 import { useShopPlan } from "@/components/subscriptions/plan-context";
 import type { AvailableTool, EnhancementDto } from "@server/content/enhancement.types";
-import { MEDIA_COPY } from "./media-copy";
+import { MEDIA_COPY, PRODUCT_VIEWER_COPY } from "./media-copy";
 import { MEDIA_MANAGER_NOTICE_COPY } from "@/components/product/media-copy";
 import { FEATURE } from "@/components/subscriptions/features";
 
@@ -100,13 +101,7 @@ interface ProductMediaManagerProps {
    * poster and whether the worker is done with it (video-hosting spec R3, R7). A row not in
    * here was uploaded in this session and is processing.
    */
-  savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state">>;
-}
-
-/** What a hosted video's row shows about its readiness. */
-interface VideoStatus {
-  poster: string | null;
-  state: ProductMediaState;
+  savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state" | "renditions" | "durationMs">>;
 }
 
 /** A photo waiting in the crop sheet: what was picked, what will be stored, and where it goes. */
@@ -159,7 +154,6 @@ export function ProductMediaManager({
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [uploadingKind, setUploadingKind] = useState<"photo" | "video">("photo");
-  const [linkDraft, setLinkDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   /** The slot a library pick lands in; null when the picker was opened from the extras. */
@@ -178,7 +172,7 @@ export function ProductMediaManager({
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  const linkInputRef = useRef<HTMLInputElement>(null);
+  const youTube = useYouTubeLinkField();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const extrasHeadingId = useId();
   const { remember, localPreview } = useLocalPreviews();
@@ -188,31 +182,11 @@ export function ProductMediaManager({
   const { filled, extras } = splitGallery(media, shotList);
   const current = queue[0] ?? null;
 
-  // A finished video is final in the saved gallery; anything else is asked of the server, which
-  // knows even for a row this form has not saved.
-  const unsettledVideos = media
-    .filter((item) => item.kind === "VIDEO")
-    .filter((item) => {
-      const state = savedMedia.find((row) => row.ref === item.ref)?.state;
-      return state !== "ready" && state !== "failed";
-    })
-    .map((item) => item.ref);
-  const liveStatuses = useVideoStatuses(endpoints.videoStatus, unsettledVideos);
-
-  const videoStatus = (item: ProductMediaInput): VideoStatus | null => {
-    if (item.kind !== "VIDEO") return null;
-    const live = liveStatuses.get(item.ref);
-    const saved = savedMedia.find((row) => row.ref === item.ref);
-    return { poster: live?.poster ?? saved?.poster ?? null, state: live?.state ?? saved?.state ?? "processing" };
-  };
-
-  // The full view is handed the photographs only, in gallery order (the storefront's lightbox).
-  const photographs = media.filter((item) => item.kind === "IMAGE").map((item) => item.ref);
+  // A hosted video's state, poster and files: the saved gallery's, or the server's while it is not final.
+  const videoStatus = useGalleryVideos(endpoints.videoStatus, media, savedMedia);
+  // The full view walks the whole gallery in the order shown: photos, hosted videos and links.
   const [viewing, setViewing] = useState<number | null>(null);
-  const viewPhoto = (ref: string) => {
-    const index = photographs.indexOf(ref);
-    if (index >= 0) setViewing(index);
-  };
+  const view = (ref: string) => setViewing(Math.max(0, media.findIndex((item) => item.ref === ref)));
 
   const roleOf = (slot: string | null | undefined): ShotRole | null =>
     shotList.find((candidate) => candidate.key === slot)?.role ?? null;
@@ -496,23 +470,19 @@ export function ProductMediaManager({
     if (videos.length > 0) void uploadVideos(videos);
   };
 
-  const addVideo = () => {
-    if (atCapacity) {
-      setNotice(CAPACITY_NOTICE);
-      return;
-    }
-    const ref = parseYoutubeRef(linkDraft);
-    if (!ref) {
-      setNotice(MEDIA_MANAGER_NOTICE_COPY.notYouTube);
-      return;
-    }
-    if (media.some((item) => item.kind === "YOUTUBE" && item.ref === ref)) {
-      setNotice(MEDIA_MANAGER_NOTICE_COPY.duplicateVideo);
-      return;
-    }
-    setNotice(null);
-    setLinkDraft("");
+  const addVideo = (link: string) => {
+    const ref = parseYoutubeRef(link);
+    const refusal = atCapacity
+      ? CAPACITY_NOTICE
+      : !ref
+        ? MEDIA_MANAGER_NOTICE_COPY.notYouTube
+        : media.some((item) => item.kind === "YOUTUBE" && item.ref === ref)
+          ? MEDIA_MANAGER_NOTICE_COPY.duplicateVideo
+          : null;
+    setNotice(refusal);
+    if (refusal || !ref) return false;
     commitAdded([{ kind: "YOUTUBE", ref, isThumbnail: false, slot: null }]);
+    return true;
   };
 
   const openPicker = (slot: string | null) => {
@@ -648,7 +618,7 @@ export function ProductMediaManager({
     setIsAddOpen(false);
     if (source === "camera") cameraInputRef.current?.click();
     else if (source === "files") fileInputRef.current?.click();
-    else requestAnimationFrame(() => linkInputRef.current?.focus());
+    else youTube.openFromSheet();
   };
 
   return (
@@ -661,7 +631,7 @@ export function ProductMediaManager({
               key={slot.key}
               slot={slot}
               item={item}
-              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} onView={() => viewPhoto(item.ref)} /> : null}
+              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} onView={() => view(item.ref)} /> : null}
               warnings={item ? warningsFor(item) : []}
               uploading={isUploading && uploadingSlot === slot.key}
               busy={isUploading}
@@ -711,7 +681,7 @@ export function ProductMediaManager({
                     item={item}
                     preview={localPreview(item.ref)}
                     poster={videoStatus(item)?.poster ?? null}
-                    onView={() => viewPhoto(item.ref)}
+                    onView={() => view(item.ref)}
                   />
                 }
                 status={videoStatus(item)?.state ?? null}
@@ -753,6 +723,7 @@ export function ProductMediaManager({
             onOpenChange={openAdd}
             title={MEDIA_COPY.manager.add}
             className="w-64"
+            onCloseAutoFocus={youTube.onSheetCloseAutoFocus}
             trigger={
               <Button
                 type="button"
@@ -801,19 +772,7 @@ export function ProductMediaManager({
           )}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Input
-            ref={linkInputRef}
-            value={linkDraft}
-            onChange={(event) => setLinkDraft(event.target.value)}
-            placeholder={MEDIA_COPY.manager.youtubePlaceholder}
-            aria-label={MEDIA_COPY.manager.youtubeLabel}
-            className="h-10"
-          />
-          <Button type="button" variant="outline" size="lg" onClick={addVideo}>
-            <Icon name="youtube" /> {MEDIA_COPY.manager.addVideo}
-          </Button>
-        </div>
+        <YouTubeLinkField {...youTube.field} onAdd={addVideo} />
 
         <input
           ref={fileInputRef}
@@ -870,13 +829,14 @@ export function ProductMediaManager({
       )}
       <LockedSheet feature={FEATURE.IMAGE_ENHANCEMENT} shop={plan.shop} open={planSheet} onOpenChange={setPlanSheet} />
 
-      <LazyImageLightbox
-        images={photographs}
-        alt={identifier || MEDIA_COPY.manager.fullViewAlt}
-        open={viewing !== null && photographs.length > 0}
-        onOpenChange={(open) => !open && setViewing(null)}
-        activeIndex={Math.min(viewing ?? 0, Math.max(0, photographs.length - 1))}
+      <LazyMediaViewer
+        items={media.map((item) => productViewerItem({ kind: item.kind, ref: item.ref, ...videoStatus(item) }))}
+        index={viewing}
         onIndexChange={setViewing}
+        onClose={() => setViewing(null)}
+        itemLabel={(n, total) => PRODUCT_VIEWER_COPY.slide(identifier || MEDIA_COPY.manager.fullViewAlt, n, total)}
+        title={identifier || MEDIA_COPY.manager.fullViewAlt}
+        videoCopy={{ processingTitle: MEDIA_COPY.rows.processing, processingHint: MEDIA_COPY.rows.processingHint, failed: MEDIA_COPY.rows.failedHint }}
       />
 
       <CropDialog

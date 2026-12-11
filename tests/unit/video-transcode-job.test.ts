@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DomainError } from "@server/shared/domain-error";
-import { VIDEO_TRANSFORM } from "@server/catalog/video";
+import { VIDEO_GAVE_UP_REASON, VIDEO_TRANSFORM } from "@server/catalog/video";
 
 const repo = {
   findById: vi.fn(),
@@ -176,6 +176,23 @@ describe("media.transcode", () => {
       "products/o/clip/clip-123-720p.mp4",
       "products/o/clip/clip-123-poster.jpg",
     ]);
+  });
+
+  it("on its last attempt marks the video failed, keeping its bytes, so the shop is not left on processing", async () => {
+    store.putObject.mockRejectedValueOnce(new Error("store refused the PUT"));
+    await expect(
+      videoTranscodeJob.handler({ jobId: "job-1", payload: { assetId: "v1", orgId: "org-1" }, finalAttempt: true }),
+    ).rejects.toThrow("store refused the PUT");
+    expect(repo.failProcessing).toHaveBeenCalledWith("v1", VIDEO_GAVE_UP_REASON, { dropObject: false });
+    expect(repo.finishProcessing).not.toHaveBeenCalled();
+  });
+
+  it("records the transcode's own error even when marking the video failed fails too", async () => {
+    store.putObject.mockRejectedValueOnce(new Error("store refused the PUT"));
+    repo.failProcessing.mockRejectedValueOnce(new Error("database away"));
+    await expect(
+      videoTranscodeJob.handler({ jobId: "job-1", payload: { assetId: "v1", orgId: "org-1" }, finalAttempt: true }),
+    ).rejects.toThrow("store refused the PUT");
   });
 
   it("lets any other failure reach the queue — retried, then parked — and writes nothing on the asset", async () => {

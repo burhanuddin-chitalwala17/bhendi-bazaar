@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Manager from "pg-boss/dist/manager.js";
-import { startWorkLoops, wakeOneLoopPerJob } from "@server/shared/jobs/jobs.work";
+import { isFinalAttempt, startWorkLoops, wakeOneLoopPerJob } from "@server/shared/jobs/jobs.work";
 
 const PG_BOSS = resolve(__dirname, "../../node_modules/pg-boss/dist");
 const busy = () => ((globalThis as unknown as Record<symbol, Set<string>>)[Symbol.for("bhendi-bazaar.jobs-busy")] ??= new Set());
@@ -87,5 +87,22 @@ describe("wake rule", () => {
     await startWorkLoops({ work: async (_q: string, _o: unknown, h: (typeof handlers)[number]) => (handlers.push(h), `l${handlers.length}`), notifyWorker } as never, "jobs", async () => {}, 4);
     await handlers[0]([]);
     expect(notifyWorker).not.toHaveBeenCalled();
+  });
+});
+
+describe("the loops ask for each job's retry count", () => {
+  it("fetch with metadata, without which no delivery would ever read as the last", async () => {
+    const work = vi.fn(async () => "loop");
+    await startWorkLoops({ work, notifyWorker: vi.fn() } as never, "jobs", async () => {}, 1);
+    expect(work.mock.calls[0]).toEqual(["jobs", expect.objectContaining({ includeMetadata: true }), expect.any(Function)]);
+  });
+});
+
+describe("isFinalAttempt", () => {
+  it("is the delivery whose retry count has reached the limit, and no earlier one", () => {
+    expect(isFinalAttempt({ retryCount: 0, retryLimit: 5 })).toBe(false);
+    expect(isFinalAttempt({ retryCount: 4, retryLimit: 5 })).toBe(false);
+    expect(isFinalAttempt({ retryCount: 5, retryLimit: 5 })).toBe(true);
+    expect(isFinalAttempt({ retryCount: 0, retryLimit: 0 })).toBe(true);
   });
 });

@@ -70,7 +70,6 @@ const SHAPE_LEGACY = new Set([
   "src/components/shared/forms/product/ProductOrgShippingFields.tsx",
   "src/components/shared/forms/product/ProductPricingFields.tsx",
   "src/components/shared/forms/product/index.tsx",
-  "src/components/shared/image-lightbox.tsx",
   "src/components/shared/image-upload.tsx",
   "src/components/shared/states/LoadingSkeleton.tsx",
   "src/components/ui/skeleton.tsx",

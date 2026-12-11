@@ -5,7 +5,8 @@ import type { Product } from "@/domain/product";
 import Image from "next/image";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
-import { LazyImageLightbox } from "@/components/shared/LazyImageLightbox";
+import { LazyMediaViewer } from "@/components/shared/LazyMediaViewer";
+import { productViewerItem } from "@/components/shared/media-viewer";
 import { YouTubeEmbed } from "@/components/product/youtube-embed";
 import { GALLERY_SLIDE_SIZES, VideoPlayer } from "@/components/product/video-player";
 import {
@@ -14,7 +15,7 @@ import {
   ZOOMABLE_IMAGE_SIZES,
 } from "@server/catalog/media";
 import { PRODUCT_PAGE_COPY } from "./product-copy";
-import { GALLERY_VIDEO_COPY } from "@/components/product/media-copy";
+import { GALLERY_VIDEO_COPY, PRODUCT_VIEWER_COPY } from "@/components/product/media-copy";
 
 
 export function ProductGallery(product: Product) {
@@ -51,15 +52,9 @@ export function ProductGallery(product: Product) {
           },
         ];
 
-  // Zoom, pinch, and the lightbox are photograph behaviours; a video slide owns its own
-  // gestures. Keeping a separate list of the photographs is what lets the lightbox stay
-  // an image viewer rather than learning about kinds.
-  const photographs = media.filter((item) => item.kind === "IMAGE");
+  // Zoom and pinch are photograph behaviours; a video slide owns its own gestures.
   const activeItem = media[activeIndex] ?? media[0];
   const isVideoSlide = activeItem.kind !== "IMAGE";
-  const photographIndexOf = (mediaIndex: number) =>
-    media.slice(0, mediaIndex + 1).filter((item) => item.kind === "IMAGE")
-      .length - 1;
 
   // Swipe handlers
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -417,18 +412,15 @@ export function ProductGallery(product: Product) {
         </p>
       </div>
 
-      {/* The lightbox stays an image viewer: it is handed the photographs only, and its
-          index is translated in and out, so it never learns about media kinds. */}
-      <LazyImageLightbox
-        images={photographs.map((item) => item.ref)}
-        alt={product.name}
-        open={isLightboxOpen}
-        onOpenChange={setIsLightboxOpen}
-        activeIndex={Math.max(0, photographIndexOf(activeIndex))}
-        onIndexChange={(photographIndex) => {
-          const target = media.indexOf(photographs[photographIndex]);
-          if (target >= 0) goToIndex(() => target);
-        }}
+      {/* The whole gallery, videos and links included, opened at the slide that was tapped. */}
+      <LazyMediaViewer
+        items={media.map(productViewerItem)}
+        index={isLightboxOpen ? activeIndex : null}
+        onIndexChange={(target) => goToIndex(() => target)}
+        onClose={() => setIsLightboxOpen(false)}
+        itemLabel={(n, total) => PRODUCT_VIEWER_COPY.slide(product.name, n, total)}
+        title={product.name}
+        videoCopy={{ processingTitle: GALLERY_VIDEO_COPY.preparing, failed: GALLERY_VIDEO_COPY.failed }}
       />
     </div>
   );

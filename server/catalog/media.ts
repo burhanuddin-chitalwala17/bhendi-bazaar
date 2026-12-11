@@ -138,6 +138,9 @@ export interface ProductVideoStatusDto {
   ref: string;
   state: ProductMediaState;
   poster: string | null;
+  /** What the editor's full view plays; empty until the worker is done. */
+  renditions: ProductMediaRendition[];
+  durationMs: number | null;
 }
 
 /**

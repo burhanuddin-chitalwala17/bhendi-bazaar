@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { videoStatusApiClient } from "@/components/product/videoStatusApiClient";
-import type { ProductVideoStatusDto } from "@server/catalog/media";
+import type {
+  ProductMediaDto,
+  ProductMediaInput,
+  ProductMediaRendition,
+  ProductMediaState,
+  ProductVideoStatusDto,
+} from "@server/catalog/media";
 
 export const VIDEO_STATUS_POLL_MS = 10_000;
 /** Ten minutes. A transcode takes under one; a video still processing after this is the worker's to answer for. */
@@ -56,4 +62,45 @@ export function useVideoStatuses(url: string | undefined, refs: readonly string[
   }, [url, key]);
 
   return statuses;
+}
+
+/** What the editor shows and plays for one hosted video. */
+export interface GalleryVideo {
+  state: ProductMediaState;
+  poster: string | null;
+  renditions: ProductMediaRendition[];
+  durationMs: number | null;
+}
+
+type SavedVideo = Pick<ProductMediaDto, "ref" | "poster" | "state" | "renditions" | "durationMs">;
+
+/**
+ * Each hosted video in the gallery as it stands now: the saved gallery's word where the video is
+ * finished, the server's live answer otherwise. A photo or a link has no such state (null).
+ */
+export function useGalleryVideos(
+  url: string | undefined,
+  media: ReadonlyArray<Pick<ProductMediaInput, "kind" | "ref">>,
+  saved: ReadonlyArray<SavedVideo>,
+): (item: Pick<ProductMediaInput, "kind" | "ref">) => GalleryVideo | null {
+  const savedOf = (ref: string) => saved.find((row) => row.ref === ref);
+  const unsettled = media
+    .filter((item) => item.kind === "VIDEO")
+    .filter((item) => {
+      const state = savedOf(item.ref)?.state;
+      return state !== "ready" && state !== "failed";
+    })
+    .map((item) => item.ref);
+  const live = useVideoStatuses(url, unsettled);
+
+  return (item) => {
+    if (item.kind !== "VIDEO") return null;
+    const known = live.get(item.ref) ?? savedOf(item.ref);
+    return {
+      state: known?.state ?? "processing",
+      poster: known?.poster ?? null,
+      renditions: known?.renditions ?? [],
+      durationMs: known?.durationMs ?? null,
+    };
+  };
 }

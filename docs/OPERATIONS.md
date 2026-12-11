@@ -410,7 +410,10 @@ section 3 of `.env.example`; each needs its `WORKER_ENV_<NAME>` secret (below) b
   no more; an hour is the schedule floor here and the idle estimate has no room below it, so
   going faster means raising that ceiling, which is a decision (ADR-0038 D8).
 - **Failed jobs** park in the `jobs_failed` queue after five attempts. The dashboard card shows the
-  count and re-runs them; each re-run is an audit entry.
+  count and re-runs them; each re-run is an audit entry. **A video transcode is the exception:** on
+  its last attempt it marks the video failed ("Every attempt to convert it failed…") so the shop is
+  not left on "Processing", which means a re-run afterwards finds nothing to do. The shop removes
+  the video and uploads it again; the same file is accepted, because a failed video is not a duplicate.
 - **Direct connections.** The worker needs the direct connection string (notify is session-bound);
   it takes three pooled connections plus one listener of the five the plan allows.
 

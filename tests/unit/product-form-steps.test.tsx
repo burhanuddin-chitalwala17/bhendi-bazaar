@@ -174,6 +174,7 @@ describe("Photos and video keeps the gallery editor's rules (spec R14–R16)", (
   it("disables nothing at the cap: every add path says why instead (spec A8, R13)", () => {
     renderManager(Array.from({ length: 10 }, (_, n) => item(n)));
     expect(document.body.querySelectorAll("[disabled]")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "YouTube video" }));
     fireEvent.click(screen.getByRole("button", { name: /Add video/ }));
     expect(screen.getByRole("alert")).toHaveTextContent("A product can have at most 10 gallery items");
   });
