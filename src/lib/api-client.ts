@@ -34,20 +34,19 @@ function isRawBody(body: unknown): body is FormData | Blob {
   return body instanceof FormData || body instanceof Blob;
 }
 
-function mayHaveLanded(method: string | undefined, retrySafe: boolean | undefined): boolean {
+function isUnsureWrite(method: string | undefined, retrySafe: boolean | undefined): boolean {
   return !retrySafe && !READS.has((method ?? "GET").toUpperCase());
 }
 
 /** The words for a request that got no reply at all, or null when the error is not one of those. */
 function noReplyError(error: unknown, raw: boolean, unsure: boolean): ApiError | null {
-  if (isTimeout(error)) return new ApiError(unsure ? TIMEOUT_UNSURE_MESSAGE : TIMEOUT_MESSAGE, 0);
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return new ApiError(unsure ? OFFLINE_UNSURE_MESSAGE : OFFLINE_MESSAGE, 0);
-  }
+  const noReply = (sure: string, notSure: string) => new ApiError(unsure ? notSure : sure, 0, [], unsure);
+  if (isTimeout(error)) return noReply(TIMEOUT_MESSAGE, TIMEOUT_UNSURE_MESSAGE);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return noReply(OFFLINE_MESSAGE, OFFLINE_UNSURE_MESSAGE);
   // fetch rejects with a TypeError only when nothing came back at all.
   if (!(error instanceof TypeError)) return null;
-  if (raw) return new ApiError(unsure ? FILE_NOT_SENT_UNSURE_MESSAGE : FILE_NOT_SENT_MESSAGE, 0);
-  return new ApiError(unsure ? UNREACHABLE_UNSURE_MESSAGE : UNREACHABLE_MESSAGE, 0);
+  if (raw) return noReply(FILE_NOT_SENT_MESSAGE, FILE_NOT_SENT_UNSURE_MESSAGE);
+  return noReply(UNREACHABLE_MESSAGE, UNREACHABLE_UNSURE_MESSAGE);
 }
 
 export function withTimeout(signal: AbortSignal | null | undefined, ms: number): AbortSignal {
@@ -65,7 +64,7 @@ export function withTimeout(signal: AbortSignal | null | undefined, ms: number):
 export async function apiRequest<T = void>(url: string, init: ApiRequestInit = {}): Promise<T> {
   const { body, headers, timeoutMs = DEFAULT_TIMEOUT_MS, signal, retrySafe, ...rest } = init;
   const raw = isRawBody(body);
-  const unsure = mayHaveLanded(rest.method, retrySafe);
+  const unsure = isUnsureWrite(rest.method, retrySafe);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -86,7 +85,7 @@ export async function apiRequest<T = void>(url: string, init: ApiRequestInit = {
     return (await response.json()) as T;
   } catch (error) {
     // The deadline covers the body too: a reply that stalls halfway is still a timeout.
-    if (!signal?.aborted && isTimeout(error)) throw new ApiError(unsure ? TIMEOUT_UNSURE_MESSAGE : TIMEOUT_MESSAGE, 0);
+    if (!signal?.aborted && isTimeout(error)) throw noReplyError(error, raw, unsure);
     throw error;
   }
 }
@@ -104,7 +103,7 @@ export async function apiDownload(
   try {
     response = await fetch(url, { ...init, signal: withTimeout(null, timeoutMs) });
   } catch (error) {
-    throw noReplyError(error, isRawBody(init.body), mayHaveLanded(init.method, retrySafe)) ?? error;
+    throw noReplyError(error, isRawBody(init.body), isUnsureWrite(init.method, retrySafe)) ?? error;
   }
   if (!response.ok) throw await readApiError(response);
   return await response.blob();

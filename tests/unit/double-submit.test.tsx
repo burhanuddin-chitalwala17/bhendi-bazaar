@@ -233,6 +233,16 @@ describe("apiRequest", () => {
     expect(error.message).toBe(UNREACHABLE_MESSAGE);
   });
 
+  it("marks a lost-reply write as one that may have landed, and a dry run as one that did not", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const write = await apiRequest("/api/x", { method: "POST", body: {} }).catch((e) => e);
+    const dryRun = await apiRequest("/api/x", { method: "POST", body: {}, retrySafe: true }).catch((e) => e);
+    const read = await apiRequest("/api/x").catch((e) => e);
+    expect(write.mayHaveLanded).toBe(true);
+    expect(dryRun.mayHaveLanded).toBe(false);
+    expect(read.mayHaveLanded).toBe(false);
+  });
+
   it("leaves a caller's own cancellation alone", async () => {
     const controller = new AbortController();
     vi.stubGlobal(
