@@ -47,10 +47,10 @@ const ALLOWLIST: Record<string, { rules: readonly string[]; reason: string }> = 
     reason:
       "Previews the file still held in the page as a blob: URL, which next/image cannot take — and which costs no egress precisely because it is not fetched from Blob.",
   },
-  "src/components/product/product-media-manager.tsx": {
+  "src/components/product/media-thumb.tsx": {
     rules: ["raw <img> elements", "optimization bypasses"],
     reason:
-      "Same local blob: preview as image-upload.tsx; the bypass is conditional on a YouTube poster, whose host is not ours to optimize.",
+      "Same local blob: preview as image-upload.tsx; the bypass is only on a YouTube poster, whose host is not ours to optimize.",
   },
   "src/components/content/styled-shot-dialog.tsx": {
     rules: ["raw <img> elements"],

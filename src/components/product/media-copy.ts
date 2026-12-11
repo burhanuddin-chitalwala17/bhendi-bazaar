@@ -14,6 +14,8 @@ export const MEDIA_COPY = {
     addYouTube: "Add YouTube link",
     fromLibrary: "From library",
     addVideo: "Add video",
+    viewFullImage: "View full image",
+    fullViewAlt: "Product photo",
   },
   rows: {
     worthALook: "Worth another look",
