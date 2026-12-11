@@ -125,6 +125,21 @@ export function resolveVideoDerivatives(
   };
 }
 
+/** Where the gallery says a hosted video is, from its asset's state. */
+export function galleryStateOf(state: MediaAssetState): ProductMediaState {
+  return GALLERY_STATE[state];
+}
+
+/**
+ * A hosted video's readiness as the editor asks for it before the product is saved: the saved
+ * gallery cannot answer for a row it does not hold yet.
+ */
+export interface ProductVideoStatusDto {
+  ref: string;
+  state: ProductMediaState;
+  poster: string | null;
+}
+
 /**
  * One row to one DTO, for both product reads (video-hosting D1, D5). A photograph or a link
  * carries the video fields empty; a hosted video gets its poster, renditions and state from
@@ -140,7 +155,7 @@ export function toProductMediaDto(row: ProductMediaRow): ProductMediaDto {
     poster,
     durationMs: asset?.durationMs ?? null,
     renditions,
-    state: asset ? GALLERY_STATE[asset.state] : "processing",
+    state: asset ? galleryStateOf(asset.state) : "processing",
   };
 }
 

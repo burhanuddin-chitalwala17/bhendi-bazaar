@@ -17,8 +17,8 @@
  * picks and videos never pass through the sheet.
  *
  * A video is uploaded as picked (video-hosting trd D2): nothing here downscales, crops or judges
- * it, because the worker transcodes it into what a buyer gets. Whether that is done is not known
- * here; the saved gallery tells the row its state, and a fresh upload is processing until then.
+ * it, because the worker transcodes it into what a buyer gets. The saved gallery tells a row its
+ * state; a row not saved yet, or saved while processing, is asked after until the worker is done.
  * Video is hosted and transcoded ([ADR-0039](../../docs/adr/0039-video-is-stored-in-our-object-store-and-transcoded-by-the-worker.md));
  * a YouTube link stays an embed (its decision 5).
  * Why the cover is chosen rather than derived, and why nothing here pre-selects one:
@@ -33,16 +33,16 @@
 
 import { StyledShotDialog } from "@/components/content/styled-shot-dialog";
 import { useEffect, useId, useRef, useState } from "react";
-import NextImage from "next/image";
 import { Icon } from "@/components/ui/icon";
 import { Spinner } from "@/components/ui/spinner";
 import { useLocalPreviews } from "@/hooks/core/useLocalPreviews";
+import { useVideoStatuses } from "@/hooks/product/useVideoStatuses";
+import { LazyImageLightbox } from "@/components/shared/LazyImageLightbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   MAX_MEDIA_PER_PRODUCT,
   parseYoutubeRef,
-  youtubePosterUrl,
   type ProductMediaDto,
   type ProductMediaInput,
   type ProductMediaState,
@@ -69,6 +69,7 @@ import {
   splitGallery,
 } from "@/components/product/gallery-order";
 import { ExtraRow, SlotRow } from "@/components/product/gallery-rows";
+import { MediaThumb } from "@/components/product/media-thumb";
 import { CropDialog } from "@/components/product/crop-dialog";
 import { ImproveDialog, type ImproveTarget } from "@/components/product/improve-dialog";
 import { LockedSheet } from "@/components/subscriptions/locked-sheet";
@@ -187,10 +188,30 @@ export function ProductMediaManager({
   const { filled, extras } = splitGallery(media, shotList);
   const current = queue[0] ?? null;
 
+  // A finished video is final in the saved gallery; anything else is asked of the server, which
+  // knows even for a row this form has not saved.
+  const unsettledVideos = media
+    .filter((item) => item.kind === "VIDEO")
+    .filter((item) => {
+      const state = savedMedia.find((row) => row.ref === item.ref)?.state;
+      return state !== "ready" && state !== "failed";
+    })
+    .map((item) => item.ref);
+  const liveStatuses = useVideoStatuses(endpoints.videoStatus, unsettledVideos);
+
   const videoStatus = (item: ProductMediaInput): VideoStatus | null => {
     if (item.kind !== "VIDEO") return null;
+    const live = liveStatuses.get(item.ref);
     const saved = savedMedia.find((row) => row.ref === item.ref);
-    return { poster: saved?.poster ?? null, state: saved?.state ?? "processing" };
+    return { poster: live?.poster ?? saved?.poster ?? null, state: live?.state ?? saved?.state ?? "processing" };
+  };
+
+  // The full view is handed the photographs only, in gallery order (the storefront's lightbox).
+  const photographs = media.filter((item) => item.kind === "IMAGE").map((item) => item.ref);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const viewPhoto = (ref: string) => {
+    const index = photographs.indexOf(ref);
+    if (index >= 0) setViewing(index);
   };
 
   const roleOf = (slot: string | null | undefined): ShotRole | null =>
@@ -640,7 +661,7 @@ export function ProductMediaManager({
               key={slot.key}
               slot={slot}
               item={item}
-              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} /> : null}
+              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} onView={() => viewPhoto(item.ref)} /> : null}
               warnings={item ? warningsFor(item) : []}
               uploading={isUploading && uploadingSlot === slot.key}
               busy={isUploading}
@@ -685,7 +706,14 @@ export function ProductMediaManager({
                 key={`${item.kind}-${item.ref}`}
                 item={item}
                 index={index}
-                thumb={<MediaThumb item={item} preview={localPreview(item.ref)} poster={videoStatus(item)?.poster ?? null} />}
+                thumb={
+                  <MediaThumb
+                    item={item}
+                    preview={localPreview(item.ref)}
+                    poster={videoStatus(item)?.poster ?? null}
+                    onView={() => viewPhoto(item.ref)}
+                  />
+                }
                 status={videoStatus(item)?.state ?? null}
                 shotList={shotList}
                 warnings={warningsFor(item)}
@@ -842,6 +870,15 @@ export function ProductMediaManager({
       )}
       <LockedSheet feature={FEATURE.IMAGE_ENHANCEMENT} shop={plan.shop} open={planSheet} onOpenChange={setPlanSheet} />
 
+      <LazyImageLightbox
+        images={photographs}
+        alt={identifier || MEDIA_COPY.manager.fullViewAlt}
+        open={viewing !== null && photographs.length > 0}
+        onOpenChange={(open) => !open && setViewing(null)}
+        activeIndex={Math.min(viewing ?? 0, Math.max(0, photographs.length - 1))}
+        onIndexChange={setViewing}
+      />
+
       <CropDialog
         photo={current ? { id: current.id, src: current.previewUrl } : null}
         remaining={Math.max(0, queue.length - 1)}
@@ -863,49 +900,6 @@ export function ProductMediaManager({
           : MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT, filled.size, shotList.length)}{" "}
         {MEDIA_MANAGER_NOTICE_COPY.resizeNote}
       </p>
-    </div>
-  );
-}
-
-/**
- * The 64px thumbnail: a just-uploaded photo from the file still in the page, else the stored copy.
- * A hosted video shows its poster once the worker has made one, and a film mark until then.
- */
-function MediaThumb({ item, preview, poster = null }: { item: ProductMediaInput; preview: string | null; poster?: string | null }) {
-  if (item.kind === "VIDEO") {
-    return (
-      <div className="relative size-16 shrink-0 overflow-hidden rounded-field bg-muted">
-        {poster && <NextImage src={poster} alt="" fill sizes="64px" className="object-cover" />}
-        <span className="absolute inset-0 flex items-center justify-center bg-scrim/40 text-hero-foreground">
-          <Icon name="video" size="md" />
-        </span>
-      </div>
-    );
-  }
-  return (
-    <div className="relative size-16 shrink-0 overflow-hidden rounded-field bg-muted">
-      {/* Contained, not covered: this thumbnail is the org member's proof of what was stored, and a
-          square box that centre-crops a tall photo is how "use as is" came to look like a crop. */}
-      {item.kind === "IMAGE" && preview ? (
-        /* Just uploaded, so the file is still in the page — fetching the stored copy back
-           would be egress for nothing (ADR-0026). */
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt="" className="size-full object-contain" />
-      ) : (
-        <NextImage
-          src={item.kind === "YOUTUBE" ? youtubePosterUrl(item.ref) : item.ref}
-          alt=""
-          fill
-          sizes="64px"
-          unoptimized={item.kind === "YOUTUBE"}
-          className={item.kind === "YOUTUBE" ? "object-cover" : "object-contain"}
-        />
-      )}
-      {item.kind === "YOUTUBE" && (
-        <span className="absolute inset-0 flex items-center justify-center bg-scrim/40 text-hero-foreground">
-          <Icon name="youtube" size="md" />
-        </span>
-      )}
     </div>
   );
 }

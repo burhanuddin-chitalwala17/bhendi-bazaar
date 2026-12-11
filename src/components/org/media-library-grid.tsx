@@ -17,6 +17,7 @@ import { LoadMore } from "@/components/shared/load-more";
 import { useMediaLibraryPages } from "@/hooks/product/useMediaLibraryPages";
 import { useAsyncData } from "@/hooks/core/useAsyncData";
 import { useMutation } from "@/hooks/core/useMutation";
+import { useRefreshWhile } from "@/hooks/core/useRefreshWhile";
 import { orgMediaApiClient } from "@/components/org/orgMediaApiClient";
 import { MediaDownloadButton } from "@/components/org/media-download-button";
 import { LazyLibraryViewer } from "@/components/org/LazyLibraryViewer";
@@ -94,6 +95,14 @@ export function MediaLibraryGrid({ orgId, orgCode, initial, query }: MediaLibrar
   const loadMoreForViewer = useCallback(() => void loadMore(), [loadMore]);
   const [isPosterPickerOpen, setPosterPickerOpen] = useState(false);
   const selection = useLibrarySelection();
+  // A video processing on the first page turns ready on its own; re-read until it has. Held while
+  // something is open or selected, since a re-read starts the list over from that first page.
+  useRefreshWhile(
+    initial.assets.some((asset) => asset.state === "PROCESSING") &&
+      open === null &&
+      viewerIndex === null &&
+      !selection.selecting,
+  );
   // Only what is loaded counts: a retired item leaves the grid and so the selection (trd D8).
   const picked = selection.selecting ? assets.filter((asset) => selection.ids.has(asset.id)) : [];
 
