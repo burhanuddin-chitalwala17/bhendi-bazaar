@@ -42,7 +42,7 @@ describe.skipIf(!isDisposableDb)("feature access (local db)", () => {
     await prisma.org.deleteMany({ where: { id: { in: [lockedOrg, homeOrg] } } });
   });
 
-  it("locks every feature of a shop no admin has switched (spec A6, Q15)", async () => {
+  it("locks every feature of a shop with no rows, failing closed (spec A6, D3)", async () => {
     expect(await access.forOrg(lockedOrg)).toEqual({ channels: false, storefront: false, imageEnhancement: false });
     await expect(access.assert(lockedOrg, FEATURE.CHANNELS)).rejects.toBeInstanceOf(FeatureLockedError);
   });
@@ -75,5 +75,20 @@ describe.skipIf(!isDisposableDb)("feature access (local db)", () => {
     await access.set(adminId, lockedOrg, FEATURE.IMAGE_ENHANCEMENT, true);
     const allowed = await access.allowedOrgs(FEATURE.IMAGE_ENHANCEMENT, [lockedOrg]);
     expect([...allowed]).toEqual([lockedOrg]);
+  });
+
+  it("opens a new shop with every feature on, and leaves one the admin switched off (Q37)", async () => {
+    const { AdminOrgService } = await import("@server/catalog/org.service");
+    const opened = await new AdminOrgService().createOrgWithOwner({ name: `Feature ${stamp} opened`, phone: "", email: `${stamp}-opened@example.invalid` }, adminId);
+    try {
+      expect(await access.forOrg(opened.id)).toEqual({ channels: true, storefront: true, imageEnhancement: true });
+      await access.set(adminId, opened.id, FEATURE.STOREFRONT, false);
+      await access.grantAllToNewShop(opened.id);
+      expect(await access.can(opened.id, FEATURE.STOREFRONT)).toBe(false);
+    } finally {
+      await prisma.adminLog.deleteMany({ where: { resourceId: opened.id } });
+      await prisma.orgMember.deleteMany({ where: { orgId: opened.id } });
+      await prisma.org.deleteMany({ where: { id: opened.id } });
+    }
   });
 });

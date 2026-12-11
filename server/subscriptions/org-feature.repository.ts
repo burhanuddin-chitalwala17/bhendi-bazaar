@@ -2,8 +2,8 @@ import { prisma } from "@server/shared/prisma";
 import type { Feature } from "./feature-access.types";
 
 /**
- * The one way to reach `OrgFeature` (ADR-0003). An absent row is locked; nothing here writes a
- * default row on a shop's behalf (subscriptions/feature-access D3).
+ * The one way to reach `OrgFeature` (ADR-0003). An absent row is locked (D3); a new shop is
+ * written every feature on when it opens (Q37).
  */
 
 export interface OrgFeatureRow {
@@ -48,6 +48,14 @@ export const orgFeatureRepository = {
       create: { orgId, feature, enabled, changedById, changedAt: now },
       update: { enabled, changedById, changedAt: now },
       select: ROW,
+    });
+  },
+
+  /** Every feature on for a new shop, no admin behind it. An existing row, switched off by the admin, stays as it is. */
+  async grantAll(orgId: string, features: readonly Feature[], now: Date): Promise<void> {
+    await prisma.orgFeature.createMany({
+      data: features.map((feature) => ({ orgId, feature, enabled: true, changedAt: now })),
+      skipDuplicates: true,
     });
   },
 };
