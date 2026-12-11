@@ -130,7 +130,10 @@ export async function transcodeAsset(assetId: string, jobId: string, finalAttemp
       throw error;
     }
     console.error(`[jobs] media.transcode ${jobId}: ${assetId} failed on its last attempt`, error);
-    await mediaAssetRepository.failProcessing(asset.id, VIDEO_GAVE_UP_REASON, { dropObject: false });
+    // The transcode's error is what the parked job should record, not a failure to write this.
+    await mediaAssetRepository
+      .failProcessing(asset.id, VIDEO_GAVE_UP_REASON, { dropObject: false })
+      .catch((cause) => console.error(`[jobs] media.transcode ${jobId}: could not mark ${assetId} failed`, cause));
     throw error;
   } finally {
     await rm(dir, { recursive: true, force: true });

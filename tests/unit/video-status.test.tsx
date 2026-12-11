@@ -36,11 +36,20 @@ describe("videoStatusService", () => {
       ref: VIDEO,
       state: "READY",
       durationMs: 12_000,
-      derivatives: [{ ref: "https://img.test/org/ab/clip-poster.jpg", width: 720, height: 1280, transform: { kind: "poster" } }],
+      derivatives: [
+        { ref: "https://img.test/org/ab/clip-poster.jpg", width: 720, height: 1280, transform: { kind: "poster" } },
+        { ref: "https://img.test/org/ab/clip-720p.mp4", width: 720, height: 1280, transform: { kind: "rendition", key: "720p" } },
+      ],
       posterAsset: null,
     });
     await expect(videoStatusService.statuses("org-1", [VIDEO])).resolves.toEqual([
-      { ref: VIDEO, state: "ready", poster: "https://img.test/org/ab/clip-poster.jpg", renditions: [], durationMs: 12_000 },
+      {
+        ref: VIDEO,
+        state: "ready",
+        poster: "https://img.test/org/ab/clip-poster.jpg",
+        renditions: [{ key: "720p", url: "https://img.test/org/ab/clip-720p.mp4", width: 720, height: 1280 }],
+        durationMs: 12_000,
+      },
     ]);
     expect(repo.findForOrg).toHaveBeenCalledWith("org-1", "v1");
   });

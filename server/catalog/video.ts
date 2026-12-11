@@ -34,7 +34,7 @@ export const VIDEO_RENDITIONS: readonly VideoRendition[] = [
 export const VIDEO_POSTER_AT_MS = 1000;
 
 /** What the shop reads when every attempt at a transcode failed, which is ours to fix, not their file's. */
-export const VIDEO_GAVE_UP_REASON = "We could not make this video playable. Remove it and upload it again.";
+export const VIDEO_GAVE_UP_REASON = "Every attempt to convert it failed. Remove it and upload it again.";
 
 export const VIDEO_TRANSFORM = { RENDITION: "rendition", POSTER: "poster" } as const;
 

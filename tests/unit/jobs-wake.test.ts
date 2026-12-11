@@ -90,6 +90,14 @@ describe("wake rule", () => {
   });
 });
 
+describe("the loops ask for each job's retry count", () => {
+  it("fetch with metadata, without which no delivery would ever read as the last", async () => {
+    const work = vi.fn(async () => "loop");
+    await startWorkLoops({ work, notifyWorker: vi.fn() } as never, "jobs", async () => {}, 1);
+    expect(work.mock.calls[0]).toEqual(["jobs", expect.objectContaining({ includeMetadata: true }), expect.any(Function)]);
+  });
+});
+
 describe("isFinalAttempt", () => {
   it("is the delivery whose retry count has reached the limit, and no earlier one", () => {
     expect(isFinalAttempt({ retryCount: 0, retryLimit: 5 })).toBe(false);

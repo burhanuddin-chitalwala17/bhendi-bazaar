@@ -30,7 +30,8 @@ interface GalleryViewerProps {
   title: string;
 }
 
-const SLIDE_SIZES = "(min-width: 1024px) 70vw, 100vw";
+/** The slide box is at most max-w-4xl (56rem) wide. */
+const SLIDE_SIZES = "(min-width: 1024px) 56rem, 100vw";
 const THUMB_SIZES = "48px";
 
 /**
@@ -48,6 +49,8 @@ export function GalleryViewer({ items, index, onIndexChange, onClose, title }: G
   // Re-subscribed each render so the handlers never close over a stale index.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // On a playing video the arrows seek; they must not also change the slide.
+      if (event.target instanceof HTMLMediaElement) return;
       if (event.key === "ArrowLeft") previous();
       if (event.key === "ArrowRight") next();
     };

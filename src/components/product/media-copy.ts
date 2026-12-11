@@ -93,7 +93,7 @@ export const GALLERY_VIEWER_COPY = {
   thumbnail: (position: number) => `View item ${position}`,
   processingTitle: "Still being made playable",
   processingHint: "It usually takes a minute or two. It will play here once it's ready.",
-  failed: "This video could not be made playable. Remove it and upload it again.",
+  failed: "This video could not be made playable. The reason is on this video in your library; remove it here.",
 } as const;
 
 export const GALLERY_VIDEO_COPY = {

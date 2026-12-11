@@ -187,6 +187,14 @@ describe("media.transcode", () => {
     expect(repo.finishProcessing).not.toHaveBeenCalled();
   });
 
+  it("records the transcode's own error even when marking the video failed fails too", async () => {
+    store.putObject.mockRejectedValueOnce(new Error("store refused the PUT"));
+    repo.failProcessing.mockRejectedValueOnce(new Error("database away"));
+    await expect(
+      videoTranscodeJob.handler({ jobId: "job-1", payload: { assetId: "v1", orgId: "org-1" }, finalAttempt: true }),
+    ).rejects.toThrow("store refused the PUT");
+  });
+
   it("lets any other failure reach the queue — retried, then parked — and writes nothing on the asset", async () => {
     store.putObject.mockRejectedValueOnce(new Error("store refused the PUT"));
     await expect(run()).rejects.toThrow("store refused the PUT");
