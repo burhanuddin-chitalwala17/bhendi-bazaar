@@ -764,11 +764,11 @@ model Org {
   enhancements      Enhancement[]
   enhancementPolicy OrgEnhancementPolicy?
 
-  /// The platform's cut, in basis points — 1500 = 15%. Set per org by design; rates
+  /// The platform's cut, in basis points — 200 = 2% (owner, 2026-12-11). Set per org by design; rates
   /// differ between orgs (org-payouts spec R12). Category overrides live in
   /// `OrgCommissionRule`, and the resolved rate is snapshotted onto every ledger
   /// line so a later change cannot rewrite a past settlement (payouts D4).
-  commissionBps  Int @default(1500)
+  commissionBps  Int @default(200)
   /// How deep this org may discount its **own** goods. A guard against mis-keying a
   /// margin away with self-serve signup — not a platform protection, since an org's
   /// discount shrinks the platform's commission proportionally and can never drive it

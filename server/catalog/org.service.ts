@@ -13,6 +13,7 @@ import { handleCandidates } from "@server/catalog/org.handle";
 import { isUniqueViolation } from "@server/shared/constraint";
 import { DEFAULT_PAGE_SIZE, type Pagination } from "@server/shared/pagination";
 import { orgMemberRepository } from "@server/catalog/org.member.repository";
+import { featureAccessService } from "@server/subscriptions/feature-access.service";
 
 export class AdminOrgService {
   /** One page of orgs for the admin listing — search, status and paging all server-side. */
@@ -63,7 +64,7 @@ export class AdminOrgService {
    * Create new org with validation
    */
   async createOrg(data: CreateOrgSchemaInput) {
-    return await this.insertWithGeneratedCode((row) => orgRepository.create(row), data);
+    return await this.withEveryFeature(await this.insertWithGeneratedCode((row) => orgRepository.create(row), data));
   }
 
   /**
@@ -72,10 +73,21 @@ export class AdminOrgService {
    * (org-profile D1).
    */
   async createOrgWithOwner(data: OpenShopInput, userId: string) {
-    return await this.insertWithGeneratedCode(
-      (row) => orgRepository.createWithOwner(row, userId),
-      data
+    return await this.withEveryFeature(
+      await this.insertWithGeneratedCode((row) => orgRepository.createWithOwner(row, userId), data)
     );
+  }
+
+  /**
+   * Every shop opens with every paid feature on (feature-access Q37). After the
+   * insert, not inside it: a failure leaves the shop open but locked, which the admin's Plan tab fixes,
+   * where a thrown error would send the owner to retry and open a second shop.
+   */
+  private async withEveryFeature<T extends { id: string }>(org: T): Promise<T> {
+    await featureAccessService
+      .grantAllToNewShop(org.id)
+      .catch((error: unknown) => console.error("[org] features not granted to new shop", { orgId: org.id, error }));
+    return org;
   }
 
   /**

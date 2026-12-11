@@ -9,6 +9,7 @@
 import {
   buyerPaidPaise,
   computeLedgerEntry,
+  DEFAULT_COMMISSION_BPS,
   computeParcelReversal,
   platformNetPaise,
   projectForOrg,
@@ -306,7 +307,7 @@ export class LedgerService {
     ]);
     return {
       ...earnings,
-      defaultBps: org?.commissionBps ?? 1500,
+      defaultBps: org?.commissionBps ?? DEFAULT_COMMISSION_BPS,
       categoryRates,
       settlements,
     };

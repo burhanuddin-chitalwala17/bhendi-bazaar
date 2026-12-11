@@ -1,6 +1,6 @@
 # CLAUDE.md — subscriptions domain
 
-- **Verified:** 2026-11-12
+- **Verified:** 2026-12-11
 - **Covers:** `server/subscriptions/**`
 
 > Read the project-wide rules first: [`/CLAUDE.md`](../../CLAUDE.md). Requirements are in [docs/specs/subscriptions/feature-access/](../../docs/specs/subscriptions/feature-access/); every decision is in its `decisions.md`.
@@ -13,7 +13,7 @@ What a shop may use of the paid features (Channels, Storefront, Image enhancemen
 
 ## Rules
 - **It imports only `shared`.** Every domain calls it, so a single import the other way makes a cycle (feature-access D1).
-- **An absent row is locked** (D3). Nothing writes a default row; every shop but the home brand starts locked.
+- **An absent row is locked** (D3), but every shop opens with every feature on: `grantAllToNewShop`, called by catalog after the insert (Q37). Locked means the admin switched it off.
 - **The home brand holds every feature, with no read** (`homeBrandOrgId()`, Q13). The admin cannot switch it.
 - **Never cached across requests.** A switch shows on the next screen, action or job (Q17).
 - **A refusal is `FeatureLockedError`** (403, its `feature` key in the envelope's details), so a client knows which lock to explain.
@@ -24,6 +24,6 @@ What a shop may use of the paid features (Channels, Storefront, Image enhancemen
 | Path | Holds |
 |---|---|
 | `feature-access.types.ts` | `FEATURE`, the DTOs, labels |
-| `feature-access.service.ts` | `forOrg`, `can`, `assert`, `allowedOrgs`, `planFor`, `set` |
+| `feature-access.service.ts` | `forOrg`, `can`, `assert`, `allowedOrgs`, `planFor`, `grantAllToNewShop`, `set` |
 | `org-feature.repository.ts` | The one writer of `OrgFeature` |
 | `feature-registry.ts` | Every org route method and paid job type, each with its feature or `core` and why |

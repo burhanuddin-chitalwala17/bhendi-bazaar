@@ -79,6 +79,12 @@ export const featureAccessService = {
     };
   },
 
+  /** A new shop starts with every feature on (Q37). The home brand needs no rows. */
+  async grantAllToNewShop(orgId: string, now = new Date()): Promise<void> {
+    if (isHomeBrand(orgId)) return;
+    await orgFeatureRepository.grantAll(orgId, FEATURES, now);
+  },
+
   /** The admin's switch: a named command, audited; the trail never fails it (D12, ADR-0021). */
   async set(adminId: string, orgId: string, feature: Feature, enabled: boolean, now = new Date()): Promise<FeatureSwitchDTO> {
     if (isHomeBrand(orgId)) throw new DomainError("The home brand keeps every feature on", { status: 409 });
