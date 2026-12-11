@@ -7,7 +7,10 @@ vi.mock("next/image", () => ({
   // eslint-disable-next-line @next/next/no-img-element
   default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
 }));
-vi.mock("@/components/shared/LazyImageLightbox", () => ({ LazyImageLightbox: () => null }));
+vi.mock("@/components/shared/LazyMediaViewer", () => ({
+  LazyMediaViewer: ({ index, items }: { index: number | null; items: { kind: string; src: string }[] }) =>
+    index === null ? null : <div role="dialog">{`${items[index].kind} ${items[index].src} of ${items.map((item) => item.kind).join(",")}`}</div>,
+}));
 
 const { ProductGallery } = await import("@/components/product/product-gallery");
 const { PRODUCT_PAGE_COPY } = await import("@/components/product/product-copy");
@@ -65,5 +68,12 @@ describe("the product gallery on touch", () => {
     for (const name of [PRODUCT_PAGE_COPY.gallery.previous, PRODUCT_PAGE_COPY.gallery.next]) {
       expect(screen.getByRole("button", { name })).toHaveClass("hidden", "md:inline-flex");
     }
+  });
+
+  it("opens the whole gallery full screen, video included, at the photograph tapped", () => {
+    render(<ProductGallery {...product} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    tap(screen.getByAltText("Agate - Image 1"));
+    expect(screen.getByRole("dialog").textContent).toBe("IMAGE /photo.jpg of IMAGE,VIDEO");
   });
 });

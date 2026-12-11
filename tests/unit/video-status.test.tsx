@@ -13,9 +13,11 @@ vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository:
 const statuses = vi.fn();
 vi.mock("@/components/product/videoStatusApiClient", () => ({ videoStatusApiClient: { statuses } }));
 
-vi.mock("@/components/product/LazyGalleryViewer", () => ({
-  LazyGalleryViewer: ({ index, items }: { index: number | null; items: { kind: string; ref: string }[] }) =>
-    index === null ? null : <div role="dialog">{`showing ${items[index].kind} ${items[index].ref} of ${items.length}`}</div>,
+vi.mock("@/components/shared/LazyMediaViewer", () => ({
+  LazyMediaViewer: ({ index, items }: { index: number | null; items: { kind: string; src: string; state: string | null }[] }) =>
+    index === null ? null : (
+      <div role="dialog">{`showing ${items[index].kind} ${items[index].src} ${items[index].state} of ${items.length}`}</div>
+    ),
 }));
 
 const { videoStatusService } = await import("@server/catalog/video-status.service");
@@ -142,13 +144,22 @@ describe("ProductMediaManager", () => {
     statuses.mockResolvedValue([]);
     render(<ProductMediaManager value={gallery} onChange={() => {}} endpoints={endpoints} shotList={[]} savedMedia={[]} />);
     fireEvent.click(screen.getAllByRole("button", { name: "View full image" })[1]);
-    expect(screen.getByRole("dialog").textContent).toBe(`showing IMAGE ${OTHER_PHOTO} of 3`);
+    expect(screen.getByRole("dialog").textContent).toBe(`showing IMAGE ${OTHER_PHOTO} null of 3`);
   });
 
   it("opens the full view on a video too", () => {
     statuses.mockResolvedValue([]);
     render(<ProductMediaManager value={gallery} onChange={() => {}} endpoints={endpoints} shotList={[]} savedMedia={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Play video full screen" }));
-    expect(screen.getByRole("dialog").textContent).toBe(`showing VIDEO ${VIDEO} of 3`);
+    expect(screen.getByRole("dialog").textContent).toBe(`showing VIDEO ${VIDEO} processing of 3`);
+  });
+
+  it("keeps the YouTube field folded until the Add sheet asks for it", async () => {
+    statuses.mockResolvedValue([]);
+    render(<ProductMediaManager value={gallery} onChange={() => {}} endpoints={endpoints} shotList={[]} savedMedia={[]} />);
+    expect(screen.queryByRole("textbox", { name: "YouTube link" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Add YouTube link/ }));
+    expect(screen.getByRole("textbox", { name: "YouTube link" })).toBeInTheDocument();
   });
 });

@@ -9,6 +9,8 @@ export const MEDIA_COPY = {
     uploadingCount: (done: number, total: number) => `Uploading ${done}/${total}…`,
     youtubePlaceholder: "Paste a YouTube link",
     youtubeLabel: "YouTube link",
+    youtubeToggle: "YouTube video",
+    youtubeToggleHint: "Add a YouTube video link here",
     takePhoto: "Take photo",
     choosePhotosOrVideo: "Choose photos or video",
     addYouTube: "Add YouTube link",
@@ -85,15 +87,11 @@ export const MEDIA_COPY = {
 } as const;
 
 /** The editor's full view of the gallery: photos, hosted videos and links, in gallery order. */
-export const GALLERY_VIEWER_COPY = {
-  title: (position: number, total: number) => `Item ${position} of ${total}`,
-  close: "Close full view",
-  previous: "Previous item",
-  next: "Next item",
-  thumbnail: (position: number) => `View item ${position}`,
-  processingTitle: "Still being made playable",
-  processingHint: "It usually takes a minute or two. It will play here once it's ready.",
-  failed: "This video could not be made playable. The reason is on this video in your library; remove it here.",
+/** What each surface calls a slide of the shared full-screen viewer. */
+export const PRODUCT_VIEWER_COPY = {
+  slide: (name: string, position: number, total: number) => `${name}, ${position} of ${total}`,
+  reviewSlide: (author: string, position: number, total: number) =>
+    `Photo ${position} of ${total} from ${author}'s review`,
 } as const;
 
 export const GALLERY_VIDEO_COPY = {

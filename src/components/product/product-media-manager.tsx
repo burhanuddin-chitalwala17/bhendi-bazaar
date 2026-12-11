@@ -37,9 +37,9 @@ import { Icon } from "@/components/ui/icon";
 import { Spinner } from "@/components/ui/spinner";
 import { useLocalPreviews } from "@/hooks/core/useLocalPreviews";
 import { useGalleryVideos } from "@/hooks/product/useVideoStatuses";
-import { LazyGalleryViewer } from "@/components/product/LazyGalleryViewer";
+import { LazyMediaViewer } from "@/components/shared/LazyMediaViewer";
+import { productViewerItem } from "@/components/shared/media-viewer";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   MAX_MEDIA_PER_PRODUCT,
   parseYoutubeRef,
@@ -69,12 +69,14 @@ import {
 } from "@/components/product/gallery-order";
 import { ExtraRow, SlotRow } from "@/components/product/gallery-rows";
 import { MediaThumb } from "@/components/product/media-thumb";
+import { YouTubeLinkField } from "@/components/product/youtube-link-field";
+import { useYouTubeLinkField } from "@/hooks/product/useYouTubeLinkField";
 import { CropDialog } from "@/components/product/crop-dialog";
 import { ImproveDialog, type ImproveTarget } from "@/components/product/improve-dialog";
 import { LockedSheet } from "@/components/subscriptions/locked-sheet";
 import { useShopPlan } from "@/components/subscriptions/plan-context";
 import type { AvailableTool, EnhancementDto } from "@server/content/enhancement.types";
-import { MEDIA_COPY } from "./media-copy";
+import { MEDIA_COPY, PRODUCT_VIEWER_COPY } from "./media-copy";
 import { MEDIA_MANAGER_NOTICE_COPY } from "@/components/product/media-copy";
 import { FEATURE } from "@/components/subscriptions/features";
 
@@ -152,7 +154,6 @@ export function ProductMediaManager({
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [uploadingKind, setUploadingKind] = useState<"photo" | "video">("photo");
-  const [linkDraft, setLinkDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   /** The slot a library pick lands in; null when the picker was opened from the extras. */
@@ -171,7 +172,7 @@ export function ProductMediaManager({
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  const linkInputRef = useRef<HTMLInputElement>(null);
+  const youTube = useYouTubeLinkField();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const extrasHeadingId = useId();
   const { remember, localPreview } = useLocalPreviews();
@@ -469,23 +470,19 @@ export function ProductMediaManager({
     if (videos.length > 0) void uploadVideos(videos);
   };
 
-  const addVideo = () => {
-    if (atCapacity) {
-      setNotice(CAPACITY_NOTICE);
-      return;
-    }
-    const ref = parseYoutubeRef(linkDraft);
-    if (!ref) {
-      setNotice(MEDIA_MANAGER_NOTICE_COPY.notYouTube);
-      return;
-    }
-    if (media.some((item) => item.kind === "YOUTUBE" && item.ref === ref)) {
-      setNotice(MEDIA_MANAGER_NOTICE_COPY.duplicateVideo);
-      return;
-    }
-    setNotice(null);
-    setLinkDraft("");
+  const addVideo = (link: string) => {
+    const ref = parseYoutubeRef(link);
+    const refusal = atCapacity
+      ? CAPACITY_NOTICE
+      : !ref
+        ? MEDIA_MANAGER_NOTICE_COPY.notYouTube
+        : media.some((item) => item.kind === "YOUTUBE" && item.ref === ref)
+          ? MEDIA_MANAGER_NOTICE_COPY.duplicateVideo
+          : null;
+    setNotice(refusal);
+    if (refusal || !ref) return false;
     commitAdded([{ kind: "YOUTUBE", ref, isThumbnail: false, slot: null }]);
+    return true;
   };
 
   const openPicker = (slot: string | null) => {
@@ -621,7 +618,7 @@ export function ProductMediaManager({
     setIsAddOpen(false);
     if (source === "camera") cameraInputRef.current?.click();
     else if (source === "files") fileInputRef.current?.click();
-    else requestAnimationFrame(() => linkInputRef.current?.focus());
+    else youTube.openFromSheet();
   };
 
   return (
@@ -726,6 +723,7 @@ export function ProductMediaManager({
             onOpenChange={openAdd}
             title={MEDIA_COPY.manager.add}
             className="w-64"
+            onCloseAutoFocus={youTube.onSheetCloseAutoFocus}
             trigger={
               <Button
                 type="button"
@@ -774,19 +772,7 @@ export function ProductMediaManager({
           )}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Input
-            ref={linkInputRef}
-            value={linkDraft}
-            onChange={(event) => setLinkDraft(event.target.value)}
-            placeholder={MEDIA_COPY.manager.youtubePlaceholder}
-            aria-label={MEDIA_COPY.manager.youtubeLabel}
-            className="h-10"
-          />
-          <Button type="button" variant="outline" size="lg" onClick={addVideo}>
-            <Icon name="youtube" /> {MEDIA_COPY.manager.addVideo}
-          </Button>
-        </div>
+        <YouTubeLinkField {...youTube.field} onAdd={addVideo} />
 
         <input
           ref={fileInputRef}
@@ -843,12 +829,14 @@ export function ProductMediaManager({
       )}
       <LockedSheet feature={FEATURE.IMAGE_ENHANCEMENT} shop={plan.shop} open={planSheet} onOpenChange={setPlanSheet} />
 
-      <LazyGalleryViewer
-        items={media.map((item) => ({ kind: item.kind, ref: item.ref, video: videoStatus(item) }))}
+      <LazyMediaViewer
+        items={media.map((item) => productViewerItem({ kind: item.kind, ref: item.ref, ...videoStatus(item) }))}
         index={viewing}
         onIndexChange={setViewing}
         onClose={() => setViewing(null)}
+        itemLabel={(n, total) => PRODUCT_VIEWER_COPY.slide(identifier || MEDIA_COPY.manager.fullViewAlt, n, total)}
         title={identifier || MEDIA_COPY.manager.fullViewAlt}
+        videoCopy={{ processingTitle: MEDIA_COPY.rows.processing, processingHint: MEDIA_COPY.rows.processingHint, failed: MEDIA_COPY.rows.failedHint }}
       />
 
       <CropDialog
