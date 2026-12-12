@@ -30,7 +30,14 @@
 | Q19 | How fast must it be? | A seller reaches Go live on a typical product in under five minutes; timed with three to five real sellers on the prototype before the TRD is accepted | Claude · reversible | 2026-12-12 | The owner's worry is that it feels long; the only answer is to measure it | decided |
 | Q20 | "Same as your last product": which product, in a fresh chat? | A picker, like copy-product: it suggests the shop's most recent product in the same category and lets the seller pick any other. It copies the answers to the type's questions only, never photos, price, stock or weight | Claude · reversible | 2026-12-12 | A new chat has no "last product" of its own, but the shop's catalogue does; the copy-product picker already exists and sellers know it | decided |
 | Q21 | Image enhancement already has its own AI limits (300 per shop a month, ₹500 a day for the platform). Are listing drafts' limits (Q4, Q6) separate from those, or one shared AI budget? | **Recommend separate limits per purpose, plus one platform-wide monthly ceiling over all AI spend** | Owner | 2026-12-12 | Found by the platform-configuration brainstorm; a shared pool lets one feature starve the other, while separate pools alone have no overall ceiling | open |
+| Q22 | Released to a few sellers first, or to everyone? | Everyone at once when each subfeature ships. The feature switch stays, as an off switch | Owner | 2026-12-12 | Owner's call: one store, one seller base; the cost is that each subfeature must ship complete | decided |
+| Q23 | How do we know it worked? | Seven measures, M1–M7 in spec.md, recorded from listing-drafts on, with low-star reviews as the guardrail (Q26) | Owner | 2026-12-12 | Asked for by the owner; targets proposed by Claude and the owner's to change | decided |
+| Q24 | Is the programme's high-level design accepted? | hld.md D1–D14: a draft is a state of the product; Go live is one command; AI text gets its own port in content; orchestration in listing; questions from readiness; one product in the request, bulk on the worker | Owner | 2026-12-12 | Decided once so no subfeature's TRD decides the shared shape alone | open |
+| Q25 | Where are the success measures read? | A saved query for now; an admin widget later | Claude · reversible | 2026-12-12 | Recording them is what cannot be added later; a screen can | parked |
+| Q26 | Should the guardrail be returns "not as described"? | Yes once returns record a reason; until then 1–2 star reviews stand in | Claude · reversible | 2026-12-12 | Returns carry no reason today and the customer-return flow is not yet specified (shipment-lifecycle) | parked |
 
 ## Parked (Later)
 - Q8 — Platform configuration: its own brainstorm, started 2026-12-12 in a separate session.
 - Q9 — Buyer-facing voice note: BACKLOG, Phase 12.
+- Q26 — Return reasons as the guardrail: with the customer-return flow.
+- Q25 — Admin widget for the success measures: BACKLOG, Phase 12.

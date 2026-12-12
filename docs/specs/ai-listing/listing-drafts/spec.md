@@ -5,7 +5,7 @@
 - **Domain:** catalog
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-12
-- **References:** [decisions.md](decisions.md), [../decisions.md](../decisions.md), [../spike.md](../spike.md), trd.md, [product-form](../../own-store/product-form/), [ADR-0029](../../../adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md), [ADR-0053](../../../adr/0053-readiness-advises-and-never-gates.md)
+- **References:** [decisions.md](decisions.md), [../decisions.md](../decisions.md), [../spike.md](../spike.md), [../hld.md](../hld.md), trd.md, [product-form](../../own-store/product-form/), [ADR-0029](../../../adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md), [ADR-0053](../../../adr/0053-readiness-advises-and-never-gates.md)
 
 > Requirements and product approach only. Technical approach lives in trd.md.
 
@@ -40,6 +40,9 @@ ai-listing programme writes into a draft and ends at Go live, so this comes firs
   on the device (Q5).
 - R11 — When the team makes a product for a shop, it is a draft too, and the team going live on the
   shop's behalf is recorded as today's team edits are (product-form Q12, Q13; Q6).
+- R12 — From the first draft, the platform records when it started, when it went live, the
+  minutes spent actively on it, and how it was made, so the programme's measures have a baseline
+  (programme Q23; hld.md D14).
 
 ## Product acceptance
 Judged on a phone (~360px) first.
@@ -56,12 +59,14 @@ Judged on a phone (~360px) first.
 - A7 — Editing a live product's price still changes it on the first save.
 - A8 — A product the team made for the shop shows under Drafts; the team's Go live appears in its
   history like a team edit.
+- A9 — A draft started at 10:00, worked on for 4 minutes and gone live at 15:00 records about
+  4 active minutes, not 5 hours, and was made "form".
 
 ## Scope
 - **Outcome:** a product being made is never lost and never seen until the seller says it is ready.
-- **In:** R1–R11, A1–A8. Has UI: `ux-start` next.
+- **In:** R1–R12, A1–A9. Has UI: `ux-start` next.
 - **Later:** spreadsheet rows short of the minimum kept as drafts instead of refused (Q7); clearing
   old untouched drafts (Q8); drafts of edits to live products kept on the server (Q5).
 
 ## Open questions
-Q1 (TRD).
+None; programme Q24 (the high-level design) must be accepted before the TRD.

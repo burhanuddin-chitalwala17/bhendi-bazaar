@@ -9,7 +9,7 @@
 
 | Q | Question | Answer | Decided by | Date | Why | State |
 |---|---|---|---|---|---|---|
-| Q1 | Is a draft a state of the product, or a separate record that becomes a product at Go live? | For the TRD, with a new ADR either way (ADR-0029 left a third state to "whatever feature actually needs one"). The spike leaned to a separate record; the programme since added readiness, chat and bulk working on drafts, which favours a state on the product | Claude · reversible | 2026-12-12 | Storage shape is a technical decision; what tips it is how many readers must exclude drafts (R2) against how much must work on them | open |
+| Q1 | Is a draft a state of the product, or a separate record that becomes a product at Go live? | A state of the product: a nullable "went live at" beside `archivedAt`, with a new ADR (programme hld.md D1, pending programme Q24) | Claude · reversible | 2026-12-12 | Photos, answers, stock and readiness all hang off `productId`; a separate record would duplicate all of them. Was: for the TRD, spike leaning to a separate record | decided |
 | Q2 | Can a product go live with no stock? | No: at least one unit at a location | Claude · reversible | 2026-12-12 | A product live at zero shows out of stock on its first day; programme Q12 lists stock as needed | decided |
 | Q3 | Can a draft be deleted, unlike a live product? | Yes, outright; its photos stay in the library | Claude · reversible | 2026-12-12 | ADR-0029 forbids deletion because orders refer to products; a draft has none | decided |
 | Q4 | When is the web address made? | At Go live, from the name then | Claude · reversible | 2026-12-12 | Invariant 4 freezes a slug once made; a draft's first name is often "test" or a typo | decided |
