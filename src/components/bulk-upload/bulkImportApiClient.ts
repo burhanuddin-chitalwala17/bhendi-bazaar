@@ -49,12 +49,13 @@ export const bulkImportApiClient = {
       method: "POST",
       body: sheetForm(sheet, filenames),
       timeoutMs: TRANSFER_TIMEOUT_MS,
+      retrySafe: true,
     });
   },
 
   /** The shop's own file back with its problems marked; checked again on the server, never sent as errors (D7). */
   downloadMarkedProducts(base: string, sheet: File, filenames: string[]) {
-    return apiDownload(`${base}/marker`, { method: "POST", body: sheetForm(sheet, filenames) });
+    return apiDownload(`${base}/marker`, { method: "POST", body: sheetForm(sheet, filenames), retrySafe: true });
   },
 
   /** `team` is the team's reason and the file's name, required on the team's create (D11). */
@@ -71,6 +72,7 @@ export const bulkImportApiClient = {
       method: "POST",
       body: sheetForm(sheet, filenames),
       timeoutMs: TRANSFER_TIMEOUT_MS,
+      retrySafe: true,
     });
   },
 

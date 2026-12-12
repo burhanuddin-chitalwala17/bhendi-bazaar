@@ -24,12 +24,15 @@ export interface ApiErrorBody {
 export class ApiError extends Error {
   readonly status: number;
   readonly details: ApiErrorDetail[];
+  /** No reply came back to a write, so it may still have gone through: never say "nothing changed". */
+  readonly mayHaveLanded: boolean;
 
-  constructor(message: string, status: number, details: ApiErrorDetail[] = []) {
+  constructor(message: string, status: number, details: ApiErrorDetail[] = [], mayHaveLanded = false) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.details = details;
+    this.mayHaveLanded = mayHaveLanded;
   }
 }
 

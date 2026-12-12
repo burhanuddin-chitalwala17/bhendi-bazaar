@@ -8,8 +8,11 @@ import {
   retireNotice,
   sendInBatches,
   tagNotice,
+  mayHaveLanded,
   zipNotice,
 } from "@/components/org/library-bulk";
+import { apiRequest } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-error";
 import { MEDIA_BULK_COPY as C } from "@/components/org/media-library-copy";
 
 const base: MediaAssetDto = {
@@ -177,5 +180,20 @@ describe("sendInBatches (Q10)", () => {
     expect(partial.results).toEqual([100]);
     expect(partial.failure).toBeInstanceOf(Error);
     expect(failing).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("mayHaveLanded", () => {
+  it("never says nothing was changed after a write whose reply was lost", async () => {
+    // Connection dropped after the server saved the tag change: a retry would apply it twice.
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const failure = await apiRequest("/api/x", { method: "PATCH", body: {} }).catch((e) => e);
+    vi.unstubAllGlobals();
+    expect(mayHaveLanded(failure)).toBe(true);
+  });
+
+  it("calls a refused request a plain failure", () => {
+    expect(mayHaveLanded(new ApiError("Forbidden", 403))).toBe(false);
+    expect(mayHaveLanded(new Error("boom"))).toBe(false);
   });
 });
