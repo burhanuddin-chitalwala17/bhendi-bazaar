@@ -220,6 +220,14 @@ Added 2026-10-29: track 1 of three (see *Three tracks*). Programme overview: [ow
 | own-store/storefront-themes | Four templates, own header with the platform's logo and contacts, shared cart, "Visit {Shop name}" | planned |
 | own-store/storefront-look (`planning-archive-2026-11-25:docs/specs/own-store/storefront-look/`) | Every template on the platform type scale, a first phone screen never bare, banners vivid with no shade | 🔨 UX signed off 2026-11-13; TRD drafted |
 | own-store/storefront-font (`planning-archive-2026-11-25:docs/specs/own-store/storefront-font/`) | A shop picks its store's heading font from a short curated list; sizes stay the platform's | 🔨 UX signed off 2026-11-13; TRD drafted |
+| [ai-listing](specs/ai-listing/) | Programme: list one product or a pile of them from photos and a few words, answer only what buyers need, tap Go live | 📝 Overview and decisions 2026-12-12 |
+| [ai-listing/listing-drafts](specs/ai-listing/listing-drafts/) | A new product stays a draft, on any device, until Go live once it holds what BBC needs | 📝 Spec drafted 2026-12-12; UX next — built first |
+| [ai-listing/ai-listing-assist](specs/ai-listing/ai-listing-assist/) | Photos and a few words become name, description, key points and category to check, with what buyers will still ask | 📝 Spec drafted 2026-12-12; UX after listing-drafts |
+| ai-listing/bulk-photo-drop | A pile of photos becomes grouped drafts in a queue, answered across products, put live together | planned (3rd) |
+| ai-listing/listing-chat | Each product has its own guided chat that asks only what is missing | planned (4th) |
+| ai-listing/go-live-preview | Ready card, buyer's-eye preview, choice of channels | planned (5th) |
+| ai-listing/voice-input | A spoken note in the seller's language feeds the same draft | planned (6th) |
+| ai-listing Q9; ai-listing-assist Q3, Q12; listing-drafts Q7, Q8 *(later)* | Buyer-facing voice note; type questions from permitted answers; admin AI spend screen; spreadsheet rows as drafts; clearing stale drafts | parked |
 | storefront-font Q3–Q5 *(later)* | Body-font choice, fonts on request, non-Latin scripts | parked |
 | offers-hardening Q8 *(later)* | A shop ending its own markdown just before a platform campaign | parked |
 | offers-hardening Q10, Q13 *(later)* | Coupon use and ledger reversal for an order cancelled before dispatch or before payment | parked, order-fulfilment |
