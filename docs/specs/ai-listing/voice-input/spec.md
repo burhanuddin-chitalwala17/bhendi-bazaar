@@ -74,4 +74,4 @@ Judged on a phone (~360px) first.
   voice note stays parked (programme Q9).
 
 ## Open questions
-Q5 (TRD); Q15 (the owner's, raised by the UX).
+Q5 (TRD).

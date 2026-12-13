@@ -17,7 +17,7 @@
 > microphone that can't be used says why on tap, and typing always works.
 >
 > Writing out runs as a job (hld.md D7). Whether it takes seconds (standard price) or can take
-> minutes (the half-price tier) is the owner's Q15; the screens below work either way — the seller
+> minutes was the owner's Q15: the standard price, so seconds. The screens still hold if a note is slow — the seller
 > carries on, and the words land in the box when they are ready, even after leaving the page (Q17).
 >
 > No UI, by design: R6 and A6 — the recording is never listed, played or shown anywhere; the private
@@ -112,7 +112,7 @@
 | Stale | The seller leaves the page while it is written out: the words are kept with the product and land in the same box, marked, when it is next opened — on any device, by anyone who may edit it — then are cleared from where they were kept (Q17). Waiting offline instead: Q11 | — |
 | Long content | n/a — the note's length is bounded at recording | — |
 | Many items | n/a — one per box | — |
-| Slow | Past 10 s: "Still writing it out — carry on, your words will appear here." It stays until the job answers (Q15 decides whether that is seconds or minutes); leaving is safe (Stale) | — |
+| Slow | Past 10 s: "Still writing it out — carry on, your words will appear here." It stays until the job answers (normally seconds, Q15); leaving is safe (Stale) | — |
 | Phone / tablet / desktop | Under the box at every size; the progress line has the text "Writing out your note" for screen readers | — |
 
 ## State matrix — V4 What you said
@@ -187,7 +187,7 @@ fails or is refused beyond today's page.
 - Privacy notice sentences: "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be."
 
 ## Decisions this UX raised
-Logged in [decisions.md](decisions.md) as Q7–Q19; Q15 is the owner's.
+Logged in [decisions.md](decisions.md) as Q7–Q19; Q15 decided by the owner.
 
 ## Sign-off
 Awaiting the owner's skim of all seven parts together (next-steps.md, Stage 1).

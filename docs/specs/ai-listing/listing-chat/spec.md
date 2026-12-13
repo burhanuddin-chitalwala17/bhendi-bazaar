@@ -100,4 +100,4 @@ Judged on a phone (~360px) first.
   are voice-input's.
 
 ## Open questions
-Q16 (the owner's, raised by the UX).
+None.

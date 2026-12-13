@@ -226,7 +226,7 @@ n/a — nothing loads, fails or is refused beyond today's page.
 **Image enhancement**
 - "Enhancement is paused until 1 {month}: the platform's monthly limit is reached."
 
-**Privacy notice (draft, for the owner's approval before release, R15; Q28)**
+**Privacy notice (approved by the owner, Q28; the no-training sentence waits on R15)**
 - "To write product suggestions for you, the photos and notes you add to a product are sent to our
   AI provider. The provider uses them only to write the suggestion, does not use them to train its
   models, and does not show them to anyone else. You can always write a listing yourself instead."

@@ -162,8 +162,8 @@ reply is stored, so a retried request replays a call already paid for while a de
 is a new call. A row written before the call reserves the call's maximum possible cost (output and
 thinking both capped); a call we stopped waiting for is recorded as possibly billed, as
 `Generation.retriedAfterUnknown` does. Photos go at a stated medium resolution (programme Q32).
-Background purposes (bulk grouping, bulk suggestions, transcription) use a half-price tier of the
-same model (programme Q37; which tier is bulk-photo-drop Q4). The model per purpose is read through a settings seam:
+Background purposes (bulk grouping, bulk suggestions, reading a video) use a half-price tier of the
+same model (programme Q37; which tier is bulk-photo-drop Q4); a voice note is written out at the standard price, a seller waiting on it (voice-input Q15). The model per purpose is read through a settings seam:
 Gemini Flash today (programme Q7), the platform configuration when it lands (programme Q8). Needs
 ADR "AI text goes through one port".
 
@@ -317,5 +317,5 @@ written with listing-drafts' TRD, so every definition is fixed in SQL (programme
 | bulk-photo-drop | Batch table and states; grouping job on the half-price tier (its Q4); resumable upload; answer-for-all and its undo; a partly failed selection; batch active seconds |
 | listing-chat | Conversation and message tables; question ordering; reading free text and spoken numbers; the "same as" picker; switch counts |
 | sale-preview | Ready card and preview; channel choice; per-channel publish jobs |
-| voice-input | Recording format and limits; the private bucket; transcription job on the half-price tier; retention |
+| voice-input | Recording format and limits; the private bucket; transcription job at the standard price (voice-input Q15); retention |
 | video-input | Video reading job and its cost per second; frame choice; private versus gallery storage; upload resumption |
