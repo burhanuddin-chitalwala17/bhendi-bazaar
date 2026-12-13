@@ -40,6 +40,8 @@ product by product, instead of in a tutorial.
 - A suggestion never carries a phone number, email, UPI id, social handle or link (Q35).
 - When suggestions pause — a limit reached, the service down, the feature off — the form and the
   question cards still work, because they cost nothing (Q32).
+- Each step succeeds or fails on its own; a failure keeps everything done before it, and a part that
+  came back is used (Q45).
 
 ## Success metrics (Q23)
 Recorded from listing-drafts' first draft (hld.md D14). Each window is the 60 days after the named

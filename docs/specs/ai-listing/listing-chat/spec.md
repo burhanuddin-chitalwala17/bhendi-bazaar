@@ -29,7 +29,8 @@ who would otherwise skip them, and teaches what a listing needs by asking for it
   questions, then each connected marketplace's, in readiness order (hld.md D9). A card asks
   questions one at a time, with dots for how many there are, each with tappable answers, "Not sure"
   and "Other"; a question allowing several answers lets several be tapped. Picking an answer moves on;
-  Back and Next move freely (Q1, Q2).
+  Back and Next move freely; with no category yet, the first question is what the product is (Q1,
+  Q2; programme Q45).
 - R4 — After the last question the card lists every answer with Change beside each; Save answers
   applies them to the product and the chat says what changed. Saved answers can be undone (Q3).
 - R5 — "Other", or any message the seller types or speaks, in English, Hindi, Gujarati, Urdu or

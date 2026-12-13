@@ -47,7 +47,8 @@ the quick one, and showing what buyers will still ask teaches what a good listin
   buyers until the seller saves (Q9).
 - R9 — While waiting the seller can keep typing or move to another step. After at most 15 seconds,
   or when no suggestion can be made — the service is slow or down, the photo was refused, the answer
-  made no sense — the seller is told in plain words and the form is exactly as they left it (Q20).
+  made no sense — the seller is told in plain words and the form is exactly as they left it (Q20). When
+  only part comes back, the fields that passed are used and the rest are left to ask (programme Q45).
 - R10 — A shop may have suggestions for 50 products a day and 150 a month, within ₹750 a month
   (programme Q4, Q29, Q38); three suggestions on one product count as one (programme Q31). With five
   or fewer left of whichever limit is lower, the seller sees how many. At the daily limit: "You've
