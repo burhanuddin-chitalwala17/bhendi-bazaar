@@ -1,6 +1,6 @@
 # Conventions index
 
-- **Verified:** 2026-12-08
+- **Verified:** 2026-12-13
 - **Covers:** `docs/adr/*.md`, `docs/specs/*/`
 
 The canonical index of *how we work*, moved out of the root `CLAUDE.md` on 2026-11-01 so it is read when
@@ -47,6 +47,7 @@ nothing more; detail lives in the ADR so it has one wording ([ADR-0009](adr/0009
 - **An unpaid checkout releases its goods and is shown to nobody.** [checkout-abandonment](specs/checkout-abandonment/)
 - **Records that carry money or attribution never cascade** — deletion is refused; the real operation is cancellation. [ADR-0020](adr/0020-money-bearing-records-never-cascade.md)
 - **A product leaves sale by archiving, never by deletion.** [ADR-0029](adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md)
+- **A product is a draft until it is put on sale** *(Proposed)* — `putOnSaleAt` beside `archivedAt`; one on-sale predicate in three forms and every `Product` reader classed by the census; anything not on sale refused before money is computed and wherever it would join another aggregate; the slug and the first price-history row made at Put on sale; draft saves quiet. [ADR-0088](adr/0088-a-product-is-a-draft-until-it-is-put-on-sale.md)
 - **A record a person authored is retired, never deleted** — one column per way of retiring it. [ADR-0032](adr/0032-records-people-authored-are-retired-not-deleted.md)
 - **A user is deactivated, never deleted** — and that is not `isBlocked`. [ADR-0032](adr/0032-records-people-authored-are-retired-not-deleted.md)
 - **An item up for bidding cannot be bought, and the product never knows it.** [ADR-0023](adr/0023-bidding-status-stores-only-what-the-clock-cannot-decide.md)

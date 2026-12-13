@@ -249,7 +249,8 @@ offered as photos. Unless the seller chooses to show it to buyers (video-input Q
 voice note (D12) and deleted once read; shown, it becomes a product video as today.
 
 **D13 — Routes are classified where their kind is classified.** New org routes are entered in the
-feature registry (`ORG_ROUTE_FEATURES`) under the AI listing feature, and its test; AI-calling routes
+feature registry (`ORG_ROUTE_FEATURES`) under the AI listing feature when they call a model, and as
+core otherwise (draft routes are core, listing-drafts Q22), and its test; AI-calling routes
 are bounded by D6's guard rather than ADR-0063's per-user limiter. Any new route outside `/api/org`
 goes in ADR-0063's registry.
 

@@ -123,4 +123,5 @@ An ADR costs attention, and a folder of ceremony records makes the real ones har
 | [0085](0085-nobody-coordinates-a-build-each-unit-hands-off-to-the-next.md) | Nobody coordinates a build: each unit hands off to the next | Accepted. Amends [ADR-0080](0080-planning-and-building-never-share-a-session.md) D3 (who starts a unit) | 2026-11-29 |
 | [0086](0086-the-review-checklist-loads-only-what-the-diff-touches.md) | The review checklist loads only what the diff touches | Accepted | 2026-11-30 |
 | [0087](0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md) | The site is self-hosted in Mumbai and released blue-green | Accepted. Amends [ADR-0014](0014-deploys-run-their-own-migrations.md) (where migrations run) | 2026-12-08 |
+| [0088](0088-a-product-is-a-draft-until-it-is-put-on-sale.md) | A product is a draft until it is put on sale | Proposed | 2026-12-13 |
 <!-- generated:adr-index:end -->
