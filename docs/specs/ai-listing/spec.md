@@ -74,4 +74,4 @@ one switch each, on for every shop, used only to turn a subfeature off.
 | 6 | voice-input | A spoken note in the seller's language feeds the same draft as typed words |
 
 ## Open questions
-Q29, Q36.
+None at programme level.
