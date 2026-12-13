@@ -243,6 +243,16 @@ Close is in the batch menu at every stage, B1 to B4.
 **No UI in this part, by design:** R15 and A13 (batch active minutes, products made and put on
 sale, spend), read in the saved query only.
 
+## Changes after sign-off (TRD review, 2026-12-13 — owner to confirm)
+These change words the owner signed off; they take effect when the owner accepts the TRD.
+- **B7 until sale-preview is built (Q18).** First use: "Put {k} products on sale?" · "Each goes on
+  sale on Bhendi-Bazaar.Com." with the one count "Bhendi-Bazaar.Com · {k} products" and no marketplace
+  rows. Partial and Success: "They're on Bhendi-Bazaar.Com now." without "Marketplaces are being sent;
+  any problem shows on that product." Every other B7 word is unchanged. sale-preview restores the
+  signed-off words when it adds per-channel publish (sale-preview Q15).
+- **B1's count line (Q19).** "Sorting and writing count towards your 150 products a month." becomes
+  "Writing them counts towards your 150 products a month."
+
 ## Copy deck
 - Products header: **Add a product** · **Add many products** (photos) · the spreadsheet as "Upload a spreadsheet" (Q11)
 - B1 also: "Upload a spreadsheet" (a link under the primary, Q11) · tiles "Uploaded" · "Uploading" · "Waiting" · "Couldn't upload · Try again" · "{f} photos couldn't upload. Sort the {k} that did, or try them again?" · **Sort the {k}** · "Uploading on your phone · {i} of {n}" · "{f} photos are only on the phone they were picked on. Choose them again, or carry on without them." · "Choose again" · "Carry on"

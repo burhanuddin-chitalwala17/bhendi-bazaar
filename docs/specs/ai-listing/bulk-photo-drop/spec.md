@@ -44,7 +44,8 @@ already keep one; this is for those who don't.
 - R9 — Tapping a product opens it (in chat or form, as the seller last chose) and returning brings
   them back to the queue where they were.
 - R10 — "Put on sale" on a selection puts on sale every chosen product that holds the minimum, on
-  Bhendi-Bazaar.Com and on the marketplaces each is ready for (Q6), and leaves the others in the
+  Bhendi-Bazaar.Com and, once sale-preview is built, on the marketplaces each is ready for (Q6, Q18;
+  was: on the marketplaces from this part's first release), and leaves the others in the
   queue with what each still needs. The result says "6 on sale · 3 still need something".
 - R11 — When grouping can't be done, the seller is told and every photo starts in one group to sort
   by hand; when a product's suggestion can't be written, its draft is still made, marked "write it
@@ -90,4 +91,4 @@ Judged on a phone (~360px) first.
   spreadsheet rows short of the minimum as drafts (listing-drafts Q7).
 
 ## Open questions
-Q5 (TRD).
+None (Q5 decided by the TRD).
