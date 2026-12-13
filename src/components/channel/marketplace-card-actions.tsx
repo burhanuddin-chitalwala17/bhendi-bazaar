@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -8,12 +9,14 @@ import { Button } from "@/components/ui/button";
 import { LockedAction } from "@/components/subscriptions/locked-action";
 import { Spinner } from "@/components/ui/spinner";
 import { useMutation } from "@/hooks/core/useMutation";
-import { CARD_STATE, type CardState, type MarketplaceChannel } from "@server/channels/channel-connection.types";
+import { CARD_STATE, isListingSource, type CardState, type MarketplaceChannel } from "@server/channels/channel-connection.types";
+import { ROUTES } from "@server/shared/routes";
 import type { StockSyncState } from "@server/channels/channel-stock.types";
 
 import { channelsApiClient } from "./channelsApiClient";
 import { ACTION, CARD, CHECK_RESULT } from "./channel-copy";
 import { DisconnectDialog } from "./disconnect-dialog";
+import { BULK } from "./bulk-publish-copy";
 import { StockSyncActions } from "./stock-sync-actions";
 import { FEATURE } from "@/components/subscriptions/features";
 
@@ -124,6 +127,11 @@ export function MarketplaceCardActions({ orgId, channel, label, state, stale, st
     case CARD_STATE.CONNECTED:
       return (
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          {isListingSource(channel) && (
+            <Button asChild className="min-h-10 w-full md:w-auto">
+              <Link href={ROUTES.org.channelBulk(orgId, channel)}>{BULK.entry}</Link>
+            </Button>
+          )}
           {stale && (
             <LockedAction feature={FEATURE.CHANNELS} label={ACTION.checkNow} variant="outline" className="min-h-10 w-full md:w-auto">
               <Button

@@ -1,6 +1,6 @@
 # Contracts — catalog
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-04
 - **Covers:** `server/catalog/*.types.ts`
 
 The catalog shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -99,3 +99,9 @@ categories and abandoned-carts consoles: their listings are server reads, and th
 still crossing for those screens are the writes.
 
 **One cross-domain call**, not a wire DTO but recorded here for the same reason: `orderService.hasPurchased(userId, productIds)` is how `catalog` asks `checkout` whether to award **Verified purchase**. Catalog never joins `OrderItem` itself.
+
+Product-answers unit 1 adds two reads on `productService`: **`idsBySlug(orgId, slugs)`** (slug → id, this shop's only)
+and **`forAnswer(orgId, productIds)`**, answering **`AnswerProduct`** (`product.service.ts`): `{ id, orgId, name, slug,
+price, categoryId, thumbnail, onSale, onHand, label, members }`, where `price` is the list price in paise (offers are
+promotions'), `label` the answer on the family's first axis, and `members` the family's unarchived products. Archived
+products are returned with `onSale` false; the caller decides.

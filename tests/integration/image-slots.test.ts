@@ -44,6 +44,7 @@ describe.runIf(isDisposableDb)("image slots round trip", () => {
     const { storefrontDAL } = await import("@/data-access-layer/storefront.dal");
     const { orgBannerSchema } = await import("@/lib/validation/schemas/org-banner.schema");
     const { mediaAssetRepository } = await import("@server/catalog/media-asset.repository");
+    const { mediaAssetReadRepository } = await import("@server/catalog/media-asset.read.repository");
     const { orgId } = await ensureFixtures();
 
     const desktop = await makeAsset(orgId, "desktop", 1600, 660);
@@ -68,7 +69,7 @@ describe.runIf(isDisposableDb)("image slots round trip", () => {
     expect(promotion.image?.phone).toEqual({ src: phone.ref, fit: "contain", position: { x: 0.5, y: 0.5 }, fill: "#203040" });
 
     // A phone version is a use (R9): listed, and the picture cannot be retired from under the banner.
-    const uses = await mediaAssetRepository.usesOf(phone.id);
+    const uses = await mediaAssetReadRepository.usesOf(phone.id);
     expect(uses.map((u) => u.label)).toContain("Image slots probe (phone)");
     expect(await mediaAssetRepository.retireUnused(orgId, phone.id)).toBe(false);
   });

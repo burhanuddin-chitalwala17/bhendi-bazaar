@@ -1,5 +1,6 @@
 import { MediaAssetKind } from "@prisma/client";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
+import { mediaAssetReadRepository } from "@server/catalog/media-asset.read.repository";
 import { galleryStateOf, resolveVideoDerivatives, type ProductVideoStatusDto } from "@server/catalog/media";
 
 /**
@@ -13,7 +14,7 @@ export const videoStatusService = {
       refs.map(async (ref) => {
         // A ref carries its org's folder, so the unscoped lookup finds this org's row; findForOrg is the guard.
         const asset = await mediaAssetRepository.findByRef(MediaAssetKind.VIDEO, ref);
-        return asset ? await mediaAssetRepository.findForOrg(orgId, asset.id) : null;
+        return asset ? await mediaAssetReadRepository.findForOrg(orgId, asset.id) : null;
       }),
     );
     return found.flatMap((row) =>

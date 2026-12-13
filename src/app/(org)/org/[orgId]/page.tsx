@@ -22,6 +22,9 @@ import { ShareShopSheet } from "@/components/org/share/share-shop-sheet";
 import { ONBOARDING_STEP } from "@server/catalog/org-onboarding.types";
 import type { SalesPeriod } from "@server/analytics/sales.types";
 import { homeDAL } from "@/data-access-layer/org/home.dal";
+import { socialHomeDAL } from "@/data-access-layer/org/social-home.dal";
+import { SocialHomeCard, SocialHomeCardSkeleton } from "@/components/social/home-card";
+import { socialHomeView } from "@/components/social/social-home-view";
 import { requireOrgMember } from "@/lib/org-auth";
 import { ROUTES } from "@server/shared/routes";
 import { PlanIcon } from "@/components/subscriptions/plan-icon";
@@ -46,12 +49,12 @@ export default async function OrgHome({
   const scope = await requireOrgMember(orgId);
   return (
     <Suspense fallback={<HomeSkeleton />}>
-      <HomeBody orgId={scope.orgId} channels={scope.features.channels} done={done} period={parsePeriod(period)} />
+      <HomeBody orgId={scope.orgId} channels={scope.features.channels} social={scope.features.socialSelling} done={done} period={parsePeriod(period)} />
     </Suspense>
   );
 }
 
-async function HomeBody({ orgId, channels, done, period }: { orgId: string; channels: boolean; done: unknown; period: SalesPeriod }) {
+async function HomeBody({ orgId, channels, social, done, period }: { orgId: string; channels: boolean; social: boolean; done: unknown; period: SalesPeriod }) {
   const now = new Date();
   const home = await homeDAL.forOrg(orgId, now, { channels });
   const lines = attentionLines(orgId, home.attention, now);
@@ -130,6 +133,17 @@ async function HomeBody({ orgId, channels, done, period }: { orgId: string; chan
         </div>
       </div>
 
+      {/* After the orders card; full width on a phone, half from desktop (social-home ux). */}
+      <div className="lg:w-1/2">
+        {social ? (
+          <Suspense fallback={<SocialHomeCardSkeleton />}>
+            <SocialSelling orgId={orgId} />
+          </Suspense>
+        ) : (
+          <SocialHomeCard orgId={orgId} locked view={{ kind: "hidden" }} />
+        )}
+      </div>
+
       {hasSales && !setup?.complete && <SetupList orgId={orgId} setup={home.setup} share={shop} />}
 
       {shop && <HomeShareLink orgId={orgId} shop={shop} setup={shareSetup} productToast={productToast} />}
@@ -144,6 +158,12 @@ async function HomeBody({ orgId, channels, done, period }: { orgId: string; chan
       </ActionBar>
     </div>
   );
+}
+
+/** The Social selling card streams on its own: its figures never hold the rest of Home (social-home D1). */
+async function SocialSelling({ orgId }: { orgId: string }) {
+  const figures = await socialHomeDAL.figures(orgId);
+  return <SocialHomeCard orgId={orgId} locked={false} view={socialHomeView(orgId, figures)} />;
 }
 
 /** ux Home Loading: a skeleton per section while Home reads. */

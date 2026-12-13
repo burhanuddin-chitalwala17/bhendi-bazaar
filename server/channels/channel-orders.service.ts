@@ -4,6 +4,7 @@ import { stockService } from "@server/catalog/stock.service";
 
 import { CONNECTION_STATE, isMarketplaceChannel, type MarketplaceChannel } from "./channel-connection.types";
 import { channelConnectionRepository, type OrdersCheckRow } from "./channel-connection.repository";
+import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelListingRepository } from "./channel-listing.repository";
 import { channelLocationRepository } from "./channel-location.repository";
@@ -43,7 +44,7 @@ async function inBatches<T>(items: readonly T[], limit: number, work: (item: T) 
 export const channelOrdersService = {
   /** One connection's check, as the batch runs it: a marketplace failure is logged, not thrown. */
   async check(connectionId: string): Promise<Outcome> {
-    const row = await channelConnectionRepository.forOrders(connectionId);
+    const row = await connectionPassesRepository.forOrders(connectionId);
     return row ? ((await this.checkMany([row])).get(connectionId) ?? empty()) : empty();
   },
 

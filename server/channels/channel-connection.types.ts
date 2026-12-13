@@ -1,6 +1,10 @@
-import { CHANNEL, type Channel } from "@server/shared/channels";
+import { z } from "zod";
+import { CHANNEL, CHANNEL_LABELS, type Channel } from "@server/shared/channels";
 import type { StockSyncState } from "./channel-stock.types";
+import { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS, type SocialPlatform } from "./social/types";
 import type { SettleFactsDTO, SettleTypeDTO } from "./channel-facts.types";
+import type { ChecklistStepDTO, WhatsAppStep } from "./social/checklist";
+import type { WhatsAppCatalogueDTO } from "./whatsapp-catalogue/catalogue-view.types";
 
 /**
  * The shapes the channels domain answers with (channel-connectors TRD). Nothing here carries a
@@ -14,11 +18,42 @@ export type MarketplaceChannel = (typeof MARKETPLACE_CHANNELS)[number];
 export const isMarketplaceChannel = (value: string): value is MarketplaceChannel =>
   (MARKETPLACE_CHANNELS as readonly string[]).includes(value);
 
+// Re-exported so a read model outside channels names the platforms through the public surface.
+export { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS, type SocialPlatform } from "./social/types";
+/**
+ * Whose listings the Listings and Settle pages show: a marketplace's, or a WhatsApp number's existing
+ * catalogue, settled once (whatsapp-catalogue-import D1, Q5).
+ */
+export const LISTING_SOURCES = [...MARKETPLACE_CHANNELS, SOCIAL_PLATFORM.WHATSAPP] as const;
+export type ListingSource = (typeof LISTING_SOURCES)[number];
+
+export const isListingSource = (value: string): value is ListingSource => (LISTING_SOURCES as readonly string[]).includes(value);
+
+export const LISTING_SOURCE_LABELS: Record<ListingSource, string> = {
+  [CHANNEL.AMAZON]: CHANNEL_LABELS[CHANNEL.AMAZON],
+  [CHANNEL.FLIPKART]: CHANNEL_LABELS[CHANNEL.FLIPKART],
+  [SOCIAL_PLATFORM.WHATSAPP]: SOCIAL_PLATFORM_LABELS[SOCIAL_PLATFORM.WHATSAPP],
+};
+
+/**
+ * Settling a WhatsApp number's existing catalogue (whatsapp-catalogue-import D1, D4): OPEN once a read
+ * found items; DONE once handed over, or when the read found none, so there is nothing to settle (Q6).
+ */
+export const SETTLE_STATE = { OPEN: "OPEN", PUSHING: "PUSHING", DONE: "DONE", UNREADABLE: "UNREADABLE" } as const;
+export type SettleState = (typeof SETTLE_STATE)[keyof typeof SETTLE_STATE];
+
+/** What a `ChannelConnection` may be to: a marketplace, or a social platform (ADR-0068). */
+export type ConnectionChannel = MarketplaceChannel | SocialPlatform;
+
 /** What a `ChannelConnection` row stores (D2). The rest of a card's state is derived on read. */
 export const CONNECTION_STATE = {
   CONNECTED: "CONNECTED",
   NEEDS_RECONNECT: "NEEDS_RECONNECT",
   DISCONNECTED: "DISCONNECTED",
+  /** WhatsApp after Meta's pop-up, while the setup job makes the number ready (connect-whatsapp D2, D3). */
+  SETTING_UP: "SETTING_UP",
+  /** WhatsApp setup ran out of retries; nothing is half-done and the shop tries again (connect-whatsapp R6). */
+  SETUP_FAILED: "SETUP_FAILED",
 } as const;
 export type ConnectionState = (typeof CONNECTION_STATE)[keyof typeof CONNECTION_STATE];
 
@@ -32,8 +67,18 @@ export const CONNECTION_ERROR = {
   REVOKED: "revoked",
   /** The marketplace account is already connected to another shop (channel-import Q10). */
   OTHER_SHOP: "other_shop",
+  /** WhatsApp offboarded the number: the Business app was set up again on another phone (connect-whatsapp R11). */
+  OFFBOARDED: "offboarded",
+  /** The shop removed our app inside Instagram or Meta (meta-foundation D6). */
+  REMOVED_IN_APP: "removed_in_app",
+  /** WhatsApp setup could not finish after Meta's pop-up; nothing is kept and the shop tries again (connect-whatsapp R6). */
+  SETUP_FAILED: "setup_failed",
 } as const;
 export type ConnectionError = (typeof CONNECTION_ERROR)[keyof typeof CONNECTION_ERROR];
+
+/** A platform's notice that our access ended: the stored access goes, and retention counts from it (privacy policy §4, §7). */
+export const REMOVAL_REASONS = [CONNECTION_ERROR.REMOVED_IN_APP, CONNECTION_ERROR.OFFBOARDED] as const;
+export type RemovalReason = (typeof REMOVAL_REASONS)[number];
 
 /** Every state a channel card can show (ux.md, "State matrix — Marketplace card"). */
 export const CARD_STATE = {
@@ -46,6 +91,8 @@ export const CARD_STATE = {
   NEEDS_RECONNECT: "needs_reconnect",
   UNAVAILABLE: "unavailable",
   FULL: "full",
+  /** WhatsApp after Meta's pop-up, while setup runs (connect-whatsapp ux.md "Setting up"). */
+  SETTING_UP: "setting_up",
 } as const;
 export type CardState = (typeof CARD_STATE)[keyof typeof CARD_STATE];
 
@@ -60,6 +107,8 @@ export const CONNECT_RESULT = {
   UNREACHABLE: "unreachable",
   FULL: "full",
   UNAVAILABLE: "unavailable",
+  /** An Instagram personal account: nothing stored (connect-instagram R3). */
+  PERSONAL: "personal",
 } as const;
 export type ConnectResult = (typeof CONNECT_RESULT)[keyof typeof CONNECT_RESULT];
 
@@ -88,8 +137,113 @@ export interface ChannelCardDTO {
   stockSync: StockSyncState | null;
 }
 
+/** The Instagram account kinds that connect (connect-instagram R3); a personal account stores nothing. */
+export const SOCIAL_ACCOUNT_KIND = { BUSINESS: "business", CREATOR: "creator" } as const;
+export type SocialAccountKind = (typeof SOCIAL_ACCOUNT_KIND)[keyof typeof SOCIAL_ACCOUNT_KIND];
+
+/**
+ * How a WhatsApp number joined (connect-whatsapp R2, R3): kept on the WhatsApp Business app
+ * (coexistence), or moved fully to the Cloud API. Setup's steps differ by it (D3).
+ */
+export const WHATSAPP_NUMBER_KIND = { COEXISTENCE: "coexistence", CLOUD: "cloud" } as const;
+export type WhatsAppNumberKind = (typeof WHATSAPP_NUMBER_KIND)[keyof typeof WHATSAPP_NUMBER_KIND];
+
+/** Where a shop's WhatsApp number's phone contacts stand, for audience (R7, D7). No token, no ids. */
+export interface WhatsAppContactSyncDTO {
+  coexistence: boolean;
+  settingUp: boolean;
+  syncStartedAt: Date | null;
+}
+
+/**
+ * The setup job's steps in order (connect-whatsapp D3); the cursor holds the last one done. Contact
+ * sync runs for a coexistence number only, registration for a new one only; the health read and the
+ * turn to Connected are one last step, committed together.
+ */
+export const SETUP_STEP = {
+  SUBSCRIBED: "subscribed",
+  CONTACTS: "contacts",
+  REGISTERED: "registered",
+} as const;
+export type SetupStep = (typeof SETUP_STEP)[keyof typeof SETUP_STEP];
+
+/** Meta's quality rating for a number (connect-whatsapp Q8); anything else Meta sends reads as UNKNOWN. */
+export const NUMBER_QUALITY = { GREEN: "GREEN", YELLOW: "YELLOW", RED: "RED", UNKNOWN: "UNKNOWN" } as const;
+export type NumberQuality = (typeof NUMBER_QUALITY)[keyof typeof NUMBER_QUALITY];
+
+/** A number's health as last read from Meta (D5), stored on the connection; parsed on every read. */
+export const numberHealth = z.object({
+  displayNumber: z.string().nullable(),
+  displayName: z.string().nullable(),
+  quality: z.enum(Object.values(NUMBER_QUALITY) as [NumberQuality, ...NumberQuality[]]).nullable(),
+  tier: z.string().nullable(),
+  paymentSet: z.boolean(),
+});
+export type NumberHealthDTO = z.infer<typeof numberHealth>;
+
+/** What Meta's pop-up opens with (connect-whatsapp D1): the signed state and the app's public ids, or why not. */
+export type WhatsAppSignupStart = { state: string; appId: string; configId: string } | { result: ConnectResult };
+
+/** The Instagram card (connect-instagram ux.md "State matrix — Instagram card"). No token or account id. */
+export interface InstagramCardDTO {
+  state: typeof CARD_STATE.NOT_CONNECTED | typeof CARD_STATE.CONNECTED | typeof CARD_STATE.NEEDS_RECONNECT;
+  label: string;
+  /** The @username, without the @; null until connected. */
+  username: string | null;
+  accountKind: SocialAccountKind | null;
+  connectedBy: string | null;
+  connectedAt: string | null;
+  disconnectedBy: string | null;
+  disconnectedAt: string | null;
+  lastCheckedAt: string | null;
+  stale: boolean;
+  reason: ConnectionError | null;
+  /** Meta said message access is off, and no message has arrived since (D3): the card's Needs you state. */
+  messagesOff: boolean;
+  /** Null unless connected (R12). */
+  checklist: ChecklistStepDTO[] | null;
+}
+
+/** The WhatsApp card (connect-whatsapp ux.md "State matrix — WhatsApp card"). No token, no whole number. */
+export interface WhatsAppCardDTO {
+  state:
+    | typeof CARD_STATE.NOT_CONNECTED
+    | typeof CARD_STATE.SETTING_UP
+    | typeof CARD_STATE.CONNECTED
+    | typeof CARD_STATE.NEEDS_RECONNECT;
+  label: string;
+  /** Masked on the server: "+91 98•••• 4321" (Q8). */
+  number: string | null;
+  displayName: string | null;
+  quality: NumberQuality | null;
+  /** Null until the number's health was read. */
+  paymentSet: boolean | null;
+  connectedBy: string | null;
+  connectedAt: string | null;
+  disconnectedBy: string | null;
+  disconnectedAt: string | null;
+  lastCheckedAt: string | null;
+  stale: boolean;
+  reason: ConnectionError | null;
+  /** The last attempt's setup could not finish (R6): the card offers Try again. */
+  setupFailed: boolean;
+  /** Null unless connected (R14). */
+  checklist: ChecklistStepDTO<WhatsAppStep>[] | null;
+  /** The catalogue step's settle (whatsapp-catalogue-import R9, Journey 1); null unless connected. */
+  settle: { state: SettleState | null; toSettle: number } | null;
+  /** The catalogue line (whatsapp-catalogue D7); null with no live catalogue. */
+  catalogue: WhatsAppCatalogueDTO | null;
+}
+
+/** What the WhatsApp checklist reads from other domains, gathered by the page (Q32). */
+export interface WhatsAppCardFacts {
+  limitSet: boolean;
+  autoRepliesOn: boolean;
+  catalogue: WhatsAppCatalogueDTO | null;
+}
+
 export interface ChannelAttentionDTO {
-  channel: MarketplaceChannel;
+  channel: MarketplaceChannel | SocialPlatform;
   label: string;
   state: typeof CARD_STATE.RENEWAL_DUE | typeof CARD_STATE.NEEDS_RECONNECT;
   reapproveBy: string | null;
@@ -97,6 +251,10 @@ export interface ChannelAttentionDTO {
 
 export interface ChannelsOverviewDTO {
   cards: ChannelCardDTO[];
+  /** Instagram's own card, after Meta catalogue (R11); null while Instagram is not open and the shop has no live connection. */
+  instagram: InstagramCardDTO | null;
+  /** WhatsApp's card, after Instagram's; null while WhatsApp is not open and the shop has no connection. */
+  whatsapp: WhatsAppCardDTO | null;
   /** What the dashboard banner shows (spec R9). */
   attention: ChannelAttentionDTO[];
 }
@@ -208,7 +366,7 @@ export interface ChannelListingDetailDTO {
 
 /** One marketplace's listings for the Listings page. */
 export interface ChannelListingsPageDTO {
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   label: string;
   connected: boolean;
   read: ChannelReadDTO;
@@ -225,6 +383,8 @@ export interface ChannelListingsPageDTO {
   firstFamily: boolean;
   /** Listings that look like one item, where the marketplace does not group them (family-merge Q5). */
   sameItem: Array<{ listingIds: string[]; titles: string[] }>;
+  /** WhatsApp only: where the settle is, and once handed over what WhatsApp took and refused (whatsapp-catalogue-import D4). */
+  settle: { state: SettleState | null; sent: number; refused: number } | null;
 }
 
 export const GROUP_STATE = { SETTLE: "settle", MAKE: "make", ADD: "add", FAMILY: "family" } as const;
@@ -265,7 +425,7 @@ export interface ProductMarketplaceLinkDTO {
 /** One listing as the Settle page shows it, read live from its marketplace (product-merge D1, D2). */
 export interface SettleSideDTO {
   listingId: string;
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   label: string;
   sku: string;
   externalId: string | null;

@@ -29,7 +29,7 @@ const fake = vi.hoisted(() => {
   return { state, provider, mediaImport: { fromUrl: async (_o: string, _u: string | null, url: string) => `https://store.example/${++n}-${url.split("/").pop()}` } };
 });
 
-vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider }));
+vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider, sourceFor: () => fake.provider }));
 vi.mock("@server/catalog/media-import.service", () => ({ mediaImportService: fake.mediaImport }));
 
 const TYPE = "BBTEST_PANTS";

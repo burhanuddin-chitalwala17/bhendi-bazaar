@@ -16,12 +16,19 @@ export const MUTATING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PA
 
 /**
  * Mutations a caller outside this origin legitimately sends. The webhooks are named in
- * `EXTERNALLY_CALLED` (tests/unit/route-reachability.test.ts) and authenticate by signature;
+ * `EXTERNALLY_CALLED` (tests/unit/route-reachability.test.ts) and, like Meta's signed callbacks, authenticate by signature;
  * `/api/auth/` is NextAuth's, which carries its own CSRF token.
  */
 export const ORIGIN_CHECK_EXEMPT = [
   "/api/webhooks/razorpay",
   "/api/webhooks/shipping/courier",
+  // Meta posts these from its servers; each verifies its own signature (X-Hub-Signature-256, signed_request). meta-foundation Q9.
+  "/api/webhooks/meta/instagram",
+  "/api/webhooks/meta/whatsapp",
+  "/api/channels/instagram/deauthorize",
+  "/api/channels/meta/data-deletion",
+  // RFC 8058: the mail provider posts the one-click unsubscribe from its own servers; the signed token authenticates it.
+  "/api/unsubscribe/",
   "/api/auth/",
 ] as const;
 

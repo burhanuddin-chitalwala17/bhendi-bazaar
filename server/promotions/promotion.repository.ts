@@ -10,6 +10,18 @@ import type { Prisma } from "@prisma/client";
 import type { EnginePromotion } from "@server/promotions/promotion.types";
 import type { CategoryParents } from "@server/promotions/targeting";
 import type { StorefrontOfferRow } from "@server/promotions/storefront-offers";
+import { enqueue, type EnqueueTx } from "@server/shared/jobs/jobs.enqueue";
+import { offerStartedSpec } from "@server/shared/jobs/demand-alerts.job";
+
+/**
+ * An automatic offer saved may lower prices, now or when it starts: the check is queued for its start, so an offer
+ * beginning on the clock alerts without an edit (demand-alerts D1, Q11).
+ */
+async function offerSaved(tx: EnqueueTx, offer: { id: string; trigger: string; isActive: boolean; startsAt: Date; endsAt: Date }): Promise<void> {
+  const now = new Date();
+  if (offer.trigger !== "AUTOMATIC" || !offer.isActive || offer.endsAt <= now) return;
+  await enqueue(tx, offerStartedSpec, { promotionId: offer.id, startsAt: offer.startsAt.toISOString() }, offer.startsAt > now ? { startAfter: offer.startsAt } : {});
+}
 
 /**
  * Anything that can run these queries — the client, or a transaction handle. Named
@@ -318,11 +330,14 @@ export class PromotionRepository {
   async createOffer(
     data: Prisma.PromotionUncheckedCreateInput,
     targets: Array<{ categoryId?: string; productId?: string }>,
-    db: Db = prisma
   ) {
-    return await db.promotion.create({
-      data: { ...data, targets: { create: targets } },
-      include: { targets: { orderBy: { id: "asc" as const } } },
+    return await prisma.$transaction(async (tx) => {
+      const created = await tx.promotion.create({
+        data: { ...data, targets: { create: targets } },
+        include: { targets: { orderBy: { id: "asc" as const } } },
+      });
+      await offerSaved(tx, created);
+      return created;
     });
   }
 
@@ -340,11 +355,13 @@ export class PromotionRepository {
   ) {
     return await prisma.$transaction(async (tx) => {
       await tx.promotionTarget.deleteMany({ where: { promotionId: id } });
-      return await tx.promotion.update({
+      const updated = await tx.promotion.update({
         where: { id },
         data: { ...data, targets: { create: targets } },
         include: { targets: { orderBy: { id: "asc" as const } } },
       });
+      await offerSaved(tx, updated);
+      return updated;
     });
   }
 
@@ -373,9 +390,15 @@ export class PromotionRepository {
       targets: { create: Array<{ id: string; productId: string }> };
     },
     update: Prisma.PromotionUncheckedUpdateInput,
-    db: Db = prisma
   ) {
-    await db.promotion.upsert({ where: { id }, create, update });
+    await prisma.$transaction(async (tx) => {
+      await offerSaved(tx, await tx.promotion.upsert({ where: { id }, create, update }));
+    });
+  }
+
+  /** One offer as the engine reads it, for demand-alerts' check at its start. */
+  async findEngine(id: string, db: Db = prisma): Promise<EnginePromotion | null> {
+    return await db.promotion.findUnique({ where: { id }, select: PROMOTION_SELECT });
   }
 
   async deactivateById(id: string, db: Db = prisma) {

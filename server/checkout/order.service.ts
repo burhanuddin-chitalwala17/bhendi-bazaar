@@ -7,6 +7,7 @@
  * Updated: Supports multi-origin shipping with separate shipments
  */
 
+import { offersConsentColumns } from "./offers-consent";
 import { orderRepository } from "@server/checkout/order.repository";
 import { dispatchDaysForOrg } from "@server/checkout/dispatch-time";
 import { generateOrderCode } from "@server/checkout/order-code";
@@ -31,6 +32,7 @@ import { allocateAcrossOrgs } from "@server/checkout/allocation";
 import { assertLinesAreSaleable } from "@server/checkout/sale-gates";
 import { catalogueFacts, reserveStock, stockOnHand } from "@server/checkout/reservation";
 import { cartService } from "@server/cart/cart.service";
+import { checkoutLinkService } from "@server/cart/checkout-link.service";
 import { ConflictError, DomainError, ForbiddenError, NotFoundError } from "@server/shared/domain-error";
 import { ORDER_STATUS, PAYMENT_STATUS } from "@server/checkout/order.types";
 
@@ -160,15 +162,7 @@ export class OrderService {
     await orderRepository.delete(orderId);
   }
 
-  /**
-   * Create a new order with multiple shipments
-   * 
-   * Flow:
-   * 1. Validate input
-   * 2. Create Order record (status: pending_payment)
-   * 3. Create Shipment records (status: packing)
-   * 4. Return order with shipments
-   */
+  /** The order, its parcels and its stock hold, in one transaction; it waits for payment. */
   async createOrderWithShipments(
     input: CreateOrderWithShipmentsInput,
     /** Internal: one retry is spent on a code collision (ADR-0025), never on anything else. */
@@ -198,7 +192,7 @@ export class OrderService {
             const key = lineKey(item);
             const existing = mergedLines.get(key);
             if (existing) existing.quantity += item.quantity;
-            else mergedLines.set(key, { ...item });
+            else mergedLines.set(key, { productId: item.productId, quantity: item.quantity, size: item.size, color: item.color });
           }
         }
         const requestedLines = [...mergedLines.values()];
@@ -331,6 +325,7 @@ export class OrderService {
             // Never from the request: payment state has exactly one writer (Invariant 2).
             paymentStatus: PAYMENT_STATUS.PENDING,
             status: ORDER_STATUS.PENDING_PAYMENT,
+            ...offersConsentColumns(input.offersConsent),
           },
           tx,
         );
@@ -450,6 +445,18 @@ export class OrderService {
           throw new Error("Allocated a parcel line that has no priced order item");
         }
         await createShipmentItemsForOrder(shipmentItems, tx);
+
+        // Which links this order came from (checkout-links D5), each named by the shop it was bought from.
+        await checkoutLinkService.recordOrderIn(
+          tx,
+          order.id,
+          input.shippingGroups.flatMap((group) =>
+            group.items.flatMap((item) => {
+              const orgId = productOrgs.get(item.productId);
+              return item.fromLinkId && orgId ? [{ linkId: item.fromLinkId, orgId, productId: item.productId }] : [];
+            }),
+          ),
+        );
 
         // Return order with shipments in the expected format. Line shape matches
         // what reads rebuild from rows: price = the unit price actually paid (D2).

@@ -9,6 +9,7 @@ import { ZodError } from "zod";
 
 const repo = { findByRef: vi.fn(), findForOrg: vi.fn() };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: repo }));
 
 const statuses = vi.fn();
 vi.mock("@/components/product/videoStatusApiClient", () => ({ videoStatusApiClient: { statuses } }));

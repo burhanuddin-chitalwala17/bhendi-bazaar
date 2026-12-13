@@ -32,6 +32,35 @@ export const SETTLE_TOAST = {
   failed: "Couldn't do that. Try again.",
 } as const;
 
+/** The Listings page given a WhatsApp catalogue as its source (whatsapp-catalogue-import ux.md). */
+export const WHATSAPP_SETTLE = {
+  title: "Settle your WhatsApp catalogue",
+  intro:
+    "These are the items in your WhatsApp catalogue now. Match each to a product, add it as new, or leave it off. Nothing changes in WhatsApp until you tap Done.",
+  firstRead: (done: number) => (done > 0 ? `Reading your WhatsApp catalogue… ${done}` : "Reading your WhatsApp catalogue…"),
+  readFailed: "Couldn't read your WhatsApp catalogue. Try again.",
+  groupHint: "These were one item with options on WhatsApp. After settling, make them one family from Products.",
+  settled: (settled: number, total: number) => `${settled} of ${total} settled`,
+  done: "Done",
+  sheetTitle: "Update your WhatsApp catalogue",
+  sheetBody: (stay: number, removed: number) =>
+    `${stay} will stay in your catalogue as your products. ${removed} will be removed from WhatsApp. Prices will show as on your product pages.`,
+  notSettled: (n: number) => `${n} not settled yet. They'll stay in WhatsApp as they are until you settle them.`,
+  update: "Update WhatsApp",
+  updating: "Updating WhatsApp…",
+  notYet: "Not yet",
+  settleThem: "Settle them",
+  doneAnyway: "Done anyway",
+  handedOver: "Your WhatsApp catalogue now shows your products.",
+  partial: (sent: number, refused: number) =>
+    `WhatsApp didn't take every change. ${sent} updated; ${refused} will be tried again in a few minutes.`,
+  cardToSettle: (n: number) => `Catalogue · ${n} ${n === 1 ? "item" : "items"} to settle`,
+  cardAllIn: "Catalogue · all in your catalogue",
+  unreadable: "We couldn't read your WhatsApp catalogue",
+  useBulkSheet: "Use the bulk sheet",
+  skip: "Skip",
+} as const;
+
 export const LISTINGS_SETTLE = {
   showLeftOff: (n: number) => `Show left off (${n})`,
   leftOffByYou: "Left off by you",

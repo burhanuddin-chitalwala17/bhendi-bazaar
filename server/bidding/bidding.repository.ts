@@ -243,6 +243,30 @@ export class BiddingRepository {
     return rows.map(toLadderEntry);
   }
 
+  /** Everyone who bid on the shop's auctions, by the reach a contact is matched on (demand-alerts D4). */
+  async biddersOfOrg(orgId: string, db: Db = prisma): Promise<Array<{ userId: string | null; phone: string | null; email: string | null }>> {
+    const rows = await db.bid.findMany({
+      relationLoadStrategy: "join",
+      where: { event: { orgId } },
+      distinct: ["userId", "guestPhone", "guestEmail"],
+      select: { userId: true, guestPhone: true, guestEmail: true, user: { select: { email: true, mobile: true } } },
+    });
+    return rows.map((r) => ({ userId: r.userId, phone: r.user?.mobile ?? r.guestPhone, email: r.user?.email ?? r.guestEmail }));
+  }
+
+  async productIdsOf(eventIds: string[], db: Db = prisma): Promise<Array<{ id: string; productId: string }>> {
+    if (eventIds.length === 0) return [];
+    return db.biddingEvent.findMany({ where: { id: { in: eventIds } }, select: { id: true, productId: true } });
+  }
+
+  /** The event's facts an alert needs, with what `biddingPhase` reads. */
+  async alertFacts(id: string, db: Db = prisma) {
+    return db.biddingEvent.findUnique({
+      where: { id },
+      select: { orgId: true, productId: true, slug: true, status: true, startAt: true, endAt: true, highestBidPaise: true },
+    });
+  }
+
   /**
    * The bid that led before this one landed — who the outbid notice goes to (spec R28).
    * Returns null when the new bid is the first, or when the previous leader left no

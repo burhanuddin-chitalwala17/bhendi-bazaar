@@ -15,7 +15,7 @@ import { ROUTES } from "@server/shared/routes";
  * moved to the about page, where a visitor has already chosen to read about the shop
  * and a large picture is what they came for (decided 2026-09-19).
  */
-export function StorefrontHero({ shop }: { shop: Storefront }) {
+export function StorefrontHero({ shop, offersHref = null }: { shop: Storefront; /** audience Q10: only while WhatsApp is connected. */ offersHref?: string | null }) {
   return (
     <header className="space-y-4">
       <StorefrontIdentity shop={shop} />
@@ -26,6 +26,11 @@ export function StorefrontHero({ shop }: { shop: Storefront }) {
         <Button asChild variant="outline" size="sm">
           <Link href={ROUTES.storeAbout(shop.handle)}>{THEMED_COPY.aboutThisShop}</Link>
         </Button>
+        {offersHref && (
+          <Button asChild variant="outline" size="sm">
+            <a href={offersHref} target="_blank" rel="noopener noreferrer">{THEMED_COPY.getOffersOnWhatsApp}</a>
+          </Button>
+        )}
       </div>
     </header>
   );

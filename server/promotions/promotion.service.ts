@@ -13,7 +13,7 @@ import {
   type PromotionDb,
   type PromotionTx,
 } from "@server/promotions/promotion.repository";
-import { normaliseCode, quoteDiscounts } from "@server/promotions/discount-engine";
+import { automaticUnitPrice, normaliseCode, quoteDiscounts } from "@server/promotions/discount-engine";
 import { isExhausted, isLive, overBudget } from "@server/promotions/targeting";
 import { saleFloorBreach } from "@server/promotions/ceiling";
 import { storefrontOffers, type StorefrontOfferDto } from "@server/promotions/storefront-offers";
@@ -349,6 +349,32 @@ export class PromotionService {
       commercialTermsService.find(orgId),
     ]);
     return storefrontOffers(rows, { now, ceilingBps: terms?.maxDiscountBps ?? null });
+  }
+
+  /**
+   * Each product's effective unit price now (ADR-0018), with every live automatic offer, or without one of them:
+   * demand-alerts compares the two to tell what an offer starting took off (D1).
+   */
+  async effectivePrices(
+    products: ReadonlyArray<{ id: string; price: number; orgId: string; categoryId: string }>,
+    options: { withoutPromotionId?: string; now?: Date } = {},
+  ): Promise<Map<string, number>> {
+    const now = options.now ?? new Date();
+    const [live, categoryParents, orgCeilings] = await Promise.all([
+      promotionRepository.listLive(now),
+      promotionRepository.categoryParents(),
+      commercialTermsService.allCeilings(),
+    ]);
+    const promotions = live.filter((p) => p.id !== options.withoutPromotionId);
+    return new Map(
+      products.map((p) => [p.id, automaticUnitPrice({ productId: p.id, orgId: p.orgId, categoryId: p.categoryId, unitPrice: p.price }, promotions, categoryParents, now, orgCeilings).effectivePaise]),
+    );
+  }
+
+  /** The offer if it is running now, else null (demand-alerts: an offer stopped before its start alerts nobody). */
+  async liveOffer(id: string, now = new Date()): Promise<{ id: string; orgId: string | null; startsAt: Date } | null> {
+    const offer = await promotionRepository.findEngine(id);
+    return offer && isLive(offer, now) ? { id: offer.id, orgId: offer.orgId, startsAt: offer.startsAt } : null;
   }
 
   /** Is this offer usable right now? Shared by the admin surfaces. */

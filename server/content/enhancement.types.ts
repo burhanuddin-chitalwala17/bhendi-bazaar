@@ -3,7 +3,8 @@ import type {
   EnhancementTool as PrismaEnhancementTool,
 } from "@prisma/client";
 import { hasAiMark } from "@server/catalog/media-library.types";
-import { GENERATION_ASPECT, type GenerationAspect } from "@server/content/generation/generation.types";
+import { readLettering, type LetteringChipDto, type LetteringChoice } from "@server/content/lettering.types";
+import { GENERATION_ASPECT, GENERATION_PURPOSE, type GenerationAspect } from "@server/content/generation/generation.types";
 
 /**
  * The closed sets of image enhancement, declared once for the server, the schema and the sheet
@@ -284,6 +285,22 @@ export type StyledAspect = GenerationAspect;
 export const STYLED_ASPECTS = Object.values(STYLED_ASPECT);
 export const isStyledAspect = (value: unknown): value is StyledAspect => (STYLED_ASPECTS as readonly unknown[]).includes(value);
 
+/** What a styled picture is for: a listing's gallery, or a social post (ai-images/social-posts D1). */
+export const STYLED_PURPOSE = { LISTING: GENERATION_PURPOSE.LISTING, SOCIAL: GENERATION_PURPOSE.SOCIAL } as const;
+export type StyledPurpose = (typeof STYLED_PURPOSE)[keyof typeof STYLED_PURPOSE];
+export const STYLED_PURPOSES = Object.values(STYLED_PURPOSE) as [StyledPurpose, ...StyledPurpose[]];
+export const isStyledPurpose = (value: unknown): value is StyledPurpose => (STYLED_PURPOSES as readonly unknown[]).includes(value);
+
+/** What a post fills into Describe it (social-posts D1, ux journey 1): the shop may change both. */
+export interface SocialPicturePresetsDto {
+  /** Add words' chips from the post's first product and the shop (D2, ux journey 2). */
+  lettering: LetteringChipDto[];
+  /** Portrait for an Instagram post, Tall for only a story or Status; null when no destination is picked. */
+  aspect: StyledAspect | null;
+  /** The post's products' main photos, first product first, at most three. */
+  referenceRefs: string[];
+}
+
 /** The longest description a shop may write (improve-with-ai R3). */
 export const STYLED_BRIEF_MAX = 300;
 
@@ -306,6 +323,10 @@ export interface RequestStyledInput {
   face: StyledFace;
   /** The shape the shop chose before generating (Q42). */
   aspect: StyledAspect;
+  /** A listing picture when absent: every request before social-posts sent none. */
+  purpose?: StyledPurpose;
+  /** Words to paint on a post picture, by role; the server writes them (social-posts D2). */
+  lettering?: LetteringChoice[];
   /** The run this one regenerates, if any. */
   previousId?: string | null;
   slot?: string | null;
@@ -341,6 +362,9 @@ export interface EnhancementRow {
   brief: string | null;
   referenceRefs: string[];
   aspect: string | null;
+  purpose: string | null;
+  /** `LetteringItem[]` as written by the request; read through `lettering` on the DTO. */
+  lettering: unknown;
   previousId: string | null;
   createdAt: Date;
   proposedAt: Date | null;
@@ -371,6 +395,8 @@ export interface EnhancementDto {
   referenceRefs: string[];
   /** A styled run's shape; null for the six tools and for runs from before the choice (square). */
   aspect: StyledAspect | null;
+  /** The words a post picture was asked to carry; empty for any other run. Working shows the check while set (ux journey 2). */
+  lettering: string[];
   previousId: string | null;
   createdAt: string;
   proposedAt: string | null;
@@ -437,6 +463,7 @@ export function toEnhancementDto(row: EnhancementRow, publicUrl: (key: string) =
     brief: row.brief,
     referenceRefs: row.referenceRefs,
     aspect: isStyledAspect(row.aspect) ? row.aspect : null,
+    lettering: readLettering(row.lettering).map((item) => item.text),
     previousId: row.previousId,
     createdAt: row.createdAt.toISOString(),
     proposedAt: row.proposedAt ? row.proposedAt.toISOString() : null,

@@ -9,7 +9,7 @@ import { FOOTER_COPY } from "./layout-copy";
 export const POLICY_LINKS = [
   { href: ROUTES.policy("shipping"), label: FOOTER_COPY.shipping },
   { href: ROUTES.policy("returns"), label: FOOTER_COPY.returnsRefunds },
-  { href: ROUTES.policy("privacy"), label: FOOTER_COPY.privacy },
+  { href: ROUTES.privacy, label: FOOTER_COPY.privacy },
   { href: ROUTES.policy("terms"), label: FOOTER_COPY.terms },
   { href: ROUTES.policy("grievance"), label: FOOTER_COPY.grievances },
 ];

@@ -6,7 +6,7 @@
 import { OrgRole } from "@prisma/client";
 
 import { orgProfileRepository } from "@server/catalog/org-profile.repository";
-import { THEME_KEYS, THEMES, readFontKey, suggestedTheme, type PaletteKey } from "@server/catalog/storefront-themes";
+import { FONT, FONTS, THEME_KEYS, THEMES, defaultFont, readFontKey, suggestedTheme, type PaletteKey } from "@server/catalog/storefront-themes";
 import { SHOP_KINDS } from "@server/catalog/storefront-claims";
 import { productsRepository } from "@server/catalog/product.read.repository";
 import {
@@ -110,6 +110,13 @@ async function writeLook(orgId: string, actor: Actor, expectedVersion: number, n
 }
 
 export const storefrontLookService = {
+  /** The family of the shop's published heading face, its theme's own when it chose none; words placed on a post picture use it (ai-images/social-posts D2). */
+  async headingFamily(orgId: string): Promise<string> {
+    const row = await readRow(orgId);
+    const { theme, font } = keysOf(row.themeKey, row.paletteKey, row.fontKey);
+    return FONTS[font ?? (theme ? defaultFont(theme) : FONT.DM_SANS)].family;
+  },
+
   async getLook(orgId: string): Promise<StorefrontLookState> {
     const [row, productType] = await Promise.all([readRow(orgId), productsRepository.mainProductTypeForOrg(orgId)]);
     const theme = suggestedTheme(productType);

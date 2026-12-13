@@ -6,4 +6,6 @@ export interface SendEmailOptions {
     replyTo?: string;
     /** The provider sends one email per key, so a retried job never mails twice. */
     idempotencyKey?: string;
+    /** Extra headers, such as a marketing email's List-Unsubscribe (hub-marketing D3). */
+    headers?: Record<string, string>;
   }

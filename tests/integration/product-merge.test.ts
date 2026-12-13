@@ -28,7 +28,7 @@ const fake = vi.hoisted(() => {
   return { state, provider, mediaImport };
 });
 
-vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider }));
+vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider, sourceFor: () => fake.provider }));
 vi.mock("@server/catalog/media-import.service", () => ({ mediaImportService: fake.mediaImport }));
 
 describe.skipIf(!isDisposableDb)("settling marketplace listings (local db)", () => {
@@ -279,7 +279,7 @@ describe.skipIf(!isDisposableDb)("settling marketplace listings (local db)", () 
       prisma.$transaction((tx) => listings.settleLink(tx, [dup.id], orgId, made.productId, new Date())),
     ).rejects.toThrow(/Unique constraint|unique/i);
     // A read linking by SKU skips the row the index refuses rather than failing its batch.
-    expect(await listings.linkBySku([{ id: dup.id, productId: made.productId }], new Date())).toBe(0);
+    expect(await listings.linkBySku([{ id: dup.id, productId: made.productId }], new Date())).toEqual([]);
   });
 
   it("refuses a typed SKU that differs from another product's only in case or spaces (Q31)", async () => {

@@ -90,6 +90,7 @@ describe.skipIf(!isDisposableDb)("media library (local db)", () => {
 describe.skipIf(!isDisposableDb)("media library — reads and retirement (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
   let repo: typeof import("@server/catalog/media-asset.repository").mediaAssetRepository;
+  let readRepo: typeof import("@server/catalog/media-asset.read.repository").mediaAssetReadRepository;
   let service: typeof import("@server/catalog/media-asset.service").mediaAssetService;
   const stamp = `lib-${Date.now().toString(36)}`;
   const prefix = `https://media.test/${stamp}/`;
@@ -101,6 +102,7 @@ describe.skipIf(!isDisposableDb)("media library — reads and retirement (local 
   beforeAll(async () => {
     ({ prisma } = await import("@server/shared/prisma"));
     ({ mediaAssetRepository: repo } = await import("@server/catalog/media-asset.repository"));
+    ({ mediaAssetReadRepository: readRepo } = await import("@server/catalog/media-asset.read.repository"));
     ({ mediaAssetService: service } = await import("@server/catalog/media-asset.service"));
     orgId = (await ensureFixtures()).orgId;
     assetId = (
@@ -139,7 +141,7 @@ describe.skipIf(!isDisposableDb)("media library — reads and retirement (local 
       name: "ConflictError",
       message: expect.stringContaining("1 storefront banner"),
     });
-    expect((await repo.findForOrg(orgId, assetId))?.state).toBe("READY");
+    expect((await readRepo.findForOrg(orgId, assetId))?.state).toBe("READY");
 
     await prisma.orgBanner.deleteMany({ where: { title: stamp } });
     const retired = await service.retire(orgId, assetId);

@@ -31,6 +31,7 @@ const encoder = {
   withTranscodeLock: vi.fn((work: () => Promise<unknown>) => work()),
 };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: {} }));
 vi.mock("@server/catalog/object-store", () => store);
 vi.mock("@server/catalog/video-transcode", () => encoder);
 
@@ -181,7 +182,7 @@ describe("media.transcode", () => {
   it("on its last attempt marks the video failed, keeping its bytes, so the shop is not left on processing", async () => {
     store.putObject.mockRejectedValueOnce(new Error("store refused the PUT"));
     await expect(
-      videoTranscodeJob.handler({ jobId: "job-1", payload: { assetId: "v1", orgId: "org-1" }, finalAttempt: true }),
+      videoTranscodeJob.handler({ jobId: "job-1", payload: { assetId: "v1", orgId: "org-1" }, lastTry: true }),
     ).rejects.toThrow("store refused the PUT");
     expect(repo.failProcessing).toHaveBeenCalledWith("v1", VIDEO_GAVE_UP_REASON, { dropObject: false });
     expect(repo.finishProcessing).not.toHaveBeenCalled();
@@ -191,7 +192,7 @@ describe("media.transcode", () => {
     store.putObject.mockRejectedValueOnce(new Error("store refused the PUT"));
     repo.failProcessing.mockRejectedValueOnce(new Error("database away"));
     await expect(
-      videoTranscodeJob.handler({ jobId: "job-1", payload: { assetId: "v1", orgId: "org-1" }, finalAttempt: true }),
+      videoTranscodeJob.handler({ jobId: "job-1", payload: { assetId: "v1", orgId: "org-1" }, lastTry: true }),
     ).rejects.toThrow("store refused the PUT");
   });
 

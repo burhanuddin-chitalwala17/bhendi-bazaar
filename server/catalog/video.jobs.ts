@@ -45,7 +45,7 @@ const outputKey = (transform: VideoTransform) =>
  * is no longer PROCESSING is left alone, and a rendition that already exists for this source is
  * not made twice. Exported so the handler can be run without the lock in tests.
  */
-export async function transcodeAsset(assetId: string, jobId: string, finalAttempt = false): Promise<void> {
+export async function transcodeAsset(assetId: string, jobId: string, lastTry = false): Promise<void> {
   const asset = await mediaAssetRepository.findById(assetId);
   if (!asset || asset.kind !== MediaAssetKind.VIDEO || asset.state !== MediaAssetState.PROCESSING || !asset.objectKey) {
     console.log(`[jobs] media.transcode ${jobId}: ${assetId} is not a video awaiting processing; nothing to do`);
@@ -125,7 +125,7 @@ export async function transcodeAsset(assetId: string, jobId: string, finalAttemp
     // is the queue's to retry and, when spent, to park for an operator (worker-foundation R3).
     // Until the last attempt the source stays PROCESSING with its bytes. On the last, it is marked
     // FAILED (bytes kept) so the shop sees an outcome rather than "processing" for good.
-    if (!finalAttempt) {
+    if (!lastTry) {
       console.error(`[jobs] media.transcode ${jobId}: ${assetId} failed, will retry`, error);
       throw error;
     }
@@ -147,6 +147,6 @@ export async function transcodeAsset(assetId: string, jobId: string, finalAttemp
  */
 export const videoTranscodeJob = registerJob({
   ...videoTranscodeSpec,
-  handler: ({ jobId, payload, finalAttempt }) =>
-    withTranscodeLock(() => transcodeAsset(payload.assetId, jobId, finalAttempt)),
+  handler: ({ jobId, payload, lastTry }) =>
+    withTranscodeLock(() => transcodeAsset(payload.assetId, jobId, lastTry)),
 });

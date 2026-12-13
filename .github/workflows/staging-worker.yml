@@ -58,7 +58,12 @@ jobs:
           WORKER_STAGING_ENV_IMAGE_GEN_GEMINI_API_KEY: ${{ secrets.WORKER_STAGING_ENV_IMAGE_GEN_GEMINI_API_KEY }}
           WORKER_STAGING_ENV_IMAGE_GEN_MODELS_SCENE: ${{ secrets.WORKER_STAGING_ENV_IMAGE_GEN_MODELS_SCENE }}
           WORKER_STAGING_ENV_IMAGE_GEN_MODELS_LISTING: ${{ secrets.WORKER_STAGING_ENV_IMAGE_GEN_MODELS_LISTING }}
+          WORKER_STAGING_ENV_IMAGE_GEN_MODELS_SOCIAL: ${{ secrets.WORKER_STAGING_ENV_IMAGE_GEN_MODELS_SOCIAL }}
+          WORKER_STAGING_ENV_IMAGE_GEN_MODELS_LETTERING_CHECK: ${{ secrets.WORKER_STAGING_ENV_IMAGE_GEN_MODELS_LETTERING_CHECK }}
           WORKER_STAGING_ENV_CREDENTIAL_KEYS: ${{ secrets.WORKER_STAGING_ENV_CREDENTIAL_KEYS }}
+          WORKER_STAGING_ENV_CONTACT_HASH_KEY: ${{ secrets.WORKER_STAGING_ENV_CONTACT_HASH_KEY }}
+          WORKER_STAGING_ENV_META_APP_ID: ${{ secrets.WORKER_STAGING_ENV_META_APP_ID }}
+          WORKER_STAGING_ENV_META_APP_SECRET: ${{ secrets.WORKER_STAGING_ENV_META_APP_SECRET }}
           WORKER_STAGING_ENV_AMAZON_APP_ID: ${{ secrets.WORKER_STAGING_ENV_AMAZON_APP_ID }}
           WORKER_STAGING_ENV_AMAZON_APP_SECRET: ${{ secrets.WORKER_STAGING_ENV_AMAZON_APP_SECRET }}
           WORKER_STAGING_ENV_FLIPKART_APP_ID: ${{ secrets.WORKER_STAGING_ENV_FLIPKART_APP_ID }}
@@ -136,7 +141,8 @@ jobs:
           # The timer runs on the machine (a job sleeping eight hours spends eight hours of Actions),
           # and is set before anything starts, so a start that fails halfway is still stopped.
           if [ "$HOURS" != "0" ]; then
-            $SSH "cd /opt/worker-staging && nohup sh -c 'sleep $((HOURS * 3600)); cd /opt/web-staging && docker compose -p web-staging down --remove-orphans; cd /opt/worker-staging && docker compose -p worker-staging down --remove-orphans' >/dev/null 2>&1 & echo \$! > /opt/worker-staging/stop.pid"
+            # Braces keep `cd &&` out of the background, and </dev/null frees ssh's stdin: either one held the session open for the whole timer.
+            $SSH "cd /opt/worker-staging && { nohup sh -c 'sleep $((HOURS * 3600)); cd /opt/web-staging && docker compose -p web-staging down --remove-orphans; cd /opt/worker-staging && docker compose -p worker-staging down --remove-orphans' </dev/null >/dev/null 2>&1 & echo \$! > /opt/worker-staging/stop.pid; }"
           fi
 
           printf '%s\n' "$STAGING_ENV" | $SSH 'umask 077 && cat > /opt/worker-staging/.env'

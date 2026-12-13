@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 /** Bumped by hand with any change to what the page promises. */
-const UPDATED_ON = "14 October 2026";
+const UPDATED_ON = "6 December 2026";
 
 export default function PoliciesPage() {
   return (

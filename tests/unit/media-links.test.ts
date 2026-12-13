@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const repo = { idsByRefs: vi.fn(), embedIdsByRefs: vi.fn(), createEmbed: vi.fn(), addTag: vi.fn() };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
+vi.mock("@server/catalog/media-asset.read.repository", () => ({ mediaAssetReadRepository: {} }));
 vi.mock("@server/shared/prisma", () => ({ prisma: {} }));
 
 const { withAssetIds } = await import("@server/catalog/product.repository");

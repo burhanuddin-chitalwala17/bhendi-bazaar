@@ -16,6 +16,7 @@ import { ConflictError } from "@server/shared/domain-error";
 import { uniqueViolationFields } from "@server/shared/constraint";
 import { enqueue, type EnqueueTx } from "@server/shared/jobs/jobs.enqueue";
 import { stockChangedSpec } from "@server/shared/jobs/stock-changed.job";
+import { restockedSpec } from "@server/shared/jobs/demand-alerts.job";
 import { STOCK_FIELD } from "@server/catalog/product-edit";
 import type { BulkStockRow } from "@server/catalog/product-bulk.types";
 
@@ -28,14 +29,21 @@ export type ShipmentStockDb = Pick<typeof prisma, "productStock" | "shipment" | 
  * the same transaction as the change, so a rolled-back sale sends nothing. A product now at nothing
  * goes first (Q19). Products not linked anywhere cost one empty job.
  */
-async function stockChanged(db: ProductStockDb, productIds: Iterable<string>): Promise<void> {
+async function stockChanged(db: ProductStockDb, productIds: Iterable<string>, before?: ReadonlyMap<string, number>): Promise<void> {
   const ids = [...new Set(productIds)];
   if (ids.length === 0) return;
   // One read of every total and one job, however many products moved (inventory-sync Q27): a bulk
   // import no longer pays a read and a job per product, most of which no marketplace lists.
-  const totals = await db.productStock.groupBy({ by: ["productId"], where: { productId: { in: ids } }, _sum: { quantity: true } });
-  const held = new Map(totals.map((t) => [t.productId, t._sum.quantity ?? 0]));
+  const held = await totalsOf(db, ids);
   await enqueue(db, stockChangedSpec, { products: ids.map((productId) => ({ productId, soldOut: (held.get(productId) ?? 0) === 0 })) });
+  // None to some is a restock (demand-alerts D1); only a command that can add stock passes `before`.
+  const restocked = before ? ids.filter((id) => (before.get(id) ?? 0) === 0 && (held.get(id) ?? 0) > 0) : [];
+  if (restocked.length > 0) await enqueue(db, restockedSpec, { productIds: restocked });
+}
+
+async function totalsOf(db: Pick<ProductStockDb, "productStock">, productIds: readonly string[]): Promise<Map<string, number>> {
+  const totals = await db.productStock.groupBy({ by: ["productId"], where: { productId: { in: [...productIds] } }, _sum: { quantity: true } });
+  return new Map(totals.map((t) => [t.productId, t._sum.quantity ?? 0]));
 }
 
 export interface StockLine {
@@ -128,6 +136,7 @@ export class StockRepository {
     lines: ReadonlyArray<{ productId: string; orgAddressId: string | null; quantity: number }>,
     tx: ProductStockDb = prisma,
   ): Promise<void> {
+    const before = await totalsOf(tx, lines.map((l) => l.productId));
     for (const line of lines) {
       let target = line.orgAddressId;
       if (!target) {
@@ -150,7 +159,7 @@ export class StockRepository {
         create: { productId: line.productId, orgAddressId: target, quantity: line.quantity },
       });
     }
-    await stockChanged(tx, lines.map((l) => l.productId));
+    await stockChanged(tx, lines.map((l) => l.productId), before);
   }
 
   /**
@@ -172,13 +181,14 @@ export class StockRepository {
     });
     if (!shipment?.orgAddressId) return;
 
+    const before = await totalsOf(tx, shipment.items.map((i) => i.orderItem.productId));
     for (const item of shipment.items) {
       await tx.productStock.updateMany({
         where: { productId: item.orderItem.productId, orgAddressId: shipment.orgAddressId },
         data: { quantity: { increment: item.quantity } },
       });
     }
-    await stockChanged(tx, shipment.items.map((i) => i.orderItem.productId));
+    await stockChanged(tx, shipment.items.map((i) => i.orderItem.productId), before);
   }
 
   /**
@@ -241,6 +251,7 @@ export class StockRepository {
     rows: readonly StockAdjustment[],
     tx: ProductStockDb = prisma,
   ): Promise<void> {
+    const before = await totalsOf(tx, [productId]);
     for (const row of rows) {
       if (row.seenQuantity === undefined) continue;
       const where = { productId, orgAddressId: row.orgAddressId, quantity: row.seenQuantity };
@@ -263,7 +274,7 @@ export class StockRepository {
         throw error;
       }
     }
-    if (rows.length > 0) await stockChanged(tx, [productId]);
+    if (rows.length > 0) await stockChanged(tx, [productId], before);
   }
 
   /**
@@ -276,11 +287,12 @@ export class StockRepository {
     rows: readonly Prisma.ProductStockCreateManyInput[],
     tx: ProductStockDb = prisma,
   ): Promise<void> {
+    const before = await totalsOf(tx, [...replaceForProductIds, ...rows.map((r) => r.productId)]);
     if (replaceForProductIds.length) {
       await tx.productStock.deleteMany({ where: { productId: { in: [...replaceForProductIds] } } });
     }
     if (rows.length) await tx.productStock.createMany({ data: [...rows] });
-    await stockChanged(tx, [...replaceForProductIds, ...rows.map((r) => r.productId)]);
+    await stockChanged(tx, [...replaceForProductIds, ...rows.map((r) => r.productId)], before);
   }
 
   /**
@@ -345,8 +357,13 @@ export class StockRepository {
   }
 
   /** `stockChanged` for a bulk edit: one read of every total and one job, whatever the number (inventory-sync Q27). */
-  async stockChangedMany(productIds: readonly string[], tx: ProductStockDb & EnqueueTx = prisma): Promise<void> {
-    await stockChanged(tx, productIds);
+  async stockChangedMany(productIds: readonly string[], tx: ProductStockDb & EnqueueTx = prisma, before?: ReadonlyMap<string, number>): Promise<void> {
+    await stockChanged(tx, productIds, before);
+  }
+
+  /** Each product's units on hand, read before a bulk edit so its restocks are known (demand-alerts D1). */
+  async totalsOf(productIds: readonly string[], tx: ProductStockDb = prisma): Promise<Map<string, number>> {
+    return totalsOf(tx, productIds);
   }
 
   /** Archived products sell nowhere: one job tells their marketplaces each is sold out (inventory-sync Q6, Q27). */

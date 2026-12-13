@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { ChannelListingDetailDTO, MarketplaceChannel } from "@server/channels/channel-connection.types";
+import type { ChannelListingDetailDTO, ListingSource } from "@server/channels/channel-connection.types";
 
 import { ListingImage } from "./listing-image";
 import { ListingLinkAction } from "./listing-link-action";
@@ -16,7 +16,7 @@ import { ID_NAME, PANEL, ROW, STATUS_TEXT } from "./listing-copy";
 
 interface ListingDetailsPanelProps {
   orgId: string;
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   label: string;
   detail: ChannelListingDetailDTO;
   /** The page without `?listing=`, where closing returns. */

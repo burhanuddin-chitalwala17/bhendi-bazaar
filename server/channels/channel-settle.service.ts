@@ -14,7 +14,9 @@ import { orgAddressService } from "@server/catalog/org.address.service";
 import {
   LISTING_STATUS,
   SUGGESTION_KIND,
-  isMarketplaceChannel,
+  isListingSource,
+  LISTING_SOURCE_LABELS,
+  type ListingSource,
   type ListingStatus,
   type MarketplaceChannel,
   type SettleDetailDTO,
@@ -26,11 +28,14 @@ import {
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelListingRepository } from "./channel-listing.repository";
+import { takeOffOriginals } from "./whatsapp-catalogue/originals";
 import { channelFactsService } from "./channel-facts.service";
 import { mostSimilar, skuKey } from "./listing-match";
 import { copyablePhotos } from "./listing-photos";
 import { PHOTO_COPY_MODE, listingPhotosSpec, type ListingPhotosPayload } from "./listing-photos.job";
-import { providerFor } from "./providers";
+import { sourceFor } from "./providers";
+import { channelImportService } from "./channel-import.service";
+import { SOCIAL_PLATFORM } from "./social/types";
 import type { ListingDetail } from "./providers/listing-read";
 import { channelPlan } from "./channel-plan";
 
@@ -45,16 +50,17 @@ type SettleRow = Awaited<ReturnType<typeof channelListingRepository.forSettle>>[
 const MAIN_PHOTO_FAILED = (label: string) => `Couldn't copy ${label}'s main photo. Try again, or add a photo.`;
 
 async function detailOf(row: Pick<SettleRow, "connectionId" | "channel" | "sku" | "externalId" | "connection">): Promise<ListingDetail> {
-  if (!isMarketplaceChannel(row.channel)) throw new NotFoundError("Channel");
-  return await providerFor(row.channel).listingDetail(
-    () => channelConnectionService.accessToken(row.connectionId),
-    row.connection.externalAccountId,
+  const channel = row.channel;
+  if (!isListingSource(channel)) throw new NotFoundError("Channel");
+  return await sourceFor(channel).listingDetail(
+    () => channelImportService.readToken(row.connectionId, channel),
+    channel === SOCIAL_PLATFORM.WHATSAPP ? row.connection.externalBusinessId : row.connection.externalAccountId,
     { sku: row.sku, externalId: row.externalId },
   );
 }
 
 async function sideOf(row: SettleRow): Promise<SettleSideDTO> {
-  const channel = row.channel as MarketplaceChannel;
+  const channel = row.channel as ListingSource;
   let detail: ListingDetail | null = null;
   try {
     detail = await detailOf(row);
@@ -64,7 +70,7 @@ async function sideOf(row: SettleRow): Promise<SettleSideDTO> {
   return {
     listingId: row.id,
     channel,
-    label: CHANNEL_LABELS[channel],
+    label: LISTING_SOURCE_LABELS[channel],
     sku: row.sku,
     externalId: row.externalId,
     status: row.status as ListingStatus | null,
@@ -95,7 +101,7 @@ export const channelSettleService = {
   /** The Settle page (ux.md): the listing read live, its pair, the product being matched, defaults. */
   async page(orgId: string, listingId: string, productId: string | null): Promise<SettleDetailDTO | null> {
     const [row] = await channelListingRepository.forSettle([listingId], orgId);
-    if (!row || !isMarketplaceChannel(row.channel)) return null;
+    if (!row || !isListingSource(row.channel)) return null;
     const connection = await channelConnectionRepository.find(orgId, row.channel);
 
     // The live attribute read runs beside the other loads (marketplace-facts Q35).
@@ -179,8 +185,8 @@ export const channelSettleService = {
 
   /** "Add product" or "Link and save" (D4): every listing linked, or none, and the product with them. */
   async settle(orgId: string, userId: string, input: SettleInput): Promise<SettleResultDTO> {
-    await channelPlan.assert(orgId);
     const rows = await channelListingRepository.forSettle(input.listingIds, orgId);
+    await channelImportService.assertPlanFor(orgId, rows.map((r) => r.channel));
     if (rows.length !== input.listingIds.length) throw new NotFoundError("Listing");
     if (new Set(rows.map((r) => r.connectionId)).size !== rows.length) {
       throw new DomainError("Pick one listing per marketplace.", { status: 400 });
@@ -207,7 +213,7 @@ export const channelSettleService = {
         if (!asset) throw new DomainError("Add at least one photo.", { status: 400, field: "uploadedPhoto" });
         mainPhoto = asset.ref;
       } else {
-        const label = photoSource ? CHANNEL_LABELS[photoSource.channel as MarketplaceChannel] : "the marketplace";
+        const label = photoSource ? LISTING_SOURCE_LABELS[photoSource.channel as ListingSource] : "the marketplace";
         if (photos.length === 0) throw new DomainError(MAIN_PHOTO_FAILED(label), { status: 502, field: "photosFrom" });
         mainPhoto = await mediaImportService.fromUrl(orgId, userId, photos[0]).catch(() => {
           throw new DomainError(MAIN_PHOTO_FAILED(label), { status: 502, field: "photosFrom" });
@@ -294,6 +300,7 @@ export const channelSettleService = {
         }
         // Two members, or two taps: the second finds the rows taken and rolls back its product.
         if (linked !== input.listingIds.length) throw new TakenMeanwhile();
+        await takeOffOriginals(tx, orgId, input.listingIds);
 
         if (factFill) await productService.fillFromMarketplace(orgId, productId, factFill, tx);
         // Then each listing, re-read on the worker, fills what is still empty: details, and a paired listing's facts (D7).
@@ -347,7 +354,7 @@ export const channelSettleService = {
   async assertNotLinkedHere(rows: readonly SettleRow[], productId: string, productName: string): Promise<void> {
     for (const row of rows) {
       if ((await channelListingRepository.productIdsLinkedOn(row.connectionId)).has(productId)) {
-        const label = CHANNEL_LABELS[row.channel as MarketplaceChannel];
+        const label = LISTING_SOURCE_LABELS[row.channel as ListingSource];
         throw new ConflictError(`${productName} is already linked to another ${label} listing. Unlink that one first.`);
       }
     }
@@ -385,8 +392,8 @@ export const channelSettleService = {
 
   /** Try again on the photos that failed (Q21): the whole copy runs again; stored copies are reused. */
   async retryPhotos(orgId: string, listingId: string): Promise<void> {
-    await channelPlan.assert(orgId);
     const [row] = await channelListingRepository.forSettle([listingId], orgId);
+    await channelImportService.assertPlanFor(orgId, row ? [row.channel] : []);
     if (!row || !row.productId) throw new NotFoundError("Linked listing");
     // The same kind of copy as the first: a match still replaces, and only when all arrive (D6).
     const mode = row.photoMode === PHOTO_COPY_MODE.REPLACE ? PHOTO_COPY_MODE.REPLACE : PHOTO_COPY_MODE.APPEND;

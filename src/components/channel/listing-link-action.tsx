@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LockedAction } from "@/components/subscriptions/locked-action";
 import { useMutation } from "@/hooks/core/useMutation";
-import type { MarketplaceChannel } from "@server/channels/channel-connection.types";
+import type { ListingSource } from "@server/channels/channel-connection.types";
 
 import { channelsApiClient } from "./channelsApiClient";
 import { ROW } from "./listing-copy";
@@ -15,7 +15,7 @@ import { FEATURE } from "@/components/subscriptions/features";
 
 interface ListingLinkActionProps {
   orgId: string;
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   listingId: string;
   /** Unlink a linked row (Q5), Link back one the owner unlinked (Q16), or Bring back one left off (product-merge Q9). */
   kind: "unlink" | "linkBack" | "bringBack";

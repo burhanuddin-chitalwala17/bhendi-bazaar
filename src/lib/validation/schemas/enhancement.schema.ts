@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { ENHANCEMENT_TOOL, STYLED_ASPECT, STYLED_ASPECTS, STYLED_BRIEF_MAX, STYLED_FACES } from "@server/content/enhancement.types";
+import { ENHANCEMENT_TOOL, STYLED_ASPECT, STYLED_ASPECTS, STYLED_BRIEF_MAX, STYLED_FACES, STYLED_PURPOSE, STYLED_PURPOSES } from "@server/content/enhancement.types";
 import { SCENE_PRESET_KEYS } from "@server/content/scene-presets";
+import { LETTERING_COPY, LETTERING_MAX_ITEMS, LETTERING_OWN_MAX, LETTERING_ROLE } from "@server/content/lettering.types";
 import { SHOT_ROLES } from "@server/catalog/shot-list";
 
 const id = z.string().trim().min(1).max(64);
@@ -53,6 +54,21 @@ export const requestEnhancementSchema = z
 export type RequestEnhancementBody = z.infer<typeof requestEnhancementSchema>;
 
 /**
+ * One Add words pick (ai-images/social-posts D2): a price, offer or the shop's name by role, so the
+ * server writes the words from the live product; only the shop's own words cross as text.
+ */
+const letteringChoiceSchema = z.discriminatedUnion("role", [
+  z.object({ role: z.literal(LETTERING_ROLE.PRICE), productId: id }),
+  z.object({ role: z.literal(LETTERING_ROLE.OFFER), productId: id }),
+  z.object({ role: z.literal(LETTERING_ROLE.SHOP) }),
+  z.object({
+    role: z.literal(LETTERING_ROLE.OWN),
+    // A control character cannot be drawn and breaks the repair's SVG (review).
+    text: z.string().trim().min(1).max(LETTERING_OWN_MAX, LETTERING_COPY.tooLong).regex(/^[^\p{Cc}\p{Cf}]*$/u, LETTERING_COPY.plainText),
+  }),
+]);
+
+/**
  * One AI picture (ai-images/improve-with-ai R3–R5, R9; D3): the photo as for the six tools, the
  * shop's description, pictures to follow by the URL each carries, and the face choice. How many
  * references a model takes is the server's question, not the schema's — the cap here is sanity.
@@ -67,6 +83,9 @@ export const requestStyledSchema = z
     // The modal will not send without a shape (Q42); a page opened before that shipped sends none,
     // and gets what it always got: square.
     aspect: z.enum(STYLED_ASPECTS, "Choose the picture's shape").default(STYLED_ASPECT.SQUARE),
+    // The window opened from the post composer says social (social-posts D1); every other caller sends none.
+    purpose: z.enum(STYLED_PURPOSES).default(STYLED_PURPOSE.LISTING),
+    lettering: z.array(letteringChoiceSchema).max(LETTERING_MAX_ITEMS).default([]),
     previousId: id.nullish().transform((value) => value ?? undefined),
     slot: z.string().trim().min(1).max(40).nullish().transform((value) => value ?? undefined),
     slotRole: z.enum(SHOT_ROLES).nullish().transform((value) => value ?? undefined),
@@ -81,6 +100,9 @@ export type RequestStyledBody = z.infer<typeof requestStyledSchema>;
 export const styledQuoteQuerySchema = z.object({
   references: z.coerce.number().int().min(0).max(13).catch(0),
   aspect: z.enum(STYLED_ASPECTS).catch(STYLED_ASPECT.SQUARE),
+  purpose: z.enum(STYLED_PURPOSES).catch(STYLED_PURPOSE.LISTING),
+  /** How many Add words chips are picked; any adds the read-back and repair to the quote (social-posts D2). */
+  lettering: z.coerce.number().int().min(0).max(LETTERING_MAX_ITEMS).catch(0),
 });
 
 /** An allowance is a count of runs; the ceilings are sanity, not policy — the policy is the value. */

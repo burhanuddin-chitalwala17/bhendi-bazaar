@@ -8,15 +8,17 @@ import { NotFoundError } from "@server/shared/domain-error";
 import { orgChannelService } from "@server/listing/org-channel.service";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 
-import { isOpen } from "./channel-availability";
+import { isOpen, isSocialOpen } from "./channel-availability";
 import {
   CARD_STATE,
   CONNECT_RESULT,
   CONNECTION_ERROR,
   CONNECTION_STATE,
   MARKETPLACE_CHANNELS,
+  WHATSAPP_NUMBER_KIND,
   READ_STALL_MS,
   READ_STATE,
+  SETTLE_STATE,
   isMarketplaceChannel,
   type CardState,
   type ChannelAttentionDTO,
@@ -29,15 +31,20 @@ import {
   type MarketplaceChannel,
   type ReadError,
   type ReadState,
+  type WhatsAppContactSyncDTO,
 } from "./channel-connection.types";
 import { channelConnectionRepository, type ConnectionRow, type SealedGrant } from "./channel-connection.repository";
+import { connectionPassesRepository } from "./channel-connection-passes.repository";
 import { CONNECT_PURPOSE, signConnectState, verifyConnectState, type ConnectState } from "./connect-state";
 import { MarketplaceAuthError, MarketplaceUnavailableError, type TokenGrant } from "./providers/marketplace-provider";
 import { providerFor } from "./providers";
 import { channelListingRepository } from "./channel-listing.repository";
 import { listingReadSpec } from "./listing-read.job";
 import type { StockSyncState } from "./channel-stock.types";
-import { channelPlan } from "./channel-plan";
+import { channelPlan, socialPlan } from "./channel-plan";
+import { SOCIAL_PLATFORM, SOCIAL_PLATFORM_LABELS } from "./social/types";
+import { NO_FACTS, whatsappCard } from "./whatsapp-card";
+import { instagramCard } from "./instagram-card";
 
 /**
  * A shop's connections to the marketplaces (channel-connectors). The only public surface of the
@@ -141,6 +148,12 @@ function marketplaceCard(
   };
 }
 
+async function socialAttention(orgId: string, row: ConnectionRow | undefined): Promise<ChannelAttentionDTO[]> {
+  if (row?.state !== CONNECTION_STATE.NEEDS_RECONNECT || !(await socialPlan.can(orgId))) return [];
+  const channel = SOCIAL_PLATFORM.INSTAGRAM;
+  return [{ channel, label: SOCIAL_PLATFORM_LABELS[channel], state: CARD_STATE.NEEDS_RECONNECT, reapproveBy: null }];
+}
+
 function plainCard(channel: Channel, state: CardState): ChannelCardDTO {
   return {
     channel,
@@ -162,7 +175,7 @@ function plainCard(channel: Channel, state: CardState): ChannelCardDTO {
 
 export const channelConnectionService = {
   /** Every card on the Channels page, in display order, and what the dashboard should raise. */
-  async overview(orgId: string, now = new Date()): Promise<ChannelsOverviewDTO> {
+  async overview(orgId: string, now = new Date(), facts = NO_FACTS): Promise<ChannelsOverviewDTO> {
     const [rows, choices, counts] = await Promise.all([
       channelConnectionRepository.forOrg(orgId),
       orgChannelService.list(orgId),
@@ -187,12 +200,41 @@ export const channelConnectionService = {
       ...marketplaces,
       ...FEEDS.map((channel) => plainCard(channel, enabled.has(channel) ? CARD_STATE.FEED_ON : CARD_STATE.FEED_OFF)),
     ];
-    const attention: ChannelAttentionDTO[] = marketplaces.flatMap((card) =>
-      card.state === CARD_STATE.RENEWAL_DUE || card.state === CARD_STATE.NEEDS_RECONNECT
-        ? [{ channel: card.channel as MarketplaceChannel, label: card.label, state: card.state, reapproveBy: card.reapproveBy }]
-        : [],
-    );
-    return { cards, attention };
+    const attention: ChannelAttentionDTO[] = [
+      ...marketplaces.flatMap((card) =>
+        card.state === CARD_STATE.RENEWAL_DUE || card.state === CARD_STATE.NEEDS_RECONNECT
+          ? [{ channel: card.channel as MarketplaceChannel, label: card.label, state: card.state, reapproveBy: card.reapproveBy }]
+          : [],
+      ),
+      ...(await socialAttention(orgId, byChannel.get(SOCIAL_PLATFORM.INSTAGRAM))),
+    ];
+    const wa = byChannel.get(SOCIAL_PLATFORM.WHATSAPP);
+    const toSettle = wa?.settleState === SETTLE_STATE.OPEN ? (await channelListingRepository.counts(wa.id)).toSettle : 0;
+    return {
+      cards,
+      instagram: instagramCard(byChannel.get(SOCIAL_PLATFORM.INSTAGRAM), now),
+      whatsapp: whatsappCard(wa, isSocialOpen(SOCIAL_PLATFORM.WHATSAPP), facts, now, toSettle),
+      attention,
+    };
+  },
+
+  /**
+   * Instagram needing the shop, for Home (connect-instagram R9, A6). Read apart from `overview` so a
+   * shop holding Social selling but not Channels still sees it; one that holds neither could not act on it.
+   */
+  async socialAttention(orgId: string): Promise<ChannelAttentionDTO | null> {
+    return (await socialAttention(orgId, (await channelConnectionRepository.find(orgId, SOCIAL_PLATFORM.INSTAGRAM)) ?? undefined))[0] ?? null;
+  },
+
+  /** Whether the shop's WhatsApp number shares its phone's contacts, and when their sync began (audience D7). */
+  async whatsAppContactSync(orgId: string): Promise<WhatsAppContactSyncDTO | null> {
+    const row = await connectionPassesRepository.contactSyncOf(orgId);
+    if (!row) return null;
+    return {
+      coexistence: row.externalAccountKind === WHATSAPP_NUMBER_KIND.COEXISTENCE,
+      settingUp: row.state === CONNECTION_STATE.SETTING_UP,
+      syncStartedAt: row.contactSyncStartedAt,
+    };
   },
 
   /** Begin a connect, reconnect or renewal: off to the marketplace, or straight back (D5). */
@@ -235,7 +277,10 @@ export const channelConnectionService = {
     consent: { code: string | null; state: string | null; declined: boolean; externalAccountId: string | null },
     now = new Date(),
   ): Promise<ConnectResult> {
-    const { orgId, userId, channel, purpose } = state;
+    const { orgId, userId, purpose } = state;
+    // A state signed for a social platform is never spent on a marketplace's exchange.
+    if (!isMarketplaceChannel(state.channel)) return CONNECT_RESULT.EXPIRED;
+    const channel = state.channel;
     if (consent.declined || !consent.code) return CONNECT_RESULT.CANCELLED;
     await channelPlan.assert(orgId);
     const provider = providerFor(channel);

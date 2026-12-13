@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useMutation } from "@/hooks/core/useMutation";
-import type { MarketplaceChannel } from "@server/channels/channel-connection.types";
+import type { ListingSource } from "@server/channels/channel-connection.types";
 
 import { channelsApiClient } from "./channelsApiClient";
 import { GROUP } from "./family-copy";
@@ -21,7 +21,7 @@ export function SameItemCard({
   titles,
 }: {
   orgId: string;
-  channel: MarketplaceChannel;
+  channel: ListingSource;
   listingIds: string[];
   titles: string[];
 }) {

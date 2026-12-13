@@ -14,6 +14,7 @@ import { productFamilyService } from "@server/listing/product-family.service";
 import { LISTING_STATUS, isMarketplaceChannel, type ListingStatus, type MarketplaceChannel } from "./channel-connection.types";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelListingRepository } from "./channel-listing.repository";
+import { takeOffOriginals } from "./whatsapp-catalogue/originals";
 import { channelFactsService, storedRead } from "./channel-facts.service";
 import type { SettleTypeDTO } from "./channel-facts.types";
 import {
@@ -449,6 +450,7 @@ export const channelFamilyService = {
         }
         // Each listing then fills its details on the worker, as a single settle does (marketplace-facts D7).
         await channelFactsService.enqueueIn(tx, orgId, rows.map((r) => r.id));
+        await takeOffOriginals(tx, orgId, rows.filter((r) => !r.product).map((r) => r.id));
         return { familyId: target.id, familyName: family?.name ?? input.name.trim() };
       },
       { timeout: 60_000 },

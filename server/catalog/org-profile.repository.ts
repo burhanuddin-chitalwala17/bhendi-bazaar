@@ -37,6 +37,8 @@ export const PUBLIC_PROFILE_SELECT = {
   claims: true,
   openingHours: true,
   storefrontHiddenSections: true,
+  // Whether the store page may show "Get offers on WhatsApp" (audience Q39).
+  offersButton: true,
 } as const satisfies Prisma.OrgProfileSelect;
 
 /**
@@ -185,6 +187,18 @@ export class OrgProfileRepository {
     if (!row) return null;
     const { org, ...profile } = row;
     return { ...org, ...profile };
+  }
+
+  /** The store page's "Get offers on WhatsApp" switch; a shop without a row reads as the column's default, on. */
+  async findOffersButton(orgId: string): Promise<boolean> {
+    const row = await prisma.orgProfile.findUnique({ where: { orgId }, select: { offersButton: true } });
+    return row?.offersButton ?? true;
+  }
+
+  /** Raw, so `updatedAt` (the version Shop details and the storefront editor compare on) is left alone. */
+  async setOffersButton(orgId: string, on: boolean): Promise<void> {
+    const changed = await prisma.$executeRaw`UPDATE "OrgProfile" SET "offersButton" = ${on} WHERE "orgId" = ${orgId}`;
+    if (changed === 0) await prisma.orgProfile.upsert({ where: { orgId }, create: { orgId, offersButton: on }, update: { offersButton: on }, select: { orgId: true } });
   }
 
   /** The one field an admin's org form edits on the public face. */

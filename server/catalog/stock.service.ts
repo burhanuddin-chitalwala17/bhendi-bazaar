@@ -36,6 +36,9 @@ export const stockService = {
   /** Tell the marketplaces these products' stock changed: one read and one job (inventory-sync Q27). */
   changedMany: (...args: Parameters<typeof stockRepository.stockChangedMany>) => stockRepository.stockChangedMany(...args),
 
+  /** Units on hand per product, read before a bulk edit so `changedMany` can tell a restock (demand-alerts D1). */
+  totalsOf: (...args: Parameters<typeof stockRepository.totalsOf>) => stockRepository.totalsOf(...args),
+
   /** Tell the marketplaces these archived products sell nowhere (inventory-sync Q6). */
   markSoldOut: (...args: Parameters<typeof stockRepository.enqueueSoldOut>) => stockRepository.enqueueSoldOut(...args),
 

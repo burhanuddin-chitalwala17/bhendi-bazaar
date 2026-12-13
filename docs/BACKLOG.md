@@ -15,7 +15,7 @@ What the platform solves for a small business, and where each lives. Every phase
 |---|---|---|---|
 | **1 — Own store** | A store and landing page the shop hands out on WhatsApp, cards and pamphlets, run from a phone | Phases 7, 9, 12 — [own-store](specs/own-store/) | 🔨 Phase 12: offers-hardening implemented 2026-10-29; order-fulfilment next |
 | **2 — Photos made ready** | A phone photo becomes an image fit for every platform | Phase 11 — [media-library](specs/media-library/), [image-enhancement](specs/image-enhancement/) | 🔨 In progress |
-| **3 — Sell everywhere** | One product, listed and stocked on Amazon, Flipkart, Google and Meta; WhatsApp and Instagram later | Phase 11 — [marketplace-integration](specs/marketplace-integration/), [channel-registry](specs/channel-registry/), [shopfront-feeds](specs/shopfront-feeds/) | 🔨 In progress |
+| **3 — Sell everywhere** | One product, listed and stocked on Amazon, Flipkart, Google and Meta; WhatsApp and Instagram in planning | Phase 11 — [marketplace-integration](specs/marketplace-integration/), [social-selling](specs/social-selling/), [channel-registry](specs/channel-registry/), [shopfront-feeds](specs/shopfront-feeds/) | 🔨 In progress |
 
 ---
 
@@ -256,6 +256,35 @@ A new phase, added 2026-09-25. The seller's real cost is not the storefront; it 
 | [channel-registry](specs/channel-registry/) | Channels classed by where the sale completes; category, attribute and value mappings as versioned data; readiness answered before publishing rather than after a rejection, advising and never gating | ✅ Implemented — PR-255…PR-267 (2026-10-04) |
 | [channel-registry/readiness-fix](specs/channel-registry/readiness-fix/) | The products card names each channel's missing facts; one page per fact answers it for many products, saved as picked | 🔨 Built 2026-11-03, uncommitted; waiting for the owner's check on a phone |
 | [shopfront-feeds](specs/shopfront-feeds/) | One feed file at a URL that Google Shopping and Meta both fetch. First real publishing, and it needs approval from nobody | ✅ Implemented — 2026-10-14 |
+| [social-selling](specs/social-selling/) | Overview: a shop sells through its own Instagram and WhatsApp without leaving Bhendi Bazaar. Five modules (Connect, Catalogue, Post, Converse, Reach out), 19 subfeatures; base Q5, tree Q108, order Q107; branch `meta-whatsapp-connector` | 📝 Draft — specs rewritten module by module from 2026-11-22 |
+| [social-selling/meta-foundation](specs/social-selling/meta-foundation/) | Connect: Meta's app plumbing both connections share | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/connect-instagram](specs/social-selling/connect-instagram/) | Connect: an Instagram professional account, message access included | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/connect-whatsapp](specs/social-selling/connect-whatsapp/) | Connect: a WhatsApp number by Meta's pop-up, keeping the Business app | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/whatsapp-catalogue-import](specs/social-selling/whatsapp-catalogue-import/) | Catalogue: an existing WhatsApp catalogue settled, matched, added or left off | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/whatsapp-catalogue](specs/social-selling/whatsapp-catalogue/) | Catalogue: live products as an exact copy, cart on | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/post-composer](specs/social-selling/post-composer/) | Post: compose and schedule from the library to any destination (was post-scheduling) | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/instagram-publishing](specs/social-selling/instagram-publishing/) | Post: feed, carousel, reel and story on Instagram | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/whatsapp-status-kit](specs/social-selling/whatsapp-status-kit/) | Post: a Status ready on time, one tap from the phone | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/inbox-core](specs/social-selling/inbox-core/) | Converse: the inbox shell, a tab per platform | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/inbox-instagram](specs/social-selling/inbox-instagram/) | Converse: DMs, story replies and comments | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/inbox-whatsapp](specs/social-selling/inbox-whatsapp/) | Converse: chats, templates after 24 hours, a sent cart as an order card | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/comment-automations](specs/social-selling/comment-automations/) | Converse: a keyword comment gets the shop's DM | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/enquiry-autoreplies](specs/social-selling/enquiry-autoreplies/) | Converse: greeting, away message, FAQs, buttons, handover | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/product-answers](specs/social-selling/product-answers/) | Converse: live price, stock and sizes with a Buy link; missed enquiries | 🔨 TRD accepted 2026-11-23; building |
+| social-selling: ai-autoreplies *(later)* | Converse: AI wording over the same live data, step 8 (Q89) | parked |
+| [social-selling/consent-core](specs/social-selling/consent-core/) | Reach out: consent, YES and STOP in chat, phone contacts (takes whatsapp-contacts) | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/whatsapp-sending](specs/social-selling/whatsapp-sending/) | Reach out: the one WhatsApp send, spend cap, templates (takes whatsapp-templates) | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/audience](specs/social-selling/audience/) | Reach out: the Audience page, lists, uploads, checkout box | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/whatsapp-campaigns](specs/social-selling/whatsapp-campaigns/) | Reach out: compose, review cost, schedule, report | 🔨 TRD accepted 2026-11-23; building |
+| [social-selling/social-home](specs/social-selling/social-home/) | Overview: one Home card for the shop, an owner's overview on the admin channels page (Q113) | 🔨 TRD accepted 2026-11-23; building |
+| social-selling: later | Ads, Facebook Page, Threads, checkout in WhatsApp, forms in chat, insights (Q21); platform sending (Q27); audit screen (Q34); assigning conversations (Q63); sales per post (Q108) | parked |
+| [notification-hub](specs/notification-hub/) | Overview: one hub every module plugs into; a sibling of social-selling | 📝 Draft |
+| [notification-hub/notifications-core](specs/notification-hub/notifications-core/) | Shop alerts once, badge and daily email; built in social-selling's step 2 (was hub-core) | 🔨 TRD accepted 2026-11-23; building |
+| [notification-hub/hub-marketing](specs/notification-hub/hub-marketing/) | A buyer reached once by WhatsApp else email, the global cap, unsubscribe | 🔨 TRD accepted 2026-11-23; building |
+| [notification-hub/order-updates](specs/notification-hub/order-updates/) | Order confirmed, shipped and delivered on WhatsApp or email | 🔨 TRD accepted 2026-11-23; building |
+| [notification-hub/demand-alerts](specs/notification-hub/demand-alerts/) | Price drop, back in stock, abandoned cart, auction alerts | 🔨 TRD accepted 2026-11-23; building |
+| [bulk-publish](specs/bulk-publish/) | A shop's whole range put on WhatsApp, Amazon or Flipkart in one sitting, fixes in bulk first (social-selling Q102) | 🔨 TRD accepted 2026-11-23; building |
+| [checkout-links](specs/checkout-links/) | A link that opens checkout with given items at the live price (social-selling Q108) | 🔨 TRD accepted 2026-11-23; building |
 | [marketplace-integration](specs/marketplace-integration/) | Overview: one master product per item, one stock figure, Flipkart and Amazon run from here. Eight subfeatures below, in order; decisions in its decisions.md | 📝 Draft — 2026-10-20 |
 | [marketplace-integration/channel-connectors](specs/marketplace-integration/channel-connectors/) | Connect an Amazon or Flipkart account by consent and see its health. The trial of ADR-0061 | ✅ Implemented — 2026-10-21, both connected on the owner's accounts |
 | [marketplace-integration/channel-import](specs/marketplace-integration/channel-import/) | Every listing on a connected marketplace arrives in an inbox; exact-SKU matches link themselves | ✅ Implemented — 2026-10-21, Amazon and Flipkart listings read on the owner's accounts |
@@ -283,7 +312,7 @@ A new phase, added 2026-09-25. The seller's real cost is not the storefront; it 
 | channel-listings Q17, Q18 *(later)* | Amazon search keywords; editing many listings at once | parked |
 | marketplace-publish Q20, Q21 *(later)* | Instant answers by Amazon notification (AWS queue); a business price | parked |
 | channel-reporting | What sold where, per channel and consolidated, each figure naming the channels it covers and when each last reported | planned |
-| instagram-post | A post draft generated only on explicit intent, replaceable, regenerable, skippable; manual share first. Separate from the Meta catalogue, which is a shopfront feed | planned |
+| instagram-post | Post generation, its own vertical: a post draft generated only on explicit intent, replaceable, regenerable, skippable; manual share first. Separate from the Meta catalogue (a shopfront feed) and from social-selling's posting system, which publishes finished media from any source (social-selling Q26) | planned |
 | [subscriptions/feature-access](specs/subscriptions/feature-access/) | The admin locks or unlocks Channels, Storefront and Image enhancement per shop; every screen, route, job and public page honours it | ✅ Built 2026-11-12 on `feat/feature-access`; set `HOME_BRAND_ORG_ID` before deploying |
 | subscriptions/billing | Collecting ₹699 a month (one flat price, no tiers, no per-seat) and flipping the same switches; needed before anyone is charged (feature-access Q21–Q23) | planned |
 

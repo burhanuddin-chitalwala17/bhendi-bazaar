@@ -88,6 +88,8 @@ const row = (over: Partial<EnhancementRow> = {}): EnhancementRow => ({
   brief: null,
   referenceRefs: [],
   aspect: null,
+  purpose: null,
+  lettering: null,
   previousId: null,
   createdAt: now,
   proposedAt: null,

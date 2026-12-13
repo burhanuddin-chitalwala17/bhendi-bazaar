@@ -24,7 +24,7 @@ const fake = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider }));
+vi.mock("@server/channels/providers", () => ({ providerFor: () => fake.provider, sourceFor: () => fake.provider }));
 
 let queryCount = 0;
 let logSpy: MockInstance;

@@ -25,10 +25,24 @@ export const ROUTES = {
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
   policies: "/policies",
+  /** Its own page, because Meta's App Review needs a privacy policy URL (social-selling privacy-policy.md). */
+  privacy: "/privacy",
+  /** A person's data deletion request, by the reference Meta gave them (social-selling meta-foundation R7). */
+  dataDeletion: (code: string) => `/data-deletion/${code}`,
+  /** A marketing email's unsubscribe page, and where its Undo lands (notification-hub/hub-marketing D3). */
+  unsubscribe: (token: string) => `/unsubscribe/${token}`,
+  unsubscribeUndone: (token: string) => `/unsubscribe/${token}/undone`,
   /** A section of the policies page: `returns`, `shipping`, `privacy`, `grievance`… */
   policy: (section: string) => `/policies#${section}`,
   category: (slug: string) => `/category/${slug}`,
   product: (slug: string) => `/product/${slug}`,
+  /** A product page opened from an expired checkout link: it shows the expired line (checkout-links R5). */
+  productFromExpiredLink: (slug: string) => `/product/${slug}?link=expired`,
+  /** A checkout link as sent in a chat (checkout-links D2). */
+  checkoutLink: (shopHandle: string, token: string) => `/c/${shopHandle}/${token}`,
+  /** The same link with the sizes picked on its size step so far (checkout-links D6). */
+  checkoutLinkWithSizes: (shopHandle: string, token: string, sizes: readonly string[]) =>
+    `/c/${shopHandle}/${token}?${sizes.map((size) => `size=${encodeURIComponent(size)}`).join("&")}`,
   bid: (slug: string) => `/bid/${slug}`,
   order: (orderId: Id) => `/order/${orderId}`,
   stores: "/store",
@@ -44,6 +58,9 @@ export const ROUTES = {
     newProduct: (orgId: Id) => `/org/${orgId}/products/new`,
     bulkProducts: (orgId: Id) => `/org/${orgId}/products/bulk`,
     fixProducts: (orgId: Id) => `/org/${orgId}/products/fix`,
+    /** readiness-fix's page for one fact on one channel (bulk-publish R2). */
+    fixProductsFor: (orgId: Id, channel: string, fact: string) =>
+      `/org/${orgId}/products/fix?channel=${encodeURIComponent(channel)}&fact=${encodeURIComponent(fact)}`,
     product: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}`,
     editProduct: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}/edit`,
     /** The edit page opened on one section, scrolled to one field (marketplace-publish Q24). */
@@ -53,13 +70,32 @@ export const ROUTES = {
     orders: (orgId: Id) => `/org/${orgId}/orders`,
     order: (orgId: Id, orderId: Id) => `/org/${orgId}/orders/${orderId}`,
     channels: (orgId: Id) => `/org/${orgId}/channels`,
+    /** The Posts page, on a tab (post-composer ux.md); its "More" pages by `after`. */
+    posts: (orgId: Id, tab?: string, after?: string) =>
+      `/org/${orgId}/posts${tab ? `?tab=${tab}${after ? `&after=${encodeURIComponent(after)}` : ""}` : ""}`,
+    newPost: (orgId: Id) => `/org/${orgId}/posts/new`,
+    post: (orgId: Id, postId: Id) => `/org/${orgId}/posts/${postId}`,
+    editPost: (orgId: Id, postId: Id) => `/org/${orgId}/posts/${postId}/edit`,
+    /** The Status handoff page (whatsapp-status-kit), where a Status-due email leads. */
+    postStatus: (orgId: Id, postId: Id) => `/org/${orgId}/posts/${postId}/status`,
     requests: (orgId: Id) => `/org/${orgId}/requests`,
     channelListings: (orgId: Id, channel: string) => `/org/${orgId}/channels/${channel}/listings`,
     channelPublish: (orgId: Id, channel: string) => `/org/${orgId}/channels/${channel}/publish`,
+    /** The bulk page: a whole range onto one channel (bulk-publish Q7). */
+    channelBulk: (orgId: Id, channel: string) => `/org/${orgId}/channels/${channel}/bulk`,
     channelSettle: (orgId: Id) => `/org/${orgId}/channels/settle`,
     channelFamily: (orgId: Id) => `/org/${orgId}/channels/family`,
     shop: (orgId: Id) => `/org/${orgId}/shop`,
     shopDetails: (orgId: Id) => `/org/${orgId}/shop/details`,
+    /** A member's notification switches for this shop (notifications-core D4); the morning email links here. */
+    notifications: (orgId: Id) => `/org/${orgId}/shop/details/notifications`,
+    /** Messaging settings: the spending limit, hours, quality and Advanced (whatsapp-sending R8); `limit` opens the limit sheet, `hours` scrolls to the hours card. */
+    messaging: (orgId: Id, opts: { limit?: boolean; hours?: boolean } = {}) =>
+      `/org/${orgId}/shop/details/messaging${opts.limit ? "?limit=1" : ""}${opts.hours ? "#shop-hours" : ""}`,
+    messageTemplates: (orgId: Id) => `/org/${orgId}/shop/details/messaging/templates`,
+    /** The template editor, empty or prefilled as a copy of `from` (whatsapp-sending Q29). */
+    newMessageTemplate: (orgId: Id, from?: string) =>
+      `/org/${orgId}/shop/details/messaging/templates/new${from ? `?from=${encodeURIComponent(from)}` : ""}`,
     storefront: (orgId: Id) => `/org/${orgId}/storefront`,
     storefrontLook: (orgId: Id) => `/org/${orgId}/storefront/look`,
     storefrontPreview: (orgId: Id) => `/org/${orgId}/storefront/preview`,
@@ -75,6 +111,33 @@ export const ROUTES = {
     bidding: (orgId: Id) => `/org/${orgId}/bidding`,
     newBidding: (orgId: Id) => `/org/${orgId}/bidding/new`,
     earnings: (orgId: Id) => `/org/${orgId}/earnings`,
+    /** A tab and filter of the inbox (inbox-core ux.md); `filter` "all" is every conversation in the tab. */
+    inbox: (orgId: Id, tab?: string, filter?: string) => {
+      const query = new URLSearchParams({ ...(tab ? { tab } : {}), ...(filter ? { filter } : {}) }).toString();
+      return `/org/${orgId}/inbox${query ? `?${query}` : ""}`;
+    },
+    /** Customers (audience ux.md): the Audience tab, a chip, a search and a page of it. */
+    customers: (orgId: Id, view: { chip?: string; q?: string; page?: number; size?: number } = {}) => {
+      const query = new URLSearchParams({
+        ...(view.chip ? { chip: view.chip } : {}),
+        ...(view.q ? { q: view.q } : {}),
+        ...(view.page && view.page > 1 ? { page: String(view.page) } : {}),
+        ...(view.size ? { size: String(view.size) } : {}),
+      }).toString();
+      return `/org/${orgId}/customers${query ? `?${query}` : ""}`;
+    },
+    customerLists: (orgId: Id) => `/org/${orgId}/customers/lists`,
+    /** Customers → Campaigns (whatsapp-campaigns ux.md); `chip` is Drafts, Scheduled or Sent. */
+    customerCampaigns: (orgId: Id, chip?: string) => `/org/${orgId}/customers/campaigns${chip ? `?chip=${chip}` : ""}`,
+    newCampaign: (orgId: Id) => `/org/${orgId}/customers/campaigns/new`,
+    campaign: (orgId: Id, campaignId: Id) => `/org/${orgId}/customers/campaigns/${campaignId}`,
+    editCampaign: (orgId: Id, campaignId: Id) => `/org/${orgId}/customers/campaigns/${campaignId}/edit`,
+    customerContact: (orgId: Id, contactId: Id, allHistory = false) => `/org/${orgId}/customers/contacts/${contactId}${allHistory ? "?history=all" : ""}`,
+    inboxThread: (orgId: Id, conversationId: Id) => `/org/${orgId}/inbox/${conversationId}`,
+    /** Yesterday's product questions still needing the shop (product-answers ux.md "Daily strip"). */
+    inboxProductQuestions: (orgId: Id) => `/org/${orgId}/inbox/product-questions`,
+    /** The Inbox's settings; `tab` "auto-replies" opens Auto-replies (enquiry-autoreplies ux). */
+    inboxSettings: (orgId: Id, tab?: string) => `/org/${orgId}/inbox/settings${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`,
   },
 
   admin: {

@@ -51,6 +51,7 @@ export function PageTabs({
   label,
   variant = "underline",
   className,
+  onSelect,
 }: {
   tabs: readonly PageTab[];
   /** The key of the tab this page is showing. */
@@ -59,6 +60,11 @@ export function PageTabs({
   label: string;
   variant?: "underline" | "segmented";
   className?: string;
+  /**
+   * Switch in place instead of navigating: the href stays, so the address is still shareable and a
+   * modified click still opens a new tab. Only from a client component.
+   */
+  onSelect?: (key: string) => void;
 }) {
   return (
     <nav aria-label={label} className={cn(navVariants({ variant }), className)}>
@@ -72,6 +78,15 @@ export function PageTabs({
                 prefetch={false}
                 aria-current={active ? "page" : undefined}
                 className={tabVariants({ variant, active })}
+                onClick={
+                  onSelect
+                    ? (event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                        event.preventDefault();
+                        onSelect(tab.key);
+                      }
+                    : undefined
+                }
               >
                 {tab.label}
                 {tab.count ? (
