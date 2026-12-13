@@ -25,7 +25,7 @@
 ## Screens
 | # | Screen | Route | Where | Serves | Prototype |
 |---|---|---|---|---|---|
-| W1 | "Write it for me" panel | `/org/[orgId]/products/new`, `/org/[orgId]/products/[id]/edit` (and the admin's same form) | Top of the **What it is** step; on a product on sale, the edit overview's "What it is" section | R1, R10, R11, R14, R15 | 3, 13 |
+| W1 | "Write it for me" panel | `/org/[orgId]/products/new` (from listing-chat, `…/new?view=form`), `/org/[orgId]/products/[id]/edit` (and the admin's same form) | Top of the **What it is** step; on a product on sale, the edit overview's "What it is" section | R1, R10, R11, R14, R15 | 3, 13 |
 | W2 | Writing | Same | The panel, in place | R9 | 4 |
 | W3 | Suggested fields | Same | The What it is step's own fields, marked; an offer under a field already filled | R2–R6, R8, R9 | 5, 10, 23 |
 | W4 | "Buyers will want to know" | Same | Under the panel | R7 | 5, 12 |

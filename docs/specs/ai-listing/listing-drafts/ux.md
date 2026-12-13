@@ -22,7 +22,7 @@
 | # | Screen | Route | Reached by | Serves | Prototype |
 |---|---|---|---|---|---|
 | S1 | Products, **Drafts** tab | `/org/[orgId]/products?shelf=drafts` | Products → Drafts; home "drafts to finish" | R8, R9, R14 (bulk mark) | 1 |
-| S2 | The product form on a draft: save line and Put on sale | `/org/[orgId]/products/new`, then `/org/[orgId]/products/[id]/edit` once the draft exists | Add a product; a draft's Continue | R1, R3, R5, R14–R16 | 10, 14 |
+| S2 | The product form on a draft: save line and Put on sale | `/org/[orgId]/products/new` (from listing-chat, `…/new?view=form`, as Add a product opens the chat), then `/org/[orgId]/products/[id]/edit` once the draft exists | Add a product; a draft's Continue | R1, R3, R5, R14–R16 | 10, 14 |
 | S3 | "Almost there" sheet | Over S2 | Put on sale with something missing | R4, R5 | 11 |
 | S4 | On sale now | After S2 | Put on sale with everything | R6, R7, R4 (zero stock) | 9 |
 | S5 | "Remove this draft?" sheet | Over S1 or S6 | A draft's Remove | R9 | — (a `HandoffSheet` like today's delete) |

@@ -5,7 +5,7 @@
 - **Domain:** listing, catalog, content
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13
-- **References:** [decisions.md](decisions.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), trd.md, [listing-drafts](../listing-drafts/), [ai-listing-assist](../ai-listing-assist/), [bulk-photo-drop](../bulk-photo-drop/), [product-form](../../own-store/product-form/), [copy-product](../../copy-product/)
+- **References:** [decisions.md](decisions.md), [ux.md](ux.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), trd.md, [listing-drafts](../listing-drafts/), [ai-listing-assist](../ai-listing-assist/), [bulk-photo-drop](../bulk-photo-drop/), [product-form](../../own-store/product-form/), [copy-product](../../copy-product/)
 
 > Requirements and product approach only. Technical approach lives in trd.md.
 
@@ -100,4 +100,4 @@ Judged on a phone (~360px) first.
   are voice-input's.
 
 ## Open questions
-None.
+Q16 (the owner's, raised by the UX).
