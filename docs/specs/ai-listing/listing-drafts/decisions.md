@@ -17,25 +17,29 @@
 | Q6 | Who may tap Put on sale? | Any shop member who may add products, and the team on the shop's behalf, recorded like a team edit | Claude · reversible | 2026-12-12 | The same people who could put it on sale by saving today | decided |
 | Q7 | Spreadsheet rows short of the minimum: refused, or kept as drafts? | Not in this feature; they are refused as today | Claude · reversible | 2026-12-12 | A change to bulk-catalog-upload; bulk-photo-drop may want it first | parked |
 | Q8 | Are drafts left untouched for months cleared? | Not in this feature | Claude · reversible | 2026-12-12 | No evidence yet that they pile up; about 30% of drafts may stay (M2), so the ADR notes it | parked |
-| Q9 | Does listing-drafts have a feature switch? | No. Undoing it is a release; the programme's switches are for the AI subfeatures | Claude · reversible | 2026-12-13 | Turning drafts off with drafts in existence has no safe meaning (hide them, sell them?) | decided |
+| Q9 | Does listing-drafts have a feature switch, and how is it undone? | No switch. It ships in two releases (Q13); rolling back the second to the first is safe, and once drafts exist nothing older may serve, so a problem is fixed forward | Claude · reversible | 2026-12-13 | Code from before drafts would show every draft to buyers and crash on a draft's empty price (programme hld.md D1). Was: "undoing it is a release" | decided |
 | Q10 | What do the bulk sheet and marketplace import make? | Products on sale as today: complete sheet rows on sale, incomplete refused; an update by SKU never puts a draft on sale; marketplace import on sale, or archived where it is today | Claude · reversible | 2026-12-13 | Both already produce complete products and are their own features; programme Q11 is about the form and chat | decided |
-| Q11 | What happens to an unsaved new product kept on a device from before the release? | Offered once to carry on; carrying on makes it a draft | Claude · reversible | 2026-12-13 | product-form Q10's device draft holds real work on release day | decided |
+| Q11 | What happens to an unsaved new product kept on a device from before the release? | Offered once to carry on; carrying on makes it a draft | Claude · reversible | 2026-12-13 | product-form Q10's device draft holds real work on release day; the offer names the device, not "this phone" | decided |
 | Q12 | Does a draft count as the setup list's "add a product"? | No: Put on sale does, and the share step follows it | Claude · reversible | 2026-12-13 | Sharing a shop whose only product is a draft shows buyers nothing | decided |
-| Q13 | Is listing-drafts one feature or two? | One outcome; if the TRD's Delivery list passes six units, split into the draft state and sale gate first, then the Drafts list, home and measures | Claude · reversible | 2026-12-13 | ADR-0061's six-unit guide; the split keeps the buyer-safety half shippable alone | decided |
+| Q13 | Is listing-drafts one feature or two? | One outcome, two releases: first the safety work (columns, predicate, sale gate, quote and attach refusals, archive skipping drafts), creating no draft; then drafts, autosave, Put on sale, the Drafts list, home and the measures | Claude · reversible | 2026-12-13 | Each release stays near six units (ADR-0061), the safety half ships alone, and the measures start with the first draft as Q33 needs. Was: left to the TRD | decided |
 
 ## Changes to shipped behaviour
-Supersede rows are added to each file below when listing-drafts is built (ADR-0062); until then
-these remain true of the code on main.
-- own-store Q16 — live on first save: superseded by own-store Q27 (recorded now, as the owner's
-  decision is made).
+Policy: a decision the owner reverses is superseded at once (own-store Q16 by Q27); a row whose
+behaviour is built is superseded in its own file when listing-drafts is built (ADR-0062).
+- own-store Q16 — on sale at first save: superseded by own-store Q27.
 - product-form Q4 and R3 — "Put on sale" saves for the first time: it now puts a draft on sale.
-- product-form Q5 — a refused "Put on sale" saves nothing: the draft is already saved.
+- product-form Q5, Q6 and A2 — a refused "Put on sale" opens the step with the first problem: kept
+  (R5); what changes is that nothing typed is lost, because the draft is already saved.
 - product-form Q10 and R8 — device draft and "Leave without saving?" on create: replaced by the
-  server draft (R1, R16); kept for products on sale (R10).
+  server draft (R1, R17); kept for products on sale (R10).
 - product-form Q16 — success screen "On sale now": unchanged in words, now after Put on sale.
-- product-form Q17 — packed weight prefilled from the type: replaced in place (not yet built) by a
-  suggestion the seller must tap (programme Q18).
-- product-form parked Q24 (server drafts) and Q28 (time to list): built here, replaced in place.
+- product-form Q17 — packed weight prefilled from the type: superseded by product-form Q37 (never
+  prefilled), since asking for packed weight is built.
+- product-form Q35 — every person's save bumps the version: autosave is a person's save, and the
+  device adopts the version each save returns, so its own saves never conflict (programme hld.md D3).
+- product-form parked Q24 (server drafts) and Q28 (time to list): picked up here.
+- seller-onboarding R10 — sharing offered after the first product is saved: now after the first is
+  put on sale (R18).
 
 ## Parked (Later)
 - Q7 — Spreadsheet rows as drafts: BACKLOG, Phase 12 (with bulk-photo-drop).

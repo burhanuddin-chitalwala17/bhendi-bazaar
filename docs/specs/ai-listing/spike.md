@@ -29,10 +29,17 @@ request body, never trusted.
   Flash-Lite: $0.30 / $2.50. Thinking is billed as output.
 - A photo costs about 280, 560 or 1,120 tokens at low, medium or high resolution; high is the
   default (ai.google.dev/gemini-api/docs/media-resolution).
-- At 2027 Flash prices and about ₹88 to the dollar, one suggestion costs about ₹1.3 at the first
-  estimate (5k in, 1k out), about ₹2.9 as likely (7k in with our category list, 3k out with
-  thinking) and about ₹4.75 heavy (11k in, 5k out). Medium resolution and capped thinking
-  (programme Q32) aim for about ₹2. With retries and chat reads, ₹2–4 per product put on sale.
+- At 2027 Flash prices and about ₹88 to the dollar (second review, 2026-12-13):
+
+  | Unit | Lean (Q32 target) | Likely | Heavy |
+  |---|---|---|---|
+  | Per call | ₹1.6 | ₹2.9 | ₹4.75 |
+  | Per counted product (1.3, 1.5 or 2 calls; up to 3 under Q31) | ₹2.1 | ₹4.35 | ₹9.5 |
+  | Per product put on sale (70% of drafts) — M6's basis | ₹3.0 | ₹6.2 | ₹13.6 |
+
+  At about 20 suggested products per active seller a month, listing's ₹5,000 is reached at about
+  120 sellers (lean), 57 (likely) or 26 (heavy). The batch tier halves background calls (Q37);
+  output and thinking are about three quarters of the likely cost, so the thinking cap matters most.
 - Not measured: real thinking tokens, the prompt's size with our categories, the current model id.
 
 ## What the field does
@@ -43,7 +50,7 @@ request body, never trusted.
 
 ## Failure modes
 Provider slow or down → manual form, one sentence. Content refusal → stop, no other model (ADR-0076).
-Invented detail → the prompt allows only what is seen or written, and drafted fields are marked.
+Invented detail → the prompt allows only what is seen or written, and suggested fields are marked.
 Runaway spend → per-shop daily limit and a platform monthly limit.
 
 ## Not determined

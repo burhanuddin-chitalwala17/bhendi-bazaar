@@ -12,22 +12,29 @@
 | Q1 | What does a suggestion fill? | Name, description, up to five key points, and a category from the platform's own list | Claude · reversible | 2026-12-12 | The fields a blank form loses sellers on; the owner asked for the description box (spike.md) | decided |
 | Q2 | What does it never fill? | Price, MRP, stock, weight, brand, barcode, SKU | Claude · reversible | 2026-12-12 | Money is the server's (Invariants 1, 3); weight prices shipping; a guessed brand is a counterfeit claim | decided |
 | Q3 | Does it answer the product type's questions (fabric, sleeve…) from permitted answers? | Not in this feature | Claude · reversible | 2026-12-12 | The type is known only after the category is chosen, so it is a second pass; R7 points the seller at the gaps instead | parked |
-| Q4 | What language is the suggestion written in? | See programme Q3 | Owner | 2026-12-13 | Not repeated here (programme decisions bind). Was: restated programme Q3 | decided |
-| Q5 | How many may a shop ask for? | See programme Q4, Q29, Q31 | Owner | 2026-12-13 | Not repeated here. Was: restated programme Q4 | decided |
-| Q6 | Is it free or a paid feature? | See programme Q5 | Owner | 2026-12-13 | Not repeated here. Was: restated programme Q5 | decided |
+| Q4 | What language is the suggestion written in? | See programme Q3, Q27 | Owner | 2026-12-12 | Not repeated here (programme decisions bind). Was: restated programme Q3 | decided |
+| Q5 | How many may a shop ask for? | See programme Q4, Q29, Q31, Q38 | Owner | 2026-12-12 | Not repeated here. Was: restated programme Q4 | decided |
+| Q6 | Is it free or a paid feature? | See programme Q5, Q41 | Owner | 2026-12-12 | Not repeated here. Was: restated programme Q5 | decided |
 | Q7 | Must the seller confirm each suggested field before Put on sale? | No. Suggested fields are marked and listed on Review; Put on sale, or saving a product on sale, counts as checking them | Claude · reversible | 2026-12-13 | ADR-0053: readiness advises and never gates; a forced tick per field is tapped through unread. Was: "saving counts as checking" only | decided |
 | Q8 | What if a field is already filled, or filled while waiting? | Never replaced; the suggested text is offered beside it with "Use this" | Claude · reversible | 2026-12-13 | The seller's own words outrank a suggestion; the HLD applies suggestions only to fields still empty (D10). Was: did not cover typing while waiting | decided |
-| Q9 | Drafts only, or products already on sale too? | Both: the same step of the same form | Claude · reversible | 2026-12-12 | Thin existing listings are where much of the gain is | decided |
-| Q10 | Spoken notes instead of typed ones? | Its own subfeature, voice-input (programme Q1) | Owner | 2026-12-12 | A new input on the same engine. Was: parked here | parked |
-| Q11 | Suggestions for many products in one go? | Its own subfeature, bulk-photo-drop (programme Q1, Q14–Q16) | Owner | 2026-12-12 | The owner's priority after drafts and this. Was: parked here | parked |
+| Q9 | Drafts only, or products already on sale too? | Both, in the same step of the same form; on a product on sale the suggestion fills the form only and reaches buyers when the seller saves | Claude · reversible | 2026-12-13 | Thin existing listings are where much of the gain is, and no AI text reaches a buyer unseen (programme hld.md D10). Was: both, without the save rule | decided |
+| Q10 | Spoken notes instead of typed ones? | Its own subfeature, voice-input (programme Q1) | Owner | 2026-12-12 | A new input on the same engine. Was: parked as Later in this feature | parked |
+| Q11 | Suggestions for many products in one go? | Its own subfeature, bulk-photo-drop (programme Q1, Q14–Q16) | Owner | 2026-12-12 | The owner's priority after drafts and this. Was: parked as Later in this feature | parked |
 | Q12 | An admin screen of AI spend by shop? | Not in this feature; the cost is recorded (R12) so it can be built later | Claude · reversible | 2026-12-12 | A new screen and audience | parked |
-| Q13 | Platform-wide monthly spend limit? | See programme Q6, Q30 | Owner | 2026-12-13 | Not repeated here. Was: restated programme Q6 | decided |
-| Q14 | Which model, and does the call run in the request or on the worker? | Gemini Flash by configuration (programme Q7); in the seller's request with a short timeout (programme hld.md D7) | Owner | 2026-12-13 | One product's suggestion should arrive in seconds; bulk uses the worker. Was: open, by Claude | decided |
+| Q13 | Platform-wide spend limits? | See programme Q6, Q30, Q36 | Owner | 2026-12-12 | Not repeated here. Was: restated programme Q6 | decided |
+| Q14 | Which model, and does the call run in the request or on the worker? | Gemini Flash by configuration (programme Q7); one product's suggestion in the seller's request, tied to its abort signal (programme hld.md D7) | Owner | 2026-12-13 | One product's suggestion should arrive in seconds; bulk uses the worker and the batch tier (programme Q37). Was: open, by Claude | decided |
 | Q15 | How many tokens does a photo cost? | Up to 1,120 at Google's default; we send a stated medium resolution (about 560) and cap thinking (programme Q32) | Owner | 2026-12-13 | Google's media-resolution docs, read 2026-12-13 by the fresh-context review. Was: open, 258 or 1,120 | decided |
-| Q16 | Drafts kept on the server, across devices? | Its own subfeature, listing-drafts, built first (programme Q1, Q11) | Owner | 2026-12-12 | Everything writes into a draft. Was: parked as a separate feature | parked |
+| Q16 | Drafts kept on the server, across devices? | Its own subfeature, listing-drafts, built first (programme Q1, Q11) | Owner | 2026-12-12 | Everything writes into a draft. Was: parked as Later in this feature | parked |
 | Q17 | Should the suggestion show what buyers will still ask? | Yes, up to three of the questions readiness still has for the product's type and channels, ranked by readiness; none shown when none are left | Claude · reversible | 2026-12-13 | The owner's aim is teaching that details sell; the questions come from readiness, never the model (programme Q17, hld.md D9). Was: "what the photos and notes did not say" | decided |
 | Q18 | May product photos (including faces) and notes be sent to an outside AI provider? | Yes, once the provider's paid terms are confirmed not to train on them and the privacy notice says so (R15) | Owner | 2026-12-13 | Notes and faces are new kinds of data beyond image enhancement's product photos. Was: yes, by Claude, on image enhancement's precedent | decided |
 | Q19 | What is the request time limit through Cloudflare Tunnel, and does a suggestion fit inside it? | First check of the TRD | Claude · reversible | 2026-12-13 | ADR-0087 routes every request through the tunnel; the limit is unverified (spike.md) | open |
+| Q20 | How long does the seller wait for a suggestion? | At most 15 seconds, typing and moving between steps the whole time; then "fill it in yourself" | Claude · reversible | 2026-12-13 | A phone seller won't watch a spinner longer; the server's own limit sits below it and the tunnel's (Q19) | decided |
+
+## Changes to shipped behaviour
+- image-enhancement — the platform's ₹500 a day cap in UTC is joined by a ₹5,000 monthly limit for
+  all shops and the ₹10,000 ceiling over all AI, counted in Indian time; image enhancement pauses when
+  either is reached (programme Q30, Q36; R17). image-enhancement's spec, which has no decision log,
+  is updated when this is built.
 
 ## Parked (Later)
 - Q3 — Answering the type's questions from permitted answers: BACKLOG, Phase 12.

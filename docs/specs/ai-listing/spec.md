@@ -25,7 +25,7 @@ product by product, instead of in a tutorial.
 ## What every subfeature shares
 - Words: a **draft** is a product not yet on sale; **Put on sale** ends it; a **suggestion** is what
   the platform wrote for the seller. The store is always **Bhendi-Bazaar.Com** (Q34).
-- The product, not the conversation, holds the data. Chat and form edit one draft, and switching
+- The product, not the conversation, holds the data. Chat and form edit one product, and switching
   between them loses nothing (Q2). Chat is the default for a new product; the form is one tap away
   and always leads back.
 - The seller may write or speak in English, Hindi, Gujarati, Urdu or Hinglish, and the chat answers
@@ -33,35 +33,41 @@ product by product, instead of in a tutorial.
 - Questions come as cards with tappable answers; free text and voice are the fallback (Q2, Q17).
 - Anything suggested is marked until the seller changes it, puts the product on sale, or saves a
   product already on sale, and never blocks them ([ADR-0053](../../adr/0053-readiness-advises-and-never-gates.md)).
-- Price, stock and packed weight are only ever what the seller said, shown back for a tap (Q18).
+  A suggestion reaches buyers only through the seller's own Put on sale or Save.
+- Price, stock, weight, sizes, quantities and every other detail that could be read two ways are
+  shown back for the seller to confirm, or they are asked to type it (Q18).
 - A suggestion never carries a phone number, email, UPI id, social handle or link (Q35).
-- When suggestions rest — a limit reached, the service down, the switch off — the form and the
+- When suggestions pause — a limit reached, the service down, the feature off — the form and the
   question cards still work, because they cost nothing (Q32).
 
 ## Success metrics (Q23)
-Recorded from listing-drafts on (hld.md D14). The baseline is listing-drafts' form, measured for at
-least four weeks and 200 products put on sale before ai-listing-assist is released (Q33). Each
-window is the 60 days after the named subfeature's release, leaving out its first 14 days, and
-compares products made in the same window, so season (Ramadan, Eid, weddings) affects both sides.
+Recorded from listing-drafts' first draft (hld.md D14). Each window is the 60 days after the named
+subfeature's release, leaving out its first 14 days. Two kinds of comparison, never mixed:
+**before and after** (M1, M4) against listing-drafts' form, measured from its release until the AI
+subfeature's (Q33), with season noted; and **with and without** (M7, M10) inside one window and
+**inside one shop**, counting only shops with products of both kinds, so the sellers who use
+suggestions are compared with themselves.
 
 | Id | Measure (population · numerator / denominator) | Aim |
 |---|---|---|
-| M1 | One product, not bulk, spreadsheet or team: median active minutes from draft start to Put on sale, reported beside M2 and by category | 40% below the baseline; under 5 |
-| M2 | Drafts with a photo and one more field: share put on sale within 7 days, removed drafts included | 70% or more |
-| M3 | Products put on sale: median share of their type's Bhendi-Bazaar.Com questions answered by the seller (copied answers counted, reported apart; "not sure" not counted), by type | 80% or more |
-| M4 | Bulk batches: active minutes ÷ the batch's products put on sale | Under 2 |
-| M5 | Suggested fields kept, edited or cleared, recorded at Put on sale or first save | Diagnostic, no target; read beside M7 |
-| M6 | All writing-ledger spend in the window ÷ products put on sale in it (mean), with the 90th percentile | ₹4 or less |
-| M7 | Guardrail. Products with a suggestion applied against products without, same window: 1–2 star share of verified reviews, read only past 200 reviews per side | No higher than without |
-| M8 | Adoption: new products where a suggestion was asked for, and where one was applied; chat-to-form switches and at which question | Read, no target |
-| M9 | Suggestion outcomes per purpose: success, timeout, refusal, dropped parse; shops at a limit; days suggestions rested | Failures under 10% |
-| M10 | Orders in the first 30 days per product put on sale, with and without a suggestion, same window | No lower with |
+| M1 | One product, not bulk, spreadsheet or team, copies reported apart: median of device active minutes plus assistant wait, from draft start to Put on sale; reported beside M2 and by category | 40% below the baseline; under 5 |
+| M2 | Drafts qualified (a photo and one more field) at least 7 days before the window ends, bulk reported apart: share put on sale within 7 days of qualifying, removed drafts included | 70% or more |
+| M3 | Products put on sale whose type asks at least one Bhendi-Bazaar.Com question: median share answered by the seller, in form or chat (copied answers reported apart; "not sure" not counted), by type | 80% or more |
+| M4 | Bulk batches in the window: total batch active minutes ÷ total products put on sale from them, batches with none included | Under 2 |
+| M5 | Suggested fields kept, edited or cleared, recorded at Put on sale or first save | Diagnostic, no aim; read beside M7 |
+| M6 | Writing-ledger spend in the window ÷ products put on sale in it that had at least one suggestion call; bulk as batch spend ÷ that batch's products put on sale; 90th percentile per product, bulk excluded | ₹6 or less |
+| M7 | Guardrail, same shop, same window: 1–2 star share of verified reviews received within 90 days of Put on sale, products whose suggested name or description was kept against products without a suggestion; read only past 200 reviews per side | No more than 3 points higher |
+| M8 | New products where a suggestion was asked for, and where one was applied; chat-to-form switches and the question each came at (from listing-chat) | Read, no aim |
+| M9 | Writing calls by purpose: success, timeout, refusal, dropped reply, partly dropped reply (reported apart); shops at each limit; days suggestions paused | Failures under 10% |
+| M10 | Same shop, same window: order lines on orders not cancelled within 30 days of Put on sale, per product put on sale at least 30 days before the read, with against without a suggestion | No lower with |
 
-## Rollout (Q22, Q28)
-Each subfeature is built on its own branch and tested internally until the owner is satisfied, then
-released to every seller at once. There is no beta, no staged release and no written stop rule.
-listing-drafts has no switch: undoing it is a release (listing-drafts Q9). The AI subfeatures have
-one switch each, on for every shop, used only to turn a subfeature off.
+## Rollout (Q22, Q28, Q33)
+Each subfeature is built on its own branch and tested internally, then released to every seller at
+once when the owner judges it ready. There is no beta, staged release or written stop rule.
+listing-drafts goes out in two releases, the safety one before the one that makes drafts, and once
+drafts exist a problem is fixed forward, never rolled back (listing-drafts Q9). The four AI
+subfeatures share one plan feature, "AI listing", on for every shop, which can be turned off per
+shop; a platform-wide off switch lives in the settings (Q41, Q42).
 
 ## Subfeatures, in order (Q1)
 | Order | Subfeature | Outcome |
