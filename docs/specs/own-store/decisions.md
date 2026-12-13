@@ -1,6 +1,6 @@
 # Decisions — own-store
 
-- **Verified:** 2026-10-29
+- **Verified:** 2026-12-13
 
 > Replaced in place until implemented, superseded after ([ADR-0062](../../adr/0062-a-decision-is-replaced-until-it-is-implemented-and-superseded-after.md)).
 > The owner decides money, policy, irreversible data, external commitments and taste. Claude
@@ -24,7 +24,7 @@
 | Q13 | How is the portal navigated on a phone? | Bottom bar: Home, Products, Orders, Earnings, More (Shop moves into More, under "Your shop"). Sidebar grouped as before | Owner | 2026-11-04 | ADR-0016's app-shell rule, applied to the portal; design-system review canvas, approved 2026-11-04. was: Bottom bar: Home, Orders, Products, Shop, More. Sidebar grouped: Sell · Your shop · Grow · Money · Settings | decided |
 | Q14 | When are GST, PAN and bank details asked? | When the first payout needs them, not at sign-up | Claude · reversible | 2026-10-29 | seller-profile R7: nothing asked before its point of need | decided |
 | Q15 | Does a theme allow any colour? | No free picker: each theme ships three palettes made for it | Claude · reversible | 2026-10-29 | A free picker is how a beautiful template turns ugly | decided |
-| Q16 | Does a product go live when first saved? | No: a new product is a draft until the seller taps Go live, in the form and the chat alike (ai-listing Q11, listing-drafts) | Owner | 2026-12-12 | Sellers lose or half-publish products; ADR-0029 left a third state to the feature that needs one. Was: yes, as today; a readiness hint shows what is missing and the shop can archive at any time (2026-10-29) | decided |
+| Q16 | Does a product go live when first saved? | Yes, as today; a readiness hint shows what is missing and the shop can archive at any time | Owner | 2026-10-29 | Keeps ADR-0029 (no draft state) | superseded by Q27 |
 | Q17 | May the platform admin create and edit products for a shop? | Yes, bulk upload included; every change audited, and the shop sees "Edited by Bhendi Bazaar team" | Owner | 2026-10-29 | Low-tech sellers will ask for help; today admin is view-only | decided |
 | Q18 | Is the courier booked by hand this round? | Yes, structured: shop taps "Ready for pickup", admin is emailed, books on Shiprocket and enters pickup date, ETA and AWB; buyer and shop are emailed and see one timeline. Automatic booking stays F-005 | Owner | 2026-10-29 | F-005 deferred automatic booking on 2026-10-09 | decided |
 | Q19 | Who may cancel an order, and until when? | Buyer and shop, until the parcel is marked ready; the shop gives a reason. The refund is recorded and the admin presses the refund button | Owner | 2026-10-29 | A gateway refund is irreversible (owner, 2026-09-24) | decided |
@@ -35,3 +35,4 @@
 | Q24 | The bulk sheet reads a "sale price" column but never saves it | Fix now: sheet sale prices are saved exactly as the product form saves them, under the same ceiling | Owner | 2026-10-29 | A seller's typed prices must not vanish | decided |
 | Q25 | A family's sibling products are priced without their shop, so the shop's own offers never show on them | Fix now: price siblings with their own shop | Claude · reversible | 2026-10-29 | Owner asked if acceptable; it is a one-line fix and ADR-0018 requires the shown price to equal the charge | decided |
 | Q26 | Is rate limiting built per module or once for the product? | Once, product-wide, through the existing rate-limiting spec: one registry classifies every public route, and a test fails any route nobody classified, so each later module only adds its routes | Owner | 2026-10-29 | Owner: apply it now, generalised, and keep it in the overall hardening plan | decided |
+| Q27 | Does a product go on sale when first saved? | No: a new product is a draft until the seller taps Put on sale, in the form and the chat alike (ai-listing Q11, ai-listing/listing-drafts) | Owner | 2026-12-12 | Sellers lose or half-publish products; ADR-0029 left a third state to the feature that needs one. Supersedes Q16, which shipped code depends on (ADR-0062) | decided |

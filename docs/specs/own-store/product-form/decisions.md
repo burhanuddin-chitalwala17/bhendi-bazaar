@@ -1,6 +1,6 @@
 # Decisions — own-store/product-form
 
-- **Verified:** 2026-11-01
+- **Verified:** 2026-12-13
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented ones (ADR-0062).
 > Owner decides money, policy, irreversible data, external commitments, taste.
@@ -26,7 +26,7 @@
 | Q14 | Where does "Edited by Bhendi Bazaar team" show? | On the shop's product page and list row until the shop next saves that product, plus a permanent history line "Bhendi Bazaar team changed price ₹2,499 → ₹2,299 · reason" | Claude · reversible | 2026-10-30 | Visible until acknowledged by use; history keeps the trail | implemented (unit 6) |
 | Q15 | Where does "Copy from" sit? | Top of Photos: "Start from a product you already sell" | Claude · reversible | 2026-10-30 | Copying is the fastest listing; it must be seen before typing starts | implemented (unit 1) |
 | Q16 | What follows "Put on sale"? | A success screen: "On sale now", "Share on WhatsApp", "Add another", "Copy this one", "View product" | Claude · reversible | 2026-10-30 | Next step for a seller adding many; sharing is the store's point | implemented (unit 1) |
-| Q17 | Is packed weight asked of a low-tech seller? | Yes, on Price & stock as "Packed weight", prefilled from the type's typical weight when one is set, editable | Claude · reversible | 2026-10-30 | Shipping needs it (schema requires it); a default cuts typing | decided |
+| Q17 | Is packed weight asked of a low-tech seller? | Yes, on Price & stock as "Packed weight"; the type's typical weight may be offered as a suggestion the seller must tap, never filled in | Owner | 2026-12-13 | Shipping needs it; a prefilled weight would be a guess the seller never stated (ai-listing Q18, Q12). Was: prefilled from the type's typical weight when one is set, editable (Claude, 2026-10-30) | decided |
 | Q18 | How is A1's time measured this round? | A timed walkthrough with the owner's father on his phone, recorded in the acceptance report | Claude · reversible | 2026-10-30 | In-app timing is a new capability (Q28) | decided |
 | Q19 | Phone, tablet, desktop? | Phone: one step per screen, sticky bottom bar. `md:` steps as a left rail. `lg:` the form and a live buyer preview side by side | Claude · reversible | 2026-10-30 | ADR-0050; the preview earns its space only on desktop | decided |
 | Q20 | Do photos come first? | **Recommend yes**: Photos → What it is → Price & stock → Details → Review | Owner | 2026-10-30 | Phone sellers start from the camera (Amazon, Meesho apps); the photo also prompts the name | implemented (unit 1) |
@@ -41,11 +41,11 @@
 | Q36 | What does "Add" do at the 10-item cap? | Stays tappable and shows the manager's own capacity notice; so do the editor's other add controls (slot pick, library, YouTube link), and a tap mid-upload is ignored, never greyed. The cap and every rule are unchanged | Claude · reversible | 2026-10-31 | R13 and A8 over every step; ux.md's 10-item row (TRD D3). Was: "nothing else in the gallery editor changes", which left those controls disabled against A8 | implemented (unit 1) |
 
 ## Parked (Later)
-- Q24 — Server-side drafts across devices: conflicts with live-on-save (own-store Q16); device draft covers the loss case. BACKLOG.
+- Q24 — Server-side drafts across devices: being built by ai-listing/listing-drafts (own-store Q27). Was: conflicts with live-on-save (own-store Q16); BACKLOG.
 - Q25 — Editing many products at once from the list (price or stock): a new screen; bulk-sheet's SKU update covers it today. BACKLOG.
 - Q26 — Facts suggested from photos: a new capability, belongs to track 2 (content). BACKLOG.
 - Q27 — Regional languages: parent own-store Later.
-- Q28 — Time-to-list captured in the app per product: new instrumentation. BACKLOG.
+- Q28 — Time-to-list captured in the app per product: being built by ai-listing/listing-drafts R12 (ai-listing Q23). Was: new instrumentation; BACKLOG.
 - Q33 — Show a failed video's reason (e.g. "This video is 120 seconds long; a product video is at most 90 seconds") on its row, not only in the library: needs the asset's failure reason on the gallery read. BACKLOG.
 - Q29 — Undo an admin edit from history: a new action; history shows the before values meanwhile. BACKLOG.
 - Q37 — The admin "Add location" action on a shop with no pickup address (ux.md Admin: Empty): no admin surface writes a shop's addresses today, and one is a new write path beyond this unit. Meanwhile the empty state links back to the shop. BACKLOG.

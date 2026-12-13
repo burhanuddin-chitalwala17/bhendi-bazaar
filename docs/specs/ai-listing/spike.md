@@ -24,11 +24,16 @@ and a wait for the result, for a 3–8 second call. The self-hosted request limi
 Output: Gemini accepts a JSON schema for the reply with image input; the reply is parsed like a
 request body, never trusted.
 
-## Cost (third-party trackers citing ai.google.dev, read 2026-12-12; recheck)
-About 5,000 tokens in (three photos and a prompt) and 1,000 out per draft:
-- Gemini 3.5 Flash-Lite, $0.30 / $2.50 per 1M: about ₹0.35.
-- Gemini Flash at standard rates from 2027-01-01, $1.50 / $7.50 per 1M: about ₹1.30.
-Tokens per image are uncertain (258 or 1,120 quoted), which moves this by up to 3×.
+## Cost (Google's pricing page, aistudio.google.com/docs/pricing, read 2026-12-13 by the review)
+- Gemini Flash: $0.75 / $3.75 per 1M tokens in / out until 2026-12-31, then $1.50 / $7.50.
+  Flash-Lite: $0.30 / $2.50. Thinking is billed as output.
+- A photo costs about 280, 560 or 1,120 tokens at low, medium or high resolution; high is the
+  default (ai.google.dev/gemini-api/docs/media-resolution).
+- At 2027 Flash prices and about ₹88 to the dollar, one suggestion costs about ₹1.3 at the first
+  estimate (5k in, 1k out), about ₹2.9 as likely (7k in with our category list, 3k out with
+  thinking) and about ₹4.75 heavy (11k in, 5k out). Medium resolution and capped thinking
+  (programme Q32) aim for about ₹2. With retries and chat reads, ₹2–4 per product put on sale.
+- Not measured: real thinking tokens, the prompt's size with our categories, the current model id.
 
 ## What the field does
 - Shopify writes a description from a title and at least two features and tells the merchant to
@@ -42,5 +47,5 @@ Invented detail → the prompt allows only what is seen or written, and drafted 
 Runaway spend → per-shop daily limit and a platform monthly limit.
 
 ## Not determined
-Request time limit on the self-hosted servers; tokens per image on the chosen model; how many
-sellers abandon a listing today (no data).
+The request time limit through Cloudflare Tunnel (ai-listing-assist Q19); how many sellers abandon
+a listing today (no data until listing-drafts records it).
