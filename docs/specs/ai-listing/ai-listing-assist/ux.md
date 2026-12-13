@@ -1,6 +1,6 @@
 # UX — ai-listing/ai-listing-assist
 
-- **Status:** Draft
+- **Status:** Signed off
 - **Verified:** 2026-12-13
 - **Prototype:** the programme's, signed off (programme Q43): https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN ·
   source [../prototype/](../prototype/). Screens this part uses: **3 · Photos and a few words**
@@ -236,4 +236,4 @@ n/a — nothing loads, fails or is refused beyond today's page.
 Logged in [decisions.md](decisions.md) as Q21–Q34.
 
 ## Sign-off
-Awaiting the owner's skim of all seven parts together (next-steps.md, Stage 1).
+Signed off by owner, 2026-12-13 — all seven ai-listing parts together (next-steps.md, Stage 1).

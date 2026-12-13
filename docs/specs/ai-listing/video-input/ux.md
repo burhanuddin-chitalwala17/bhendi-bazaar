@@ -1,6 +1,6 @@
 # UX — ai-listing/video-input
 
-- **Status:** Draft
+- **Status:** Signed off
 - **Verified:** 2026-12-13
 - **Prototype:** the programme's, signed off (programme Q43): https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN ·
   source [../prototype/](../prototype/). Screens this part uses: **3 · Photos and a few words** (its
@@ -198,4 +198,4 @@ every other row is n/a — nothing loads, fails or is refused beyond today's pag
 Logged in [decisions.md](decisions.md) as Q7–Q15.
 
 ## Sign-off
-Awaiting the owner's skim of all seven parts together (next-steps.md, Stage 1).
+Signed off by owner, 2026-12-13 — all seven ai-listing parts together (next-steps.md, Stage 1).
