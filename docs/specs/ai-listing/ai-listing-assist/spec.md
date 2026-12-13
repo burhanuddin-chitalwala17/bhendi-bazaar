@@ -5,7 +5,7 @@
 - **Domain:** content, listing, catalog
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13
-- **References:** [decisions.md](decisions.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), [../spike.md](../spike.md), trd.md, [listing-drafts](../listing-drafts/), [product-form](../../own-store/product-form/), [image-enhancement](../../image-enhancement/), [ADR-0053](../../../adr/0053-readiness-advises-and-never-gates.md), [ADR-0076](../../../adr/0076-image-generation-goes-through-one-port-and-models-are-data.md)
+- **References:** [decisions.md](decisions.md), [ux.md](ux.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), [../spike.md](../spike.md), trd.md, [listing-drafts](../listing-drafts/), [product-form](../../own-store/product-form/), [image-enhancement](../../image-enhancement/), [ADR-0053](../../../adr/0053-readiness-advises-and-never-gates.md), [ADR-0076](../../../adr/0076-image-generation-goes-through-one-port-and-models-are-data.md)
 
 > Requirements and product approach only. Technical approach lives in trd.md. A **suggestion** is
 > what the platform wrote; a **draft** is a product not yet on sale (programme Q34).
@@ -110,4 +110,4 @@ and notes, chosen and judged by the owner and kept in the repository, run three 
   (Q12). Voice, bulk and drafts are sibling subfeatures (programme Q1).
 
 ## Open questions
-Q19.
+Q19 (TRD); Q28 (the owner's, raised by the UX).
