@@ -5,7 +5,7 @@
 - **Domain:** content, listing
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13
-- **References:** [decisions.md](decisions.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), trd.md, [ai-listing-assist](../ai-listing-assist/), [listing-chat](../listing-chat/)
+- **References:** [decisions.md](decisions.md), [ux.md](ux.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), trd.md, [ai-listing-assist](../ai-listing-assist/), [listing-chat](../listing-chat/)
 
 > Requirements and product approach only. Technical approach lives in trd.md.
 
@@ -74,4 +74,4 @@ Judged on a phone (~360px) first.
   voice note stays parked (programme Q9).
 
 ## Open questions
-Q5 (TRD).
+Q5 (TRD); Q15 (the owner's, raised by the UX).

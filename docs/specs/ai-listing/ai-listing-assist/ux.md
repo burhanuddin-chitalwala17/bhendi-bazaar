@@ -82,7 +82,7 @@ are read in the saved query only.
 | Terminal error | AI listing off for this shop or everyone: tap → "Write it for me isn't available right now." and "You can fill it in yourself — everything else works." | Close |
 | Refused | Limits on a new product (R10, R11; Q32): "You've used today's 50. More from midnight." · "You've used this month's suggestions. More from 1 {month}." (the 150 products or the shop's ₹750) · "Write it for me is paused until 1 {month}." (listing's limit or the ceiling over all AI). Each followed by "You can fill it in yourself — everything else works." | Close |
 | Stale | The count line is read when the step opens and again on tap; a tap that finds a limit reached meanwhile shows the Refused message | — |
-| Long content | Notes box grows to 5 lines then scrolls; limit 500 characters, counter from 400 ("{n}/500") (Q22) | — |
+| Long content | Notes box grows to 5 lines then scrolls; limit 2,000 characters, counter from 1,800 ("{n}/2000") (Q22) | — |
 | Many items | Up to 10 photos (today's cap), all sent at medium resolution (programme Q32); the seller sees no difference | — |
 | Slow | n/a here — the tap answers at once; waiting is W2 | — |
 | Phone / tablet / desktop | Phone: full width at the top of the step. `md:` the same, in the step pane. `lg:` the same; the buyer preview beside the form updates when fields fill | — |
@@ -189,7 +189,7 @@ n/a — nothing loads, fails or is refused beyond today's page.
 ## Copy deck
 **Panel**
 - Title "Write it for me" · lead "Tell us about it, in a few words — or leave it empty."
-- Notes placeholder "e.g. cotton kurta, hand block print, sizes M L XL" · hint "Any language: English, Hindi, Gujarati, Urdu or Hinglish." · counter "{n}/500"
+- Notes placeholder "e.g. cotton kurta, hand block print, sizes M L XL" · hint "Any language: English, Hindi, Gujarati, Urdu or Hinglish." · counter "{n}/2000"
 - Button **Write it for me** · after: "Written for you · Write it again"
 - Provider line "Your photos and words are sent to our AI provider to write a suggestion."
 - Count "{n} of today's 50 left." · "{n} of this month's 150 left." · "Asking again here counts as another product."

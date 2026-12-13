@@ -126,7 +126,7 @@ the team carries "Bhendi-Bazaar.Com team"; from another member, their name (R14)
 | Terminal error | A file refused: today's media manager words on the slot | Remove |
 | Refused | Limits and pauses, and the feature off: ai-listing-assist W1's messages ("…paused until 1 {month}" / "…isn't available right now"), then "I'll write it myself" offered as the way on | I'll write it myself |
 | Stale | n/a — the sheet shows what this device just did | — |
-| Long content | Notes up to 500 characters (ai-listing-assist Q22) | — |
+| Long content | Notes up to 2,000 characters (ai-listing-assist Q22) | — |
 | Many items | More than four photos: "+ Add more" after the slots, up to today's 10 | — |
 | Slow | Uploads over 3 s: per-slot progress; Write it for me waits for them (ai-listing-assist W1 Loading) | — |
 | Phone / tablet / desktop | Phone: full-height sheet. `md:` and `lg:` a centred dialog | — |
