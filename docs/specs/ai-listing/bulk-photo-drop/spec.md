@@ -5,7 +5,7 @@
 - **Domain:** listing, catalog, content
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13
-- **References:** [decisions.md](decisions.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), [../spike.md](../spike.md), trd.md, [listing-drafts](../listing-drafts/), [ai-listing-assist](../ai-listing-assist/), [bulk-catalog-upload](../../bulk-catalog-upload/), [media-library](../../media-library/)
+- **References:** [decisions.md](decisions.md), [ux.md](ux.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), [../spike.md](../spike.md), trd.md, [listing-drafts](../listing-drafts/), [ai-listing-assist](../ai-listing-assist/), [bulk-catalog-upload](../../bulk-catalog-upload/), [media-library](../../media-library/)
 
 > Requirements and product approach only. Technical approach lives in trd.md.
 
@@ -90,4 +90,4 @@ Judged on a phone (~360px) first.
   spreadsheet rows short of the minimum as drafts (listing-drafts Q7).
 
 ## Open questions
-Q5 (TRD).
+Q5 (TRD); Q11 (the owner's, raised by the UX).
