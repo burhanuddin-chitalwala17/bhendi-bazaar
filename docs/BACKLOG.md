@@ -223,11 +223,11 @@ Added 2026-10-29: track 1 of three (see *Three tracks*). Programme overview: [ow
 | [ai-listing](specs/ai-listing/) | Programme: list one product or a pile of them from photos and a few words, answer only what buyers need, tap Put on sale | 📝 HLD accepted 2026-12-13 after two fresh-context reviews; specs Draft |
 | [ai-listing/listing-drafts](specs/ai-listing/listing-drafts/) | A new product stays a draft, on any device, until the seller puts it on sale with what Bhendi-Bazaar.Com needs | 📝 Spec revised 2026-12-13; UX next — built first |
 | [ai-listing/ai-listing-assist](specs/ai-listing/ai-listing-assist/) | Photos and a few words become a suggested name, description, key points and category to check, with what buyers will still ask | 📝 Spec revised 2026-12-13; UX after listing-drafts |
-| ai-listing/bulk-photo-drop | A pile of photos becomes grouped drafts in a queue, answered across products, put on sale together | planned (3rd) |
-| ai-listing/listing-chat | Each product has its own guided chat that asks only what is missing | planned (4th) |
-| ai-listing/sale-preview | Ready card, buyer's-eye preview, choice of channels | planned (5th) |
-| ai-listing/voice-input | A spoken note in the seller's language feeds the same draft | planned (6th) |
-| ai-listing Q8, Q9, Q25, Q26, Q42; ai-listing-assist Q3, Q12; listing-drafts Q7, Q8 *(later)* | Platform configuration (own brainstorm); buyer-facing voice note; a plan switch for all shops at once; success-measures widget; return reasons as guardrail; type questions from permitted answers; admin AI spend screen; spreadsheet rows as drafts; clearing stale drafts | parked |
+| [ai-listing/bulk-photo-drop](specs/ai-listing/bulk-photo-drop/) | A pile of photos becomes grouped drafts in a queue, answered across products, put on sale together | 📝 Spec drafted 2026-12-13 |
+| [ai-listing/listing-chat](specs/ai-listing/listing-chat/) | Each product has its own guided chat that asks only what is missing | 📝 Spec drafted 2026-12-13 |
+| [ai-listing/sale-preview](specs/ai-listing/sale-preview/) | Ready card, buyer's-eye preview, choice of channels | 📝 Spec drafted 2026-12-13 |
+| [ai-listing/voice-input](specs/ai-listing/voice-input/) | A spoken note in the seller's language feeds the same draft | 📝 Spec drafted 2026-12-13 |
+| ai-listing Q8, Q9, Q25, Q26, Q42; ai-listing-assist Q3, Q12; listing-drafts Q7, Q8; bulk-photo-drop Q7, Q8; listing-chat Q6; sale-preview Q5; voice-input Q4 *(later)* | Platform configuration (own brainstorm); buyer-facing voice note; a plan switch for all shops at once; larger or parallel bulk batches; photos shared in from other apps; chat about orders; feeds per product; voice notes in the bulk queue; success-measures widget; return reasons as guardrail; type questions from permitted answers; admin AI spend screen; spreadsheet rows as drafts; clearing stale drafts | parked |
 | storefront-font Q3–Q5 *(later)* | Body-font choice, fonts on request, non-Latin scripts | parked |
 | offers-hardening Q8 *(later)* | A shop ending its own markdown just before a platform campaign | parked |
 | offers-hardening Q10, Q13 *(later)* | Coupon use and ledger reversal for an order cancelled before dispatch or before payment | parked, order-fulfilment |

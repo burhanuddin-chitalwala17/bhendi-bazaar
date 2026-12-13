@@ -74,10 +74,10 @@ shop; a platform-wide off switch lives in the settings (Q41, Q42).
 |---|---|---|
 | 1 | [listing-drafts](listing-drafts/) | A new product stays a draft, on any device, until the seller puts it on sale with what Bhendi-Bazaar.Com needs |
 | 2 | [ai-listing-assist](ai-listing-assist/) | Photos and a few words become a suggested name, description, key points and category to check |
-| 3 | bulk-photo-drop | A pile of photos becomes grouped drafts in a queue, answered across products and put on sale together |
-| 4 | listing-chat | Each product has its own guided chat, reachable from its row, that asks only what is missing |
-| 5 | sale-preview | A ready card, the buyer's-eye preview and a choice of which channels the product goes on sale on |
-| 6 | voice-input | A spoken note in the seller's language feeds the same draft as typed words |
+| 3 | [bulk-photo-drop](bulk-photo-drop/) | A pile of photos becomes grouped drafts in a queue, answered across products and put on sale together |
+| 4 | [listing-chat](listing-chat/) | Each product has its own guided chat, reachable from its row, that asks only what is missing |
+| 5 | [sale-preview](sale-preview/) | A ready card, the buyer's-eye preview and a choice of which channels the product goes on sale on |
+| 6 | [voice-input](voice-input/) | A spoken note in the seller's language feeds the same draft as typed words |
 
 ## Open questions
 None at programme level.
