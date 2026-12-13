@@ -44,7 +44,10 @@ who would otherwise skip them, and teaches what a listing needs by asking for it
 - R8 — The chat replies in the language the seller writes in; buttons, cards and answers are in
   English (programme Q3, Q27).
 - R9 — When Bhendi-Bazaar.Com's needs are met, the chat says the product is ready and offers Put on
-  sale (and, with sale-preview, the ready card). Marketplace questions carry on after, as optional.
+  sale (and, with sale-preview, the ready card). Marketplace questions carry on after, as optional:
+  grouped as "For the marketplaces", each saying which marketplace asks it, in the same one-at-a-time
+  card; saving them sends the product to each marketplace it is now ready for, and a marketplace
+  that turned it down sends the seller here to fix its reason.
 - R10 — "Switch to form" opens the same product in the form, showing every answer; "Back to chat"
   returns to where the seller was. Nothing is lost either way (programme Q2).
 - R11 — Every product has one chat, opened from its row's actions. A product made without one opens

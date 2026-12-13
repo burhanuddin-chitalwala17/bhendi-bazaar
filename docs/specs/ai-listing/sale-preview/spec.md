@@ -40,8 +40,10 @@ are ready, turns "is this good enough?" into something they can check and fix be
   a listing on each ticked marketplace the way "Put on Amazon" does today; the feeds include it at
   their next fetch.
 - R8 — Afterwards the seller sees "On sale now" with the shop's share link, and each chosen
-  marketplace's state: sending, listed, or a problem with what to do. A marketplace's problem never
-  takes the product off sale on Bhendi-Bazaar.Com (hld.md D2).
+  marketplace's state: sending, listed, or turned down with the marketplace's reason in plain words
+  and two ways to fix it — answering in the chat or opening its listing screen — after which it is
+  sent again. Until fixed, the product is listed under the shop home's "Needs your attention". A
+  marketplace's problem never takes the product off sale on Bhendi-Bazaar.Com (hld.md D2).
 - R9 — A product already on sale offers the same preview and "Where it will sell" from its page, so a
   marketplace not chosen at first can be added later (Q2).
 - R10 — In the bulk queue, putting a selection on sale shows one confirmation with counts per channel
@@ -63,6 +65,8 @@ Judged on a phone (~360px) first.
   Amazon refuses, the product stays on sale on Bhendi-Bazaar.Com and Amazon shows the reason.
 - A7 — Edit from the preview and Back returns to the preview with the change shown.
 - A8 — A product on sale offers "Where it will sell", and adding Flipkart later starts its listing.
+- A12 — When Amazon turns the product down for its barcode, the product shows "Not listed" with that
+  reason; fixing the barcode in the chat sends it again; it stays on sale on Bhendi-Bazaar.Com.
 - A9 — In the queue, 6 ready products ask one confirmation with counts per channel.
 - A10 — Two unchecked suggested fields are named in the preview, and Put on sale still works.
 - A11 — A shop without the Channels plan sees its marketplaces explained on tap.
@@ -70,7 +74,7 @@ Judged on a phone (~360px) first.
 ## Scope
 - **Outcome:** a seller sees exactly what buyers will see and where the product will sell, and sends
   it there in one tap.
-- **In:** R1–R11, A1–A11. Has UI: `ux-start` next.
+- **In:** R1–R11, A1–A12. Has UI: `ux-start` next.
 - **Later:** a different price per marketplace from this screen (Q4, it stays on the listing
   screens); per-product choice of feeds (Q5).
 
