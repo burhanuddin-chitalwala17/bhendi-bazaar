@@ -20,7 +20,7 @@ photos. A video turning the product round while the seller talks shows every ang
 details in one go: photos and a voice note together, with less to do.
 
 ## Requirements
-- R1 — The photo sheet offers "Add a video" beside the photo slots, to record one or pick one from the
+- R1 — The photo sheet offers "Add a video instead" (ux.md, Q7) beside the photo slots, to record one or pick one from the
   phone. A video is at most 90 seconds and 200 MB, as product videos are today (product-video); past
   either, the seller is told the limit before anything uploads.
 - R2 — Before upload the seller sees roughly how much data it will use. The video is made smaller on
