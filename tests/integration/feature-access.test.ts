@@ -81,7 +81,7 @@ describe.skipIf(!isDisposableDb)("feature access (local db)", () => {
     const { AdminOrgService } = await import("@server/catalog/org.service");
     const opened = await new AdminOrgService().createOrgWithOwner({ name: `Feature ${stamp} opened`, phone: "", email: `${stamp}-opened@example.invalid` }, adminId);
     try {
-      expect(await access.forOrg(opened.id)).toEqual({ channels: true, storefront: true, imageEnhancement: true });
+      expect(await access.forOrg(opened.id)).toEqual({ channels: true, storefront: true, imageEnhancement: true, socialSelling: true });
       await access.set(adminId, opened.id, FEATURE.STOREFRONT, false);
       await access.grantAllToNewShop(opened.id);
       expect(await access.can(opened.id, FEATURE.STOREFRONT)).toBe(false);
