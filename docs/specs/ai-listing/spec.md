@@ -5,7 +5,7 @@
 - **Domain:** catalog, listing, content
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13
-- **Prototype:** https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN (whole programme, 20 phone screens; signed off: programme Q43)
+- **Prototype:** https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN (whole programme, 22 phone screens; signed off: programme Q43)
 - **References:** [decisions.md](decisions.md), [hld.md](hld.md), [spike.md](spike.md), [own-store](../own-store/), [product-form](../own-store/product-form/), [bulk-catalog-upload](../bulk-catalog-upload/), [ADR-0029](../../adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md), [ADR-0053](../../adr/0053-readiness-advises-and-never-gates.md), [ADR-0076](../../adr/0076-image-generation-goes-through-one-port-and-models-are-data.md)
 
 > The parent of seven subfeatures. Each gets its own spec, decisions, UX and TRD when it starts;
