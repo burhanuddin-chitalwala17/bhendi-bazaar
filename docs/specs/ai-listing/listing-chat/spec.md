@@ -58,6 +58,10 @@ who would otherwise skip them, and teaches what a listing needs by asking for it
   Q14).
 - R15 — The chat opens at its latest message and loads earlier ones as the seller scrolls up.
 - R16 — Removing a draft removes its chat (Q5).
+- R18 — The chat shows the same save problems as the form, as messages (listing-drafts R14–R16): an
+  answer sent with no connection is marked "Not sent yet" and goes when the connection returns; a
+  refused answer gets a reply saying why and asks again; when someone else changed the product, the
+  chat says who and what, and asks which to keep.
 - R17 — The platform records switches between chat and form and the question at which each happened
   (programme Q23, M8; hld.md D14).
 
@@ -82,11 +86,13 @@ Judged on a phone (~360px) first.
 - A11 — "How do I ship?" gets the pointer to Help.
 - A12 — With suggestions paused, cards still work, and typed answers are asked to be tapped.
 - A13 — A team answer shows as from the Bhendi-Bazaar.Com team.
+- A15 — Offline, a tapped answer shows "Not sent yet" and is saved when the connection returns;
+  after Aamir changes the fabric on another phone, the chat says so and asks which to keep.
 - A14 — Removing a draft removes its chat; the switch counts for it stay in the saved query.
 
 ## Scope
 - **Outcome:** a seller lists a product by answering questions instead of filling a form.
-- **In:** R1–R17, A1–A14. Has UI: `ux-start` next. Reuses bulk-photo-drop's question card.
+- **In:** R1–R18, A1–A15. Has UI: `ux-start` next. Reuses bulk-photo-drop's question card.
 - **Later:** chat about orders or shipping (Q6); a chat across several products (Q7); voice answers
   are voice-input's.
 
