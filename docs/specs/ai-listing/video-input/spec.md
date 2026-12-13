@@ -70,4 +70,4 @@ Judged on a phone (~360px) first.
 - **Later:** a video per product in the bulk queue (Q4); editing or trimming the video in the app (Q5).
 
 ## Open questions
-Q2 (owner); Q6 (TRD).
+Q6 (TRD).

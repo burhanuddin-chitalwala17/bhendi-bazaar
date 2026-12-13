@@ -10,7 +10,7 @@
 | Q | Question | Answer | Decided by | Date | Why | State |
 |---|---|---|---|---|---|---|
 | Q1 | How long and large may a video be? | 90 seconds and 200 MB, the limits product videos already have | Claude · reversible | 2026-12-13 | One set of limits for every video the seller adds; the worker is already sized for them (product-video, ADR-0039) | decided |
-| Q2 | Is the video shown to buyers? | **Recommend: only if the seller turns on "Also show this video to buyers"; off by default** | Owner | 2026-12-13 | A video made for the suggestion often shows the seller's face, home and voice; showing it is the seller's deliberate choice, as uploading a product video is today | open |
+| Q2 | Is the video shown to buyers? | Only if the seller turns on "Also show this video to buyers"; off by default, the video is private and deleted once read | Owner | 2026-12-13 | A video made for the suggestion often shows the seller's face, home and voice; showing it is the seller's deliberate choice, as uploading a product video is today. Was: open, recommended | decided |
 | Q3 | Are frames from the video used as photos? | Up to four clearest frames offered; only the ones the seller ticks become photos | Claude · reversible | 2026-12-13 | A product needs a photo to go on sale (programme Q12); a seller with only a video would otherwise be stuck | decided |
 | Q4 | A video per product in the bulk queue? | Not in this feature | Claude · reversible | 2026-12-13 | One product first; bulk already has its own photo flow | parked |
 | Q5 | Trimming or editing the video in the app? | Not in this feature | Claude · reversible | 2026-12-13 | The phone's own editor does this; a new tool is a different outcome | parked |

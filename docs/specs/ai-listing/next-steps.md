@@ -26,8 +26,7 @@
   (one `.dc.html` per screen, `canvas.json` naming each), so it is readable without the artifact.
   It fixes the shape; each part's `ux.md` fixes every state and the exact words.
 - **Open questions:** ai-listing-assist Q19 (request time limit through Cloudflare Tunnel),
-  bulk-photo-drop Q5, video-input Q2 (owner) and Q6, voice-input Q5. All are for the TRDs except
-  video-input Q2.
+  bulk-photo-drop Q5, video-input Q6, voice-input Q5. All are for the TRDs.
 
 ## The owner's plan (2026-12-13)
 1. **One session writes the UX for all seven parts** (Stage 1). Each part's `ux.md` gets a
@@ -83,7 +82,6 @@ is tested internally on its branch and released by the owner (Q22); merging to `
 ## Owner, before the AI parts are released
 - Confirm Google's paid-tier terms do not train on sellers' photos, notes, voice or video, and approve
   the privacy notice's new words (ai-listing-assist R15, voice-input R12, video-input R10).
-- Answer video-input Q2 (recommended: a video is shown to buyers only if the seller turns it on).
 - The platform configuration questions stay open; the AI parts use the settings module of Q46 meanwhile.
 
 ## Working notes for these sessions
