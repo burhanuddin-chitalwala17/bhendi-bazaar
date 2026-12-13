@@ -51,6 +51,7 @@
 | Q40 | Where is the quiet-save rule recorded? | In the ADR "a product is a draft until it is put on sale", as an amendment to ADR-0065 D3 | Claude · reversible | 2026-12-13 | A rule that changes another ADR's decision belongs in an ADR, written with listing-drafts' TRD | decided |
 | Q41 | How do the AI parts appear in the shop's plan? | One plan feature, "AI listing", covering suggestions, bulk, chat and voice; on for every shop and every new shop, free for now (Q5) | Owner | 2026-12-13 | One switch per shop to manage; the parts share one engine, so switching them apart means little | decided |
 | Q42 | A plan switch that turns a feature on or off for every shop at once? | Not now. The platform-wide off switch in the settings covers stopping AI quickly | Owner | 2026-12-13 | Owner's call; recommended as a master switch that leaves each shop's own switch untouched, if built | parked |
+| Q43 | Is the end-to-end prototype of the whole programme signed off? | Awaiting the owner's review of the 20-screen prototype (spec.md, Prototype) | Owner | 2026-12-13 | One shape for all six parts before each part's detailed UX (state tables and exact words) is written | open |
 
 ## Parked (Later)
 - Q8 — Platform configuration: its own brainstorm, started 2026-12-12 in a separate session. BACKLOG, Phase 12.
