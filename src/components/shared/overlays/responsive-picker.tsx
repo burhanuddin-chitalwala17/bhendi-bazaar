@@ -26,6 +26,8 @@ interface ResponsivePickerProps {
   children: React.ReactNode;
   /** Widths the popover may take; the sheet ignores it and fills the phone. */
   className?: string;
+  /** Focus goes back to the trigger on close unless this prevents it, for a choice that moves focus elsewhere. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -41,6 +43,7 @@ export function ResponsivePicker({
   description,
   children,
   className,
+  onCloseAutoFocus,
 }: ResponsivePickerProps) {
   const isWide = useIsTabletUp();
 
@@ -51,6 +54,7 @@ export function ResponsivePicker({
         <PopoverContent
           className={cn("space-y-3", className)}
           aria-label={title}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           {children}
         </PopoverContent>
@@ -61,7 +65,7 @@ export function ResponsivePicker({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent>
+      <SheetContent onCloseAutoFocus={onCloseAutoFocus}>
         <SheetTitle>{title}</SheetTitle>
         {description && <SheetDescription>{description}</SheetDescription>}
         {children}

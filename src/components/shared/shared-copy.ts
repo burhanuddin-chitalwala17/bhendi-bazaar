@@ -17,9 +17,20 @@ export const SHARE_DIALOG_COPY = {
   linkCopiedPasteItIn: "Link copied — paste it in your Instagram post or story",
 } as const;
 
-/** image-lightbox.tsx */
-export const IMAGE_LIGHTBOX_COPY = {
-  closeFullView: "Close full view",
+/** media-viewer.tsx — the one full-screen viewer, worded as the Library's was. */
+export const MEDIA_VIEWER_SHARED_COPY = {
+  counter: (n: number, total: number) => `${n} of ${total}`,
+  thumbnail: (n: number) => `View item ${n}`,
+  close: "Close",
+  previous: "Previous",
+  next: "Next",
+  hint: "← → to move, Esc to close",
+  imageFailed: "Couldn't load this picture.",
+  tryAgain: "Try again",
+  processingTitle: "Still processing",
+  processingHint: "This video will play here once it's ready. It usually takes a minute or two.",
+  failedVideo: (reason: string) => `This video couldn't be processed: ${reason}`,
+  failedVideoNoReason: "This video couldn't be processed.",
 } as const;
 
 /** image-upload.tsx */

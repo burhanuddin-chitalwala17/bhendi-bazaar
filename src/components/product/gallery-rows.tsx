@@ -18,8 +18,8 @@ import { MEDIA_COPY } from "./media-copy";
 
 /**
  * The rows of the slot-guided gallery editor (media-library R4, R8, trd D4/D6). The manager
- * owns the state and the thumbnail — the local preview it renders is allowlisted there — and
- * these own the layout of one slot and one extra. Mobile-first: one column at base, every
+ * owns the state and passes in the thumbnail (media-thumb.tsx, where the local preview is
+ * allowlisted), and these own the layout of one slot and one extra. Mobile-first: one column at base, every
  * control a visible 40px button, nothing revealed on hover.
  */
 

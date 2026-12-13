@@ -264,7 +264,7 @@ shop down. The answer is a small set of mechanisms, each written once and used b
 - **D21 — Availability switch and plan.** `SOCIAL_CONNECT` (beside `CHANNELS_CONNECT` in
   `channel-availability.ts`) lists the platforms open to connect; a closed one shows Coming soon
   (meta-foundation). Every shop-facing action and every per-shop job asserts the Social selling plan
-  (parent Q8; subscriptions/feature-access Q36); a job for a shop without it ends succeeded with a
+  (parent Q8; subscriptions/feature-access Q38); a job for a shop without it ends succeeded with a
   skip, as channels' jobs do.
 
 ## Packages

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MediaAssetKind, MediaAssetSource, MediaTag } from "@prisma/client";
+import { MAX_MEDIA_PER_PRODUCT } from "@server/catalog/media";
 
 /**
  * The library's filters (media-library spec R6), arriving as a query string from a plain GET form
@@ -101,3 +102,14 @@ export const platformRetireSchema = z.object({
 });
 
 export type PlatformRetireInput = z.infer<typeof platformRetireSchema>;
+
+/** The hosted videos an editor asks after: at most a gallery's worth of URLs, each once. */
+export const videoStatusQuerySchema = z.object({
+  refs: z
+    .array(z.string().trim().min(1).max(1024))
+    .min(1)
+    .max(MAX_MEDIA_PER_PRODUCT)
+    .transform((refs) => [...new Set(refs)]),
+});
+
+export type VideoStatusQuery = z.infer<typeof videoStatusQuerySchema>;

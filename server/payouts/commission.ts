@@ -14,6 +14,9 @@
 import { applyBps } from "@server/promotions/allocation";
 import { categoryAncestry, type CategoryParents } from "@server/promotions/targeting";
 
+/** 2% on every sale (owner, 2026-12-11). Mirrors `Org.commissionBps`'s column default. */
+export const DEFAULT_COMMISSION_BPS = 200;
+
 /** `categoryId -> rateBps`, an org's overrides of its own default. */
 export type CommissionRules = ReadonlyMap<string, number>;
 

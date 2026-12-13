@@ -17,8 +17,8 @@
  * picks and videos never pass through the sheet.
  *
  * A video is uploaded as picked (video-hosting trd D2): nothing here downscales, crops or judges
- * it, because the worker transcodes it into what a buyer gets. Whether that is done is not known
- * here; the saved gallery tells the row its state, and a fresh upload is processing until then.
+ * it, because the worker transcodes it into what a buyer gets. The saved gallery tells a row its
+ * state; a row not saved yet, or saved while processing, is asked after until the worker is done.
  * Video is hosted and transcoded ([ADR-0039](../../docs/adr/0039-video-is-stored-in-our-object-store-and-transcoded-by-the-worker.md));
  * a YouTube link stays an embed (its decision 5).
  * Why the cover is chosen rather than derived, and why nothing here pre-selects one:
@@ -33,19 +33,18 @@
 
 import { StyledShotDialog } from "@/components/content/styled-shot-dialog";
 import { useEffect, useId, useRef, useState } from "react";
-import NextImage from "next/image";
 import { Icon } from "@/components/ui/icon";
 import { Spinner } from "@/components/ui/spinner";
 import { useLocalPreviews } from "@/hooks/core/useLocalPreviews";
+import { useGalleryVideos } from "@/hooks/product/useVideoStatuses";
+import { LazyMediaViewer } from "@/components/shared/LazyMediaViewer";
+import { productViewerItem } from "@/components/shared/media-viewer";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   MAX_MEDIA_PER_PRODUCT,
   parseYoutubeRef,
-  youtubePosterUrl,
   type ProductMediaDto,
   type ProductMediaInput,
-  type ProductMediaState,
 } from "@server/catalog/media";
 import { buildImagePath } from "@server/catalog/image-paths";
 import { isVideoContentType } from "@server/catalog/video";
@@ -69,12 +68,15 @@ import {
   splitGallery,
 } from "@/components/product/gallery-order";
 import { ExtraRow, SlotRow } from "@/components/product/gallery-rows";
+import { MediaThumb } from "@/components/product/media-thumb";
+import { YouTubeLinkField } from "@/components/product/youtube-link-field";
+import { useYouTubeLinkField } from "@/hooks/product/useYouTubeLinkField";
 import { CropDialog } from "@/components/product/crop-dialog";
 import { ImproveDialog, type ImproveTarget } from "@/components/product/improve-dialog";
 import { LockedSheet } from "@/components/subscriptions/locked-sheet";
 import { useShopPlan } from "@/components/subscriptions/plan-context";
 import type { AvailableTool, EnhancementDto } from "@server/content/enhancement.types";
-import { MEDIA_COPY } from "./media-copy";
+import { MEDIA_COPY, PRODUCT_VIEWER_COPY } from "./media-copy";
 import { MEDIA_MANAGER_NOTICE_COPY } from "@/components/product/media-copy";
 import { FEATURE } from "@/components/subscriptions/features";
 
@@ -99,13 +101,7 @@ interface ProductMediaManagerProps {
    * poster and whether the worker is done with it (video-hosting spec R3, R7). A row not in
    * here was uploaded in this session and is processing.
    */
-  savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state">>;
-}
-
-/** What a hosted video's row shows about its readiness. */
-interface VideoStatus {
-  poster: string | null;
-  state: ProductMediaState;
+  savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state" | "renditions" | "durationMs">>;
 }
 
 /** A photo waiting in the crop sheet: what was picked, what will be stored, and where it goes. */
@@ -158,7 +154,6 @@ export function ProductMediaManager({
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [uploadingKind, setUploadingKind] = useState<"photo" | "video">("photo");
-  const [linkDraft, setLinkDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   /** The slot a library pick lands in; null when the picker was opened from the extras. */
@@ -177,7 +172,7 @@ export function ProductMediaManager({
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  const linkInputRef = useRef<HTMLInputElement>(null);
+  const youTube = useYouTubeLinkField();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const extrasHeadingId = useId();
   const { remember, localPreview } = useLocalPreviews();
@@ -187,11 +182,11 @@ export function ProductMediaManager({
   const { filled, extras } = splitGallery(media, shotList);
   const current = queue[0] ?? null;
 
-  const videoStatus = (item: ProductMediaInput): VideoStatus | null => {
-    if (item.kind !== "VIDEO") return null;
-    const saved = savedMedia.find((row) => row.ref === item.ref);
-    return { poster: saved?.poster ?? null, state: saved?.state ?? "processing" };
-  };
+  // A hosted video's state, poster and files: the saved gallery's, or the server's while it is not final.
+  const videoStatus = useGalleryVideos(endpoints.videoStatus, media, savedMedia);
+  // The full view walks the whole gallery in the order shown: photos, hosted videos and links.
+  const [viewing, setViewing] = useState<number | null>(null);
+  const view = (ref: string) => setViewing(Math.max(0, media.findIndex((item) => item.ref === ref)));
 
   const roleOf = (slot: string | null | undefined): ShotRole | null =>
     shotList.find((candidate) => candidate.key === slot)?.role ?? null;
@@ -475,23 +470,19 @@ export function ProductMediaManager({
     if (videos.length > 0) void uploadVideos(videos);
   };
 
-  const addVideo = () => {
-    if (atCapacity) {
-      setNotice(CAPACITY_NOTICE);
-      return;
-    }
-    const ref = parseYoutubeRef(linkDraft);
-    if (!ref) {
-      setNotice(MEDIA_MANAGER_NOTICE_COPY.notYouTube);
-      return;
-    }
-    if (media.some((item) => item.kind === "YOUTUBE" && item.ref === ref)) {
-      setNotice(MEDIA_MANAGER_NOTICE_COPY.duplicateVideo);
-      return;
-    }
-    setNotice(null);
-    setLinkDraft("");
+  const addVideo = (link: string) => {
+    const ref = parseYoutubeRef(link);
+    const refusal = atCapacity
+      ? CAPACITY_NOTICE
+      : !ref
+        ? MEDIA_MANAGER_NOTICE_COPY.notYouTube
+        : media.some((item) => item.kind === "YOUTUBE" && item.ref === ref)
+          ? MEDIA_MANAGER_NOTICE_COPY.duplicateVideo
+          : null;
+    setNotice(refusal);
+    if (refusal || !ref) return false;
     commitAdded([{ kind: "YOUTUBE", ref, isThumbnail: false, slot: null }]);
+    return true;
   };
 
   const openPicker = (slot: string | null) => {
@@ -627,7 +618,7 @@ export function ProductMediaManager({
     setIsAddOpen(false);
     if (source === "camera") cameraInputRef.current?.click();
     else if (source === "files") fileInputRef.current?.click();
-    else requestAnimationFrame(() => linkInputRef.current?.focus());
+    else youTube.openFromSheet();
   };
 
   return (
@@ -640,7 +631,7 @@ export function ProductMediaManager({
               key={slot.key}
               slot={slot}
               item={item}
-              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} /> : null}
+              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} onView={() => view(item.ref)} /> : null}
               warnings={item ? warningsFor(item) : []}
               uploading={isUploading && uploadingSlot === slot.key}
               busy={isUploading}
@@ -685,7 +676,14 @@ export function ProductMediaManager({
                 key={`${item.kind}-${item.ref}`}
                 item={item}
                 index={index}
-                thumb={<MediaThumb item={item} preview={localPreview(item.ref)} poster={videoStatus(item)?.poster ?? null} />}
+                thumb={
+                  <MediaThumb
+                    item={item}
+                    preview={localPreview(item.ref)}
+                    poster={videoStatus(item)?.poster ?? null}
+                    onView={() => view(item.ref)}
+                  />
+                }
                 status={videoStatus(item)?.state ?? null}
                 shotList={shotList}
                 warnings={warningsFor(item)}
@@ -725,6 +723,7 @@ export function ProductMediaManager({
             onOpenChange={openAdd}
             title={MEDIA_COPY.manager.add}
             className="w-64"
+            onCloseAutoFocus={youTube.onSheetCloseAutoFocus}
             trigger={
               <Button
                 type="button"
@@ -773,19 +772,7 @@ export function ProductMediaManager({
           )}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Input
-            ref={linkInputRef}
-            value={linkDraft}
-            onChange={(event) => setLinkDraft(event.target.value)}
-            placeholder={MEDIA_COPY.manager.youtubePlaceholder}
-            aria-label={MEDIA_COPY.manager.youtubeLabel}
-            className="h-10"
-          />
-          <Button type="button" variant="outline" size="lg" onClick={addVideo}>
-            <Icon name="youtube" /> {MEDIA_COPY.manager.addVideo}
-          </Button>
-        </div>
+        <YouTubeLinkField {...youTube.field} onAdd={addVideo} />
 
         <input
           ref={fileInputRef}
@@ -842,6 +829,16 @@ export function ProductMediaManager({
       )}
       <LockedSheet feature={FEATURE.IMAGE_ENHANCEMENT} shop={plan.shop} open={planSheet} onOpenChange={setPlanSheet} />
 
+      <LazyMediaViewer
+        items={media.map((item) => productViewerItem({ kind: item.kind, ref: item.ref, ...videoStatus(item) }))}
+        index={viewing}
+        onIndexChange={setViewing}
+        onClose={() => setViewing(null)}
+        itemLabel={(n, total) => PRODUCT_VIEWER_COPY.slide(identifier || MEDIA_COPY.manager.fullViewAlt, n, total)}
+        title={identifier || MEDIA_COPY.manager.fullViewAlt}
+        videoCopy={{ processingTitle: MEDIA_COPY.rows.processing, processingHint: MEDIA_COPY.rows.processingHint, failed: MEDIA_COPY.rows.failedHint }}
+      />
+
       <CropDialog
         photo={current ? { id: current.id, src: current.previewUrl } : null}
         remaining={Math.max(0, queue.length - 1)}
@@ -863,49 +860,6 @@ export function ProductMediaManager({
           : MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT, filled.size, shotList.length)}{" "}
         {MEDIA_MANAGER_NOTICE_COPY.resizeNote}
       </p>
-    </div>
-  );
-}
-
-/**
- * The 64px thumbnail: a just-uploaded photo from the file still in the page, else the stored copy.
- * A hosted video shows its poster once the worker has made one, and a film mark until then.
- */
-function MediaThumb({ item, preview, poster = null }: { item: ProductMediaInput; preview: string | null; poster?: string | null }) {
-  if (item.kind === "VIDEO") {
-    return (
-      <div className="relative size-16 shrink-0 overflow-hidden rounded-field bg-muted">
-        {poster && <NextImage src={poster} alt="" fill sizes="64px" className="object-cover" />}
-        <span className="absolute inset-0 flex items-center justify-center bg-scrim/40 text-hero-foreground">
-          <Icon name="video" size="md" />
-        </span>
-      </div>
-    );
-  }
-  return (
-    <div className="relative size-16 shrink-0 overflow-hidden rounded-field bg-muted">
-      {/* Contained, not covered: this thumbnail is the org member's proof of what was stored, and a
-          square box that centre-crops a tall photo is how "use as is" came to look like a crop. */}
-      {item.kind === "IMAGE" && preview ? (
-        /* Just uploaded, so the file is still in the page — fetching the stored copy back
-           would be egress for nothing (ADR-0026). */
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt="" className="size-full object-contain" />
-      ) : (
-        <NextImage
-          src={item.kind === "YOUTUBE" ? youtubePosterUrl(item.ref) : item.ref}
-          alt=""
-          fill
-          sizes="64px"
-          unoptimized={item.kind === "YOUTUBE"}
-          className={item.kind === "YOUTUBE" ? "object-cover" : "object-contain"}
-        />
-      )}
-      {item.kind === "YOUTUBE" && (
-        <span className="absolute inset-0 flex items-center justify-center bg-scrim/40 text-hero-foreground">
-          <Icon name="youtube" size="md" />
-        </span>
-      )}
     </div>
   );
 }

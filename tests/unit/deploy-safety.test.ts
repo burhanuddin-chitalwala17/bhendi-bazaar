@@ -42,9 +42,38 @@ describe("workflows", () => {
     expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
   });
 
-  it("pins the Vercel CLI", () => {
-    expect(ci).toMatch(/npm install --global vercel@\d+\.\d+\.\d+\s*$/m);
-    expect(ci).not.toMatch(/vercel@(latest|\^|~)|npx vercel(?!@\d)/);
+  it("migrates before it restarts the website, and only main restarts it", () => {
+    const job = ci.slice(ci.indexOf("\n  deploy:"), ci.indexOf("\n  deploy-worker:"));
+    const migrate = job.indexOf("npx prisma migrate deploy");
+    const restart = job.indexOf("- name: Restart the website");
+    expect(migrate).toBeGreaterThan(-1);
+    expect(restart).toBeGreaterThan(migrate);
+    expect(job.slice(restart)).toMatch(/^\s+if: github\.ref_name == 'main'$/m);
+  });
+
+  describe("web-image", () => {
+    const job = ci.slice(ci.indexOf("\n  web-image:"), ci.indexOf("\n  e2e:"));
+    const step = (name: string) => {
+      const start = job.indexOf(`- name: ${name}`);
+      const next = job.indexOf("- name:", start + 1);
+      return job.slice(start, next === -1 ? undefined : next);
+    };
+    const builds = [
+      { step: step("Build and push the production image"), branch: "main", db: "WORKER_ENV_DATABASE_URL" },
+      { step: step("Build and push the staging image"), branch: "develop", db: "WORKER_STAGING_ENV_DATABASE_URL" },
+    ];
+
+    it.each(builds)("builds $branch's image with its own database URL as a secret, never a build argument", (b) => {
+      expect(b.step).toMatch(new RegExp(`^\\s+if: github\\.ref_name == '${b.branch}'$`, "m"));
+      expect(b.step).toMatch(new RegExp(`^\\s+database_url=\\$\\{\\{ secrets\\.${b.db} \\}\\}$`, "m"));
+      const args = b.step.slice(b.step.indexOf("build-args:"), b.step.indexOf("secrets:", b.step.indexOf("build-args:")));
+      expect(args).toContain("NEXT_PUBLIC_APP_URL=");
+      expect(args).not.toMatch(/DATABASE_URL/);
+    });
+
+    it("never lets search engines index the staging site", () => {
+      expect(builds[1].step).toMatch(/^\s+BLOCK_CRAWLERS=1$/m);
+    });
   });
 
   it("is read-only by default", () => {
@@ -95,10 +124,11 @@ describe("dependencies", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
 
-  // GHSA-2464-fhr4-w9xw (unauthenticated RCE via Image Optimization) and its siblings are fixed in 16.4.1.
+  // GHSA-2464-fhr4-w9xw (RCE via Image Optimization) is fixed in 16.4.1; GHSA-pc58-hwjq-p385
+  // (cross-client response injection when self-hosted) in 16.4.5.
   it("locks next past the critical advisories, pinned exactly, with its lint config alongside", () => {
     const locked = lock.packages["node_modules/next"].version;
-    expect(atLeast(locked, [16, 4, 1])).toBe(true);
+    expect(atLeast(locked, [16, 4, 5])).toBe(true);
     expect(pkg.dependencies.next).toBe(locked);
     expect(pkg.devDependencies["eslint-config-next"]).toBe(locked);
   });
@@ -181,6 +211,50 @@ describe("database backup", () => {
     expect(script).toMatch(/: "\$\{BACKUP_DATABASE_URL:\?/);
     expect(script).toMatch(/refusing to call that a backup/);
     expect(script).toMatch(/pg_dump [^|]*\|\s*age --encrypt/);
+  });
+});
+
+describe("infra/web/deploy.sh", () => {
+  const script = code(readFileSync(join(ROOT, "infra/web/deploy.sh"), "utf8")).join("\n");
+  const at = (needle: string) => {
+    const i = script.indexOf(needle);
+    expect(i, needle).toBeGreaterThan(-1);
+    return i;
+  };
+
+  it("is what the deploy job runs", () => {
+    expect(ci).toMatch(/bash \/opt\/web\/deploy\.sh '\$\{IMAGE\}:\$\{\{ github\.sha \}\}'/);
+  });
+
+  it("moves traffic only once the new slot is healthy, and stops the old one only after", () => {
+    const start = at('slot "$next" up -d');
+    const health = at('if ! healthy "$WEB_PORT"');
+    const assets = at("docker cp");
+    const switched = at('route "$WEB_PORT"');
+    const stop = at('slot "$live" down');
+    expect([start, health, assets, switched, stop]).toEqual([start, health, assets, switched, stop].sort((a, b) => a - b));
+  });
+
+  it("removes a release that never became healthy without touching the live slot", () => {
+    const failed = script.slice(at('if ! healthy "$WEB_PORT"'), at("docker cp"));
+    expect(failed).toContain('slot "$next" down');
+    expect(failed).toContain("exit 1");
+    expect(failed).not.toContain("$live\" down");
+  });
+});
+
+describe("staging-worker.yml", () => {
+  it("starts and stops the staging site with its worker", () => {
+    expect(staging).toMatch(/docker compose -p web-staging up -d/);
+    // The down branch, and the timer that stops both.
+    expect(staging.match(/docker compose -p web-staging down/g)?.length).toBe(2);
+  });
+
+  it("refuses to start the staging site on production's database", () => {
+    const body = code(staging).join("\n");
+    const check = body.indexOf('[ "$(db /opt/web-staging/.env)" != "$(db /opt/web/.env');
+    expect(check).toBeGreaterThan(-1);
+    expect(body.indexOf("docker compose -p web-staging up")).toBeGreaterThan(check);
   });
 });
 

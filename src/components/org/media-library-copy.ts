@@ -1,4 +1,5 @@
 import type { MediaAssetDto, MediaTag } from "@server/catalog/media-library.types";
+import { MEDIA_VIEWER_SHARED_COPY } from "@/components/shared/shared-copy";
 
 /** The media library's words: the grid and its sheet, the filters, the upload button, the takedown (ADR-0067). */
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -119,29 +120,20 @@ export const MEDIA_TAKEDOWN_COPY = {
 
 /** The viewer and the sheet's Download (viewer ux.md copy deck). */
 export const MEDIA_VIEWER_COPY = {
+  // The viewer's own words are the shared viewer's; these are what only the Library adds.
+  ...MEDIA_VIEWER_SHARED_COPY,
   download: "Download",
   downloadFailed: "Couldn't download",
   downloadFailedHint: "Check your connection and try again.",
-  tryAgain: "Try again",
   fileGone: "This file was deleted thirty days after it was retired.",
   notInLibrary: "This picture isn't in your library.",
   youtubeNoFile: "This video lives on YouTube, so there's no file to download.",
   openOnYouTube: "Open on YouTube",
   fullScreen: "View full screen",
   viewFullImage: "View full image",
-  counter: (n: number, total: number) => `${n} of ${total}`,
   slideAlt: (n: number, total: number) => `Library item ${n} of ${total}`,
-  thumbnail: (n: number) => `View item ${n}`,
-  close: "Close",
   details: "Details",
-  previous: "Previous",
-  next: "Next",
-  hint: "← → to move, Esc to close",
   lastOne: "That's the last one.",
-  imageFailed: "Couldn't load this picture.",
-  processingTitle: "Still processing",
-  processingHint: "This video will play here once it's ready. It usually takes a minute or two.",
-  failedVideo: (reason: string) => `This video couldn't be processed: ${reason}`,
 } as const;
 
 /** Selection mode and its bar (bulk-actions ux.md copy deck, Q16). */

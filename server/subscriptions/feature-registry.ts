@@ -167,6 +167,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/media/retire": { core: FREE },
   "POST /api/org/[orgId]/media/tags": { core: FREE },
   "POST /api/org/[orgId]/media/download-links": { core: FREE },
+  "POST /api/org/[orgId]/media/video-status": { core: FREE },
   "PATCH /api/org/[orgId]/products/[id]/archive": { core: FREE },
   "GET /api/org/[orgId]/products/[id]/listings/[channel]/pages": CH,
   "PUT /api/org/[orgId]/products/[id]/listings/[channel]": {
@@ -245,7 +246,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "channels.check-listing-problems": { ...CH, how: PASS },
   "channels.maintain": { ...CH, how: "Renews and re-seals every shop's tokens (Q11); health-checks only holders (D5)." },
   "channels.drain-events": {
-    core: "Hands on what Meta already sent for a connection that exists; the Social selling lock (Q36) is asserted where a shop connects and acts.",
+    core: "Hands on what Meta already sent for a connection that exists; the Social selling lock (Q38) is asserted where a shop connects and acts.",
   },
   "channels.ig-reconcile": {
     feature: FEATURE.SOCIAL_SELLING,

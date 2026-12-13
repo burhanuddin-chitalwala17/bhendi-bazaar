@@ -3,6 +3,7 @@
 - **Reviewed:** 2026-10-31 (baseline audit 2026-10-29)
 - **Scope:** the whole codebase (`src/`, `server/`, `worker/`, CI, infra) and the live site
 - **Status:** a record of a moment, not a living doc. Re-measure against section 9 instead of editing the findings
+- **Since then (2026-12-08):** the site left Vercel for a container in Mumbai behind Cloudflare Tunnel ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). That supersedes B2 and B4, the Vercel Pro and Vercel Firewall rows in section 4, and section 9's `x-vercel-id` check. The database is in Singapore, not Mumbai as written below: Prisma has no Mumbai region
 - **Not legal advice.** Items marked *(verify)* need a lawyer or CA to check against the official text
 
 ## How to use this document (for a new session)

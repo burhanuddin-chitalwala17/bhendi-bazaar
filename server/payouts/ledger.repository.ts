@@ -7,12 +7,13 @@
 
 import { prisma } from "@server/shared/prisma";
 import type { Prisma } from "@prisma/client";
-import type {
-  ComputedLedgerLine,
-  LedgerEntryComputation,
-  LedgerHeader,
-  ParcelReversal,
-  ReversibleLine,
+import {
+  DEFAULT_COMMISSION_BPS,
+  type ComputedLedgerLine,
+  type LedgerEntryComputation,
+  type LedgerHeader,
+  type ParcelReversal,
+  type ReversibleLine,
 } from "@server/payouts/commission";
 
 export type PayoutDb = Pick<
@@ -84,7 +85,7 @@ export class LedgerRepository {
       }),
     ]);
     return {
-      defaultBps: org?.commissionBps ?? 1500,
+      defaultBps: org?.commissionBps ?? DEFAULT_COMMISSION_BPS,
       rules: new Map(rules.map((rule) => [rule.categoryId, rule.rateBps])),
     };
   }

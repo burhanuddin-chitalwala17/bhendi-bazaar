@@ -186,32 +186,33 @@ describe.skipIf(!isDisposableDb)("offers: a platform offer's loss confirmation a
     });
   });
 
-  const tenPercent = (productIds: string[], extra: Record<string, unknown> = {}) =>
-    thirtyPercent(productIds, { percent: 10, ...extra });
+  // Under the 2% commission, so the loss rule does not flag it.
+  const onePercent = (productIds: string[], extra: Record<string, unknown> = {}) =>
+    thirtyPercent(productIds, { percent: 1, ...extra });
   const admin = { scope: "PLATFORM" as const, get userId() { return fixtures.userId; } };
 
   describe("what an order charged is what its expiry gives back (offers-hardening D5)", () => {
     it("a budget added while an unpaid order is in flight: its expiry releases nothing", async () => {
       const product = await aProduct(100_000);
-      const offer = await adminPromotionService.create(tenPercent([product.id]), admin);
-      const inFlight = await checkout(product, 1, 1000);
-      await adminPromotionService.update(offer.id, tenPercent([product.id], { label: offer.label, budget: 1000 }), admin);
-      await checkout(product, 1, 1000);
-      expect(await spent(offer.id)).toBe(10_000);
+      const offer = await adminPromotionService.create(onePercent([product.id]), admin);
+      const inFlight = await checkout(product, 1, 100);
+      await adminPromotionService.update(offer.id, onePercent([product.id], { label: offer.label, budget: 1000 }), admin);
+      await checkout(product, 1, 100);
+      expect(await spent(offer.id)).toBe(1_000);
       await orderRepository.expireAndRestock(inFlight.id);
-      expect(await spent(offer.id)).toBe(10_000);
+      expect(await spent(offer.id)).toBe(1_000);
     });
 
     it("a budget cleared then set again: each order gives back only its own charge", async () => {
       const product = await aProduct(100_000);
-      const offer = await adminPromotionService.create(tenPercent([product.id], { budget: 1000 }), admin);
-      const charged = await checkout(product, 1, 1000);
-      await adminPromotionService.update(offer.id, tenPercent([product.id], { label: offer.label }), admin);
-      const free = await checkout(product, 1, 1000);
-      await adminPromotionService.update(offer.id, tenPercent([product.id], { label: offer.label, budget: 1000 }), admin);
-      expect(await spent(offer.id)).toBe(10_000);
+      const offer = await adminPromotionService.create(onePercent([product.id], { budget: 1000 }), admin);
+      const charged = await checkout(product, 1, 100);
+      await adminPromotionService.update(offer.id, onePercent([product.id], { label: offer.label }), admin);
+      const free = await checkout(product, 1, 100);
+      await adminPromotionService.update(offer.id, onePercent([product.id], { label: offer.label, budget: 1000 }), admin);
+      expect(await spent(offer.id)).toBe(1_000);
       await orderRepository.expireAndRestock(free.id);
-      expect(await spent(offer.id)).toBe(10_000);
+      expect(await spent(offer.id)).toBe(1_000);
       await orderRepository.expireAndRestock(charged.id);
       expect(await spent(offer.id)).toBe(0);
     });
@@ -223,7 +224,7 @@ describe.skipIf(!isDisposableDb)("offers: a platform offer's loss confirmation a
       const offer = await aBudgetedOffer([product.id], 1000);
       const audits = () => prisma.adminLog.count({ where: { resourceId: offer.id, action: "PROMOTION_LOSS_CONFIRMED" } });
       expect(await audits()).toBe(1);
-      await adminPromotionService.update(offer.id, tenPercent([product.id], { label: offer.label, budget: 1000 }), admin);
+      await adminPromotionService.update(offer.id, onePercent([product.id], { label: offer.label, budget: 1000 }), admin);
       const kept = await prisma.promotion.findUniqueOrThrow({ where: { id: offer.id } });
       expect(kept.lossConfirmedByUserId).toBe(fixtures.userId);
       expect(kept.lossConfirmedAt).toEqual(offer.lossConfirmedAt);

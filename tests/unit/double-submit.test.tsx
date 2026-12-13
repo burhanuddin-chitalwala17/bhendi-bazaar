@@ -9,13 +9,25 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { useMutation } from "@/hooks/core/useMutation";
 import { useServerForm } from "@/hooks/core/useServerForm";
-import { apiRequest, OFFLINE_MESSAGE, TIMEOUT_MESSAGE, TIMEOUT_UNSURE_MESSAGE } from "@/lib/api-client";
+import {
+  apiDownload,
+  apiRequest,
+  FILE_NOT_SENT_MESSAGE,
+  FILE_NOT_SENT_UNSURE_MESSAGE,
+  OFFLINE_MESSAGE,
+  OFFLINE_UNSURE_MESSAGE,
+  TIMEOUT_MESSAGE,
+  TIMEOUT_UNSURE_MESSAGE,
+  UNREACHABLE_MESSAGE,
+  UNREACHABLE_UNSURE_MESSAGE,
+} from "@/lib/api-client";
 import { ApiError } from "@/lib/api-error";
 import { Button } from "@/components/ui/button";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -131,11 +143,104 @@ describe("apiRequest", () => {
     expect(error.message).toBe(TIMEOUT_MESSAGE);
   });
 
-  it("says so when the network, not the server, failed", async () => {
+  it("says offline only when the browser knows it is offline", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const error = await apiRequest("/api/x").catch((e) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error.message).toBe(OFFLINE_MESSAGE);
+  });
+
+  it("does not blame the connection when online and nothing came back", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const error = await apiRequest("/api/x").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(UNREACHABLE_MESSAGE);
+  });
+
+  it("points at the file when a file upload could not be sent", async () => {
+    // Chrome rejects a picked file edited on disk afterwards with a bare TypeError.
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const form = new FormData();
+    form.append("sheet", new Blob(["x"]), "sheet.xlsx");
+    const error = await apiRequest("/api/x", { method: "POST", body: form, retrySafe: true }).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(FILE_NOT_SENT_MESSAGE);
+  });
+
+  it("does not invite a blind retry of a file upload whose reply was lost", async () => {
+    // The connection can drop after the server saved the upload: retrying would save it twice.
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const form = new FormData();
+    form.append("photo", new Blob(["x"]), "photo.jpg");
+    const error = await apiRequest("/api/x", { method: "POST", body: form }).catch((e) => e);
+    expect(error.message).toBe(FILE_NOT_SENT_UNSURE_MESSAGE);
+  });
+
+  it("does not invite a blind retry of a write whose reply was lost", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const error = await apiRequest("/api/x", { method: "POST", body: {} }).catch((e) => e);
+    expect(error.message).toBe(UNREACHABLE_UNSURE_MESSAGE);
+  });
+
+  it("does not invite a blind retry of a write cut off by going offline", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const error = await apiRequest("/api/x", { method: "POST", body: {} }).catch((e) => e);
+    expect(error.message).toBe(OFFLINE_UNSURE_MESSAGE);
+  });
+
+  it("lets a dry run that changes nothing time out with a plain retry", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) =>
+        new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason))),
+      ),
+    );
+    const error = await apiRequest("/api/x", { method: "POST", body: {}, timeoutMs: 10, retrySafe: true }).catch((e) => e);
+    expect(error.message).toBe(TIMEOUT_MESSAGE);
+  });
+
+  it("says offline on a download only when the browser knows it is offline", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const error = await apiDownload("/api/x").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(OFFLINE_MESSAGE);
+  });
+
+  it("points at the file when a download that sends one could not be sent", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const form = new FormData();
+    form.append("sheet", new Blob(["x"]), "sheet.xlsx");
+    const error = await apiDownload("/api/x", { method: "POST", body: form, retrySafe: true }).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(FILE_NOT_SENT_MESSAGE);
+  });
+
+  it("does not invite a blind retry of a download that may have changed something", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const form = new FormData();
+    form.append("sheet", new Blob(["x"]), "sheet.xlsx");
+    const error = await apiDownload("/api/x", { method: "POST", body: form }).catch((e) => e);
+    expect(error.message).toBe(FILE_NOT_SENT_UNSURE_MESSAGE);
+  });
+
+  it("does not blame the connection on a plain download that got no answer", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const error = await apiDownload("/api/x").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.message).toBe(UNREACHABLE_MESSAGE);
+  });
+
+  it("marks a lost-reply write as one that may have landed, and a dry run as one that did not", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const write = await apiRequest("/api/x", { method: "POST", body: {} }).catch((e) => e);
+    const dryRun = await apiRequest("/api/x", { method: "POST", body: {}, retrySafe: true }).catch((e) => e);
+    const read = await apiRequest("/api/x").catch((e) => e);
+    expect(write.mayHaveLanded).toBe(true);
+    expect(dryRun.mayHaveLanded).toBe(false);
+    expect(read.mayHaveLanded).toBe(false);
   });
 
   it("leaves a caller's own cancellation alone", async () => {

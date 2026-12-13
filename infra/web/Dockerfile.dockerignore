@@ -1,0 +1,15 @@
+# The web image needs src/ and public/, which the root .dockerignore (the worker's) leaves out.
+node_modules
+.next
+.git
+.env*
+!.env.example
+coverage
+tests
+e2e
+docs
+.claude
+.github
+.vercel
+playwright-report
+test-results

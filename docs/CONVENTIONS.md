@@ -1,6 +1,6 @@
 # Conventions index
 
-- **Verified:** 2026-11-30
+- **Verified:** 2026-12-08
 - **Covers:** `docs/adr/*.md`, `docs/specs/*/`
 
 The canonical index of *how we work*, moved out of the root `CLAUDE.md` on 2026-11-01 so it is read when
@@ -62,6 +62,7 @@ nothing more; detail lives in the ADR so it has one wording ([ADR-0009](adr/0009
 - **Video is stored in our own object store and transcoded by the worker; a YouTube link stays an embed.** [ADR-0039](adr/0039-video-is-stored-in-our-object-store-and-transcoded-by-the-worker.md)
 - **Every response carries a nonce-based CSP** — `script-src` never gains `'unsafe-inline'`. [ADR-0035](adr/0035-every-response-carries-a-nonce-based-csp.md)
 - **The host is a deployment fact, not an architectural input** — seams, app-named environment, no vendor names in config; a free tier is used, never depended on. [ADR-0037](adr/0037-the-host-is-a-deployment-fact-not-an-architectural-input.md)
+- **A release is blue-green, so a migration suits both the old and the new build** — add first, remove in a later release; one serving instance per environment. [ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)
 - **A channel is classed by where the sale completes** — storefront, shopfront, marketplace; the kind decides the machinery. [ADR-0041](adr/0041-a-channel-is-classed-by-where-the-sale-completes.md)
 - **A shop's social account is a connected channel of its own kind** — `social`: the shop's grant and token, kept in `channels`, tools reaching it through ports; never where a product is listed. [ADR-0068](adr/0068-meta-is-a-connected-shopfront.md)
 - **Notifications are one hub every module plugs into** *(Proposed)* — a module emits an event, the hub picks the channel; every delivery is a row first; policy in the hub, facts (consent, cost, own cap) with the channel. [ADR-0069](adr/0069-notifications-are-one-hub-every-module-plugs-into.md)
