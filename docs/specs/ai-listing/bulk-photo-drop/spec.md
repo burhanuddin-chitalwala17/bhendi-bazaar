@@ -90,4 +90,4 @@ Judged on a phone (~360px) first.
   spreadsheet rows short of the minimum as drafts (listing-drafts Q7).
 
 ## Open questions
-Q4 (owner); Q5 (TRD).
+Q5 (TRD).

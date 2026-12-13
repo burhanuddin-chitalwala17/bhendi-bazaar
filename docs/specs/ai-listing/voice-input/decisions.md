@@ -9,8 +9,8 @@
 
 | Q | Question | Answer | Decided by | Date | Why | State |
 |---|---|---|---|---|---|---|
-| Q1 | How long may a note be? | Two minutes | Owner | 2026-12-13 | **Recommended.** Enough to describe a product; bounds cost and upload size on a phone | open |
-| Q2 | How long is a recording kept? | Deleted as soon as it is written out | Owner | 2026-12-13 | **Recommended.** A seller's voice is personal data; nothing needs it after the text exists (hld.md D12) | open |
+| Q1 | How long may a note be? | Two minutes | Owner | 2026-12-13 | Enough to describe a product; bounds cost and upload size on a phone. Was: open, recommended | decided |
+| Q2 | How long is a recording kept? | Deleted as soon as it is written out | Owner | 2026-12-13 | A seller's voice is personal data; nothing needs it after the text exists (hld.md D12). Was: open, recommended | decided |
 | Q3 | Can the seller correct what was written out? | Yes, before it is used | Claude · reversible | 2026-12-13 | Mishearings are common in mixed languages; the seller is the only one who knows what they said | decided |
 | Q4 | A voice note per product in the bulk queue? | Not in this feature | Claude · reversible | 2026-12-13 | Adds a recording to every group; the chat and notes box come first | parked |
 | Q5 | What does writing out a note cost, and on which tier? | For the TRD: Google's audio price for the chosen Flash model, unverified so far; on the half-price tier the owner chooses for background work (bulk-photo-drop Q4) | Claude · reversible | 2026-12-13 | Audio is priced apart from text and images; the second review couldn't confirm it | open |
