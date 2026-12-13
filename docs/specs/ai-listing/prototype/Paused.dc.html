@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Limit reached, suggestions paused</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F1; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column">
+  <header style="padding: 16px 20px 12px; border-bottom: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 10px">
+    <h1 style="margin: 0; font-family: 'Playfair Display', serif; font-size: 22px">When suggestions run out</h1>
+    <div role="group" aria-label="Which case" style="display: flex; flex-wrap: wrap; gap: 6px">
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+        <sc-if value="{{ t.on }}" hint-placeholder-val="{{ false }}"><button onClick="{{ t.pick }}" aria-pressed="true" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #2A1F1A; background: #2A1F1A; color: #FAF8F1; font: 700 13px 'DM Sans', sans-serif">{{ t.label }}</button></sc-if>
+        <sc-if value="{{ t.off }}" hint-placeholder-val="{{ true }}"><button onClick="{{ t.pick }}" aria-pressed="false" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #D5D0C4; background: #FAF8F1; color: #2A1F1A; font: 500 13px 'DM Sans', sans-serif">{{ t.label }}</button></sc-if>
+      </sc-for>
+    </div>
+  </header>
+  <main style="flex-grow: 1; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+    <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #4A3D35">This is the "Write it for me" button, as it appears in the form (step 2, "What it is") and on the photo sheet. Tap a case above to see what the seller is told when they tap it.</p>
+    <div style="padding: 16px; border-radius: 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 12px">
+      <button style="min-height: 52px; border-radius: 12px; border: 0; background: {{ btnBg }}; color: {{ btnFg }}; display: flex; align-items: center; justify-content: center; gap: 8px; font: 700 16px 'DM Sans', sans-serif">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/></svg>Write it for me</button>
+      <p role="status" style="margin: 0; font-size: 15px; line-height: 1.5; font-weight: 700">{{ message }}</p>
+      <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #6E5F55">{{ detail }}</p>
+    </div>
+    <div style="padding: 14px 16px; border-radius: 12px; background: #DCEBDF; font-size: 14px; line-height: 1.5">
+      In every case the form and the question cards keep working: they cost nothing. The button is never greyed out; tapping it explains.
+    </div>
+    <a href="Main.dc.html" style="align-self: flex-start; font-weight: 700; font-size: 15px; padding: 8px 0">Back to products</a>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cases = [
+      { label: 'Few left', msg: '3 of today’s 50 left.', detail: 'Shown once five or fewer are left, counting whichever limit is closer: today’s 50 or this month’s 150.', live: true },
+      { label: 'Today’s 50 used', msg: 'You’ve used today’s 50. More from midnight.', detail: 'Three tries on one product count as one.', live: false },
+      { label: 'Month used', msg: 'You’ve used this month’s suggestions. More from 1 January.', detail: 'A shop has 150 products a month, within ₹750.', live: false },
+      { label: 'Paused for all', msg: 'Write it for me is paused until 1 January.', detail: 'The platform’s monthly AI limit has been reached.', live: false },
+      { label: 'Feature off', msg: 'Write it for me isn’t available right now.', detail: 'The AI listing feature is off for this shop or for everyone.', live: false }
+    ];
+    const i = (this.state && this.state.i) || 0;
+    const c = cases[i];
+    return {
+      tabs: cases.map((x, k) => ({ label: x.label, on: k === i, off: k !== i, pick: () => this.setState({ i: k }) })),
+      message: c.msg, detail: c.detail,
+      btnBg: c.live ? '#1F7A45' : '#E8E3D6', btnFg: c.live ? '#FFFFFF' : '#2A1F1A'
+    };
+  }
+}
+</script>
+</body>
+</html>

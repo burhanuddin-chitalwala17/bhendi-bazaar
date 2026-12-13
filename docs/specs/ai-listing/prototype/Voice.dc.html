@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recording a voice note</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #8C847A; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column; justify-content: flex-end">
+  <section aria-labelledby="sheet-title" style="background: #FAF8F1; border-radius: 20px 20px 0 0; padding: 12px 20px 24px; display: flex; flex-direction: column; gap: 16px">
+    <div aria-hidden="true" style="align-self: center; width: 40px; height: 4px; border-radius: 2px; background: #E3E0D6"></div>
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <h1 id="sheet-title" style="margin: 0; font-family: 'Playfair Display', serif; font-size: 22px">Photos and a few words</h1>
+      <a href="ChatStart.dc.html" aria-label="Close" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F1A">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+      <div style="display: flex; flex-direction: column; gap: 4px; align-items: center">
+        <div style="width: 100%; aspect-ratio: 1; border-radius: 10px; background: #C9DCCD"></div><span style="font-size: 12px">Front</span></div>
+      <div style="display: flex; flex-direction: column; gap: 4px; align-items: center">
+        <div style="width: 100%; aspect-ratio: 1; border-radius: 10px; background: #B9D0BE"></div><span style="font-size: 12px">Back</span></div>
+      <div style="display: flex; flex-direction: column; gap: 4px; align-items: center">
+        <button aria-label="Add a close-up" style="width: 100%; aspect-ratio: 1; border-radius: 10px; border: 1.5px dashed #B5AE9F; background: #FDFBF3; color: #6E5F55; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span style="font-size: 12px">Close-up</span></div>
+      <div style="display: flex; flex-direction: column; gap: 4px; align-items: center">
+        <button aria-label="Add the label" style="width: 100%; aspect-ratio: 1; border-radius: 10px; border: 1.5px dashed #B5AE9F; background: #FDFBF3; color: #6E5F55; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span style="font-size: 12px">Label</span></div>
+    </div>
+    <a href="Video.dc.html" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px dashed #1F7A45; background: #FDFBF3; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>Add a video instead <span style="font-weight: 400; color: #6E5F55; font-size: 13px">· turn it round and talk</span></a>
+    <p style="margin: 0; font-size: 13px; color: #6E5F55">2 photos · both look clear and bright. A close-up of the print helps buyers most.</p>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <label for="notes" style="font-weight: 700; font-size: 15px">Tell us about it</label>
+      <div style="display: flex; gap: 8px; align-items: flex-start">
+        <div role="group" aria-label="Recording your note" style="flex-grow: 1; min-height: 76px; padding: 10px 12px; border-radius: 12px; border: 2px solid #1F7A45; background: #FDFBF3; display: flex; align-items: center; gap: 10px">
+          <a href="Photos.dc.html" aria-label="Delete the recording" style="width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: #A8231C; flex-shrink: 0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></a>
+          <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0">
+            <div aria-hidden="true" style="display: flex; gap: 3px; align-items: center; height: 26px; overflow: hidden">
+              <sc-for list="{{ bars }}" as="b" hint-placeholder-count="18"><span style="width: 4px; height: {{ b.h }}px; border-radius: 2px; background: #1F7A45; flex-shrink: 0"></span></sc-for>
+            </div>
+            <span role="timer" style="font-size: 13px; color: #4A3D35"><b>0:38</b> of 2:00 · listening</span>
+          </div>
+          <a href="VoiceText.dc.html" aria-label="Stop and send" style="width: 48px; height: 48px; border-radius: 24px; background: #1F7A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a>
+        </div>
+      </div>
+      <p style="margin: 0; font-size: 12px; color: #6E5F55">Speak in English, Hindi, Gujarati, Urdu or Hinglish. Tap the arrow when you're done, or the bin to start over.</p>
+    </div>
+    <a href="Writing.dc.html" style="min-height: 52px; border-radius: 12px; background: #1F7A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; font-size: 16px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/></svg>Write it for me</a>
+    <a href="Form.dc.html" style="align-self: center; font-size: 15px; font-weight: 700; padding: 8px">I'll write it myself</a>
+    <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6E5F55; text-align: center">Your photos and words are sent to our AI provider to write a suggestion. 46 of today's 50 left.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const hs = [8, 14, 22, 26, 18, 24, 12, 20, 26, 16, 10, 22, 26, 18, 12, 20, 14, 8];
+    return { bars: hs.map((h) => ({ h })) };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add many products</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F1; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column">
+  <header style="padding: 12px 16px 12px 4px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid #E3E0D6">
+    <a href="Main.dc.html" aria-label="Back to products" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F1A">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1 style="margin: 0; flex-grow: 1; font-family: 'Playfair Display', serif; font-size: 20px">Add many products</h1>
+  </header>
+  <main style="flex-grow: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+    <p style="margin: 0; font-size: 15px; line-height: 1.5">Pick up to 50 photos. We'll sort them into products — up to 20 — and write each one for you to check.</p>
+    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px">
+      <sc-for list="{{ tiles }}" as="t" hint-placeholder-count="15">
+        <div style="aspect-ratio: 1; border-radius: 8px; background: {{ t.bg }}; position: relative">
+          <span aria-hidden="true" style="position: absolute; right: 4px; top: 4px; width: 18px; height: 18px; border-radius: 9px; background: #1F7A45; display: flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.5"><path d="M5 12l5 5 9-10"/></svg></span>
+        </div>
+      </sc-for>
+    </div>
+    <p style="margin: 0; font-size: 14px; color: #6E5F55">+15 more · 30 photos chosen</p>
+    <div style="padding: 14px; border-radius: 12px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 8px">
+      <p style="margin: 0; font-weight: 700; font-size: 15px">About 15 MB of data</p>
+      <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #4A3D35">Photos are made smaller on your phone first. They upload one by one, and carry on if you leave this screen or close the app.</p>
+      <div aria-hidden="true" style="height: 8px; border-radius: 4px; background: #E3E0D6; overflow: hidden"><div style="width: 40%; height: 100%; background: #1F7A45"></div></div>
+      <p style="margin: 0; font-size: 13px">Uploading 12 of 30</p>
+    </div>
+    <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6E5F55">Picked 60? We keep the first 50 and tell you. Sorting and writing count towards your 150 products a month.</p>
+  </main>
+  <footer style="padding: 12px 16px 20px; border-top: 1px solid #E3E0D6; background: #FDFBF3">
+    <a href="BulkGroups.dc.html" style="min-height: 52px; border-radius: 12px; background: #1F7A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px">Sort into products</a>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tones = ['#B9D0BE', '#A9C5AF', '#C9DCCD', '#EFE2C2', '#E6D3A8', '#D8C7E0', '#C8B6D3', '#F1D2CC', '#E8BDB4', '#CFE0EC', '#B8D0E2', '#B9D0BE', '#EFE2C2', '#D8C7E0', '#CFE0EC'];
+    return { tiles: tones.map((bg) => ({ bg })) };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Products and drafts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F1; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column">
+  <header style="padding: 20px 20px 12px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid #E3E0D6">
+    <p style="margin: 0; font-size: 13px; color: #6E5F55">Noor Collections</p>
+    <h1 style="margin: 0; font-family: 'Playfair Display', serif; font-size: 28px; line-height: 1.2">Products</h1>
+  </header>
+  <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px">
+    <a href="ChatStart.dc.html" style="min-height: 48px; border-radius: 12px; background: #1F7A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; font-size: 16px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add product</a>
+    <a href="BulkPick.dc.html" style="min-height: 48px; border-radius: 12px; border: 1px solid #1F7A45; color: #1F7A45; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; font-size: 16px; background: #FDFBF3">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Add many products</a>
+  </div>
+  <nav aria-label="Product lists" style="padding: 0 20px; display: flex; gap: 8px">
+    <span style="padding: 8px 14px; border-radius: 999px; background: #F0ECDD; font-size: 14px; color: #6E5F55">On sale · 24</span>
+    <span style="padding: 8px 14px; border-radius: 999px; background: #2A1F1A; color: #FAF8F1; font-size: 14px; font-weight: 700">Drafts · 3</span>
+    <span style="padding: 8px 14px; border-radius: 999px; background: #F0ECDD; font-size: 14px; color: #6E5F55">Archived</span>
+  </nav>
+  <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 10px">
+    <div style="padding: 12px; border-radius: 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; gap: 12px; align-items: center">
+      <div style="width: 56px; height: 56px; border-radius: 10px; background: #D8E6DA; flex-shrink: 0"></div>
+      <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px">
+        <p style="margin: 0; font-weight: 700; font-size: 15px">Blue Cotton Hand Block Print Kurta</p>
+        <p style="margin: 0; font-size: 13px; color: #8A5A0B">2 things left · Packed weight, Description</p>
+      </div>
+      <a href="Suggestion.dc.html" style="font-size: 14px; font-weight: 700; padding: 10px 8px">Continue</a>
+    </div>
+    <div style="padding: 12px; border-radius: 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; gap: 12px; align-items: center">
+      <div style="width: 56px; height: 56px; border-radius: 10px; background: #EFE2C2; flex-shrink: 0"></div>
+      <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px">
+        <p style="margin: 0; font-weight: 700; font-size: 15px">Rayon dupatta</p>
+        <p style="margin: 0; font-size: 13px; color: #1F7A45">Ready to put on sale</p>
+      </div>
+      <a href="Ready.dc.html" style="font-size: 14px; font-weight: 700; padding: 10px 8px">Continue</a>
+    </div>
+    <div style="padding: 12px; border-radius: 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; gap: 12px; align-items: center">
+      <div style="width: 56px; height: 56px; border-radius: 10px; background: #F0ECDD; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #6E5F55">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg></div>
+      <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px">
+        <p style="margin: 0; font-weight: 700; font-size: 15px">Untitled</p>
+        <p style="margin: 0; font-size: 13px; color: #8A5A0B">6 things left · from batch of 12 Dec</p>
+      </div>
+      <a href="BulkQueue.dc.html" style="font-size: 14px; font-weight: 700; padding: 10px 8px">Continue</a>
+    </div>
+  </div>
+  <div style="margin: auto 20px 24px; padding: 14px 16px; border-radius: 12px; background: #F0ECDD; font-size: 13px; line-height: 1.5; color: #4A3D35">
+    Drafts are saved as you go and open on any phone or computer you sign in on. Continue picks up where you left off, in the chat or the form. Buyers see nothing until you tap Put on sale.
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
