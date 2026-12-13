@@ -9,9 +9,9 @@
 
 | Q | Question | Answer | Decided by | Date | Why | State |
 |---|---|---|---|---|---|---|
-| Q1 | How many questions does one card ask? | Up to three, each answered by a tap | Claude · reversible | 2026-12-13 | Fewer turns, as the owner asked for a short process; three still fits a phone screen | decided |
+| Q1 | How are questions asked in the chat? | One at a time in a card with dots showing how many there are; picking an answer moves to the next; Back and Next (Skip when unanswered) move freely; after the last, a list of every answer with Change beside each, and Save answers applies them | Owner | 2026-12-13 | The owner's call from the prototype: one thing at a time is easiest on a phone, and the list lets the seller check before anything is saved. Was: up to three questions per card, each saved at once (Claude) | decided |
 | Q2 | In what order are questions asked? | Bhendi-Bazaar.Com's minimum, then the type's questions, then each connected marketplace's, each in readiness order | Claude · reversible | 2026-12-13 | What blocks the sale first; marketplaces are optional extras (programme Q10, hld.md D9) | decided |
-| Q3 | What can be undone? | The seller's last answer | Claude · reversible | 2026-12-13 | Covers the mis-tap; older answers are changed by answering again or in the form | decided |
+| Q3 | What can be undone? | Before saving, any answer, by Back or Change in the list; after saving, the last saved set of answers | Claude · reversible | 2026-12-13 | The review list now catches mis-taps before they are saved (Q1). Was: the seller's last answer | decided |
 | Q4 | Does the chat answer anything other than this product's listing? | No; it points to Help | Owner | 2026-12-13 | Keeps cost and risk bounded and the chat on its one job; a general assistant is a different product. Was: open, recommended | decided |
 | Q5 | What happens to a removed draft's chat? | It goes with the draft; its measures stay (hld.md D14) | Claude · reversible | 2026-12-13 | A chat about a product that no longer exists has no reader; the numbers are kept apart | decided |
 | Q6 | Chat about orders, shipping or payments? | Not in this feature | Claude · reversible | 2026-12-13 | A different outcome and audience | parked |

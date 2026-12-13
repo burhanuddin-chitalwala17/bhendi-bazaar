@@ -26,11 +26,12 @@ who would otherwise skip them, and teaches what a listing needs by asking for it
 - R2 — Once there is a photo, the chat offers a suggestion (ai-listing-assist) and shows what it
   filled as one card, each field marked, with "Change" beside each.
 - R3 — Then it asks question cards: Bhendi-Bazaar.Com's needs first (programme Q12), then the type's
-  questions, then each connected marketplace's, in readiness order (hld.md D9). A card asks up to
-  three questions, each with tappable answers, "Not sure" and "Other"; a question allowing several
-  answers lets several be tapped (Q1, Q2).
-- R4 — An answer is saved to the product at once, and the card says what it changed. The seller can
-  undo their last answer (Q3).
+  questions, then each connected marketplace's, in readiness order (hld.md D9). A card asks
+  questions one at a time, with dots for how many there are, each with tappable answers, "Not sure"
+  and "Other"; a question allowing several answers lets several be tapped. Picking an answer moves on;
+  Back and Next move freely (Q1, Q2).
+- R4 — After the last question the card lists every answer with Change beside each; Save answers
+  applies them to the product and the chat says what changed. Saved answers can be undone (Q3).
 - R5 — "Other", or any message the seller types or speaks, in English, Hindi, Gujarati, Urdu or
   Hinglish, is read into the question's answers and shown back to confirm; if it fits none, the card
   is asked again (programme Q3, Q17).
@@ -65,7 +66,9 @@ Judged on a phone (~360px) first.
   suggestion card with the fields it filled, each with "Change".
 - A2 — The first question card asks Bhendi-Bazaar.Com's missing needs; marketplace questions come
   only after them.
-- A3 — Tapping "Cotton" saves at once, the card says "Fabric: Cotton", and Undo puts it back.
+- A3 — With three questions, the dots show three; tapping "Three-quarter" moves to the next; Back
+  returns with it still chosen; after the last, the list shows all three, Change reopens one, and
+  Save answers applies them.
 - A4 — Typing "suti hai" for fabric is shown back as "Cotton?" to confirm.
 - A5 — Saying "dedh sau" for price shows "₹150?" to confirm; "₹500 for 3" shows the set and per-piece
   figures.
