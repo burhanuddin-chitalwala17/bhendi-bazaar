@@ -22,11 +22,12 @@ more to work with than a typed line, and asks nothing of a seller who finds typi
 ## Requirements
 - R1 — A microphone button sits in the "Write it for me" notes box, in the chat's message box, and
   beside any typed answer in a question card.
-- R2 — Tapping it records; the seller sees the time and that sound is being heard, and can stop,
-  play back or delete before sending. A note is at most two minutes; at the limit recording stops
-  and says so (Q1).
-- R3 — After sending, the seller sees "Listening to your note…", then what they said, written in the
-  language and script they spoke, which they can correct before it is used (Q3).
+- R2 — Tapping it turns the box itself into the recorder: the seller sees the time and that sound is
+  being heard, and has two buttons, delete to start over and send to finish. No new screen opens. A
+  note is at most two minutes; at the limit it sends itself and says so (Q1, Q6).
+- R3 — After sending, the box shows "Writing out your note…", then what they said lands in the same
+  box, written in the language and script they spoke and marked as written from their voice, for
+  them to correct there before it is used (Q3).
 - R4 — The written note is used exactly as typed words are: as the notes for a suggestion, or as a
   chat answer read into the question's answers and shown back to confirm (ai-listing-assist R1,
   listing-chat R5).
@@ -50,9 +51,10 @@ more to work with than a typed line, and asks nothing of a seller who finds typi
 ## Product acceptance
 Judged on a phone (~360px) first.
 - A1 — The microphone shows in the notes box, the chat and a question card's typed answer.
-- A2 — A 40-second note in Gujarati is shown written in Gujarati; correcting one word and sending
-  uses the corrected text.
-- A3 — At two minutes recording stops and says it has reached the limit; the note is kept.
+- A2 — Tapping the microphone turns the notes box into the recorder, with no new screen; a 40-second
+  note in Gujarati lands in the box written in Gujarati, and a word corrected there is what is used.
+- A3 — At two minutes the note sends itself and says it reached the limit; the bin discards a note
+  and returns the box as it was.
 - A4 — A spoken note leads to the same suggestion as the same words typed.
 - A5 — "Price dedh sau" in a note is shown back as "₹150?" to confirm.
 - A6 — After a note is written out, its recording can't be found anywhere, including the media
