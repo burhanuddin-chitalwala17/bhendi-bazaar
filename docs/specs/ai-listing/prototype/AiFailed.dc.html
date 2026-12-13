@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Suggestion couldn't be written</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F1; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column">
+  <header style="padding: 12px 12px 12px 4px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid #E3E0D6">
+    <a href="Main.dc.html" aria-label="Back to products" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F1A">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1 style="margin: 0; flex-grow: 1; font-family: 'Playfair Display', serif; font-size: 20px">New product</h1>
+    <a href="Form.dc.html" style="font-size: 14px; font-weight: 700; padding: 12px 8px">Switch to form</a>
+  </header>
+  <main style="flex-grow: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <section role="status" style="padding: 14px; border-radius: 4px 16px 16px 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 10px">
+      <p style="margin: 0; font-size: 15px; line-height: 1.5">We couldn't write this just now. Fill it in yourself, or try again in a moment. Nothing you typed has changed.</p>
+      <div style="display: flex; gap: 8px">
+        <a href="Writing.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: 12px; background: #1F7A45; color: #FFFFFF; display: flex; align-items: center; font-weight: 700; font-size: 15px">Try again</a>
+        <a href="Form.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #1F7A45; display: flex; align-items: center; font-weight: 700; font-size: 15px">Fill it in myself</a>
+      </div>
+    </section>
+    <section role="status" style="padding: 14px; border-radius: 4px 16px 16px 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; gap: 12px; align-items: center">
+      <div style="width: 56px; height: 56px; border-radius: 8px; background: #CFC7B8; flex-shrink: 0"></div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <p style="margin: 0; font-size: 14px; line-height: 1.4">We couldn't use this photo. Try another — the product on its own, in good light.</p>
+        <button style="align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #D5D0C4; background: #FAF8F1; color: #2A1F1A; font: 700 14px 'DM Sans', sans-serif">Replace photo</button>
+      </div>
+    </section>
+    <section aria-labelledby="still" style="padding: 14px; border-radius: 4px 16px 16px 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 10px">
+      <p id="still" style="margin: 0; font-weight: 700; font-size: 15px">Meanwhile — what is it?</p>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px">
+        <button style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #D5D0C4; background: #FAF8F1; font: 500 14px 'DM Sans', sans-serif; color: #2A1F1A">Kurta</button>
+        <button style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #D5D0C4; background: #FAF8F1; font: 500 14px 'DM Sans', sans-serif; color: #2A1F1A">Dupatta</button>
+        <button style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #D5D0C4; background: #FAF8F1; font: 500 14px 'DM Sans', sans-serif; color: #2A1F1A">Saree</button>
+        <button style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #D5D0C4; background: #FAF8F1; font: 500 14px 'DM Sans', sans-serif; color: #2A1F1A">Potli bag</button>
+        <button style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #D5D0C4; background: #FAF8F1; font: 500 14px 'DM Sans', sans-serif; color: #2A1F1A">Something else</button>
+      </div>
+      <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6E5F55">Without a suggestion we don't know the category yet, so we ask it first. Then come the questions for that kind of product — fabric, sleeves, care. Questions never need the AI, so they always work.</p>
+    </section>
+  </main>
+  <footer style="padding: 10px 12px 20px; border-top: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 6px; background: #FDFBF3">
+    <div style="display: flex; gap: 8px; align-items: center">
+      <label for="msg" style="position: absolute; left: -9999px">Message</label>
+      <input id="msg" placeholder="Type or speak…" aria-describedby="msg-hint" style="flex-grow: 1; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #E3E0D6; background: #FAF8F1; font-family: inherit; font-size: 15px">
+      <a href="Voice.dc.html" aria-label="Speak a note" style="width: 44px; height: 44px; border-radius: 22px; background: #F0ECDD; color: #2A1F1A; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></a>
+    </div>
+    <p id="msg-hint" style="margin: 0; font-size: 12px; color: #6E5F55; padding-left: 4px">While writing is down, tap an answer above — typed answers will be read once it's back.</p>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

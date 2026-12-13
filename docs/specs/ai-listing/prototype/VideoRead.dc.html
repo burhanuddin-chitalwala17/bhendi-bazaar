@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What we found in your video</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F1; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column">
+  <header style="padding: 12px 12px 12px 4px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid #E3E0D6">
+    <a href="Video.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F1A">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1 style="margin: 0; flex-grow: 1; font-family: 'Playfair Display', serif; font-size: 20px">New product</h1>
+    <a href="Form.dc.html" style="font-size: 14px; font-weight: 700; padding: 12px 8px">Switch to form</a>
+  </header>
+  <main style="flex-grow: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+    <div style="max-width: 320px; padding: 12px 14px; border-radius: 4px 16px 16px 16px; background: #FDFBF3; border: 1px solid #E3E0D6; font-size: 15px; line-height: 1.5">We watched your video. Here's what we found — check it before we write your listing.</div>
+    <section aria-labelledby="frames" style="padding: 14px; border-radius: 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 10px">
+      <p id="frames" style="margin: 0; font-weight: 700; font-size: 15px">Use these as photos? <span style="font-weight: 400; color: #6E5F55; font-size: 13px">{{ picked }} of 4 ticked</span></p>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+        <sc-for list="{{ frames }}" as="f" hint-placeholder-count="4">
+          <button onClick="{{ f.toggle }}" aria-pressed="{{ f.on }}" aria-label="{{ f.label }}" style="aspect-ratio: 3 / 4; border-radius: 8px; border: 0; padding: 0; background: {{ f.bg }}; position: relative; cursor: pointer">
+            <sc-if value="{{ f.on }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="position: absolute; right: 4px; top: 4px; width: 20px; height: 20px; border-radius: 10px; background: #1F7A45; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.5"><path d="M5 12l5 5 9-10"/></svg></span></sc-if>
+            <sc-if value="{{ f.off }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; right: 4px; top: 4px; width: 20px; height: 20px; border-radius: 10px; background: rgba(255,255,255,0.85); border: 1.5px solid #8C847A; box-sizing: border-box"></span></sc-if>
+          </button>
+        </sc-for>
+      </div>
+      <p style="margin: 0; font-size: 12px; color: #6E5F55">The clearest moments: front, back, a close-up of the print and the label.</p>
+    </section>
+    <section aria-labelledby="heard" style="padding: 14px; border-radius: 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 8px">
+      <label id="heard" for="said" style="font-weight: 700; font-size: 15px">What we heard <span style="font-weight: 400; color: #6E5F55; font-size: 13px">· correct any word</span></label>
+      <textarea id="said" rows="3" style="padding: 12px; border-radius: 10px; border: 1px solid #D5D0C4; background: #FAF8F1; font-family: inherit; font-size: 15px; line-height: 1.5; resize: none">Yeh pure cotton ki kurti hai, hand block print, M L XL mein hai. Daam dedh sau.</textarea>
+      <p role="status" style="margin: 0; font-size: 13px; color: #5C3D05; background: #FBF0D4; padding: 8px 10px; border-radius: 8px">We heard a price, ₹150 — we'll ask you to confirm it.</p>
+    </section>
+    <a href="Suggestion.dc.html" style="min-height: 52px; border-radius: 12px; background: #1F7A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px">Write it for me</a>
+    <p style="margin: 0; font-size: 12px; color: #6E5F55; text-align: center">The video stays private and is deleted now that we've read it.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const off = (this.state && this.state.off) || { 3: true };
+    const tones = ['#B9D0BE', '#A9C5AF', '#C9DCCD', '#D9D2C3'];
+    const names = ['Front', 'Back', 'Close-up of the print', 'Label'];
+    const frames = tones.map((bg, i) => ({
+      bg, label: names[i], on: !off[i], off: !!off[i],
+      toggle: () => this.setState({ off: { ...off, [i]: !off[i] } })
+    }));
+    return { frames, picked: frames.filter((f) => f.on).length };
+  }
+}
+</script>
+</body>
+</html>

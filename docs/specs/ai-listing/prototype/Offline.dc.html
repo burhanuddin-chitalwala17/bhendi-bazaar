@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Offline and refused saves</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F1; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column">
+  <header style="padding: 12px 16px 12px 4px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid #E3E0D6">
+    <a href="Main.dc.html" aria-label="Back to products" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F1A">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1 style="margin: 0; flex-grow: 1; font-family: 'Playfair Display', serif; font-size: 20px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Blue Cotton Hand Block Print Kurta</h1>
+  </header>
+  <div role="status" style="padding: 12px 16px; background: #FBF0D4; color: #5C3D05; display: flex; gap: 10px; align-items: center; font-size: 14px">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 8a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M3 3l18 18"/></svg>
+    <span><b>Not saved yet — we'll keep trying.</b> Your typing and 1 photo wait on this phone.</span>
+  </div>
+  <main style="flex-grow: 1; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+    <div role="status" style="padding: 12px 14px; border-radius: 12px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.5">
+      <b>Aamir changed this product 2 minutes ago.</b>
+      <span>You're seeing the newest copy, with your own changes put back and marked. Check them, then carry on.</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <label for="sku" style="font-weight: 700; font-size: 14px">SKU <span style="font-weight: 400; color: #6E5F55">(optional)</span></label>
+      <input id="sku" value="KUR-014" aria-describedby="sku-err" style="min-height: 48px; padding: 0 12px; border-radius: 10px; border: 2px solid #C62F27; background: #FDFBF3; font-family: inherit; font-size: 15px">
+      <p id="sku-err" style="margin: 0; font-size: 13px; color: #A8231C">KUR-014 is already used by "Rayon dupatta" in your shop. Pick another, or leave it empty.</p>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <label for="price" style="font-weight: 700; font-size: 14px; display: flex; gap: 8px; align-items: center">Price <span style="font-weight: 500; font-size: 12px; color: #A8231C">Not saved yet</span></label>
+      <input id="price" value="₹150" style="min-height: 48px; padding: 0 12px; border-radius: 10px; border: 1px solid #D5D0C4; background: #FDFBF3; font-family: inherit; font-size: 15px">
+    </div>
+    <div style="padding: 12px 14px; border-radius: 12px; background: #F0ECDD; font-size: 13px; line-height: 1.5; color: #4A3D35">
+      Three different cases on one screen for the prototype: no connection (top), another device or member changed the draft, and a save the shop's own rules refuse. In none of them is anything typed lost.
+    </div>
+  </main>
+  <footer style="padding: 12px 16px 20px; border-top: 1px solid #E3E0D6; background: #FDFBF3">
+    <button style="width: 100%; min-height: 52px; border-radius: 12px; border: 0; background: #1F7A45; color: #FFFFFF; font: 700 16px 'DM Sans', sans-serif">Put on sale</button>
+    <p style="margin: 8px 0 0; font-size: 12px; color: #6E5F55; text-align: center">Offline, Put on sale says so and waits for the connection.</p>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Marketplace details in the chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F1; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column">
+  <header style="padding: 12px 12px 12px 4px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid #E3E0D6">
+    <a href="AmazonRefused.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F1A">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1 style="margin: 0; flex-grow: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: 'Playfair Display', serif; font-size: 20px">Blue Cotton Hand Block Print Kurta</h1>
+    <a href="Form.dc.html" style="font-size: 14px; font-weight: 700; padding: 12px 8px; white-space: nowrap">Switch to form</a>
+  </header>
+  <main style="flex-grow: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+    <div style="max-width: 320px; padding: 12px 14px; border-radius: 4px 16px 16px 16px; background: #FDFBF3; border: 1px solid #E3E0D6; font-size: 15px; line-height: 1.5">It's on sale on Bhendi-Bazaar.Com. To sell it on <b>Amazon and Flipkart</b> too, they need 3 more answers. It stays on sale here whatever you choose.</div>
+    <section aria-labelledby="q-title" style="padding: 14px; border-radius: 4px 16px 16px 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <p id="q-title" style="margin: 0; flex-grow: 1; font-weight: 700; font-size: 15px">For the marketplaces</p>
+        <div aria-label="{{ progressLabel }}" style="display: flex; gap: 6px">
+          <sc-for list="{{ dots }}" as="d" hint-placeholder-count="3">
+            <sc-if value="{{ d.done }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 5px; background: #1F7A45"></span></sc-if>
+            <sc-if value="{{ d.current }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 22px; height: 10px; border-radius: 5px; background: #1F7A45"></span></sc-if>
+            <sc-if value="{{ d.todo }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 5px; background: #D5D0C4"></span></sc-if>
+          </sc-for>
+        </div>
+      </div>
+      <sc-if value="{{ asking }}" hint-placeholder-val="{{ true }}">
+        <p style="margin: 0; font-size: 13px; color: #6E5F55">Question {{ number }} of {{ total }} · asked by {{ who }}</p>
+        <p style="margin: 0; font-size: 17px; font-weight: 700">{{ question }}</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <sc-for list="{{ chips }}" as="c" hint-placeholder-count="3">
+            <sc-if value="{{ c.on }}" hint-placeholder-val="{{ false }}"><button onClick="{{ c.pick }}" aria-pressed="true" style="min-height: 44px; padding: 0 16px; border-radius: 999px; font: 500 15px 'DM Sans', sans-serif; background: #1F7A45; color: #FFFFFF; border: 1px solid #1F7A45">{{ c.label }}</button></sc-if>
+            <sc-if value="{{ c.off }}" hint-placeholder-val="{{ true }}"><button onClick="{{ c.pick }}" aria-pressed="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; font: 500 15px 'DM Sans', sans-serif; background: #FAF8F1; color: #2A1F1A; border: 1px solid #D5D0C4">{{ c.label }}</button></sc-if>
+          </sc-for>
+        </div>
+        <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6E5F55">{{ hint }}</p>
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <button onClick="{{ back }}" style="min-height: 44px; padding: 0 4px; border: 0; background: none; color: {{ backColor }}; font: 700 15px 'DM Sans', sans-serif">‹ Back</button>
+          <button onClick="{{ next }}" style="min-height: 44px; padding: 0 4px; border: 0; background: none; color: #1F7A45; font: 700 15px 'DM Sans', sans-serif">{{ nextLabel }} ›</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ reviewing }}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 0; font-size: 14px; color: #4A3D35">Check your answers before saving them.</p>
+        <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px">
+          <sc-for list="{{ summary }}" as="s" hint-placeholder-count="3">
+            <li style="min-height: 44px; padding: 0 12px; border-radius: 10px; background: #FAF8F1; border: 1px solid #E3E0D6; display: flex; align-items: center; gap: 8px; font-size: 14px">
+              <span style="flex-grow: 1"><b>{{ s.question }}</b> · {{ s.answer }}</span>
+              <button onClick="{{ s.edit }}" style="min-height: 40px; padding: 0 4px; border: 0; background: none; color: #1F7A45; font: 700 13px 'DM Sans', sans-serif">Change</button>
+            </li>
+          </sc-for>
+        </ul>
+        <p style="margin: 0; font-size: 13px; color: #1F7A45; font-weight: 700">Ready for Amazon and Flipkart once saved.</p>
+        <a href="OnSale.dc.html" style="align-self: stretch; min-height: 48px; border-radius: 12px; background: #1F7A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px">Save and send to Amazon &amp; Flipkart</a>
+      </sc-if>
+    </section>
+  </main>
+  <footer style="padding: 10px 12px 20px; border-top: 1px solid #E3E0D6; display: flex; gap: 8px; align-items: center; background: #FDFBF3">
+    <label for="msg" style="position: absolute; left: -9999px">Message</label>
+    <input id="msg" placeholder="Type or speak…" style="flex-grow: 1; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #E3E0D6; background: #FAF8F1; font-family: inherit; font-size: 15px">
+    <a href="Voice.dc.html" aria-label="Speak a note" style="width: 44px; height: 44px; border-radius: 22px; background: #F0ECDD; color: #2A1F1A; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></a>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const Q = [
+      { q: 'Does it have a barcode?', who: 'Amazon and Flipkart', options: ['Yes, type or scan it', 'No, it’s handmade'], hint: 'The number under the stripes on the tag or box. Handmade items without one can still be listed.' },
+      { q: 'Brand', who: 'Amazon', options: ['Noor Collections', 'No brand', 'Other'], hint: 'Never guessed for you: choose your shop’s name, or no brand.' },
+      { q: 'Fabric content', who: 'Flipkart', options: ['100% cotton', 'Cotton blend', 'Not sure'], hint: 'You told us it’s cotton; Flipkart asks how much.' }
+    ];
+    const st = this.state || {};
+    const step = st.step || 0;
+    const answers = st.answers || {};
+    const total = Q.length;
+    const reviewing = step >= total;
+    const go = (n) => this.setState({ step: Math.max(0, Math.min(total, n)) });
+    const i = Math.min(step, total - 1);
+    const cur = Q[i];
+    return {
+      total, number: i + 1, who: cur.who, hint: cur.hint,
+      asking: !reviewing, reviewing,
+      progressLabel: reviewing ? 'All ' + total + ' answered' : 'Question ' + (step + 1) + ' of ' + total,
+      dots: Q.map((_, k) => ({ done: reviewing || k < step, current: !reviewing && k === step, todo: !reviewing && k > step })),
+      question: cur.q,
+      chips: cur.options.map((label) => {
+        const on = answers[step] === label;
+        return { label, on, off: !on, pick: () => this.setState({ answers: { ...answers, [step]: label }, step: step + 1 }) };
+      }),
+      back: () => go(step - 1),
+      backColor: step === 0 ? '#B5AE9F' : '#1F7A45',
+      next: () => go(step + 1),
+      nextLabel: answers[step] ? 'Next' : 'Skip',
+      summary: Q.map((x, k) => ({ question: x.q, answer: answers[k] || 'Skipped', edit: () => go(k) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

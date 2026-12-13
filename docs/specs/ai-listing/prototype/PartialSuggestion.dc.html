@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Suggestion came back partly</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF8F1; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column">
+  <header style="padding: 12px 12px 12px 4px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid #E3E0D6">
+    <a href="Main.dc.html" aria-label="Back to products" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F1A">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <h1 style="margin: 0; flex-grow: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: 'Playfair Display', serif; font-size: 20px">Embroidered Velvet Potli Bag</h1>
+    <a href="Form.dc.html" style="font-size: 14px; font-weight: 700; padding: 12px 8px; white-space: nowrap">Switch to form</a>
+  </header>
+  <main style="flex-grow: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+    <section style="padding: 14px; border-radius: 4px 16px 16px 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 10px">
+      <p style="margin: 0; font-weight: 700; font-size: 15px">Here's what we could write. Check it and change anything.</p>
+      <div style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.4">
+        <div style="display: flex; gap: 8px"><span style="flex-grow: 1"><b>Name</b> · Embroidered Velvet Potli Bag</span><button style="border: 0; background: none; color: #1F7A45; font: 700 13px 'DM Sans', sans-serif; padding: 4px">Change</button></div>
+        <div style="display: flex; gap: 8px"><span style="flex-grow: 1"><b>Description</b> · A maroon velvet potli bag with gold thread embroidery and a drawstring.</span><button style="border: 0; background: none; color: #1F7A45; font: 700 13px 'DM Sans', sans-serif; padding: 4px">Change</button></div>
+        <div style="display: flex; gap: 8px"><span style="flex-grow: 1"><b>Key points</b> · Velvet · Gold thread embroidery · Drawstring</span><button style="border: 0; background: none; color: #1F7A45; font: 700 13px 'DM Sans', sans-serif; padding: 4px">Change</button></div>
+        <div style="display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; background: #FBF0D4; color: #5C3D05"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/></svg><span><b>Category</b> · we couldn't tell. You choose below.</span></div>
+      </div>
+    </section>
+    <section aria-labelledby="cat" style="padding: 14px; border-radius: 4px 16px 16px 16px; background: #FDFBF3; border: 1px solid #E3E0D6; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <p id="cat" style="margin: 0; flex-grow: 1; font-size: 17px; font-weight: 700">What is it?</p>
+        <span style="font-size: 12px; color: #6E5F55">Needed first</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px">
+        <sc-for list="{{ cats }}" as="c" hint-placeholder-count="5">
+          <sc-if value="{{ c.on }}" hint-placeholder-val="{{ false }}"><button onClick="{{ c.pick }}" aria-pressed="true" style="min-height: 44px; padding: 0 16px; border-radius: 999px; font: 500 15px 'DM Sans', sans-serif; background: #1F7A45; color: #FFFFFF; border: 1px solid #1F7A45">{{ c.label }}</button></sc-if>
+          <sc-if value="{{ c.off }}" hint-placeholder-val="{{ true }}"><button onClick="{{ c.pick }}" aria-pressed="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; font: 500 15px 'DM Sans', sans-serif; background: #FAF8F1; color: #2A1F1A; border: 1px solid #D5D0C4">{{ c.label }}</button></sc-if>
+        </sc-for>
+      </div>
+      <label style="display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #D5D0C4; background: #FAF8F1; font-size: 15px; color: #6E5F55">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>
+        <input placeholder="Search all categories" style="border: 0; background: none; flex-grow: 1; font-family: inherit; font-size: 15px; min-height: 40px">
+      </label>
+      <p role="status" style="margin: 0; font-size: 13px; color: #4A3D35; line-height: 1.5">{{ after }}</p>
+    </section>
+  </main>
+  <footer style="padding: 10px 12px 20px; border-top: 1px solid #E3E0D6; display: flex; gap: 8px; align-items: center; background: #FDFBF3">
+    <label for="msg" style="position: absolute; left: -9999px">Message</label>
+    <input id="msg" placeholder="Type or speak…" style="flex-grow: 1; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #E3E0D6; background: #FAF8F1; font-family: inherit; font-size: 15px">
+    <a href="Voice.dc.html" aria-label="Speak a note" style="width: 44px; height: 44px; border-radius: 22px; background: #F0ECDD; color: #2A1F1A; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></a>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const picked = (this.state && this.state.cat) || null;
+    const labels = ['Potli bag', 'Clutch', 'Sling bag', 'Gift pouch', 'Something else'];
+    return {
+      cats: labels.map((label) => ({ label, on: picked === label, off: picked !== label, pick: () => this.setState({ cat: label }) })),
+      after: picked
+        ? 'Women › Bags › ' + picked + '. Next: the questions buyers ask about ' + picked.toLowerCase() + 's — size, lining, closure.'
+        : 'Once you pick, we ask the questions buyers have about that kind of product.'
+    };
+  }
+}
+</script>
+</body>
+</html>

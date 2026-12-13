@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A short video</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F7A45;text-decoration:none}a:hover{color:#145C33}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #8C847A; color: #2A1F1A; font-family: 'DM Sans', sans-serif; display: flex; flex-direction: column; justify-content: flex-end">
+  <section aria-labelledby="t" style="background: #FAF8F1; border-radius: 20px 20px 0 0; padding: 12px 20px 24px; display: flex; flex-direction: column; gap: 14px">
+    <div aria-hidden="true" style="align-self: center; width: 40px; height: 4px; border-radius: 2px; background: #E3E0D6"></div>
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <h1 id="t" style="margin: 0; font-family: 'Playfair Display', serif; font-size: 22px">A short video</h1>
+      <a href="Photos.dc.html" aria-label="Back to photos" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F1A">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    </div>
+    <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #4A3D35">Turn the product round slowly and say what it is — fabric, sizes, colours, care. Up to 90 seconds.</p>
+    <div style="position: relative; height: 200px; border-radius: 14px; background: #4F6B57; display: flex; align-items: center; justify-content: center">
+      <div aria-hidden="true" style="width: 56px; height: 56px; border-radius: 28px; background: rgba(255,255,255,0.9); display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="#2A1F1A"><path d="M8 5v14l11-7z"/></svg></div>
+      <span style="position: absolute; right: 10px; bottom: 10px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,0.6); color: #FFFFFF; font-size: 13px">0:42</span>
+    </div>
+    <div style="display: flex; gap: 8px">
+      <button style="flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid #D5D0C4; background: #FDFBF3; color: #2A1F1A; font: 700 14px 'DM Sans', sans-serif">Record again</button>
+      <button style="flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid #D5D0C4; background: #FDFBF3; color: #2A1F1A; font: 700 14px 'DM Sans', sans-serif">Pick another</button>
+    </div>
+    <p style="margin: 0; font-size: 13px; color: #4A3D35">About 12 MB of data, after we make it smaller on your phone.</p>
+    <button onClick="{{ toggle }}" aria-pressed="{{ show }}" style="min-height: 52px; padding: 0 12px; border-radius: 12px; border: 1px solid #E3E0D6; background: #FDFBF3; display: flex; align-items: center; gap: 12px; text-align: left; font: 400 14px 'DM Sans', sans-serif; color: #2A1F1A">
+      <sc-if value="{{ show }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 40px; height: 24px; border-radius: 12px; background: #1F7A45; position: relative; flex-shrink: 0"><span style="position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 9px; background: #FFFFFF"></span></span></sc-if>
+      <sc-if value="{{ hide }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="width: 40px; height: 24px; border-radius: 12px; background: #D5D0C4; position: relative; flex-shrink: 0"><span style="position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 9px; background: #FFFFFF"></span></span></sc-if>
+      <span><b style="display: block">Also show this video to buyers</b><span style="color: #6E5F55; font-size: 13px">{{ showNote }}</span></span>
+    </button>
+    <a href="VideoRead.dc.html" style="min-height: 52px; border-radius: 12px; background: #1F7A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px">Use this video</a>
+    <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6E5F55; text-align: center">Your video is sent to our AI provider to write a suggestion. It counts as one of today's 50.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const show = !!(this.state && this.state.show);
+    return {
+      show, hide: !show,
+      toggle: () => this.setState({ show: !show }),
+      showNote: show ? 'It will play in your product’s gallery after we read it.' : 'Off: it stays private and is deleted once we’ve read it.'
+    };
+  }
+}
+</script>
+</body>
+</html>
