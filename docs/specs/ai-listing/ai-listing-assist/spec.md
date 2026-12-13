@@ -110,4 +110,4 @@ and notes, chosen and judged by the owner and kept in the repository, run three 
   (Q12). Voice, bulk and drafts are sibling subfeatures (programme Q1).
 
 ## Open questions
-Q19 (TRD).
+None (Q19 decided by the TRD's first checks).
