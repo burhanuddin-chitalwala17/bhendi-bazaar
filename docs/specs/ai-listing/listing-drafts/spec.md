@@ -5,7 +5,7 @@
 - **Domain:** catalog
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13
-- **References:** [decisions.md](decisions.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), [../spike.md](../spike.md), trd.md, [product-form](../../own-store/product-form/), [copy-product](../../copy-product/), [ADR-0029](../../../adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md), [ADR-0053](../../../adr/0053-readiness-advises-and-never-gates.md)
+- **References:** [decisions.md](decisions.md), [ux.md](ux.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), [../spike.md](../spike.md), trd.md, [product-form](../../own-store/product-form/), [copy-product](../../copy-product/), [ADR-0029](../../../adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md), [ADR-0053](../../../adr/0053-readiness-advises-and-never-gates.md)
 
 > Requirements and product approach only. Technical approach lives in trd.md.
 
@@ -117,4 +117,4 @@ Judged on a phone (~360px) first.
   (Q8).
 
 ## Open questions
-None.
+Q19 (the owner's, raised by the UX).

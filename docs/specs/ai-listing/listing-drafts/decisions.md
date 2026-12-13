@@ -22,6 +22,14 @@
 | Q11 | What happens to an unsaved new product kept on a device from before the release? | Offered once to carry on; carrying on makes it a draft | Claude · reversible | 2026-12-13 | product-form Q10's device draft holds real work on release day; the offer names the device, not "this phone" | decided |
 | Q12 | Does a draft count as the setup list's "add a product"? | No: Put on sale does, and the share step follows it | Claude · reversible | 2026-12-13 | Sharing a shop whose only product is a draft shows buyers nothing | decided |
 | Q13 | Is listing-drafts one feature or two? | One outcome, two releases: first the safety work (columns, predicate, sale gate, quote and attach refusals, archive skipping drafts), creating no draft; then drafts, autosave, Put on sale, the Drafts list, home and the measures | Claude · reversible | 2026-12-13 | Each release stays near six units (ADR-0061), the safety half ships alone, and the measures start with the first draft as Q33 needs. Was: left to the TRD | decided |
+| Q14 | How do the product list's tabs and badges change? | "All" becomes "On sale · {n}" (it never counted drafts) and "Drafts · {n}" joins between Sold out and Archived; Low stock and Sold out stay though prototype screen 1 omitted them; the on-sale badge "Live" becomes "On sale"; the admin's list gains the same tab | Claude · reversible | 2026-12-13 | "All" beside a Drafts tab would read as including drafts; "Live" is the word programme Q34 retired. The prototype fixed the shape, not the shipped filters | decided |
+| Q15 | Where does Continue open a draft, and in what order is the Drafts list? | At the step the seller last left, else the first step with something missing; the list is newest change first | Claude · reversible | 2026-12-13 | "Picks up where you left off" (prototype screen 1); the draft last touched is the one being worked on | decided |
+| Q16 | What does Put on sale do offline? | Waits with the screen open and goes when the connection returns; leaving the screen cancels it | Claude · reversible | 2026-12-13 | R5 says it waits; a sale that fires hours later after the seller walked away would surprise them | decided |
+| Q17 | How is zero stock told (R4, A5)? | A line on Review and on On sale now, never a confirmation to tap through | Claude · reversible | 2026-12-13 | Zero is allowed (Q2); an extra tap would gate what readiness only advises (ADR-0053) | decided |
+| Q18 | Does a refused Put on sale open the step directly, or a sheet first? | The "Almost there" sheet lists what is missing while the form opens the first missing step behind it; "Go to" focuses the field | Claude · reversible | 2026-12-13 | The signed-off prototype (screen 11, programme Q43); the seller sees everything left at once instead of one field at a time. Keeps product-form Q5's landing step | decided |
+| Q19 | Today's screens say "Bhendi Bazaar team" (product-form Q14); new copy says "Bhendi-Bazaar.Com team". Rename the shipped label too? | Recommend yes: one name everywhere (programme Q34), a copy-only change made with this part | Owner | 2026-12-13 | Taste and naming are the owner's | open |
+| Q20 | When the save that Put on sale makes first (R5) is refused on a field outside the minimum (SKU, sale price), does it go on sale? | No: Put on sale stops and shows the field's reason; the seller fixes it or clears it and taps again | Claude · reversible | 2026-12-13 | Going on sale with the last saved copy would leave the seller's newest typing unsaved behind a product on sale | decided |
+| Q21 | Which actions follow Put on sale in this part? | Today's success screen (product-form Q16), its words unchanged; the prototype's "Copy link" and "Back to products" and the per-channel lines arrive with sale-preview | Claude · reversible | 2026-12-13 | One success screen at a time; sale-preview owns what screen 9 adds | decided |
 
 ## Changes to shipped behaviour
 Policy: a decision the owner reverses is superseded at once (own-store Q16 by Q27); a row whose
@@ -40,6 +48,8 @@ behaviour is built is superseded in its own file when listing-drafts is built (A
 - product-form parked Q24 (server drafts) and Q28 (time to list): picked up here.
 - seller-onboarding R10 — sharing offered after the first product is saved: now after the first is
   put on sale (R18).
+- The product list's "All" tab and "Live" badge: renamed "On sale", beside a new "Drafts" tab (Q14).
+- The empty product list's "Add your first product and it goes on sale in your shop.": now says it stays a draft.
 
 ## Parked (Later)
 - Q7 — Spreadsheet rows as drafts: BACKLOG, Phase 12 (with bulk-photo-drop).
