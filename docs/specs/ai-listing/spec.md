@@ -8,7 +8,7 @@
 - **Prototype:** https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN (whole programme, 20 phone screens; signed off: programme Q43)
 - **References:** [decisions.md](decisions.md), [hld.md](hld.md), [spike.md](spike.md), [own-store](../own-store/), [product-form](../own-store/product-form/), [bulk-catalog-upload](../bulk-catalog-upload/), [ADR-0029](../../adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md), [ADR-0053](../../adr/0053-readiness-advises-and-never-gates.md), [ADR-0076](../../adr/0076-image-generation-goes-through-one-port-and-models-are-data.md)
 
-> The parent of six subfeatures. Each gets its own spec, decisions, UX and TRD when it starts;
+> The parent of seven subfeatures. Each gets its own spec, decisions, UX and TRD when it starts;
 > this file holds what they share and their order.
 
 ## What this is
@@ -66,7 +66,7 @@ suggestions are compared with themselves.
 Each subfeature is built on its own branch and tested internally, then released to every seller at
 once when the owner judges it ready. There is no beta, staged release or written stop rule.
 listing-drafts goes out in two releases, the safety one before the one that makes drafts, and once
-drafts exist a problem is fixed forward, never rolled back (listing-drafts Q9). The four AI
+drafts exist a problem is fixed forward, never rolled back (listing-drafts Q9). The five AI
 subfeatures share one plan feature, "AI listing", on for every shop, which can be turned off per
 shop; a platform-wide off switch lives in the settings (Q41, Q42).
 
@@ -79,6 +79,7 @@ shop; a platform-wide off switch lives in the settings (Q41, Q42).
 | 4 | [listing-chat](listing-chat/) | Each product has its own guided chat, reachable from its row, that asks only what is missing |
 | 5 | [sale-preview](sale-preview/) | A ready card, the buyer's-eye preview and a choice of which channels the product goes on sale on |
 | 6 | [voice-input](voice-input/) | A spoken note in the seller's language feeds the same draft as typed words |
+| 7 | [video-input](video-input/) | A short video, with the seller talking, gives the suggestion its details and offers its best frames as photos (Q44) |
 
 ## Open questions
 Q43.

@@ -188,7 +188,7 @@ calls cannot all pass an empty budget; across shops the overshoot is bounded by 
 each. Per-shop product counts live in listing; money sums live in content's ledgers. Image
 enhancement's own guard is changed to ask the ₹10,000 ceiling and its ₹5,000 monthly limit, in IST:
 a change to shipped behaviour that ai-listing-assist's TRD builds. **One plan feature, "AI listing",
-covers suggestions, bulk, chat and voice** (programme Q41): a new key in `feature-access.types.ts`
+covers suggestions, bulk, chat, voice and video** (programme Q41, Q44): a new key in `feature-access.types.ts`
 (a [CONTRACT] change to `FeatureAccessDTO`); an absent switch is off today, so a migration switches
 it on for every shop and a new shop gets it on creation (Q5). A platform-wide off switch and the
 limits live in the settings seam until programme Q8 settles; a plan-level switch for all shops is
@@ -240,6 +240,13 @@ and upload one by one with retry, so a batch resumes after the app is closed.
 second bucket with no public domain, its own credentials and its own seam in content, read only
 through short-lived signed links, never listed in the media library, and deleted after transcription
 unless voice-input decides otherwise.
+
+**D12a — A video is read on the worker, privately unless shown to buyers.** The seller's video uses
+today's product-video upload and limits (ADR-0039). A writing-port purpose `VIDEO_READ` runs on the
+worker at the half-price tier (programme Q37), giving the same suggestion as photos (D5's rules), the
+spoken words written out (as D12), and up to four frames, cut by the worker's existing transcoder,
+offered as photos. Unless the seller chooses to show it to buyers (video-input Q2), it is stored like a
+voice note (D12) and deleted once read; shown, it becomes a product video as today.
 
 **D13 — Routes are classified where their kind is classified.** New org routes are entered in the
 feature registry (`ORG_ROUTE_FEATURES`) under the AI listing feature, and its test; AI-calling routes
@@ -311,3 +318,4 @@ written with listing-drafts' TRD, so every definition is fixed in SQL (programme
 | listing-chat | Conversation and message tables; question ordering; reading free text and spoken numbers; the "same as" picker; switch counts |
 | sale-preview | Ready card and preview; channel choice; per-channel publish jobs |
 | voice-input | Recording format and limits; the private bucket; transcription job on the half-price tier; retention |
+| video-input | Video reading job and its cost per second; frame choice; private versus gallery storage; upload resumption |
