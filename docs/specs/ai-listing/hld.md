@@ -154,8 +154,8 @@ back for a tap (programme Q18).
 **D6 — One spend guard, asked before every call, counting what is in flight.** Limits are per
 purpose with one ceiling over all AI spend (programme Q21): per shop, 50 products a day and a
 monthly allowance (Q4, Q29), three suggestions on one product counting as one (Q31); for the
-platform, ₹5,000 a month for listing (Q6) under an overall ceiling that includes image enhancement
-(Q30). Days and months are Indian Standard Time. The guard counts rows in flight as spent, and takes
+platform, ₹5,000 a month for listing (Q6) under an overall ceiling of ₹10,000 that includes image enhancement
+(Q30, Q36). Days and months are Indian Standard Time. The guard counts rows in flight as spent, and takes
 a per-shop lock for the check and the row's insert, so a bulk batch's parallel calls cannot all pass
 an empty budget. Per-shop product counts live in listing, which knows what a product is; money sums
 live in content's ledger. The feature switch is a new key in `feature-access.types.ts`; an absent
