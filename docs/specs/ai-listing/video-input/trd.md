@@ -383,7 +383,7 @@ listing-chat U6 and sale-preview U6.
    `docs/contracts/content.md`, `docs/contracts/listing.md`.
 2. **U2 — after U1. [CONTRACT]** The read job: shared ffmpeg, the reading copy, `VIDEO_READ` at Flex
    with the fallback, frames, contacts marked, the shown copy's reclaim, the purge's video sweep,
-   the live check, ADR-0089's exception widened (D4, D9, D11). Closes A4, A5, A8 server side. Files:
+   the live check (D4, D9, D11). Closes A4, A5, A8 server side. Files:
    `shared/ffmpeg.ts` (new), `server/catalog/video-transcode.ts`, `server/catalog/video.jobs.ts`,
    `tests/unit/video-transcode-job.test.ts`, `content/video/video.jobs.ts`,
    `shared/jobs/video-read.job.ts` (new), voice-input's purge job, `server/shared/jobs/jobs.registry.ts`,
