@@ -1,14 +1,14 @@
 import type { Prisma } from "@prisma/client";
 
 import { assertNotUnderBidding } from "@server/bidding/bidding-lock";
-import { assertNotArchived } from "@server/catalog/product.sale-gate";
+import { assertOnSale } from "@server/catalog/product.sale-gate";
 import { assertOrgNotWithdrawn } from "@server/catalog/org.sale-gate";
 
 /**
  * Every reason a product may not be bought right now, asked as one question.
  *
- * The three refusals arrived separately — bidding ([ADR-0023]), archiving
- * ([ADR-0029]) and org withdrawal ([ADR-0030]) — and each was added to the order
+ * The refusals arrived separately — bidding ([ADR-0023]), archiving and drafts
+ * ([ADR-0029], [ADR-0088]) and org withdrawal ([ADR-0030]) — and each was added to the order
  * transaction where the previous one sat. They are one concept: *is this line still
  * saleable at the instant we are about to take the money.* Naming it here is what lets
  * `order.service.ts` stop importing two other domains to ask it, and what gives the next
@@ -30,6 +30,6 @@ export async function assertLinesAreSaleable(
   tx: Prisma.TransactionClient,
 ): Promise<void> {
   await assertNotUnderBidding(productIds, now, tx);
-  await assertNotArchived(productIds, tx);
+  await assertOnSale(productIds, tx);
   await assertOrgNotWithdrawn(productIds, tx);
 }

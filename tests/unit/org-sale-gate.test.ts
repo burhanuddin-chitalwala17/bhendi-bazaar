@@ -31,7 +31,7 @@ describe("assertOrgNotWithdrawn", () => {
 
   it("says the shop is shut rather than that the item is gone", async () => {
     // A withdrawal is usually temporary and the product itself is fine — telling a
-    // buyer it no longer exists would be wrong, and is what `assertNotArchived` says.
+    // buyer it no longer exists would be wrong, and is what `assertOnSale` says.
     fromWithdrawnOrgAmong.mockResolvedValue(["Kurta"]);
     await expect(assertOrgNotWithdrawn(["p1"])).rejects.toThrow(/not currently open/i);
   });

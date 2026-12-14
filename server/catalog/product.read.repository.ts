@@ -13,8 +13,8 @@ import { ProductFilter } from "@server/catalog/product.types";
 import { NotFoundError } from "@server/shared/domain-error";
 import { ProductFlag } from "@server/catalog/product.flags";
 import {
-  ARCHIVED,
   FROM_ACTIVE_ORG,
+  NOT_DRAFT,
   ON_SALE,
   keepOnSale,
   mustBeOnSale,
@@ -205,7 +205,7 @@ export class ProductsRepository {
 
   async checkoutFacts(productIds: string[], db: ProductDb = prisma) {
     const rows = await db.product.findMany({
-      where: { id: { in: productIds } },
+      where: { id: { in: productIds }, ...NOT_DRAFT },
       select: {
         id: true, name: true, slug: true, thumbnail: true,
         price: true, weight: true, orgId: true, categoryId: true,
@@ -230,7 +230,7 @@ export class ProductsRepository {
           WHERE h."productId" = p.id AND h."recordedAt" <= ${since}
           ORDER BY h."recordedAt" DESC, h.id DESC LIMIT 1)
       )::int AS lowest
-      FROM "Product" p WHERE p.id = ANY(${productIds})`;
+      FROM "Product" p WHERE p.id = ANY(${productIds}) AND p."putOnSaleAt" IS NOT NULL`;
     return new Map(rows.map((row) => [row.id, row.lowest]));
   }
 
@@ -252,7 +252,7 @@ export class ProductsRepository {
   /**
    * Which of these products belong to a withdrawn organisation, by name.
    *
-   * The org-level twin of `archivedAmong`: `FROM_ACTIVE_ORG` stops a withdrawn shop's
+   * The org-level twin of `notOnSaleAmong`: `FROM_ACTIVE_ORG` stops a withdrawn shop's
    * goods being *shown*, and this is what stops them being *bought*. Two queries rather
    * than one because the two refusals say different things to a buyer — an archived
    * item is gone, a withdrawn shop's item may well come back.
@@ -269,22 +269,17 @@ export class ProductsRepository {
     return rows.map((row) => mustBeOnSale(row).name);
   }
 
-  /**
-   * Which of these products are archived, by name (ADR-0029).
-   *
-   * Names rather than ids because the only caller shows them to a buyer. Authoritative
-   * when handed a `tx`; `product.sale-gate.ts` is what turns it into a refusal.
-   */
-  async archivedAmong(
+  /** Which of these are archived (ADR-0029) or drafts (ADR-0088), named for the buyer; authoritative on a `tx`. */
+  async notOnSaleAmong(
     productIds: string[],
     db: ProductDb = prisma,
-  ): Promise<string[]> {
+  ): Promise<Array<{ id: string; name: string | null; draft: boolean }>> {
     if (productIds.length === 0) return [];
     const rows = await db.product.findMany({
-      where: { id: { in: productIds }, ...ARCHIVED },
-      select: { id: true, name: true },
+      where: { id: { in: productIds }, NOT: ON_SALE },
+      select: { id: true, name: true, putOnSaleAt: true },
     });
-    return rows.map((row) => mustBeOnSale(row).name);
+    return rows.map((row) => ({ id: row.id, name: row.name, draft: row.putOnSaleAt === null }));
   }
 
   /** Whether this product is on sale. ON_SALE only — unlike `isOnSale`, a withdrawn org's product passes. */
@@ -297,13 +292,13 @@ export class ProductsRepository {
   }
 
   /**
-   * The products and active-location stock a parcel preview allocates from. Unfiltered: the
-   * order transaction is what refuses, so this must still resolve the row it is asked about.
+   * The products and active-location stock a parcel preview allocates from. Archived rows stay:
+   * the order transaction is what refuses them. A draft is missing, as a deleted product is (D5).
    */
   async listForAllocation(productIds: string[]) {
     const [products, stockRows] = await Promise.all([
       prisma.product.findMany({
-        where: { id: { in: productIds } },
+        where: { id: { in: productIds }, ...NOT_DRAFT },
         select: {
           id: true,
           name: true,
@@ -338,12 +333,12 @@ export class ProductsRepository {
   /**
    * What a cart's stock check needs: each product's name and archive state, and its stock rows at
    * active locations. `archivedAt` rather than an ON_SALE filter, so an archived product comes
-   * back unavailable by name rather than as an unknown one (ADR-0029 D6).
+   * back unavailable by name rather than as an unknown one (ADR-0029 D6); a draft is unknown (D5).
    */
   async listForStockCheck(productIds: string[]) {
     const [products, stockRows] = await Promise.all([
       prisma.product.findMany({
-        where: { id: { in: productIds } },
+        where: { id: { in: productIds }, ...NOT_DRAFT },
         select: { id: true, name: true, archivedAt: true },
       }),
       prisma.productStock.findMany({
@@ -362,11 +357,11 @@ export class ProductsRepository {
     });
   }
 
-  /** What offer resolution needs about a set of products, and nothing more. */
+  /** What offer resolution needs about a set of products; a draft is missing, as a deleted one is (D5). */
   async listForPricing(productIds: string[]) {
     if (productIds.length === 0) return [];
     const rows = await prisma.product.findMany({
-      where: { id: { in: productIds } },
+      where: { id: { in: productIds }, ...NOT_DRAFT },
       select: { id: true, price: true, orgId: true, categoryId: true },
     });
     return keepOnSale(rows, "listForPricing");

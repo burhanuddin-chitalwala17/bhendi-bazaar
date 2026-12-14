@@ -52,7 +52,7 @@ U6 ends release N: the owner releases U1–U6 from U6's commit (listing-drafts Q
 
 ### U8 — after U7 · [CONTRACT]
 - **Prompt:** `/bb-build ai-listing/listing-drafts unit 8` — on branch `ai-listing-build`, reading `handoff/listing-drafts.md` and the previous unit's handoff
-- **What:** Draft schema, commands with the second read move, Put on sale, routes, the retired create route, media confirm, team path, feature registry, Invariant 4's wording (D1, D10–D13). Behaviour: drafts exist through the API. Closes A3–A7, A9, A10, A15, R15 server side.
+- **What:** Draft schema, commands with the second read move, Put on sale with the stock hint's reason key (moved from U5, Q29), routes, the retired create route, media confirm, team path, feature registry, Invariant 4's wording (D1, D10–D13). Behaviour: drafts exist through the API. Closes A3–A7, A9, A10, A15, R15 server side.
 - **Files:** `lib/validation/schemas/product-draft.schema.ts` (new), `server/catalog/product.repository.ts`, `catalog/product-lookup.repository.ts`, `catalog/product.sale-minimum.ts` (new), `server/catalog/admin.product.service.ts`, `server/catalog/product-team.service.ts`, `server/catalog/media-asset.service.ts`, the media confirm route, four `src/app/api/org/[orgId]/products/…` routes and the admin twins, `src/app/api/org/[orgId]/products/route.ts` (POST removed), `server/subscriptions/feature-registry.ts`, `docs/contracts/catalog.md`, `tests/unit/file-size.test.ts`, `CLAUDE.md`, `docs/CONVENTIONS.md`.
 
 ### U9 — after U8 · [MIGRATION]

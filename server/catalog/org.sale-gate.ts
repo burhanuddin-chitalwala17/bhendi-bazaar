@@ -19,7 +19,7 @@ import { ConflictError } from "@server/shared/domain-error";
  * Refuse a purchase of anything sold by a withdrawn organisation.
  *
  * Call it *inside* the order transaction and *after* the stock reservation, for the
- * reason `assertNotArchived` documents: the reservation takes the row lock, so a
+ * reason `assertOnSale` documents: the reservation takes the row lock, so a
  * withdrawal committed elsewhere is either already visible here and refused, or lands
  * after the order stands. One of the two wins, and never both.
  *

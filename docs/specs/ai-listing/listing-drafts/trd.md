@@ -141,8 +141,8 @@ moves reads out of it in the same commit (D1).
 - **D5 — The sale gate and every quote refuse anything not on sale, before arithmetic (A2).**
   - `assertNotArchived` (`server/catalog/product.sale-gate.ts`) becomes `assertOnSale`, using
     `notOnSaleAmong`, called where it is today from `server/checkout/sale-gates.ts`, with today's
-    words: "{name} is no longer available." A draft has a null name and the cart keeps no copy of
-    one, so a draft's line reads "That item is no longer available" (ux.md). The order path's own
+    words: "{name} is no longer available." A buyer never saw a draft's name and the cart keeps no
+    copy of one, so a draft's line reads "That item is no longer available" (ux.md, Q29). The order path's own
     refusal after `checkoutFacts` (`server/checkout/pricing.ts`) treats a draft as a missing product.
   - Quote paths read with `NOT_DRAFT` (or `ON_SALE` where they already filter archived) and treat
     a missing row as unavailable, as they treat a deleted product today: `listForPricing`
@@ -153,15 +153,16 @@ moves reads out of it in the same commit (D1).
     (`server/checkout/basket-discounts.ts`). Each returns `OnSaleProduct`, so a null price cannot
     reach arithmetic by construction. The shipping rate quote reads no product (weight comes from
     the request body) and is unchanged.
-  - **Cart and wishlist.** In `server/cart/cart.service.ts`, `updateCart` refuses a product that is
-    not on sale and `syncCart` drops it, as it drops a line under auction today; wishlist save asks
+  - **Cart and wishlist.** In `server/cart/cart.service.ts`, `updateCart` refuses a draft and
+    `syncCart` drops it (an archived line stays, as today: Q29), as it drops a line under auction today; wishlist save asks
     `productService.isAvailable` as today, which spreads `ON_SALE`. A cart line made by hand still
     meets the gate at checkout.
-  - **List reads filter, never throw.** Cart, wishlist, search and the store read with `ON_SALE` and
-    drop any row that does not narrow (D3), logged, so one row the census missed is a missing line,
+  - **List reads filter, never throw.** Search and the store read with `ON_SALE`, cart and wishlist
+    with `NOT_DRAFT` (Q29), and each drops any row that does not narrow (D3), logged, so one row the census missed is a missing line,
     not a `500` for the whole page.
-  - **The stock hint.** When `check-stock` or the gate refuses because the seller's pickup address
-    is missing (ux.md S3's "no address" hint), the `422` carries a reason key beside the item keys.
+  - **The stock hint.** When Put on sale refuses because the seller's pickup address is missing
+    (ux.md S3's "no address" hint), its `422` carries a reason key beside the item keys. It ships
+    with D12 in U8 (Q29); `check-stock` is a buyer's route and never refuses for an address.
 
 - **D6 — Drafts are refused wherever a product joins another aggregate.** Each picker reads with
   `ON_SALE` and each write asserts `catalog.assertOnSale(ids, tx)` (D5's gate, reused), so a request
@@ -417,13 +418,14 @@ null through the test database, since `createDraft` arrives only in U8.
   - Release N: a draft absent from search, category, store, by slug, feed, siblings; `updateCart`
     refuses and `syncCart` drops a draft; wishlist, promotion target, bidding event, SKU link, merge
     refused; checkout refuses a hand-made line (A2); a list read with a row that does not narrow
-    returns the rest (D5); the stock-hint `422` carries its reason (S3); the three checks refuse a
+    returns the rest (D5); the three checks refuse a
     bad row; a row from before the release with no weight and an empty description saves (A12);
     sheet row on sale, a sheet row with a draft's SKU updates the draft and leaves it a draft,
     marketplace import on sale (A13); `shelf=available` still answers (H7).
   - Release N+1: member A's draft read and continued by member B, opening at A's `draftStep` (A1);
     a duplicate SKU in an autosave is a field error and writes nothing (R15); Put on sale with weight
-    missing → `422` with `weight` (A3); complete → slug from the latest name, one price-history row
+    missing → `422` with `weight` (A3); no pickup address → the stock hint's reason key (S3,
+    Q29); complete → slug from the latest name, one price-history row
     after three renames and five price changes (A4, A6); zero stock works (A5); remove keeps assets
     and the measure row (A7); two versions → conflict naming who (A15); team Put on sale writes
     history (A9); copy with no change makes nothing, one change makes a draft with no photos (A10);
@@ -461,8 +463,8 @@ Release N (U1–U6) ships alone and makes no draft. Release N+1 is U7–U11.
    `tests/unit/product-visibility.test.ts`, `src/lib/validation/schemas/product-list.schema.ts`,
    `src/components/product/console/productsList/index.tsx`,
    `src/components/org/console/tabs/AdminOrgProducts.tsx`, `src/app/(org)/org/[orgId]/products/page.tsx`.
-5. **U5 — after U4.** Buyer gates: sale gate, quotes, cart, list reads filtering, the stock hint
-   (D5). Closes A2's checkout half. Files: `server/catalog/product.sale-gate.ts`,
+5. **U5 — after U4.** Buyer gates: sale gate, quotes, cart, list reads filtering (D5); the stock
+   hint moved to U8 (Q29). Closes A2's checkout half. Files: `server/catalog/product.sale-gate.ts`,
    `server/checkout/sale-gates.ts`, `server/checkout/pricing.ts`, `server/checkout/reservation.ts`,
    `server/checkout/basket-discounts.ts`, `server/checkout/parcel-preview.service.ts`,
    `src/app/api/checkout/promotions/quote/route.ts`, `src/app/api/products/check-stock/route.ts`,

@@ -1,5 +1,6 @@
 /**
- * Refusing a purchase of something the org has archived (ADR-0029 decision 4).
+ * Refusing a purchase of anything not on sale: archived (ADR-0029 decision 4) or never put on
+ * sale (ADR-0088, listing-drafts D5).
  *
  * The same three-part shape bidding uses — pure rules in `product.visibility.ts`, the
  * query in the repository, the gate here — so nothing but a repository reads the
@@ -10,7 +11,7 @@ import { productsRepository, type ProductDb } from "@server/catalog/product.read
 import { ConflictError } from "@server/shared/domain-error";
 
 /**
- * Refuse a purchase of anything the org has archived.
+ * Refuse a purchase of anything that is not on sale.
  *
  * Throws rather than returning a flag: every caller's correct response is to abandon
  * the write, and inside a transaction that is what a throw does — the same shape, and
@@ -21,15 +22,16 @@ import { ConflictError } from "@server/shared/domain-error";
  * elsewhere is either already visible here and refused, or still queued behind this
  * transaction and lands after the order stands. One of the two wins.
  */
-export async function assertNotArchived(
+export async function assertOnSale(
   productIds: string[],
   db?: ProductDb
 ): Promise<void> {
-  const archived = await productsRepository.archivedAmong(productIds, db);
-  if (archived.length === 0) return;
+  const refused = await productsRepository.notOnSaleAmong(productIds, db);
+  if (refused.length === 0) return;
+  // A buyer never saw a draft's name, which may be "test" or empty (ux.md): it is "That item".
+  const names = refused.flatMap((row) => (row.draft || row.name === null ? [] : [row.name]));
+  if (refused.length === 1) throw new ConflictError(`${names[0] ?? "That item"} is no longer available.`);
   throw new ConflictError(
-    archived.length === 1
-      ? `${archived[0]} is no longer available.`
-      : `${archived.length} items in your order are no longer available: ${archived.join(", ")}.`
+    `${refused.length} items in your order are no longer available${names.length > 0 ? `: ${names.join(", ")}` : ""}.`
   );
 }

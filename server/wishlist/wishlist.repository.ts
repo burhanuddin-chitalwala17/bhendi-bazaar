@@ -1,5 +1,5 @@
 import { prisma } from "@server/shared/prisma";
-import { keepLinesOnSale } from "@server/catalog/product.visibility";
+import { keepLinesOnSale, NOT_DRAFT } from "@server/catalog/product.visibility";
 import type { WishlistProduct } from "@server/wishlist/wishlist.types";
 import {
   loadPriceContext,
@@ -87,7 +87,8 @@ export class WishlistRepository {
     try {
       const rows = await prisma.wishlistItem.findMany({
         relationLoadStrategy: "join",
-        where: { wishlist: { userId } },
+        // NOT_DRAFT, not ON_SALE: a saved product that was archived is shown as today (listing-drafts D5).
+        where: { wishlist: { userId }, product: NOT_DRAFT },
         include: ITEM_INCLUDE,
         orderBy: { createdAt: "desc" },
       });

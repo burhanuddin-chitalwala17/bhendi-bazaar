@@ -6,7 +6,7 @@ import type {
   ServerCart,
 } from "@server/cart/cart.types";
 import { ConflictError } from "@server/shared/domain-error";
-import { keepLinesOnSale } from "@server/catalog/product.visibility";
+import { keepLinesOnSale, NOT_DRAFT } from "@server/catalog/product.visibility";
 import {
   loadPriceContext,
   resolveProductPrice,
@@ -22,6 +22,8 @@ import {
 
 const CART_INCLUDE = {
   items: {
+    // A draft's line is left out at the query; an archived one stays, named unavailable (listing-drafts D5).
+    where: { product: NOT_DRAFT },
     include: {
       product: {
         include: {

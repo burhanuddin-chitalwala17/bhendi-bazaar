@@ -272,6 +272,12 @@ export class ProductService {
     return await productsRepository.isAvailable(productId);
   }
 
+  /** Which of these were never put on sale. Asked by `cart`, which keeps archived lines on purpose (D5). */
+  async draftsAmong(productIds: string[]): Promise<Set<string>> {
+    const refused = await productsRepository.notOnSaleAmong(productIds);
+    return new Set(refused.flatMap((row) => (row.draft ? [row.id] : [])));
+  }
+
   /**
    * What the order transaction prices and allocates from, read on the caller's `tx` so the
    * price charged is the price checked (Invariant 1). Checkout asks here rather than reading

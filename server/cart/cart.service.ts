@@ -2,7 +2,8 @@ import type { Prisma } from "@prisma/client";
 import { cartRepository } from "@server/cart/cart.repository";
 import { mergeCartLines } from "@server/cart/cart.merge";
 import type { CartItem, CartLineInput } from "@server/cart/cart.types";
-import { DomainError } from "@server/shared/domain-error";
+import { ConflictError, DomainError } from "@server/shared/domain-error";
+import { productService } from "@server/catalog/product.service";
 import { assertNotUnderBidding, lockedAmong } from "@server/bidding/bidding-lock";
 
 /**
@@ -29,6 +30,10 @@ export class CartService {
       lines.map((line) => line.productId),
       new Date()
     );
+    // Drafts only: an archived line stays in a cart on purpose, named unavailable (ADR-0029 D6).
+    if ((await productService.draftsAmong(lines.map((line) => line.productId))).size > 0) {
+      throw new ConflictError("That item is no longer available.");
+    }
     const cart = await cartRepository.upsert(userId, lines, expectedVersion);
     return { version: cart.version };
   }
@@ -59,11 +64,10 @@ export class CartService {
       // An item that went to auction while the device cart sat there drops out, the
       // same way one whose product has vanished does. Signing in must not fail because
       // of it, and it cannot be bought anyway (bidding spec R30).
-      const locked = await lockedAmong(
-        merged.map((line) => line.productId),
-        new Date()
-      );
-      const sellable = merged.filter((line) => !locked.has(line.productId));
+      const ids = merged.map((line) => line.productId);
+      const [locked, drafts] = await Promise.all([lockedAmong(ids, new Date()), productService.draftsAmong(ids)]);
+      // A draft drops out the same way: a line made by hand never reaches the saved cart (D5).
+      const sellable = merged.filter((line) => !locked.has(line.productId) && !drafts.has(line.productId));
       // Unconditional write: signing in is the tiebreak, not a stale-tab race.
       const saved = await cartRepository.upsert(userId, sellable);
       return { items: saved.items, version: saved.version };

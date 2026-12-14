@@ -672,7 +672,7 @@ export class AdminProductsRepository {
      *
      * The stock row lock is the point of the transaction. Archiving is a one-row
      * update that needs no transaction of its own, but the order path locks these same
-     * rows when it reserves stock, and `assertNotArchived` runs behind that lock — so
+     * rows when it reserves stock, and `assertOnSale` runs behind that lock — so
      * taking it here makes a withdrawal and a checkout serialise instead of
      * interleaving. Whichever gets the lock wins, and the other sees the result.
      *

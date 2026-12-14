@@ -110,19 +110,19 @@ describe.skipIf(!isDisposableDb)("product archive (local db)", () => {
   });
 
   it("refuses a purchase inside the transaction, not merely in the listing", async () => {
-    const { assertNotArchived } = await import("@server/catalog/product.sale-gate");
+    const { assertOnSale } = await import("@server/catalog/product.sale-gate");
     const { productsService } = await import("@server/catalog/admin.product.service");
     const product = await makeProduct();
     const actor = await actorFor(product.orgId);
 
     // On sale: the gate lets it through.
-    await expect(assertNotArchived([product.id])).resolves.toBeUndefined();
+    await expect(assertOnSale([product.id])).resolves.toBeUndefined();
 
     await productsService.archiveProduct(product.id, actor);
 
     // Archived: refused by name, which is what the buyer is shown.
-    await expect(assertNotArchived([product.id])).rejects.toThrow(/no longer available/i);
-    await expect(assertNotArchived([product.id])).rejects.toThrow(product.name);
+    await expect(assertOnSale([product.id])).rejects.toThrow(/no longer available/i);
+    await expect(assertOnSale([product.id])).rejects.toThrow(product.name);
   });
 
   it("still lets the org find and restore it, which is why the portal read is unfiltered", async () => {
