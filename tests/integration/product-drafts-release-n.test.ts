@@ -179,4 +179,12 @@ describe.skipIf(!isDisposableDb)("product drafts, release N (local db)", () => {
     expect(rows.map((row) => row.id)).toEqual([onSale]);
     await expect(productsRepository.getProductById(nameless)).rejects.toMatchObject({ name: "NotFoundError" });
   });
+
+  it("the dashboard never titles a review on a draft 'New review for null' (D3, U3)", async () => {
+    const { adminDashboardRepository } = await import("@server/analytics/dashboard.repository");
+    const id = await draft();
+    // Review create refuses a draft, so this row is a defect; a template literal hides it from the compiler.
+    await prisma.review.create({ data: { productId: id, userId: fixtures.userId, rating: 5, userName: `${PREFIX}reviewer` } });
+    await expect(adminDashboardRepository.getRecentActivities(50)).rejects.toThrow(/is a draft/);
+  });
 });

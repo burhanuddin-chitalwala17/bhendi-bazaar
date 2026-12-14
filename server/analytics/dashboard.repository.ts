@@ -4,7 +4,7 @@
  */
 
 import { prisma } from "@server/shared/prisma";
-import { AVAILABLE } from "@server/catalog/product.visibility";
+import { AVAILABLE, mustBeOnSale } from "@server/catalog/product.visibility";
 import { REVENUE_ORDER_WHERE, VISIBLE_ORDER_WHERE } from "@server/checkout/order.types";
 import type {
   DashboardStats,
@@ -135,7 +135,7 @@ export class AdminDashboardRepository {
       orderBy: { createdAt: "desc" },
       include: {
         product: {
-          select: { name: true },
+          select: { id: true, name: true },
         },
       },
     });
@@ -162,7 +162,8 @@ export class AdminDashboardRepository {
       ...recentReviews.map((review) => ({
         id: review.id,
         type: "review" as const,
-        title: `New review for ${review.product.name}`,
+        // Review create refuses a product not on sale; a template would print a draft's null (listing-drafts D3).
+        title: `New review for ${mustBeOnSale(review.product).name}`,
         description: `${review.rating}★ by ${review.userName}`,
         timestamp: review.createdAt,
         metadata: { reviewId: review.id, productId: review.productId },

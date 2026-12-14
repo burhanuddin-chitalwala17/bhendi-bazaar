@@ -262,14 +262,14 @@ export const channelFamilyService = {
     // A product of another type would be asked other questions than its siblings (ADR-0043 D2).
     const misfit = rows.find((r) => r.product?.productType && r.product.productType !== productType);
     if (misfit) {
-      throw new ConflictError(`${misfit.product!.name} is a different kind of product from this family. Change its category first, or leave it out.`, { field: "members" });
+      throw new ConflictError(`${mustBeOnSale(misfit.product!).name} is a different kind of product from this family. Change its category first, or leave it out.`, { field: "members" });
     }
 
     // A product in another family moves only when the owner said so (Q11).
     for (const row of rows) {
       const other = row.product?.family && row.product.family.id !== family?.id ? row.product.family : null;
       if (other && !chosen.get(row.id)?.move) {
-        throw new ConflictError(`${row.product!.name} is in family ${other.name}. Choose Move here, or leave it out.`, { field: "members" });
+        throw new ConflictError(`${mustBeOnSale(row.product!).name} is in family ${other.name}. Choose Move here, or leave it out.`, { field: "members" });
       }
     }
 
@@ -389,7 +389,7 @@ export const channelFamilyService = {
           if (row.product) {
             const from = row.product.familyId && row.product.familyId !== target.id ? row.product.familyId : null;
             if (row.product.familyId !== target.id && !(await productService.setFamilyIn(tx, orgId, row.product.id, target.id, from))) {
-              throw new ConflictError(`${row.product.name} changed while you were here. Nothing was changed.`, { field: "members" });
+              throw new ConflictError(`${mustBeOnSale(row.product).name} changed while you were here. Nothing was changed.`, { field: "members" });
             }
             productId = row.product.id;
           } else {
