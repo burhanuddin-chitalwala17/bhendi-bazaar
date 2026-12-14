@@ -211,7 +211,8 @@ reports each outcome (Q16).
     the queue for those products while each product's own question stays open.
   - **"Other"** is read by a new writing purpose `ANSWER_READ` (standard tier, a seller waits; one
     short text in, one of the fact's permitted answers or none out, parsed against the closed set),
-    counted in money and not as a product, on its own route (D12); listing-chat reuses it.
+    counted in money and not as a product, on its own route (D12). listing-chat reads with its own `CHAT_READ`, which also reads numbers and
+    fields (listing-chat D4), so `ANSWER_READ` stays bulk's.
 
 - **D8 — Price, MRP, stock and weight for a selection (R8, A7, Q9, Q15).** The same card and sheet
   for all four; the device sends `POST …/values` with the field, the amount as typed, and each
