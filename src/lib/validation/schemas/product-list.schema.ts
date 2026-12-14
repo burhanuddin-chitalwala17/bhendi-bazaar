@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CHANNELS } from "@server/shared/channels";
-import { PRODUCT_SHELVES } from "@server/catalog/product.visibility";
+import { LEGACY_ON_SALE_SHELF, PRODUCT_SHELVES } from "@server/catalog/product.visibility";
 
 /**
  * Which of a shop's products a list shows, as one shape (design-system Q35): the products page
@@ -10,7 +10,8 @@ import { PRODUCT_SHELVES } from "@server/catalog/product.visibility";
 export const productListScopeSchema = z.strictObject({
   search: z.string().trim().max(200).optional(),
   categoryId: z.string().trim().min(1).max(64).optional(),
-  shelf: z.enum(PRODUCT_SHELVES).optional(),
+  /** N−1's `available` still parses, as `on_sale`, for release N only (listing-drafts D4, H7). */
+  shelf: z.union([z.enum(PRODUCT_SHELVES), z.literal(LEGACY_ON_SALE_SHELF).transform(() => "on_sale" as const)]).optional(),
   lowStock: z.boolean().optional(),
   outOfStock: z.boolean().optional(),
   wishlistedOnly: z.boolean().optional(),

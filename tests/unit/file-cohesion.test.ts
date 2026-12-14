@@ -41,6 +41,13 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "server/analytics/sales.repository.ts": {
+    domains: ["catalog", "checkout", "shipping"],
+    why:
+      "Analytics is the documented read model across domains (CLAUDE.md): it names checkout's and " +
+      "shipping's statuses to read history, and since listing-drafts U4 catalog's `onSaleSql`, so a " +
+      "shop's low-stock line asks the one definition of on sale rather than spelling it (D4).",
+  },
   "src/data-access-layer/org/readiness-fix.dal.ts": {
     domains: ["catalog", "channels", "listing"],
     why:

@@ -1,71 +1,165 @@
 /**
- * A product leaves sale by archiving (ADR-0029), and the rule has to hold at every
- * place that reads a product — roughly thirty-five of them across a dozen files.
+ * A product leaves sale by archiving (ADR-0029) and is not on sale until it is put on sale
+ * (ADR-0088), and both rules have to hold at every place that reads a product.
  *
- * Some must exclude archived products and some must keep them: an order's own lines,
- * the slug pool an import checks against, and the count guarding org deletion are all
- * wrong if they forget an archived product exists. A rule enforced by memory at that
- * many call sites is missed at one, so this file pins the census. Adding a product
- * query fails it until the new site is classified here — which is the point: the
- * decision is cheap, and forgetting it leaks an archived product onto the storefront.
+ * Some reads must exclude drafts and archived products, some keep archived ones but never a draft,
+ * and some see drafts on purpose: the seller's own lists, SKU and slug uniqueness, org deletion's
+ * count. A rule enforced by memory at that many call sites is missed at one, so this file pins the
+ * census: every product read, relation read, raw SQL naming "Product" and literal `archivedAt` test outside
+ * `product.visibility.ts` is counted by file and classed (listing-drafts D4).
  *
  * Same approach as `vocabulary.test.ts` and `design-tokens.test.ts`: read the source.
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ARCHIVED, AVAILABLE, shelfFilter } from "@server/catalog/product.visibility";
+import {
+  ARCHIVED, DRAFTS, NOT_DRAFT, ON_SALE, PRODUCT_SHELVES, keepOnSale, onSaleSql, shelfFilter, shelfFromQuery,
+} from "@server/catalog/product.visibility";
+import { productListScopeSchema } from "@/lib/validation/schemas/product-list.schema";
 
 const ROOTS = ["server", "src"];
 const SKIP_DIRS = new Set(["node_modules", ".next", "migrations"]);
-const READ_CALL = /\b(?:prisma|tx|db)\.product\.(?:findMany|findFirst|findUnique|count|aggregate|groupBy)/g;
+const VISIBILITY = "server/catalog/product.visibility.ts";
+const READ_CALL = new RegExp(
+  [
+    String.raw`\b(?:prisma|tx|db)\.product\.(?:findMany|findFirst|findUnique|count|aggregate|groupBy)`,
+    // a relation read from another model: a count, an include, a filter
+    String.raw`\bproducts:\s*(?:true\b|\{\s*(?:where|some|every|none)\b)`,
+    // raw SQL naming the table ($queryRaw, Prisma.sql)
+    String.raw`\b(?:FROM|JOIN|UPDATE|INTO)\s+"Product"(?![A-Za-z])`,
+    // a literal archive test, in a where, in SQL or in code
+    String.raw`\barchivedAt\s*:\s*(?:null|\{\s*not:\s*null\s*\})`,
+    String.raw`"archivedAt"\s+IS\s+(?:NOT\s+)?NULL`,
+    String.raw`\barchivedAt\s*[!=]==?\s*null`,
+    String.raw`!\s*[\w.?]*\barchivedAt\b`,
+    String.raw`\barchivedAt\s*\?\s`,
+  ].join("|"),
+  "g",
+);
 
 /**
- * Every file holding a product read, with how many it holds and why.
- *
- * `filtered` — spreads the AVAILABLE fragment (or the org's chosen shelf).
- * `deliberate` — reads archived products on purpose; the reason is the note.
+ * `on-sale only` — spreads ON_SALE (or `onSaleSql`): a buyer's, the platform's or a count's read.
+ * `not a draft` — sees archived products on purpose but never a draft: by NOT_DRAFT, by narrowing
+ *   (`toOnSale` and its kin), or because what it reads is only ever linked to a product on sale.
+ * `sees drafts on purpose` — the seller's own lists and detail, uniqueness, the sheet's SKU pool,
+ *   the draft's own writes, org deletion's count.
  */
-const CENSUS: Record<string, { reads: number; note: string }> = {
+const CLASSES = ["on-sale only", "not a draft", "sees drafts on purpose"] as const;
+type ReadClass = (typeof CLASSES)[number];
+
+const CENSUS: Record<string, { reads: Partial<Record<ReadClass, number>>; note: string }> = {
   "server/catalog/product.read.repository.ts": {
-    reads: 29,
-    note: "filtered — `checkoutFacts` prices an order's lines inside its transaction and deliberately sees archived rows: `assertNotArchived` is the refusal and it runs after the stock reservation (sale-gates.ts). Otherwise the storefront's own reads carry AVAILABLE and FROM_ACTIVE_ORG together, categoryIdsForOrg and isOnSale (which decides whether a product may be reviewed) included, plus archivedAmong and fromWithdrawnOrgAmong (which back the two sale gates and must therefore see the rows they refuse) and two ownership/pricing lookups that must see every row. isAvailable (wishlist's save) spreads AVAILABLE: an archived product cannot be newly saved, and wishes already saved are left alone so a restore brings them back. Two are deliberate: listForStockCheck selects archivedAt so an archived product comes back unavailable by name, letting the cart say which line is the problem, and listForAllocation is a parcel preview — the order transaction is what refuses, so it must still resolve the row it is asked about. getFamilySiblings filters archivedAt: null — a variant taken off sale does not appear in the switcher. listForChannelFeed spreads both: a channel feed lists only what a buyer could reach (shopfront-feeds R4). stockForPush (inventory-sync D3) is deliberate: an archived product must be read to send 0 to its marketplaces (Q6). forListing (channel-listings D3) is deliberate too: an archived product's marketplace listing still opens and computes. countOnSaleForOrg (a shop's Shop all {n}) and orgIdForSlug (whose chrome a product page keeps, storefront-themes D7) spread both. countProducts (a listing's \"248 pieces\") shares getProducts' listingWhere, so it carries both",
+    reads: { "on-sale only": 19, "not a draft": 10, "sees drafts on purpose": 1 },
+    note: "on-sale only — the storefront's own reads carry ON_SALE and FROM_ACTIVE_ORG together: listingFacts, categoryIdsForOrg, the picker's page and count, listSlugs (sitemap), listForChannelFeed (shopfront-feeds R4), getProducts and countProducts (one listingWhere), countOnSaleForOrg (a shop's Shop all {n}), isOnSale (which decides whether a product may be reviewed), getProductById, orgIdForSlug (storefront-themes D7), getProductBySlug, similar, hero, offer, search, and getFamilySiblings (a sibling's colour choices, R2); isAvailable (wishlist's save) spreads ON_SALE alone. not a draft — checkoutFacts, listForPricing, listForAllocation and listForStockCheck see archived rows so the gate names them (ADR-0029 D6); pending U5, which adds NOT_DRAFT to these queries (D5): until then only the narrowing stands, and it lets a draft with every on-sale field through, which release N cannot make; lowestListPricesSince is raw SQL over ids those reads returned; stockForPush (inventory-sync D3) and forListing (channel-listings D3) read only linked products, and a draft is never linked (D6); listByIds names a promotion's chosen targets, which D6's attach refusal (U6) keeps to products on sale; archivedAmong and fromWithdrawnOrgAmong back the two sale gates and must see the rows they refuse (pending U5: notOnSaleAmong replaces the first). sees drafts on purpose — countOutsideOrg, the org-scoping guard, must see every row",
   },
   "server/catalog/product.repository.ts": {
-    reads: 18,
-    note: "the org portal: the list takes a shelf, the detail read sees archived products so they can be restored, the stats split the two figures, and the copy picker lists the available shelf only. product-merge adds three that see archived products on purpose: `settleFacts` (the product being matched, whatever its shelf), the slug check inside `createInTransaction` (a slug is reserved by an archived product too) and the ownership check in `setImages` (photos land on the product the listing is linked to). marketplace-facts adds `marketplaceFacts`, which sees archived products on purpose: a linked listing fills the product it is linked to, whatever its shelf, and its card shows on that product's page. family-merge adds `familyMembers`, which sees archived members on purpose: a new member must not match one taken off sale, which still holds its colour in the family. product-form unit 4 adds `versionConflict`, which sees archived products on purpose: it only words a refused save of the product being edited, whatever its shelf. product-form unit 6 adds `teamEditedSummary` (a count and a first, both filtered): Home's \"Our team changed\" counts available products only, since one the shop archived since it has already acted on. dynamic-form Q16 rewrites a product's whole answer set in `replaceFacts` with its own weight, read under the row lock (raw SQL, not counted here), archived included like the fact correction it serves. The lookups moved to product-lookup.repository.ts (listing-drafts D1)",
+    reads: { "on-sale only": 6, "not a draft": 14, "sees drafts on purpose": 12 },
+    note: "the org portal and every write to Product. on-sale only — the copy picker (listCopyOptions), teamEditedSummary's count and first (Home's \"Our team changed\" counts what is on sale), and getStats' on-sale count, family count and stock read. not a draft — getStats' archived count (a draft is never archived, Product_draft_not_archived); setArchived's audit action and stock push, and bulkArchiveIn's lock, flag and update (U6 adds NOT_DRAFT so a selection with drafts archives the rest, D7); and what a marketplace link reaches, which is never a draft (D6): settleFacts, setImages' ownership check, fillFromMarketplace (NOT_DRAFT in its SQL, D2), setMarketplaceAnswer and clearFactIf under their locks, marketplaceFacts, familyMembers (family-merge). sees drafts on purpose — getProducts' four reads take the seller's shelf, drafts included (D4); getProductById is the seller's detail; the slug check in createInTransaction (a slug is reserved by every row); updateProduct's compare-and-set and replaceFacts' lock (dynamic-form Q16) serve the form's save; countDeleteBlockers; bulkSetPriceIn's lock, flag and update, a seller's bulk edit of their own products",
   },
   "server/catalog/product-lookup.repository.ts": {
-    reads: 12,
-    note: "the reads moved out of product.repository.ts (listing-drafts D1). The categories-sold-by read (which keys the listing defaults) excludes archived products so a shelf the org left stops asking for a tax code. The bulk import's two reads, `listSkusTaken` and `listAllSlugs`, are deliberate — it checks SKUs and slugs against every row, archived included, so it cannot reuse a reserved code or silently restore a product; the third, `listLiveSkus`, asks the opposite question and so excludes archived rows: a live SKU names the product a sheet row updates, and an archived one must never be restored by an import. `countWhere` and `listFactsWhere` serve the fact correction, which deliberately reaches archived products too: an archived product keeps the answer it inherited and could be restored carrying a value its brand has since corrected; the preview and the update share one predicate so they cannot disagree (inherited-facts D5). `listWithSku` and `compareFacts` serve channel-import and see archived products on purpose: a marketplace listing links to an archived product and says so (channel-import Q4), and the details panel compares against whatever it is linked to. `listForMatching` (product-merge D3) sees archived products on purpose: a listing may be matched to an archived product, which then says so. design-system Q29's `ownersOf` sees archived products on purpose: it only maps a team's bulk selection to the shop each product belongs to, and the bulk statements themselves decide what an archived product may undergo. setup-requests' `namesByIds` sees archived products on purpose: it only names the product in an issue's report, whatever its shelf. `mainProductTypeForOrg` (a shop's claim list and suggested theme, storefront-themes Q44) spreads AVAILABLE and FROM_ACTIVE_ORG; it moved from product.read.repository.ts to make room for listing-drafts D3",
+    reads: { "on-sale only": 2, "not a draft": 3, "sees drafts on purpose": 8 },
+    note: "the reads moved out of product.repository.ts (listing-drafts D1). on-sale only — the categories-sold-by read (which keys the listing defaults: a shelf the org left stops asking for a tax code) and mainProductTypeForOrg (a shop's claim list and suggested theme, storefront-themes Q44). not a draft — listWithSku, listForMatching and compareFacts serve channel-import and product-merge: they see archived products on purpose (channel-import Q4) and narrow drafts away, since a draft is never linked (D6). sees drafts on purpose — listSkusTaken and listAllSlugs check every row, archived and drafts included, so a code is never reused; listLiveSkus (its read and its archivedAt test) is the sheet's SKU pool, which keeps drafts so a sheet row updates the draft rather than meeting the unique index (Q10); countWhere and listFactsWhere serve the fact correction, which reaches every product so none is put on sale with a corrected value missing (inherited-facts D5); ownersOf only maps a team's bulk selection to its shop; namesByIds only names a product in an issue's report",
   },
-  "server/analytics/dashboard.repository.ts": {
-    reads: 1,
-    note: "filtered — sellable inventory only; the revenue and order aggregates beside it are history and touch no product row",
+  "server/catalog/stock.repository.ts": {
+    reads: { "sees drafts on purpose": 3 },
+    note: "sees drafts on purpose — bulkSetCountedIn's join and its two archive tests: a seller may count stock on a draft before it goes on sale (A5), and an archived product is skipped only when the editor asked",
   },
-  "server/analytics/widgets.repository.ts": {
-    reads: 1,
-    note: "filtered — sellable inventory only",
+  "server/catalog/product.service.ts": {
+    reads: { "not a draft": 4 },
+    note: "not a draft — four `archived` flags on rows already narrowed by toOnSale or onlyOnSale (channel-import's and product-merge's facts)",
+  },
+  "server/catalog/admin.product.service.ts": {
+    reads: { "not a draft": 1 },
+    note: "not a draft — restoreProduct returns a product that is not archived as it is; an archived product was on sale (D7)",
+  },
+  "server/catalog/bulk/bulk-product.service.ts": {
+    reads: { "sees drafts on purpose": 1 },
+    note: "sees drafts on purpose — the sheet's live SKU map over listSkusTaken: a draft's SKU names the draft a row updates (Q10)",
   },
   "server/catalog/org.repository.ts": {
-    reads: 1,
-    note: "deliberate — guards org deletion, and Product.orgId is Restrict, so an archived product blocks it exactly as an on-sale one does",
+    reads: { "not a draft": 6, "sees drafts on purpose": 1 },
+    note: "not a draft — the platform's orgs table: three product counts and three stock sums take NOT_DRAFT, so a draft never swells a shop's figures (R8) while an archived product still counts as before. sees drafts on purpose — countProducts guards org deletion, and Product.orgId is Restrict, so a draft or an archived product blocks it exactly as an on-sale one does",
+  },
+  "server/catalog/category.repository.ts": {
+    reads: { "sees drafts on purpose": 4 },
+    note: "sees drafts on purpose — a category's product count is what refuses deleting it (admin.category.service), and Product.categoryId holds a draft's row as firmly as any",
+  },
+  "server/catalog/org-profile.repository.ts": {
+    reads: { "on-sale only": 1 },
+    note: "on-sale only — the public shops list: a shop whose only products are drafts is not listed",
   },
   "server/cart/cart.repository.ts": {
-    reads: 1,
-    note: "deliberate — drops lines whose product no longer exists; filtering here would delete a cart line for a withdrawn product, and a removed line cannot come back on restore",
+    reads: { "not a draft": 1 },
+    note: "not a draft — drops lines whose product no longer exists; filtering here would delete a cart line for a withdrawn product, which a restore could not bring back. A draft's line is dropped by keepLinesOnSale on read (D5)",
+  },
+  "server/analytics/dashboard.repository.ts": {
+    reads: { "on-sale only": 1 },
+    note: "on-sale only — sellable inventory; the platform's counts never include a draft (R8)",
+  },
+  "server/analytics/widgets.repository.ts": {
+    reads: { "on-sale only": 1 },
+    note: "on-sale only — sellable inventory; the revenue and order reads beside it touch no product row",
+  },
+  "server/analytics/sales.repository.ts": {
+    reads: { "on-sale only": 2 },
+    note: "on-sale only — sellingLowStock's two joins: a shop's on-sale products selling low, by onSaleSql",
   },
   "server/listing/product-family.repository.ts": {
-    reads: 2,
-    note: "filtered — families include AVAILABLE so only sellable products appear in a family listing",
+    reads: { "on-sale only": 1, "sees drafts on purpose": 1 },
+    note: "on-sale only — the sellable count beside the family count (variants D6). sees drafts on purpose — memberCount counts every row that holds the family, a draft too",
   },
   "server/listing/product-readiness.repository.ts": {
-    reads: 3,
-    note: "filtered — readiness is computed for available products only, and setup-requests' `typesInUse` likewise (a type sold only by archived products raises no category request). `byIds` sees archived products on purpose and returns `archivedAt`: a marketplace complaint about a product archived since raises nothing (setup-requests Q13), which the caller decides from that column",
+    reads: { "on-sale only": 2, "not a draft": 1 },
+    note: "on-sale only — readiness is computed for products on sale, and setup-requests' `typesInUse` likewise (a type sold only by drafts or archived products raises no request). not a draft — `byIds` sees archived products on purpose and returns `archivedAt`: a marketplace complaint about a product archived since raises nothing (setup-requests Q13); a complaint names only a linked product",
   },
   "server/listing/product-type.repository.ts": {
-    reads: 1,
-    note: "filtered — type resolution includes available products only",
+    reads: { "sees drafts on purpose": 1 },
+    note: "sees drafts on purpose — a type's usage count: a draft that answers to a type holds it as much as a product on sale",
+  },
+  "server/listing/product-value.repository.ts": {
+    reads: { "sees drafts on purpose": 4 },
+    note: "sees drafts on purpose — rederiving answers after a type, category or brand change runs over every product, so a draft is put on sale with today's answers",
+  },
+  "server/listing/channel-map.repository.ts": {
+    reads: { "on-sale only": 3 },
+    note: "on-sale only — valuesInUse, typesInUse and publishingTypesFor by onSaleSql: a word only a draft uses is not yet work, and nothing publishes a draft",
+  },
+  "server/listing/completeness.service.ts": {
+    reads: { "on-sale only": 1 },
+    note: "on-sale only — keeps the products not archived from forListing, which already dropped drafts",
+  },
+  "server/channels/channel-import.service.ts": {
+    reads: { "not a draft": 1 },
+    note: "not a draft — a linked product's archived flag; a draft is never linked (D6)",
+  },
+  "server/channels/channel-family.service.ts": {
+    reads: { "not a draft": 1 },
+    note: "not a draft — a family member's archived flag, on members already narrowed",
+  },
+  "server/channels/channel-stock.service.ts": {
+    reads: { "not a draft": 1 },
+    note: "not a draft — an archived linked product sends 0 (inventory-sync Q6); a draft is never linked",
+  },
+  "server/channels/listing-create.service.ts": {
+    reads: { "not a draft": 1 },
+    note: "not a draft — an archived product's new listing carries 0 stock; forListing narrowed drafts away",
+  },
+  "server/requests/marketplace/index.ts": {
+    reads: { "not a draft": 1 },
+    note: "not a draft — a complaint about a product archived since raises nothing (setup-requests Q13); a complaint names only a linked product",
+  },
+  "server/requests/ticket.repository.ts": {
+    reads: { "on-sale only": 2 },
+    note: "on-sale only — dropLeftSale's subquery drops needs whose product is no longer on sale; the engine imports no catalog code (setup-requests Q33), so the predicate is spelt out",
+  },
+  "src/components/product/console/productsList/components/ProductRowMenu.tsx": {
+    reads: { "sees drafts on purpose": 3 },
+    note: "sees drafts on purpose — the seller's own row menu offers Archive or Restore by its archived flag",
+  },
+  "src/components/product/console/productsList/components/ProductsTable.tsx": {
+    reads: { "sees drafts on purpose": 2 },
+    note: "sees drafts on purpose — the seller's own table dims an archived row",
   },
 };
 
@@ -84,33 +178,44 @@ function readCensus(): Record<string, number> {
   const found: Record<string, number> = {};
   for (const root of ROOTS) {
     for (const file of sourceFiles(root)) {
+      const path = file.split("\\").join("/");
+      if (path === VISIBILITY) continue;
       const matches = readFileSync(file, "utf8").match(READ_CALL);
-      if (matches) found[file.split("\\").join("/")] = matches.length;
+      if (matches) found[path] = matches.length;
     }
   }
   return found;
 }
 
-describe("every product read is classified (ADR-0029)", () => {
+const total = (reads: Partial<Record<ReadClass, number>>) => Object.values(reads).reduce((n, c) => n + (c ?? 0), 0);
+
+describe("every product read is classified (ADR-0029, listing-drafts D4)", () => {
   const found = readCensus();
 
-  it("has no product read in a file this census does not know about", () => {
+  it("has no product read in a file this census does not know about (spec A2)", () => {
     const unknown = Object.keys(found).filter((file) => !(file in CENSUS));
     expect(
       unknown,
-      "A new file reads products. Decide whether it is buyer-facing — if so spread AVAILABLE " +
-        "from server/catalog/product.visibility.ts — then add it to CENSUS with the reason."
+      "A new file reads products. Decide whether a buyer can reach it — if so spread ON_SALE " +
+        "from server/catalog/product.visibility.ts — then add it to CENSUS with its class and reason."
     ).toEqual([]);
+  });
+
+  it("gives every read a class, and no other word (spec A2)", () => {
+    const unclassed = Object.entries(CENSUS)
+      .filter(([, { reads }]) => total(reads) === 0 || Object.keys(reads).some((key) => !CLASSES.includes(key as ReadClass)))
+      .map(([file]) => file);
+    expect(unclassed, `Every entry counts its reads under ${CLASSES.join(", ")}`).toEqual([]);
   });
 
   it("has not gained or lost a read in a file it does know about", () => {
     const drifted = Object.entries(CENSUS)
-      .filter(([file, { reads }]) => (found[file] ?? 0) !== reads)
-      .map(([file, { reads }]) => `${file}: expected ${reads}, found ${found[file] ?? 0}`);
+      .filter(([file, { reads }]) => (found[file] ?? 0) !== total(reads))
+      .map(([file, { reads }]) => `${file}: expected ${total(reads)}, found ${found[file] ?? 0}`);
     expect(
       drifted,
-      "A product read was added or removed. If added, decide whether it must exclude " +
-        "archived products, then update its CENSUS count and note."
+      "A product read was added or removed. If added, decide whether it must exclude drafts " +
+        "and archived products, then update its CENSUS class counts and note."
     ).toEqual([]);
   });
 
@@ -121,26 +226,72 @@ describe("every product read is classified (ADR-0029)", () => {
   });
 });
 
-describe("the visibility fragments", () => {
-  it("treats absence of a timestamp as on sale", () => {
-    expect(AVAILABLE).toEqual({ archivedAt: null });
+describe("the visibility fragments (listing-drafts D4)", () => {
+  it("is on sale only when put on sale and not archived since", () => {
+    expect(ON_SALE).toEqual({ putOnSaleAt: { not: null }, archivedAt: null });
+  });
+
+  it("keeps archived products but never a draft for reads of what a buyer could have seen", () => {
+    expect(NOT_DRAFT).toEqual({ putOnSaleAt: { not: null } });
+  });
+
+  it("is a draft when never put on sale", () => {
+    expect(DRAFTS).toEqual({ putOnSaleAt: null });
   });
 
   it("asks for a present timestamp when listing archived products", () => {
     expect(ARCHIVED).toEqual({ archivedAt: { not: null } });
   });
 
-  it("defaults the org's shelf to available, so archived products are opt-in", () => {
-    expect(shelfFilter()).toEqual(AVAILABLE);
-    expect(shelfFilter("available")).toEqual(AVAILABLE);
-  });
-
-  it("spreads nothing for `all`, so neither shelf is excluded", () => {
-    expect(shelfFilter("all")).toEqual({});
+  it("writes the same predicate for raw SQL against the statement's alias", () => {
+    expect(onSaleSql("p").sql).toBe('(p."putOnSaleAt" IS NOT NULL AND p."archivedAt" IS NULL)');
+    expect(() => onSaleSql('p" OR 1=1 --')).toThrow(/Not a SQL alias/);
   });
 
   it("is a plain object, so spreading it cannot drop a caller's other conditions", () => {
-    const combined = { categoryId: "c1", ...AVAILABLE };
-    expect(combined).toEqual({ categoryId: "c1", archivedAt: null });
+    expect({ categoryId: "c1", ...ON_SALE }).toEqual({ categoryId: "c1", putOnSaleAt: { not: null }, archivedAt: null });
+  });
+});
+
+describe("the narrowing behind the predicate (listing-drafts D3)", () => {
+  it("drops a row the predicate missed and keeps the rest, so one draft is a missing line, not a 500", () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const rows = [{ id: "on", name: "Kurta", price: 100 }, { id: "draft", name: null, price: null }];
+      expect(keepOnSale(rows, "test").map((row) => row.id)).toEqual(["on"]);
+    } finally {
+      console.warn = warn;
+    }
+  });
+});
+
+describe("the shelves (listing-drafts D4)", () => {
+  it("are on sale, drafts, archived and all", () => {
+    expect([...PRODUCT_SHELVES]).toEqual(["on_sale", "drafts", "archived", "all"]);
+  });
+
+  it("defaults to on sale, so drafts and archived products are asked for", () => {
+    expect(shelfFilter()).toEqual(ON_SALE);
+    expect(shelfFilter("on_sale")).toEqual(ON_SALE);
+    expect(shelfFilter("drafts")).toEqual(DRAFTS);
+    expect(shelfFilter("archived")).toEqual(ARCHIVED);
+  });
+
+  it("means by `all` everything a buyer ever could have seen, never a draft", () => {
+    expect(shelfFilter("all")).toEqual(NOT_DRAFT);
+  });
+
+  it("reads N−1's `available` as on sale in a URL and in a body, for release N (H7)", () => {
+    expect(shelfFromQuery("available")).toBe("on_sale");
+    expect(productListScopeSchema.parse({ shelf: "available" })).toEqual({ shelf: "on_sale" });
+    expect(productListScopeSchema.parse({ shelf: "drafts" })).toEqual({ shelf: "drafts" });
+  });
+
+  it("matches a typed shelf against the closed set, never casting it (Invariant 4)", () => {
+    expect(shelfFromQuery(undefined)).toBe("on_sale");
+    expect(shelfFromQuery("everything")).toBe("on_sale");
+    expect(shelfFromQuery("archived")).toBe("archived");
+    expect(productListScopeSchema.safeParse({ shelf: "everything" }).success).toBe(false);
   });
 });

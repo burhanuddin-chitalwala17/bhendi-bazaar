@@ -4,7 +4,7 @@ import type { ProductMediaInput } from "@server/catalog/media";
 
 export interface ProductFilters {
   /**
-   * Which shelf the org is asking about (ADR-0029). Defaults to `available`: an
+   * Which shelf the org is asking about (ADR-0029). Defaults to `on_sale`: a draft or an
    * archived product is absent from the working list unless asked for, which is
    * what makes withdrawal feel like removal without being one.
    */

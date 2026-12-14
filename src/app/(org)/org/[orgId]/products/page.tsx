@@ -12,7 +12,7 @@ import { orgAddressService } from "@server/catalog/org.address.service";
 import { channelConnectionService } from "@server/channels/channel-connection.service";
 import { CARD_STATE, isMarketplaceChannel } from "@server/channels/channel-connection.types";
 import type { BulkMarketplace } from "@/components/product/console/bulk/BulkActionDialog";
-import { PRODUCT_SHELVES, type ProductShelf } from "@server/catalog/product.visibility";
+import { shelfFromQuery } from "@server/catalog/product.visibility";
 import { parseNotReadyOn } from "@/lib/validation/schemas/product-list.schema";
 import { resolvePageNumber, resolvePageSize } from "@server/shared/pagination";
 import { PageHeader } from "@/components/shared/page-shell";
@@ -41,13 +41,6 @@ interface PageProps {
     channel?: string;
   }>;
 }
-
-/**
- * A query string is caller-controlled, so the shelf is matched against the closed set
- * rather than cast into it — an unknown value falls back to available (Invariant 4).
- */
-const shelfFrom = (value: string | undefined): ProductShelf =>
-  PRODUCT_SHELVES.find((shelf) => shelf === value) ?? "available";
 
 export default async function OrgProductsPage({
   params,
@@ -107,7 +100,7 @@ async function OrgProductsData({
     sortOrder: params.order,
     lowStock: params.lowStock === "true" ? true : undefined,
     outOfStock: params.outOfStock === "true" ? true : undefined,
-    shelf: shelfFrom(params.shelf),
+    shelf: shelfFromQuery(params.shelf),
     wishlistedOnly: params.wishlisted === "true" ? true : undefined,
     notReadyOn: parseNotReadyOn(params.channel),
   };

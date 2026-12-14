@@ -18,7 +18,7 @@ import { Order, type Prisma } from "@prisma/client";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
 import { promotionService } from "@server/promotions/promotion.service";
 import { stockService } from "@server/catalog/stock.service";
-import { mustBeOnSale } from "@server/catalog/product.visibility";
+import { mustBeOnSale, ON_SALE } from "@server/catalog/product.visibility";
 
 /** `prisma`, or the `tx` of the order transaction. */
 type OrderDb = Pick<typeof prisma, "order" | "orderItem" | "orderDiscount">;
@@ -169,7 +169,7 @@ export class OrderRepository {
       by: ["productId"],
       where: {
         // Only goods still on sale: an archived best-selling product must not crowd out the shelf.
-        product: { orgId, archivedAt: null },
+        product: { orgId, ...ON_SALE },
         order: {
           paymentStatus: PAYMENT_STATUS.PAID,
           paidAt: { gte: since },

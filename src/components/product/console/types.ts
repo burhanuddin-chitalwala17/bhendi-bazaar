@@ -10,7 +10,7 @@ import type { Channel } from "@server/shared/channels";
 import type { NotReadyReason } from "@server/listing/channel-readiness.service";
 
 export interface ProductFilters {
-  /** Which shelf to list. Defaults to available; archived products are asked for. */
+  /** Which shelf to list. Defaults to on sale; drafts and archived products are asked for. */
   shelf?: ProductShelf;
   search?: string; // Search by name, SKU, tags
   categoryId?: string;

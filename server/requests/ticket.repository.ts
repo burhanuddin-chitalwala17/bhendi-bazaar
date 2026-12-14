@@ -179,7 +179,7 @@ export const ticketRepository = {
     return await prisma.$transaction(async (tx) => {
       const dropped = await tx.$queryRaw<Array<{ ticketId: string }>>`
         DELETE FROM "TicketNeed" n
-        WHERE n."productId" <> '' AND NOT EXISTS (SELECT 1 FROM "Product" p WHERE p."id" = n."productId" AND p."archivedAt" IS NULL)
+        WHERE n."productId" <> '' AND NOT EXISTS (SELECT 1 FROM "Product" p WHERE p."id" = n."productId" AND p."putOnSaleAt" IS NOT NULL AND p."archivedAt" IS NULL)
         RETURNING n."ticketId"`;
       const ids = [...new Set(dropped.map((d) => d.ticketId))];
       if (ids.length === 0) return 0;

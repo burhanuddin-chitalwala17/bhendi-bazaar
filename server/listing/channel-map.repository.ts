@@ -4,6 +4,7 @@ import { prisma } from "@server/shared/prisma";
 import type { Channel } from "@server/shared/channels";
 
 import type { FactKey } from "./listing-facts";
+import { onSaleSql } from "@server/catalog/product.visibility";
 
 /**
  * The one way to reach the three mapping tables
@@ -132,7 +133,7 @@ export const channelMapRepository = {
     return await prisma.$queryRaw<ValueInUse[]>`
       SELECT v."attributeKey" AS fact, v.answer->>'value' AS value, count(*)::int AS products
         FROM "ProductValue" v JOIN "Product" p ON p.id = v."productId"
-       WHERE p."archivedAt" IS NULL
+       WHERE ${onSaleSql("p")}
          AND NOT v.measured
          AND jsonb_typeof(v.answer) = 'object'
          AND v.answer->>'value' IS NOT NULL
@@ -145,7 +146,7 @@ export const channelMapRepository = {
     return await prisma.$queryRaw`
       SELECT p."productType", p.kind, count(*)::int AS products
         FROM "Product" p
-       WHERE p."archivedAt" IS NULL AND p."productType" IS NOT NULL
+       WHERE ${onSaleSql("p")} AND p."productType" IS NOT NULL
        GROUP BY 1, 2
        ORDER BY count(*) DESC`;
   },
@@ -452,7 +453,7 @@ export const channelMapRepository = {
       FROM "Product" p
       JOIN "ChannelCategoryMap" m ON m."productType" = p."productType" AND m.publishes AND NOT m."notSold" AND m."theirCategory" IS NOT NULL
         AND (m.kind IS NULL OR m.kind = p.kind)
-      WHERE p."orgId" = ${orgId} AND p."archivedAt" IS NULL`;
+      WHERE p."orgId" = ${orgId} AND ${onSaleSql("p")}`;
   },
 
   /** Every channel type some BB type publishes to, on a channel: what the catalogue keeps fresh (channel-catalogue D2). */

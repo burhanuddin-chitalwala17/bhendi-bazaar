@@ -4,6 +4,7 @@ import { INDIA_ZONE } from "@server/shared/india-time";
 import { ORDER_STATUS, PAYMENT_STATUS } from "@server/checkout/order.types";
 import { SHIPMENT_STATUS } from "@server/shipping/domain/shipping.types";
 import { SELLING_WINDOW_DAYS } from "@server/analytics/attention.types";
+import { onSaleSql } from "@server/catalog/product.visibility";
 
 /** [from, to) for the current period and the one before it. */
 export interface SalesWindows {
@@ -108,7 +109,7 @@ export const salesRepository = {
 
   /**
    * One shop's on-sale products at or below their own threshold that sold since `since` (Q31), and
-   * the days the soonest runs out at its selling rate. Archived is `archivedAt IS NULL` (AVAILABLE).
+   * the days the soonest runs out at its selling rate. On sale is `onSaleSql`.
    */
   async sellingLowStock(orgId: string, since: Date): Promise<{ count: number; soldOut: number; soonestDays: number | null }> {
     const [row] = await prisma.$queryRaw<{ count: bigint; soldOut: bigint; soonestDays: bigint | null }[]>`
@@ -118,7 +119,7 @@ export const salesRepository = {
         JOIN "Order" o ON o.id = oi."orderId"
         JOIN "Product" p ON p.id = oi."productId"
         WHERE p."orgId" = ${orgId}
-          AND p."archivedAt" IS NULL
+          AND ${onSaleSql("p")}
           AND o."paymentStatus" = ${PAYMENT_STATUS.PAID}
           AND o.status <> ${ORDER_STATUS.CANCELLED}
           AND COALESCE(o."paidAt", o."createdAt") >= ${since}

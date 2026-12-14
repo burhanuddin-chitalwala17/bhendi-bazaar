@@ -2,11 +2,7 @@ import { adminProductsDAL } from "@/data-access-layer/admin/products.dal";
 import { adminCategoriesDAL } from "@/data-access-layer/admin/categories.dal";
 import { ProductsContainer } from "@/components/product/console/productsList";
 import { resolvePageNumber, resolvePageSize } from "@server/shared/pagination";
-import type { ProductShelf } from "@server/catalog/product.visibility";
-
-const SHELVES: ProductShelf[] = ["available", "archived", "all"];
-const shelfFrom = (value: string | undefined): ProductShelf =>
-  SHELVES.find((shelf) => shelf === value) ?? "available";
+import { shelfFromQuery } from "@server/catalog/product.visibility";
 
 interface Props {
   orgId: string;
@@ -28,7 +24,7 @@ export async function AdminOrgProducts({ orgId, searchParams }: Props) {
     categoryId: one("category"),
     sortBy: one("sort") as "name" | "createdAt" | "price" | "stock" | undefined,
     sortOrder: one("order") as "asc" | "desc" | undefined,
-    shelf: shelfFrom(one("shelf")),
+    shelf: shelfFromQuery(one("shelf")),
   };
 
   const [productsData, stats, categoryList] = await Promise.all([

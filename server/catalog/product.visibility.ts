@@ -1,51 +1,66 @@
 /**
- * Whether a product is available to buy — one definition, spread by every query that answers
- * to a buyer ([ADR-0029](../../docs/adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md) decision 3).
+ * Whether a product is on sale — one predicate in three forms, spread by every query that reads a
+ * product ([ADR-0029](../../docs/adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md) D3,
+ * [ADR-0088](../../docs/adr/0088-a-product-is-a-draft-until-it-is-put-on-sale.md), listing-drafts D4).
  *
- * Pure, and deliberately free of Prisma: the fragments are spread by the repositories,
- * so a query here would be a third module reading the Product aggregate (Invariant 5).
- * The enforcement that uses them lives in `product.sale-gate.ts`, and the census in
- * `tests/unit/product-visibility.test.ts` records which reads spread them and which
- * deliberately do not.
+ * Pure: the repositories spread these, so a query here would be another reader of Product (Invariant 5).
+ * `tests/unit/product-visibility.test.ts` records which form every read uses.
  */
 
-import type { Prisma, Product } from "@prisma/client";
+import { Prisma, type Product } from "@prisma/client";
 
-/** A product a buyer may see and buy. */
-export const AVAILABLE = { archivedAt: null } satisfies Prisma.ProductWhereInput;
+/** A product a buyer may see and buy: put on sale and not archived since. */
+export const ON_SALE = { putOnSaleAt: { not: null }, archivedAt: null } satisfies Prisma.ProductWhereInput;
+
+/** Everything a buyer ever could have seen, archived included: order history, an order's own lines. */
+export const NOT_DRAFT = { putOnSaleAt: { not: null } } satisfies Prisma.ProductWhereInput;
+
+/** Never put on sale: the org's Drafts shelf only. */
+export const DRAFTS = { putOnSaleAt: null } satisfies Prisma.ProductWhereInput;
+
+/** `ON_SALE` for raw SQL, against the alias the statement gives "Product". */
+export function onSaleSql(alias: string): Prisma.Sql {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error(`Not a SQL alias: ${alias}`);
+  return Prisma.sql`(${Prisma.raw(`${alias}."putOnSaleAt"`)} IS NOT NULL AND ${Prisma.raw(`${alias}."archivedAt"`)} IS NULL)`;
+}
 
 /**
  * A product whose selling organisation is still trading.
  *
- * The org-level counterpart of `AVAILABLE`: that one asks whether the *product* was
- * archived, this one whether the *shop* was withdrawn — two different acts, which is
- * why they read as two different words. Both are spread together by the reads a
- * buyer can reach — an active org's archived product and a withdrawn org's live product
- * are equally unbuyable, and neither is expressed by the other.
- *
- * Derived from the org row on every read, never copied onto `Product`: withdrawing an
- * organisation writes nothing to its catalogue, so restoring it needs no backfill.
- * `Org.isActive` is the platform's one withdrawal switch — see the org-withdrawal spec.
+ * The org-level counterpart of `ON_SALE`: that one asks about the *product*, this one whether the
+ * *shop* was withdrawn — two different acts. Both are spread together by the reads a buyer can reach.
+ * Derived from the org row on every read, never copied onto `Product`, so restoring an org needs no
+ * backfill (org-withdrawal spec).
  */
 export const FROM_ACTIVE_ORG = {
   org: { isActive: true, isBlocked: false },
 } satisfies Prisma.ProductWhereInput;
 
-/** Archived only — the org portal's "Archived" filter. */
+/** Archived only — the org portal's "Archived" shelf. A draft is never archived (`Product_draft_not_archived`). */
 export const ARCHIVED = { archivedAt: { not: null } } satisfies Prisma.ProductWhereInput;
 
-/** Which shelf an org is asking about. `all` spreads nothing. */
-export const PRODUCT_SHELVES = ["available", "archived", "all"] as const;
+/** Which shelf an org is asking about; `all` is everything a buyer ever could have seen (D4). */
+export const PRODUCT_SHELVES = ["on_sale", "drafts", "archived", "all"] as const;
 export type ProductShelf = (typeof PRODUCT_SHELVES)[number];
 
-export function shelfFilter(shelf: ProductShelf = "available"): Prisma.ProductWhereInput {
+/** N−1's name for `on_sale`, accepted for release N only so a page open across the switch gets no 400 (H7). */
+export const LEGACY_ON_SALE_SHELF = "available";
+
+/** A shelf from a query string, matched against the closed set, never cast (Invariant 4); N−1's alias falls to the default. */
+export function shelfFromQuery(value: string | undefined): ProductShelf {
+  return PRODUCT_SHELVES.find((shelf) => shelf === value) ?? "on_sale";
+}
+
+export function shelfFilter(shelf: ProductShelf = "on_sale"): Prisma.ProductWhereInput {
   switch (shelf) {
-    case "available":
-      return AVAILABLE;
+    case "on_sale":
+      return ON_SALE;
+    case "drafts":
+      return DRAFTS;
     case "archived":
       return ARCHIVED;
     case "all":
-      return {};
+      return NOT_DRAFT;
   }
 }
 

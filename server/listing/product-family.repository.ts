@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
 
-import { AVAILABLE } from "@server/catalog/product.visibility";
+import { ON_SALE } from "@server/catalog/product.visibility";
 
 
 /**
@@ -166,7 +166,7 @@ export const productFamilyRepository = {
   async counts(orgId: string): Promise<{ families: number; sellable: number }> {
     const [families, sellable] = await Promise.all([
       prisma.productFamily.count({ where: { orgId, retiredAt: null } }),
-      prisma.product.count({ where: { orgId, ...AVAILABLE } }),
+      prisma.product.count({ where: { orgId, ...ON_SALE } }),
     ]);
     return { families, sellable };
   },

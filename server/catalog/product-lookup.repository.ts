@@ -1,14 +1,14 @@
 import { Prisma } from "@prisma/client";
 import { productValueRepository } from "@server/listing/product-value.repository";
 import { prisma } from "@server/shared/prisma";
-import { AVAILABLE, FROM_ACTIVE_ORG } from "@server/catalog/product.visibility";
+import { ON_SALE, FROM_ACTIVE_ORG } from "@server/catalog/product.visibility";
 
 /** The product reads that are not the console's, moved out of product.repository.ts, which keeps every write (listing-drafts D1). */
 export class ProductLookupRepository {
   /** The categories this org has products on sale in — what its listing defaults are keyed by. */
   async listCategoriesSoldBy(orgId: string): Promise<Array<{ id: string; name: string }>> {
     const rows = await prisma.product.findMany({
-      where: { orgId, archivedAt: null },
+      where: { orgId, ...ON_SALE },
       distinct: ["categoryId"],
       select: { category: { select: { id: true, name: true } } },
       orderBy: { category: { name: "asc" } },
@@ -113,7 +113,7 @@ export class ProductLookupRepository {
   async mainProductTypeForOrg(orgId: string): Promise<string | null> {
     const rows = await prisma.product.groupBy({
       by: ["productType"],
-      where: { orgId, productType: { not: null }, ...AVAILABLE, ...FROM_ACTIVE_ORG },
+      where: { orgId, productType: { not: null }, ...ON_SALE, ...FROM_ACTIVE_ORG },
       _count: { _all: true },
       orderBy: [{ _count: { productType: "desc" } }, { productType: "asc" }],
       take: 1,

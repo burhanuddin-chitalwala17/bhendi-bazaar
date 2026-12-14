@@ -1,5 +1,6 @@
 import { productValueRepository } from "./product-value.repository";
 import { prisma } from "@server/shared/prisma";
+import { ON_SALE } from "@server/catalog/product.visibility";
 
 /**
  * The little of a product a readiness answer needs — its type, its kind and its stored facts
@@ -44,7 +45,7 @@ export const productReadinessRepository = {
   async typesInUse(orgIds: readonly string[]): Promise<Array<{ orgId: string; productType: string }>> {
     if (orgIds.length === 0) return [];
     const rows = await prisma.product.findMany({
-      where: { orgId: { in: [...orgIds] }, archivedAt: null, productType: { not: null } },
+      where: { orgId: { in: [...orgIds] }, ...ON_SALE, productType: { not: null } },
       select: { orgId: true, productType: true },
       distinct: ["orgId", "productType"],
     });
@@ -53,7 +54,7 @@ export const productReadinessRepository = {
 
   async subjectsFor(orgId: string): Promise<ReadinessProductRow[]> {
     return await withFacts(await prisma.product.findMany({
-      where: { orgId, archivedAt: null },
+      where: { orgId, ...ON_SALE },
       select: { id: true, productType: true, kind: true },
     }));
   },

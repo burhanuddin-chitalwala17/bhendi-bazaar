@@ -18,7 +18,7 @@ import { Prisma } from "@prisma/client";
 import { slugCandidates, isUniqueViolation } from "@server/shared/slug";
 import { blankToNull } from "@server/shared/nullable";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
-import { ARCHIVED, AVAILABLE, shelfFilter } from "@server/catalog/product.visibility";
+import { ARCHIVED, ON_SALE, shelfFilter } from "@server/catalog/product.visibility";
 import { PRODUCT_MEDIA_ASSET_SELECT } from "@server/catalog/product.read.repository";
 import { stockRepository } from "@server/catalog/stock.repository";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
@@ -213,7 +213,7 @@ export class AdminProductsRepository {
         const {
             page = 1,
             limit = 20,
-            shelf = "available",
+            shelf = "on_sale",
             search,
             categoryId,
             orgId,
@@ -650,7 +650,7 @@ export class AdminProductsRepository {
     /** The copy picker's list: the org's available products, names only (copy-product D3). */
     async listCopyOptions(orgId: string) {
         return await prisma.product.findMany({
-            where: { orgId, ...AVAILABLE },
+            where: { orgId, ...ON_SALE },
             select: { id: true, name: true, sku: true },
             orderBy: { name: "asc" },
         });
@@ -738,7 +738,7 @@ export class AdminProductsRepository {
      * Available only: a product the shop archived since is one it has already acted on.
      */
     async teamEditedSummary(orgId: string): Promise<{ count: number; productId: string | null }> {
-        const where = { orgId, teamEditedAt: { not: null }, ...AVAILABLE } satisfies Prisma.ProductWhereInput;
+        const where = { orgId, teamEditedAt: { not: null }, ...ON_SALE } satisfies Prisma.ProductWhereInput;
         const [count, first] = await Promise.all([
             prisma.product.count({ where }),
             prisma.product.findFirst({ where, select: { id: true } }),
@@ -771,13 +771,13 @@ export class AdminProductsRepository {
         // that does not say which it counts is the ambiguous one. The family count is reported
         // beside the sellable one rather than instead of it.
         const [totalProducts, archivedProducts, familyCount, scopedProducts] = await Promise.all([
-            prisma.product.count({ where: { ...scope, ...AVAILABLE } }),
+            prisma.product.count({ where: { ...scope, ...ON_SALE } }),
             prisma.product.count({ where: { ...scope, ...ARCHIVED } }),
             prisma.productFamily.count({
-                where: { retiredAt: null, products: { some: { ...scope, ...AVAILABLE } } },
+                where: { retiredAt: null, products: { some: { ...scope, ...ON_SALE } } },
             }),
             prisma.product.findMany({
-                where: { ...scope, ...AVAILABLE },
+                where: { ...scope, ...ON_SALE },
                 select: {
                     price: true,
                     stockLocations: { select: { quantity: true } },

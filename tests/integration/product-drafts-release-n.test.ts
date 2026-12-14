@@ -170,14 +170,13 @@ describe.skipIf(!isDisposableDb)("product drafts, release N (local db)", () => {
     }
   });
 
-  it("a storefront list read drops a row that does not narrow and returns the rest (D3)", async () => {
+  it("a storefront read meets no draft: ON_SALE keeps it out before the narrowing (D3, D4)", async () => {
     const { productsRepository } = await import("@server/catalog/product.read.repository");
     const onSale = await olderProduct();
-    // Reachable by today's predicate (not archived) but nameless and priceless: only the narrowing stops it.
     const nameless = await draft({ categoryId: fixtures.categoryId });
     const rows = await productsRepository.getProducts({ ids: [onSale, nameless], categoryIds: [fixtures.categoryId] });
     expect(rows.map((row) => row.id)).toEqual([onSale]);
-    await expect(productsRepository.getProductById(nameless)).rejects.toMatchObject({ name: "NotFoundError" });
+    expect(await productsRepository.getProductById(nameless)).toBeNull();
   });
 
   it("the dashboard never titles a review on a draft 'New review for null' (D3, U3)", async () => {

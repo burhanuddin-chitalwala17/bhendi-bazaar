@@ -7,8 +7,7 @@ import type { AdminAttentionCounts } from "@server/analytics/attention.types";
  * The admin's "Needs attention", as one statement (Q31). Each CTE repeats its owner's definition:
  * a refund not yet acted on is the refund queue's (not STARTED, and not a request still in flight,
  * D17); an open courier conflict is one AWB until dismissed, as the conflicts tab folds it; owed is
- * payouts' unclaimed balance (org-payouts D7); a live product is `archivedAt IS NULL` (AVAILABLE)
- * at a trading org (FROM_ACTIVE_ORG).
+ * payouts' unclaimed balance (org-payouts D7).
  */
 export const attentionRepository = {
   async adminCounts(at: { requestInFlightAfter: Date; readyBefore: Date; payoutEntryBefore: Date }): Promise<AdminAttentionCounts> {
