@@ -454,7 +454,7 @@ export class AdminProductsRepository {
     async fillFromMarketplace(orgId: string, id: string, fill: MarketplaceFill, within?: Prisma.TransactionClient): Promise<MarketplaceFilled | null> {
         const run = async (tx: Prisma.TransactionClient): Promise<MarketplaceFilled | null> => {
             const [row] = await tx.$queryRaw<Array<{ weight: number | null; mrpPaise: number | null; brandId: string | null }>>`
-                SELECT weight, "mrpPaise", "brandId" FROM "Product" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
+                SELECT weight, "mrpPaise", "brandId" FROM "Product" WHERE id = ${id} AND "orgId" = ${orgId} AND "putOnSaleAt" IS NOT NULL FOR UPDATE`;
             if (!row) return null;
             // Read under the row's lock from the value rows, where the answers live (dynamic-form Q16).
             const held = await productValueRepository.answersOf(id, tx);
@@ -798,7 +798,7 @@ export class AdminProductsRepository {
         ).length;
 
         const totalInventoryValue = withTotals.reduce((sum, product) => {
-            return sum + product.price * product.stock;
+            return product.price === null ? sum : sum + product.price * product.stock;
         }, 0);
 
         return {

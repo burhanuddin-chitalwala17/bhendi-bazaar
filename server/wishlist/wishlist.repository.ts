@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import { keepLinesOnSale } from "@server/catalog/product.visibility";
 import type { WishlistProduct } from "@server/wishlist/wishlist.types";
 import {
   loadPriceContext,
@@ -91,7 +92,8 @@ export class WishlistRepository {
         orderBy: { createdAt: "desc" },
       });
       const context = await loadPriceContext();
-      return rows.map((row) => toWishlistProduct(row, context));
+      // A saved product that is not on sale is left out, not a 500 (listing-drafts D5).
+      return keepLinesOnSale(rows, "wishlist").map((row) => toWishlistProduct(row, context));
     } catch (error) {
       console.error("[WishlistRepository] listByUserId failed:", error);
       throw new Error("Failed to fetch wishlist from database", { cause: error });

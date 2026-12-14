@@ -108,7 +108,7 @@ export class ProductTeamService {
       stock: Object.fromEntries(product.stockLocations.map((row) => [`${row.orgAddress.name} (${row.orgAddressId})`, row.quantity])),
       name: product.name,
       description: product.description,
-      category: product.category.name,
+      category: product.category?.name ?? null,
       sku: product.sku,
       weight: product.weight,
       lowStockThreshold: product.lowStockThreshold,

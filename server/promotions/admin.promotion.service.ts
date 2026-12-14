@@ -7,6 +7,7 @@
  * the input, so a handler physically cannot pass one that came from a body.
  */
 
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { rupeesToPaise } from "@server/shared/money";
 import { promotionRepository } from "@server/promotions/promotion.repository";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
@@ -372,7 +373,7 @@ function toOfferListRow(o: Awaited<ReturnType<typeof promotionRepository.listSco
     platformSpentPaise: o.platformSpentPaise,
     lossConfirmedAt: o.lossConfirmedAt,
     lossConfirmedBy: o.lossConfirmedBy,
-    targets: o.targets.map((t) => ({ category: t.category, product: t.product })),
+    targets: o.targets.map((t) => ({ category: t.category, product: t.product && mustBeOnSale(t.product) })),
   };
 }
 

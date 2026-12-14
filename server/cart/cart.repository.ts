@@ -6,6 +6,7 @@ import type {
   ServerCart,
 } from "@server/cart/cart.types";
 import { ConflictError } from "@server/shared/domain-error";
+import { keepLinesOnSale } from "@server/catalog/product.visibility";
 import {
   loadPriceContext,
   resolveProductPrice,
@@ -104,19 +105,24 @@ export function toWireCartItem(
   };
 }
 
+/** A line as stored: its product may be a draft, whose basics are null (ADR-0088). */
+type StoredLineProduct = Omit<CartLineRow["product"], "slug" | "name" | "thumbnail" | "price" | "categoryId"> & {
+  slug: string | null; name: string | null; thumbnail: string | null; price: number | null; categoryId: string | null;
+};
 type CartRow = {
   id: string;
   userId: string;
   version: number;
   updatedAt: Date;
-  items: CartLineRow[];
+  items: Array<Omit<CartLineRow, "product"> & { product: StoredLineProduct }>;
 };
 
 function toServerCart(cart: CartRow, context: PriceContext): ServerCart {
   return {
     id: cart.id,
     userId: cart.userId,
-    items: cart.items.map((item) => toWireCartItem(item, context)),
+    // A line whose product is not on sale is dropped, not a 500 (listing-drafts D5).
+    items: keepLinesOnSale(cart.items, "cart").map((item) => toWireCartItem(item, context)),
     version: cart.version,
     updatedAt: cart.updatedAt,
   };

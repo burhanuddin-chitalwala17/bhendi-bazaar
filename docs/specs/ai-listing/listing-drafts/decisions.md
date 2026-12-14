@@ -1,6 +1,6 @@
 # Decisions — ai-listing/listing-drafts
 
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-14
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented ones (ADR-0062).
 > Owner decides money, policy, irreversible data, external commitments, taste.
@@ -33,6 +33,8 @@
 | Q22 | hld.md D13 puts new org routes under the AI listing feature. Are the draft routes paid? | No: `{ core: FREE }`. Drafts are how every product is made, not an AI feature; only routes that call a model are `AI_LISTING`. hld.md D13 amended to say so | Claude · reversible | 2026-12-13 | A shop without the AI feature must still be able to add a product (TRD review) | decided |
 | Q23 | Does `POST /api/org/[orgId]/products` (create straight onto sale) survive release N+1? | It is retired from the org portal in N+1: the form is its only caller and moves to drafts, and keeping it would leave a second way onto sale that skips the minimum (ADR-0088). The admin's and the services' creators (sheet, marketplace) stay | Claude · reversible | 2026-12-13 | Put on sale is one command (ADR-0088) (TRD review) | decided |
 | Q24 | Where is "the step they last left" (Q15, ux.md journey 1) kept, so another device opens there? | `Product.draftStep`, a nullable column from the form's closed set of step keys, sent with autosave, cleared at Put on sale | Claude · reversible | 2026-12-13 | It is the draft's state, read on every device; the measure row is write-only (TRD review) | decided |
+| Q25 | Where do `OnSale`, `toOnSale` and its list and single-row forms live (TRD D3 says catalog's read repository)? | In `server/catalog/product.visibility.ts`, beside the predicate they enforce; the read repository's reads use them | Claude · reversible | 2026-12-14 | U3's other domains must narrow their own product includes, and only catalog's public surface may be imported there; the read repository is not on it (U2 build) | implemented (unit 2) |
+| Q26 | U2 makes six columns nullable; the compiler then fails in about 30 files outside catalog, which the Delivery list gives to U3 (and U5's quote paths). Does U2 fix them? | Yes: every commit must typecheck (the environment's stop hook refuses a red `tsc`), so U2 narrows each one with the D3 forms: order lines, reviews, bidding events, ledger lines, offer targets and marketplace links `mustBeOnSale`, list reads included: a draft never reaches them (D6's refusals and Restrict keys), so one there is a defect worth a 500; cart and wishlist lists drop and log a line that does not narrow (D5); the seller console leaves drafts out until U10 and U11 widen it. U3 is left to check those choices, not to make them | Claude · reversible | 2026-12-14 | A unit that leaves the tree red hands the next one a broken baseline; the narrowing is mechanical once the forms exist. Was: U2 leaves typecheck red outside catalog for U3 (U2 build) | implemented (unit 2) |
 
 ## Changes to shipped behaviour
 Policy: a decision the owner reverses is superseded at once (own-store Q16 by Q27); a row whose

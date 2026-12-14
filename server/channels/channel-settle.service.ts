@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { uniqueViolationFields } from "@server/shared/constraint";
 import { CHANNEL_LABELS } from "@server/shared/channels";
@@ -127,7 +128,7 @@ export const channelSettleService = {
             id: product.id,
             name: product.name,
             sku: product.sku,
-            description: product.description,
+            description: product.description ?? "",
             pricePaise: product.pricePaise,
             photoUrls: product.photoUrls,
             archived: product.archived,
@@ -280,7 +281,7 @@ export const channelSettleService = {
             archived,
           );
           productId = created.id;
-          productName = created.name;
+          productName = mustBeOnSale(created).name;
         }
 
         let linked: number;

@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { CHANNEL_LABELS } from "@server/shared/channels";
 import { uniqueViolationFields } from "@server/shared/constraint";
@@ -202,14 +203,14 @@ export const channelFamilyService = {
       quantity: r.quantity,
       readFailed: reads.get(r.id)?.failed ?? true,
       product: r.product
-        ? {
-            id: r.product.id,
-            name: r.product.name,
-            sku: r.product.sku,
-            pricePaise: r.product.price,
-            archived: r.product.archivedAt !== null,
-            family: r.product.family && r.product.family.id !== family?.id ? r.product.family : null,
-          }
+        ? (({ id, name, sku, price, archivedAt, family: its }) => ({
+            id,
+            name,
+            sku,
+            pricePaise: price,
+            archived: archivedAt !== null,
+            family: its && its.id !== family?.id ? its : null,
+          }))(mustBeOnSale(r.product))
         : null,
     }));
 

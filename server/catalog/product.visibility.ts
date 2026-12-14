@@ -9,7 +9,7 @@
  * deliberately do not.
  */
 
-import type { Prisma } from "@prisma/client";
+import type { Prisma, Product } from "@prisma/client";
 
 /** A product a buyer may see and buy. */
 export const AVAILABLE = { archivedAt: null } satisfies Prisma.ProductWhereInput;
@@ -47,4 +47,67 @@ export function shelfFilter(shelf: ProductShelf = "available"): Prisma.ProductWh
     case "all":
       return {};
   }
+}
+
+/**
+ * The columns a draft may lack and a product on sale never does (listing-drafts D3, ADR-0088);
+ * `Product_on_sale_has_basics` holds them in the database, this holds them in the type.
+ */
+const ON_SALE_FIELDS = ["name", "slug", "price", "categoryId", "thumbnail", "category"] as const;
+type OnSaleField = (typeof ON_SALE_FIELDS)[number];
+
+/** A row, or a selection of one, with every on-sale field it carries made non-null. */
+export type OnSale<T> = Omit<T, OnSaleField> & {
+  [K in Extract<keyof T, OnSaleField>]-?: NonNullable<T[K]>;
+};
+export type OnSaleProduct = OnSale<Product>;
+
+/** The row narrowed, or null when one of its selected on-sale fields is missing (a draft). */
+export function toOnSale<T extends object>(row: T): OnSale<T> | null {
+  for (const field of ON_SALE_FIELDS) {
+    if (field in row && (row as Record<string, unknown>)[field] == null) return null;
+  }
+  return row as OnSale<T>;
+}
+
+/** A single-product read: a row that does not narrow is a defect, not a missing product. */
+export function mustBeOnSale<T extends object & { id?: string }>(row: T): OnSale<T> {
+  const narrowed = toOnSale(row);
+  if (!narrowed) throw new Error(`Product ${row.id ?? "?"} read as on sale but is a draft`);
+  return narrowed;
+}
+
+/** A read that meets drafts on purpose and refuses them (listing-drafts D6): dropped without a log. */
+export function onlyOnSale<T extends object>(rows: T[]): OnSale<T>[] {
+  return rows.flatMap((row) => {
+    const narrowed = toOnSale(row);
+    return narrowed ? [narrowed] : [];
+  });
+}
+
+/** A list read keeps what narrows and logs the rest, so one missed draft is a missing line, not a 500 (D5). */
+export function keepOnSale<T extends object & { id?: string }>(rows: T[], where: string): OnSale<T>[] {
+  const kept: OnSale<T>[] = [];
+  for (const row of rows) {
+    const narrowed = toOnSale(row);
+    if (narrowed) kept.push(narrowed);
+    else console.warn(`[catalog] ${where} dropped a product that is not on sale`, { productId: row.id });
+  }
+  return kept;
+}
+
+/** `keepOnSale` for rows that carry their product as a relation: cart, wishlist lines. */
+export function keepLinesOnSale<L extends { product: object & { id?: string } }>(lines: L[], where: string): Array<Omit<L, "product"> & { product: OnSale<L["product"]> }> {
+  return lines.flatMap((line) => {
+    const product = toOnSale<L["product"]>(line.product);
+    if (product) return [{ ...line, product }];
+    console.warn(`[catalog] ${where} dropped a line whose product is not on sale`, { productId: line.product.id });
+    return [];
+  });
+}
+
+/** What a card shows of a product that was on sale (a bidding event's); throws on a draft. */
+export function onSaleCard(product: { id?: string; slug: string | null; name: string | null; thumbnail: string | null }) {
+  const { slug, name, thumbnail } = mustBeOnSale(product);
+  return { slug, name, thumbnail };
 }

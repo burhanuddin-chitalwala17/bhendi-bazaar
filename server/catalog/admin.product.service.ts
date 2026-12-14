@@ -15,6 +15,7 @@ import {
   ProductFormInput,
 } from "@server/catalog/admin.product.types";
 import { ProductFlag } from "@server/catalog/product.flags";
+import { onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
 import { rupeesToPaise } from "@server/shared/money";
 import { orgAddressRepository } from "@server/catalog/org.address.repository";
@@ -228,11 +229,13 @@ export class ProductsService {
    * Archived products are copyable: the org can still see them on its Archived shelf.
    */
   async getCopySource(id: string, orgId: string): Promise<ProductCopySource> {
-    const product = await this.ownedByOrg(id, orgId);
+    // A draft is no copy source (listing-drafts D6): only what has been on sale is worth repeating.
+    const product = toOnSale(await this.ownedByOrg(id, orgId));
+    if (!product) throw new NotFoundError("Product not found");
     return {
       id: product.id,
       name: product.name,
-      description: product.description,
+      description: product.description ?? "",
       categoryId: product.category.id,
       tags: product.tags,
       flags: product.flags as ProductFlag[],
@@ -244,7 +247,7 @@ export class ProductsService {
   }
 
   async listCopyOptions(orgId: string): Promise<ProductCopyOption[]> {
-    return adminProductsRepository.listCopyOptions(orgId);
+    return onlyOnSale(await adminProductsRepository.listCopyOptions(orgId));
   }
 
   /** A person's save, refused when the product moved on since `seenVersion` was read (product-form D6). */

@@ -6,6 +6,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import type { BulkProductCreateRow } from "@server/catalog/bulk/bulk.types";
 
 const PREFIX = "q24q25-";
@@ -47,7 +48,7 @@ describe.skipIf(!isDisposableDb)("offers reach the bulk sheet and the variant ti
     const product = await prisma.product.findFirstOrThrow({
       where: { name }, select: { id: true, price: true, orgId: true, categoryId: true },
     });
-    return priceContext.resolveProductPrice(product, await priceContext.loadPriceContext()).offerPricePaise;
+    return priceContext.resolveProductPrice(mustBeOnSale(product), await priceContext.loadPriceContext()).offerPricePaise;
   };
 
   it("a sheet row's sale price is the price the product shows", async () => {
@@ -146,7 +147,7 @@ describe.skipIf(!isDisposableDb)("offers reach the bulk sheet and the variant ti
       },
     });
 
-    const page = await productsDAL.getProductBySlug(current.slug);
+    const page = await productsDAL.getProductBySlug(mustBeOnSale(current).slug);
     const tile = page.siblings?.find((s) => s.slug === sibling.slug);
     expect(tile?.salePrice).toBe(80_000);
   });

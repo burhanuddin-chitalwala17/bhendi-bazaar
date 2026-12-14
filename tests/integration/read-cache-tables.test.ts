@@ -7,6 +7,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi, type MockInstance } from "vitest";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { onTableWrites, tablesRead } from "@server/shared/table-writes";
 import { installReadCache, resetReadCache, type ReadCache } from "@server/shared/read-cache";
 
@@ -70,7 +71,7 @@ describe.skipIf(!isDisposableDb)("cached reads name every table they read (local
       select: { id: true, slug: true },
     });
     created = { productId: product.id, familyId: family.id };
-    const any = product;
+    const any = mustBeOnSale(product);
 
     await loadDisplayPriceContext();
     await loadDisplayBiddingLockContext();

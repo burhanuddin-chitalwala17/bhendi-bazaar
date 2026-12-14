@@ -13,6 +13,7 @@
 import "dotenv/config";
 import { afterAll, describe, expect, it } from "vitest";
 import { ensureFixtures, ensureOrgMember, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 
 
 const created = { products: [] as string[], orders: [] as string[] };
@@ -48,7 +49,7 @@ describe.skipIf(!isDisposableDb)("product archive (local db)", () => {
       select: { id: true, slug: true, name: true, orgId: true },
     });
     created.products.push(product.id);
-    return product;
+    return mustBeOnSale(product);
   }
 
   /** An actor for the org portal, as `resolveOrgScope` would produce one. */

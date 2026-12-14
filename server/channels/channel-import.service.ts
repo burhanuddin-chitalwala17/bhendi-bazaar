@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { uniqueViolationFields } from "@server/shared/constraint";
 import { CHANNEL, CHANNEL_LABELS } from "@server/shared/channels";
@@ -66,7 +67,7 @@ const toDto = (row: ListingRow, suggestion: ListingSuggestionDTO | null = null, 
   parentTitle: row.parentTitle,
   variationAxis: row.variationAxis,
   product: row.product
-    ? { id: row.product.id, name: row.product.name, sku: row.product.sku, archived: row.product.archivedAt !== null }
+    ? { id: row.product.id, name: mustBeOnSale(row.product).name, sku: row.product.sku, archived: row.product.archivedAt !== null }
     : null,
   linkSource: row.linkSource as LinkSource | null,
   unlinkedByOwner: row.unlinkedAt !== null,

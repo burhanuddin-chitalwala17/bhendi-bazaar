@@ -19,14 +19,15 @@ type Value = string | number | boolean | null;
 
 /** A product as the shop would compare it: plain values, money in paise. */
 export interface TeamSnapshot {
-  price: number;
+  /** Null on a draft (ADR-0088): the team may edit one before it is put on sale. */
+  price: number | null;
   /** The shop's own markdown, null when none runs. */
   salePrice: number | null;
   /** Quantity per pickup location, keyed `name (id)`: two locations may share a name. */
   stock: Record<string, number>;
-  name: string;
-  description: string;
-  category: string;
+  name: string | null;
+  description: string | null;
+  category: string | null;
   sku: string | null;
   weight: number | null;
   lowStockThreshold: number | null;

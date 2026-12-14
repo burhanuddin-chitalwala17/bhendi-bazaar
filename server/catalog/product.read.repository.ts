@@ -16,6 +16,11 @@ import {
   ARCHIVED,
   FROM_ACTIVE_ORG,
   AVAILABLE,
+  keepOnSale,
+  mustBeOnSale,
+  onlyOnSale,
+  toOnSale,
+  type OnSale,
 } from "@server/catalog/product.visibility";
 
 /**
@@ -75,9 +80,9 @@ export const PRODUCT_INCLUDE = {
  * Derived from `PRODUCT_INCLUDE` rather than restated — the DAL mapper took `any`
  * before this existed, which let the include tree change shape unnoticed.
  */
-export type ProductWithRelations = Omit<Prisma.ProductGetPayload<{
+export type ProductWithRelations = Omit<OnSale<Prisma.ProductGetPayload<{
   include: typeof PRODUCT_INCLUDE;
-}>, "productValues"> & {
+}>>, "productValues"> & {
   /** Folded from the joined value rows by every storefront read (listing-model/dynamic-form Q16). */
   facts: unknown;
   measurements: unknown;
@@ -128,11 +133,12 @@ function fold<T extends { productValues?: JoinedValue[] }>(row: T): Omit<T, "pro
   for (const v of productValues) (v.measured ? measurements : facts)[v.attributeKey] = v.answer;
   return { ...rest, facts, measurements };
 }
-async function withAnswers<T extends { productValues?: JoinedValue[] }>(rows: T[]) {
-  return rows.map(fold);
+/** Storefront rows narrowed to on sale (listing-drafts D3): a list drops what does not narrow, one row throws. */
+async function withAnswers<T extends { id: string; productValues?: JoinedValue[] }>(rows: T[]) {
+  return keepOnSale(rows, "storefront read").map(fold);
 }
-async function oneWithAnswers<T extends { productValues?: JoinedValue[] }>(row: T | null) {
-  return row ? fold(row) : null;
+async function oneWithAnswers<T extends { id: string; productValues?: JoinedValue[] }>(row: T | null) {
+  return row ? fold(mustBeOnSale(row)) : null;
 }
 
 export type ProductDb = Pick<typeof prisma, "product" | "productValue">;
@@ -146,12 +152,13 @@ export class ProductsRepository {
    * its price to snapshot, and the options a caller may have to choose between.
    */
   async listingFacts(productId: string, orgId: string) {
-    return await prisma.product.findFirst({
+    const row = await prisma.product.findFirst({
       // An archived product cannot be listed for bidding either: bidding is a way of
       // selling, and this row is not for sale (ADR-0029).
       where: { id: productId, orgId, ...AVAILABLE },
       select: { id: true, name: true, price: true },
     });
+    return row && toOnSale(row);
   }
 
   /**
@@ -197,13 +204,14 @@ export class ProductsRepository {
   }
 
   async checkoutFacts(productIds: string[], db: ProductDb = prisma) {
-    return await db.product.findMany({
+    const rows = await db.product.findMany({
       where: { id: { in: productIds } },
       select: {
         id: true, name: true, slug: true, thumbnail: true,
         price: true, weight: true, orgId: true, categoryId: true,
       },
     });
+    return keepOnSale(rows, "checkoutFacts");
   }
 
   /**
@@ -238,19 +246,7 @@ export class ProductsRepository {
       by: ["categoryId"],
       where: { orgId, ...AVAILABLE, ...FROM_ACTIVE_ORG },
     });
-    return rows.map((row) => row.categoryId);
-  }
-
-  /** The product type most of this org's goods on sale carry, or null (storefront-themes Q44). */
-  async mainProductTypeForOrg(orgId: string): Promise<string | null> {
-    const rows = await prisma.product.groupBy({
-      by: ["productType"],
-      where: { orgId, productType: { not: null }, ...AVAILABLE, ...FROM_ACTIVE_ORG },
-      _count: { _all: true },
-      orderBy: [{ _count: { productType: "desc" } }, { productType: "asc" }],
-      take: 1,
-    });
-    return rows[0]?.productType ?? null;
+    return rows.flatMap((row) => (row.categoryId === null ? [] : [row.categoryId]));
   }
 
   /**
@@ -268,9 +264,9 @@ export class ProductsRepository {
     if (productIds.length === 0) return [];
     const rows = await db.product.findMany({
       where: { id: { in: productIds }, org: { isActive: false } },
-      select: { name: true },
+      select: { id: true, name: true },
     });
-    return rows.map((row) => row.name);
+    return rows.map((row) => mustBeOnSale(row).name);
   }
 
   /**
@@ -286,9 +282,9 @@ export class ProductsRepository {
     if (productIds.length === 0) return [];
     const rows = await db.product.findMany({
       where: { id: { in: productIds }, ...ARCHIVED },
-      select: { name: true },
+      select: { id: true, name: true },
     });
-    return rows.map((row) => row.name);
+    return rows.map((row) => mustBeOnSale(row).name);
   }
 
   /** Whether this product is on sale. AVAILABLE only — unlike `isOnSale`, a withdrawn org's product passes. */
@@ -369,10 +365,11 @@ export class ProductsRepository {
   /** What offer resolution needs about a set of products, and nothing more. */
   async listForPricing(productIds: string[]) {
     if (productIds.length === 0) return [];
-    return await prisma.product.findMany({
+    const rows = await prisma.product.findMany({
       where: { id: { in: productIds } },
       select: { id: true, price: true, orgId: true, categoryId: true },
     });
+    return keepOnSale(rows, "listForPricing");
   }
 
   /**
@@ -399,7 +396,7 @@ export class ProductsRepository {
       // choice the offer has already made just because it is off the current page.
       ...(ids && ids.length > 0 && !search ? {} : {}),
     };
-    const [products, total] = await Promise.all([
+    const [rows, total] = await Promise.all([
       prisma.product.findMany({
         where,
         select: { id: true, name: true },
@@ -408,17 +405,18 @@ export class ProductsRepository {
       }),
       prisma.product.count({ where }),
     ]);
-    return { products, total };
+    return { products: onlyOnSale(rows), total };
   }
 
   /** The named products, whatever page they would otherwise fall on. */
   async listByIds(ids: string[]) {
     if (ids.length === 0) return [];
-    return await prisma.product.findMany({
+    const rows = await prisma.product.findMany({
       where: { id: { in: ids } },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
+    return onlyOnSale(rows);
   }
 
   /**
@@ -427,10 +425,11 @@ export class ProductsRepository {
    * loading the whole join tree and pricing every row to emit a path.
    */
   async listSlugs(): Promise<Array<{ slug: string }>> {
-    return await prisma.product.findMany({
+    const rows = await prisma.product.findMany({
       where: { ...AVAILABLE, ...FROM_ACTIVE_ORG, ...FROM_ACTIVE_ORG },
-      select: { slug: true },
+      select: { id: true, slug: true },
     });
+    return keepOnSale(rows, "listSlugs").map(({ slug }) => ({ slug }));
   }
 
   /**
@@ -641,17 +640,18 @@ export class ProductsRepository {
           categoryId: true,
         },
       });
-      return products;
+      return keepOnSale(products, "searchProducts");
     } catch (error) {
       throw new NotFoundError("Search products not found");
     }
   }
   async getFamilySiblings(familyId: string) {
-    return prisma.product.findMany({
+    const rows = await prisma.product.findMany({
       where: { familyId, archivedAt: null },
       select: { id: true, slug: true, name: true, thumbnail: true, price: true, categoryId: true, orgId: true },
       orderBy: { name: "asc" },
     });
+    return keepOnSale(rows, "getFamilySiblings");
   }
 }
 

@@ -81,7 +81,7 @@ const mapProduct = (
     id: product.id,
     slug: product.slug,
     name: product.name,
-    description: product.description,
+    description: product.description ?? "",
     price: product.price,
     // Resolved through the one function checkout also prices with (ADR-0018), so the
     // storefront cannot advertise a price the server would refuse. Markdowns are

@@ -334,7 +334,8 @@ model Category {
   @@index([parentId])
 }
 
-/// Every list price a product has had and when it took effect (offers-hardening D7, own-store Q21).
+/// Every list price a product has had on sale and when it took effect (offers-hardening D7, own-store Q21;
+/// a draft's prices are not history, listing-drafts R7).
 /// Written only by the `Product_price_history` trigger, so no writer can skip it; read through
 /// catalog (`lowestListPricesSince`). Cascade: it carries no money, and a product anything
 /// money-bearing references cannot be deleted anyway (OrderItem is Restrict).
@@ -349,23 +350,24 @@ model ProductPriceHistory {
 }
 
 /// A BEFORE trigger sets `productType` from its category on every save, clearing a kind the type lacks
-/// (attributes Q14). Its answers live in ProductValue (dynamic-form Q16).
+/// (attributes Q14), and clears the type when there is no category (a draft's, listing-drafts D2). Its answers live in ProductValue (dynamic-form Q16).
 model Product {
   id          String @id @default(cuid())
-  slug        String @unique
-  name        String
-  description String @db.Text
-  price       Int // paise (Invariant 3). A reduction is an offer, never a column
+  // Nullable for a draft only: `Product_on_sale_has_basics` holds them set once on sale (ADR-0088).
+  slug        String? @unique
+  name        String?
+  description String? @db.Text
+  price       Int? // paise (Invariant 3). A reduction is an offer, never a column
   /// The printed maximum retail price, in paise (Invariant 3; parent Q27). Filled from a marketplace when empty.
   mrpPaise    Int?
   // on the product — see Promotion (ADR-0018 decision 4, promotions D9).
   currency    String @default("INR")
 
-  categoryId String
+  categoryId String?
   // Restrict, not Cascade: deleting a category must never delete its products
   // (category-tree D3 — the cascade only ever had an application-level count in its way).
   // Now the general rule rather than a local judgement (ADR-0020).
-  category   Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
   tags  String[] // Array of tags
   flags String[] @default([])
@@ -373,9 +375,9 @@ model Product {
 
   /// Cache of the cover row's `ref` (product-video D4a/D4b), so every listing, search
   /// result, cart line and order line reads one table. Written only by the resolver,
-  /// never from input; NOT NULL is the one database-level guarantee that a product has
-  /// a picture at all.
-  thumbnail String
+  /// never from input; `Product_on_sale_has_basics` is the database-level guarantee that a
+  /// product on sale has a picture (a draft may have none yet).
+  thumbnail String?
 
   sku               String? // Stock Keeping Unit — unique within the org, not the platform
   lowStockThreshold Int     @default(10) // Alert when stock falls below this
@@ -432,13 +434,22 @@ model Product {
   reviews   Review[]
 
   /// When the org took this product off sale ([ADR-0029](../docs/adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md)).
-  /// Null means on sale. Nothing else changes: the row, its media, its reviews and
+  /// Null means not archived; a draft is never archived (`Product_draft_not_archived`). Nothing else changes: the row, its media, its reviews and
   /// every order it appears on are untouched, and a restore clears this column.
   ///
   /// A timestamp rather than a status enum because there is no third lifecycle state
   /// to model, and "since when" is worth having for free. It is server-owned and
   /// never accepted from a request body (Invariant 4).
   archivedAt      DateTime?
+  /// When the product was put on sale; null is a draft (ADR-0088, listing-drafts D2). Defaults to
+  /// now so every creator but the draft one makes a product on sale. Server-owned, never input.
+  /// `Product_draft_not_archived` and `Product_on_sale_has_basics` (migration-only checks) hold its rules.
+  putOnSaleAt     DateTime? @default(now()) @db.Timestamptz(3)
+  /// Set only by the draft create; exempts older, sheet and marketplace rows from the minimum (R13),
+  /// which `Product_put_on_sale_complete` (a migration-only check) enforces.
+  madeAsDraft     Boolean   @default(false)
+  /// The form step a draft was last left at (listing-drafts Q24); cleared at Put on sale.
+  draftStep       String?
   channelListings ChannelListing[]
   /// Each connected marketplace's listing as the shop means it (channel-listings D1).
   platformListings PlatformListing[]

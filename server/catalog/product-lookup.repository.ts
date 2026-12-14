@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { productValueRepository } from "@server/listing/product-value.repository";
 import { prisma } from "@server/shared/prisma";
+import { AVAILABLE, FROM_ACTIVE_ORG } from "@server/catalog/product.visibility";
 
 /** The product reads that are not the console's, moved out of product.repository.ts, which keeps every write (listing-drafts D1). */
 export class ProductLookupRepository {
@@ -12,7 +13,7 @@ export class ProductLookupRepository {
       select: { category: { select: { id: true, name: true } } },
       orderBy: { category: { name: "asc" } },
     });
-    return rows.map((row) => row.category);
+    return rows.flatMap((row) => (row.category ? [row.category] : []));
   }
 
   /** Which of these SKUs this org already holds. Archived included: an archived product keeps its SKU (ADR-0029). */
@@ -79,7 +80,8 @@ export class ProductLookupRepository {
 
   /** Every slug, archived included (ADR-0029): an archived product keeps its slug so a restore finds its URL free. */
   async listAllSlugs(): Promise<Array<{ slug: string }>> {
-    return await prisma.product.findMany({ select: { slug: true } });
+    const rows = await prisma.product.findMany({ where: { slug: { not: null } }, select: { slug: true } });
+    return rows.flatMap(({ slug }) => (slug === null ? [] : [{ slug }]));
   }
 
   /** Gallery rows whose image predates the asset record — the media backfill's input (media-library D3). */
@@ -105,6 +107,18 @@ export class ProductLookupRepository {
       where: { id: { in: [...ids] }, ...(orgId ? { orgId } : {}) },
       select: { id: true, orgId: true },
     });
+  }
+
+  /** The product type most of this org's goods on sale carry, or null (storefront-themes Q44). */
+  async mainProductTypeForOrg(orgId: string): Promise<string | null> {
+    const rows = await prisma.product.groupBy({
+      by: ["productType"],
+      where: { orgId, productType: { not: null }, ...AVAILABLE, ...FROM_ACTIVE_ORG },
+      _count: { _all: true },
+      orderBy: [{ _count: { productType: "desc" } }, { productType: "asc" }],
+      take: 1,
+    });
+    return rows[0]?.productType ?? null;
   }
 }
 

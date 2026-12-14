@@ -9,7 +9,7 @@
 
 import { prisma } from "@server/shared/prisma";
 import { Prisma } from "@prisma/client";
-import { AVAILABLE } from "@server/catalog/product.visibility";
+import { AVAILABLE, toOnSale } from "@server/catalog/product.visibility";
 import type { RatingRow } from "@server/catalog/review-rating";
 import type {
   AdminReview,
@@ -54,7 +54,7 @@ type AdminReviewRecord = Prisma.ReviewGetPayload<{
 const toAdminReview = (review: AdminReviewRecord): AdminReview => ({
   id: review.id,
   productId: review.productId,
-  productName: review.product.name,
+  productName: review.product.name ?? undefined,
   userId: review.userId,
   userName: review.userName,
   rating: review.rating,
@@ -140,7 +140,7 @@ export class ReviewRepository {
    * about (brand-page R1). Same predicate as the product page's list, so the two agree (A3a).
    */
   async listPublishedForOrg(orgId: string, take: number): Promise<ShopReviewRow[]> {
-    return prisma.review.findMany({
+    const rows = await prisma.review.findMany({
       where: { product: { orgId, ...AVAILABLE }, ...VISIBLE_REVIEW_WHERE },
       select: {
         id: true,
@@ -154,6 +154,10 @@ export class ReviewRepository {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take,
       relationLoadStrategy: "join",
+    });
+    return rows.flatMap((row) => {
+      const product = toOnSale(row.product);
+      return product ? [{ ...row, product }] : [];
     });
   }
 

@@ -11,6 +11,7 @@
  * outside the database (bidding D5).
  */
 
+import { onSaleCard } from "@server/catalog/product.visibility";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@server/shared/prisma";
 import { rupeesToPaise } from "@server/shared/money";
@@ -195,9 +196,7 @@ export class BiddingService {
       serverNow: now,
       product: {
         id: row.product.id,
-        slug: row.product.slug,
-        name: row.product.name,
-        thumbnail: row.product.thumbnail,
+        ...onSaleCard(row.product),
         referencePricePaise: row.referencePricePaise,
       },
     };

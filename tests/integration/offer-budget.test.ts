@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { CreateOrderWithShipmentsInput } from "@server/checkout/order.types";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { billableWeightKg } from "@server/shipping/billable-weight";
 import { signRateQuote } from "@server/shipping/rate-quote.service";
 
@@ -74,14 +75,14 @@ describe.skipIf(!isDisposableDb)("offers: a platform offer's loss confirmation a
 
   async function aProduct(price: number) {
     const name = unique();
-    return await prisma.product.create({
+    return mustBeOnSale(await prisma.product.create({
       data: {
         name, slug: name, description: "fixture", price, weight: WEIGHT_KG,
         thumbnail: "https://example.invalid/x.webp", categoryId: fixtures.categoryId, orgId: fixtures.orgId,
         stockLocations: { create: { orgAddressId: fixtures.orgAddressId, quantity: 100 } },
       },
       select: { id: true, price: true, orgId: true, categoryId: true },
-    });
+    }));
   }
 
   /** A confirmed 30% offer with this budget, saved the way the admin form saves it. */

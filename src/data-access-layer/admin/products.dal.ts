@@ -1,5 +1,6 @@
 // lib/data-access/products.dal.ts
 
+import { onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import { cache } from "react";
 import { productsService } from "@server/catalog/admin.product.service";
 import type { ProductDetails, ProductFilters, ProductForTable, ProductStats } from "@/components/product/console/types";
@@ -73,7 +74,8 @@ class ProductsDAL {
     // bounded by the page size however large the catalogue grows.
     const saves = await wishlistService.countSavesByProduct(products.map((p) => p.id));
     return {
-      products: products.map((product) => ({
+      // Drafts join the console with their own tab (listing-drafts U11); until then a list shows only what was on sale.
+      products: onlyOnSale(products).map((product) => ({
         id: product.id,
         name: product.name,
         sku: product.sku || "",
@@ -124,10 +126,12 @@ class ProductsDAL {
   });
 
   getProductById = cache(async (id: string): Promise<ProductDetails> => {
-    const [product, markdown] = await Promise.all([
+    const [found, markdown] = await Promise.all([
       productsService.getProductById({ id }),
       promotionService.productMarkdownPaise(id),
     ]);
+    // A draft opens in the form from listing-drafts U10; until then it reads as not found here.
+    const product = found && toOnSale(found);
     if (!product) {
       throw new Error("Product not found");
     }
@@ -135,7 +139,7 @@ class ProductsDAL {
       id: product.id,
       slug: product.slug,
       name: product.name,
-      description: product.description,
+      description: product.description ?? "",
       price: product.price,
       // The shop's own markdown, never the resolved price (offers-hardening R3).
       salePrice: markdown ?? undefined,

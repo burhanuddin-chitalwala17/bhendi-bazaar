@@ -11,6 +11,7 @@ import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { collectSubtreeIds } from "@server/catalog/category.tree";
 import type { ProductFilter, ProductSuggestion } from "@server/catalog/product.types";
+import { keepOnSale, onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import type { MarketplaceEntry, MarketplaceFill, MarketplaceFilled } from "@server/catalog/admin.product.types";
 import {
   resolveProductPrice,
@@ -117,23 +118,25 @@ export class ProductService {
     return await productsRepository.searchProducts(query, limit);
   }
 
-  /**
-   * A shop's products that have a SKU, archived included: what a marketplace listing can link to
-   * (channel-import D7, decision Q4).
-   */
-  /** Names of some products, across shops (setup-requests Q22). */
-  async namesByIds(ids: readonly string[]): Promise<Map<string, string>> {
+  /** Names of some products, across shops (setup-requests Q22); null for a draft not yet named. */
+  async namesByIds(ids: readonly string[]): Promise<Map<string, string | null>> {
     return new Map((await productLookupRepository.namesByIds(ids)).map((r) => [r.id, r.name]));
   }
 
+  /**
+   * A shop's products that have a SKU, archived included: what a marketplace listing can link to
+   * (channel-import D7, decision Q4). A draft cannot be linked (listing-drafts D6).
+   */
   async listWithSku(orgId: string): Promise<Array<{ id: string; sku: string | null; name: string; archived: boolean }>> {
-    const rows = await productLookupRepository.listWithSku(orgId);
+    const rows = onlyOnSale(await productLookupRepository.listWithSku(orgId));
     return rows.map((row) => ({ id: row.id, sku: row.sku, name: row.name, archived: row.archivedAt !== null }));
   }
 
   /** A product being matched to a listing, for the Settle page (product-merge R4). Null when not this org's. */
   async settleFacts(orgId: string, id: string) {
-    const row = await adminProductsRepository.settleFacts(orgId, id);
+    // A draft is never matched to a listing (listing-drafts D6): it reads as not this org's.
+    const found = await adminProductsRepository.settleFacts(orgId, id);
+    const row = found && toOnSale(found);
     if (!row) return null;
     return {
       id: row.id,
@@ -156,7 +159,8 @@ export class ProductService {
 
   /** What filling from a marketplace and its card read of a product (marketplace-facts D5, D6). Null when not this org's. */
   async marketplaceFacts(orgId: string, id: string) {
-    return await adminProductsRepository.marketplaceFacts(orgId, id);
+    const found = await adminProductsRepository.marketplaceFacts(orgId, id);
+    return found && toOnSale(found);
   }
 
   /** Only what is still empty, under the row's lock (marketplace-facts D7). Null when not this org's. */
@@ -183,7 +187,8 @@ export class ProductService {
 
   /** What each product's marketplace listings are computed from (channel-listings D3), archived included. */
   async forListing(orgId: string, productIds: readonly string[], db?: ProductDb) {
-    return await productsRepository.forListing(orgId, productIds, db);
+    // A draft is never listed (listing-drafts D6); a blank description reads as "".
+    return onlyOnSale(await productsRepository.forListing(orgId, productIds, db)).map((row) => ({ ...row, description: row.description ?? "" }));
   }
 
   /** Undo an answer while it is still the one given (readiness-fix R3). */
@@ -193,7 +198,7 @@ export class ProductService {
 
   /** A family's members with what each answers, for adding to it (family-merge Q20). */
   async familyMembers(orgId: string, familyId: string) {
-    return await adminProductsRepository.familyMembers(orgId, familyId);
+    return onlyOnSale(await adminProductsRepository.familyMembers(orgId, familyId));
   }
 
   /** An existing product joins a family, conditionally (family-merge D3). */
@@ -208,7 +213,7 @@ export class ProductService {
 
   /** A shop's products by name, archived included, for matching a marketplace listing (product-merge D3). */
   async listForMatching(orgId: string) {
-    const rows = await productLookupRepository.listForMatching(orgId);
+    const rows = onlyOnSale(await productLookupRepository.listForMatching(orgId));
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
@@ -221,7 +226,8 @@ export class ProductService {
 
   /** One product's own values, beside a marketplace listing's (channel-import Q17). Null when not this org's. */
   async compareFacts(orgId: string, id: string) {
-    const row = await productLookupRepository.compareFacts(orgId, id);
+    const found = await productLookupRepository.compareFacts(orgId, id);
+    const row = found && toOnSale(found);
     if (!row) return null;
     return {
       id: row.id,
@@ -285,12 +291,14 @@ export class ProductService {
 
   /** The rows `/api/checkout/allocate` plans parcels from. Never sent to the browser as stock figures (A9). */
   async listForAllocation(productIds: string[]) {
-    return await productsRepository.listForAllocation(productIds);
+    const { products, stockRows } = await productsRepository.listForAllocation(productIds);
+    return { products: keepOnSale(products, "listForAllocation"), stockRows };
   }
 
   /** The rows `/api/products/check-stock` sums into one availability figure per product. */
   async listForStockCheck(productIds: string[]) {
-    return await productsRepository.listForStockCheck(productIds);
+    const { products, stockRows } = await productsRepository.listForStockCheck(productIds);
+    return { products: keepOnSale(products, "listForStockCheck"), stockRows };
   }
 
   /**

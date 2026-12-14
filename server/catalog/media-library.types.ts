@@ -92,7 +92,8 @@ export type MediaUseKind = (typeof MEDIA_USE_KINDS)[number];
 export interface MediaUseDto {
   kind: MediaUseKind;
   id: string;
-  label: string;
+  /** Null for a draft not yet named (ADR-0088): it still holds the asset. */
+  label: string | null;
   slot: string | null;
 }
 

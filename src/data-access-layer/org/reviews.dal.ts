@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { reviewRepository } from "@server/catalog/review.repository";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 
 /**
  * What an org sees about its own products' reviews (product-reviews R17).
@@ -23,7 +24,7 @@ class OrgReviewsDAL {
         isWithdrawn: r.withdrawnAt !== null,
         isVerified: r.isVerified,
         createdAt: r.createdAt.toISOString(),
-        product: r.product,
+        product: mustBeOnSale(r.product),
         media: r.media,
         // The name frozen onto the review, not the account's name today (R11).
         reviewerName: r.userName,

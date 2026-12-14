@@ -5,6 +5,7 @@
  * This module loads what that needs and stores what it returns.
  */
 
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { prisma } from "@server/shared/prisma";
 import type { Prisma } from "@prisma/client";
 import {
@@ -65,7 +66,7 @@ export class LedgerRepository {
     return rows.map((row) => ({
       orderItemId: row.id,
       orgId: row.product.orgId,
-      categoryId: row.product.categoryId,
+      categoryId: mustBeOnSale(row.product).categoryId,
       grossPaise: row.unitPrice * row.quantity,
       orgFundedPaise: row.orgFundedPaise,
       platformFundedPaise: row.discountPaise - row.orgFundedPaise,

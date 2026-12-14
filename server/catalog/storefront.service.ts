@@ -15,6 +15,7 @@ import {
   type OrgBannerInput,
 } from "@server/catalog/org-banner.repository";
 import { productsRepository } from "@server/catalog/product.read.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { brandService } from "@server/catalog/brand.service";
 import { reviewService } from "@server/catalog/review.service";
 import { orderService } from "@server/checkout/order.service";
@@ -215,7 +216,7 @@ export const storefrontService = {
       orderService.bestSellingProductIdsForOrg(orgId, BEST_SELLING_DAYS, LANDING_SHELF_LIMIT),
       orderService.dispatchDaysForOrg(orgId),
       orgStorefrontSlotRepository.listForOrg(orgId),
-      productsRepository.mainProductTypeForOrg(orgId),
+      productLookupRepository.mainProductTypeForOrg(orgId),
     ]);
     // Hiding is subtraction at the source (brand-page R7): a hidden section's content never travels.
     const hidden = readHiddenSections(profile.storefrontHiddenSections);
@@ -275,7 +276,7 @@ export const storefrontService = {
     const [settings, slots, productType, categoryIds, categories] = await Promise.all([
       orgProfileRepository.findSettings(orgId),
       orgStorefrontSlotRepository.listForOrg(orgId),
-      productsRepository.mainProductTypeForOrg(orgId),
+      productLookupRepository.mainProductTypeForOrg(orgId),
       productsRepository.categoryIdsForOrg(orgId),
       categoryRepository.listIdentifiers(),
     ]);
@@ -310,7 +311,7 @@ export const storefrontService = {
    */
   async saveSettings(orgId: string, userId: string, input: StorefrontSettingsInput) {
     const [productType, categoryIds] = await Promise.all([
-      input.claims?.length ? productsRepository.mainProductTypeForOrg(orgId) : Promise.resolve(null),
+      input.claims?.length ? productLookupRepository.mainProductTypeForOrg(orgId) : Promise.resolve(null),
       input.collections?.length ? productsRepository.categoryIdsForOrg(orgId) : Promise.resolve([]),
     ]);
     if (input.claims?.length) {

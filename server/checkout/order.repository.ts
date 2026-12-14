@@ -18,6 +18,7 @@ import { Order, type Prisma } from "@prisma/client";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
 import { promotionService } from "@server/promotions/promotion.service";
 import { stockService } from "@server/catalog/stock.service";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 
 /** `prisma`, or the `tx` of the order transaction. */
 type OrderDb = Pick<typeof prisma, "order" | "orderItem" | "orderDiscount">;
@@ -52,24 +53,28 @@ interface ShipmentLineRow {
     thumbnail: string | null;
     size: string | null;
     color: string | null;
-    product: { name: string; slug: string; thumbnail: string };
+    product: { name: string | null; slug: string | null; thumbnail: string | null };
   };
 }
 
 export function toWireShipmentItems(rows: ShipmentLineRow[]): ShipmentItem[] {
-  return rows.map((row) => ({
+  return rows.map((row) => {
+    // An order line names a product that was on sale: drafts never reach checkout (listing-drafts D3).
+    const product = mustBeOnSale(row.orderItem.product);
+    return {
     productId: row.orderItem.productId,
-    productName: row.orderItem.product.name,
-    productSlug: row.orderItem.product.slug,
+    productName: product.name,
+    productSlug: product.slug,
     // The snapshot wins. Falling back to the live product covers only rows written
     // before the column existed — the backfill filled those, so this is for orders
     // created in the window between migrating and deploying (product-video D19).
-    thumbnail: row.orderItem.thumbnail ?? row.orderItem.product.thumbnail,
+    thumbnail: row.orderItem.thumbnail ?? product.thumbnail,
     price: row.orderItem.unitPrice,
     quantity: row.quantity,
     size: row.orderItem.size ?? undefined,
     color: row.orderItem.color ?? undefined,
-  }));
+    };
+  });
 }
 
 /** Swap row relations for the wire array, and keep the legacy blob off the wire. */
