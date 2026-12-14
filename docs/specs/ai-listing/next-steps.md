@@ -1,6 +1,6 @@
 # ai-listing — where planning stands and what comes next
 
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-14
 - **Branch:** `ccr-4b1a676a-hyk21k`. All of the programme's planning lives here, not on `main` (ADR-0084).
   Check this branch out before anything else; `main` has none of it.
 - **Removed:** with the other planning files when the last subfeature is Implemented.
@@ -8,12 +8,13 @@
 > A working note for the sessions that write the UX, the TRDs and the handoff. It restates no
 > decision: every rule it relies on is a Q id in a `decisions.md` or a D id in `hld.md`.
 
-## Where it stands (2026-12-13)
+## Where it stands (2026-12-14)
 - **Programme:** [spec.md](spec.md) (success measures M1–M10, rollout), [decisions.md](decisions.md)
   (Q1–Q46), [hld.md](hld.md) (D1–D14, accepted after two fresh-context reviews, Q24),
   [spike.md](spike.md) (costs).
-- **Seven subfeature specs, all Draft**, each with `spec.md` and `decisions.md`; `trd.md` is an empty
-  template in each. Build order (Q1, Q44):
+- **Seven subfeature specs, all Draft**, each with `spec.md`, `decisions.md`, a signed-off `ux.md` and
+  a **Draft `trd.md`, written and reviewed in Stage 2** (one fresh-context review each, its findings
+  fixed, one commit per part). They await the owner's acceptance. Build order (Q1, Q44):
   1. [listing-drafts](listing-drafts/), shipped in two releases (listing-drafts Q13)
   2. [ai-listing-assist](ai-listing-assist/)
   3. [bulk-photo-drop](bulk-photo-drop/)
@@ -25,8 +26,14 @@
   https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN. The same source is in [prototype/](prototype/)
   (one `.dc.html` per screen, `canvas.json` naming each), so it is readable without the artifact.
   It fixes the shape; each part's `ux.md` fixes every state and the exact words.
-- **Open questions:** ai-listing-assist Q19 (request time limit through Cloudflare Tunnel),
-  bulk-photo-drop Q5, video-input Q6, voice-input Q5. All are for the TRDs.
+- **ADRs drafted, Proposed:** ADR-0088 (a product is a draft until it is put on sale) and ADR-0089
+  (AI text goes through one port, with its exception for a seller's own spoken words).
+- **Open questions:** none for design. The first checks decided ai-listing-assist Q19, bulk-photo-drop
+  Q5, voice-input Q5 and video-input Q6.
+- **Waiting on the owner:** accepting the seven TRDs and the two ADRs; the words changed after
+  sign-off, each in its `ux.md` under "Changes after sign-off" (bulk-photo-drop B1 and B7,
+  listing-chat C4, C5 and C8); bulk-photo-drop Q18 and sale-preview Q17, marked "owner to confirm";
+  and the release items below.
 
 ## The owner's plan (2026-12-13)
 1. **One session writes the UX for all seven parts** (Stage 1). Each part's `ux.md` gets a
@@ -56,7 +63,7 @@ For each part, follow `/bb-sdlc ux-start <part>` with these specifics:
 - **End:** one message to the owner with a short summary per part, the open owner questions, and the
   request to sign off all seven.
 
-## Stage 2 — TRDs (one session, all seven, after the UX is signed off)
+## Stage 2 — TRDs (one session, all seven, after the UX is signed off) — done 2026-12-14, awaiting acceptance
 For each part, fill `trd.md` from its template:
 - Cite the `hld.md` D ids it builds on and its `ux.md`; no code, references to existing code only.
 - A Delivery list of units, each tied to its R and A ids, at most about six a release
@@ -80,8 +87,13 @@ a decision is missing from the docs, or a review finds something blocking, and s
 is tested internally on its branch and released by the owner (Q22); merging to `main` is the owner's.
 
 ## Owner, before the AI parts are released
-- Confirm Google's paid-tier terms do not train on sellers' photos, notes, voice or video, and approve
-  the privacy notice's new words (ai-listing-assist R15, voice-input R12, video-input R10).
+- Confirm Google's paid-tier terms do not train on sellers' photos, notes, voice or video — the
+  pricing page read on 2026-12-13 says "used to improve: Yes" for the Standard tier, so this needs the
+  paid terms or a setting that turns it off — and approve the privacy notice's new words
+  (ai-listing-assist R15, voice-input R12, video-input R10).
+- The evaluation set of 20 products for ai-listing-assist A1 and A2, and a check that the existing
+  Gemini key serves text, audio and video before the first AI unit's live call.
+- Someone who reads Hindi, Gujarati, Urdu and Hinglish checks the chat's sentences (listing-chat Q15).
 - The platform configuration questions stay open; the AI parts use the settings module of Q46 meanwhile.
 
 ## Working notes for these sessions

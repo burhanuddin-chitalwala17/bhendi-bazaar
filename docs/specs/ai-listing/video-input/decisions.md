@@ -1,6 +1,6 @@
 # Decisions — ai-listing/video-input
 
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-14
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented ones (ADR-0062).
 > Owner decides money, policy, irreversible data, external commitments, taste.
@@ -14,7 +14,7 @@
 | Q3 | Are frames from the video used as photos? | Up to four clearest frames offered; only the ones the seller ticks become photos | Claude · reversible | 2026-12-13 | A product needs a photo to go on sale (programme Q12); a seller with only a video would otherwise be stuck | decided |
 | Q4 | A video per product in the bulk queue? | Not in this feature | Claude · reversible | 2026-12-13 | One product first; bulk already has its own photo flow | parked |
 | Q5 | Trimming or editing the video in the app? | Not in this feature | Claude · reversible | 2026-12-13 | The phone's own editor does this; a new tool is a different outcome | parked |
-| Q6 | What does reading a video cost, at which resolution and frame rate, on the Flex tier? | For the TRD, from Google's current video pricing; the second review couldn't verify it. Estimated ₹1–2.5 for a minute | Claude · reversible | 2026-12-13 | Video is billed per second of frames and sound; the resolution choice moves the cost about threefold | open |
+| Q6 | What does reading a video cost, at which resolution and frame rate, on the Flex tier? | About ₹2.2 for a 90-second video at 2027 Flex prices, low media resolution (70 tokens a frame at one frame a second, audio at 32 tokens a second), output capped at 4,096 tokens; about ₹6.6 at worst when the standard tier is tried once after Flex | Claude · reversible | 2026-12-14 | Google's media-resolution and pricing pages (read 2026-12-14); a product turned round slowly needs no high resolution, and frames are cut from the original (TRD's first check). Was: open, estimated ₹1–2.5 a minute | decided |
 | Q7 | Where does the form offer a video for reading? | On the Photos and video step, "Add a video instead" under the slots (its frames land in those slots); "Add a video too" once photos exist. Today's "Add video" stays for buyers, with a hint that it isn't read. Write it for me then opens What it is with the panel writing | Claude · reversible | 2026-12-13 | The chat's photo sheet and the form's Photos step are the same place in two surfaces; the Write it for me panel (What it is) has no slots. Was: in the Write it for me panel | decided |
 | Q8 | A2 says the upload "carries on after the app is closed". Can it? | Not on the web: a closed page can't upload. It picks up from where it stopped the next time the app is open; A2 reads so | Claude · reversible | 2026-12-13 | A browser gives no reliable background upload; resuming loses nothing the seller did | decided |
 | Q9 | The seller leaves while the video is read. Where does the result wait? | With the product: Use this video makes the draft if there isn't one; its row in Drafts says "Watching your video…" then "Video read — check what we found", and opening it shows D5. The words and frames are kept 7 days, then dropped; the video itself is deleted once read unless shown | Claude · reversible | 2026-12-13 | Reading takes minutes on the half-price tier; the seller shouldn't have to wait on the page | decided |
