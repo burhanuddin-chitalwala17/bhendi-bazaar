@@ -57,7 +57,7 @@ U1's live call confirms the audio token rate from the reply's usage before the p
   Keys are random (`voice/{noteId}`), never a product id. It is not catalog's object store, so no
   media-library read, listing or URL helper can reach it; `tests/unit/module-boundaries.test.ts`
   keeps `content/voice/` out of every other domain's imports. The bucket carries an R2 lifecycle rule
-  deleting any object after one day, so a note whose job never ran is still gone
+  deleting any object under `voice/` after one day (video-input adds its own prefixes), so a note whose job never ran is still gone
   (`docs/OPERATIONS.md` gains the bucket's setup).
 
 - **D2 — The note and its state [MIGRATION].** A `VoiceNote` table owned by content
@@ -137,7 +137,7 @@ U1's live call confirms the audio token rate from the reply's usage before the p
   row in money, never a product (as `ANSWER_READ` and `CHAT_READ`). The create route reserves through
   ai-listing-assist's guard (`reserve` under `lockShop`, at the first check's worst case, about ₹1.9),
   so a note that cannot be paid for is refused before the phone uploads anything; the job settles the
-  row. A reservation never left behind: `content.voice-purge` (D6) releases — settles to nothing — the
+  row. A reservation never left behind: `content.private-media-purge` (D6) releases — settles to nothing — the
   reservation of a note still `WAITING_UPLOAD` after 10 minutes (its link has expired) and deletes the
   note. The microphone is offered only when the box's words can then be read (Q8): it reads
   ai-listing-assist's usage (`GET …/assist/usage`) — paused, feature off, or a new product past the
@@ -156,7 +156,7 @@ U1's live call confirms the audio token rate from the reply's usage before the p
   …/voice-notes?box=&factKey=` for notes `DONE` and undelivered, from any device of anyone who may edit
   it, and delivers them the same way. Clearing the words also clears the `Writing` row's stored reply
   (content's writing repository), so the ledger keeps the call's cost, tokens, language and
-  `contactHeard`, never what was said. A daily job (`content.voice-purge`) does the same for anything
+  `contactHeard`, never what was said. A daily schedule (`content.private-media-purge`, which video-input extends; it is the fifth schedule, so U2 raises `JOBS_MAX_SCHEDULES` in `server/shared/jobs/jobs.config.ts` from four to five with its idle estimate) does the same for anything
   undelivered after 7 days, moves a `WRITING` note whose lease ran out an hour ago to
   `FAILED_PASSING`, releases stale reservations (D5), and deletes rows older than 30 days.
   **Numbers (Q9, Q18):** in the notes box of the form only, "We heard some numbers — check them:"
@@ -271,8 +271,8 @@ Built after sale-preview (programme Q1); it needs ai-listing-assist U7, bulk-pho
 2. **U2 — after U1. [CONTRACT]** The transcription job with its lease, `VOICE_TRANSCRIBE` and its
    declarations, contacts marked, deletion, the purge job (D4, D6's server). Closes A2, A5–A7, A10
    server side. Files: `content/voice/voice.jobs.ts` (new), `shared/jobs/voice-transcribe.job.ts`
-   and `shared/jobs/voice-purge.job.ts` (new), `server/shared/jobs/jobs.registry.ts`,
-   `server/shared/jobs/index.ts`, `content/writing/writing.types.ts`, `content/writing/registry.ts`,
+   and `shared/jobs/private-media-purge.job.ts` (new), `server/shared/jobs/jobs.registry.ts`,
+   `server/shared/jobs/index.ts`, `server/shared/jobs/jobs.config.ts`, `content/writing/writing.types.ts`, `content/writing/registry.ts`,
    `content/writing/prompts.ts`, `content/writing/reply.ts`, `content/writing/contact-stripper.ts`,
    `content/writing/writing.repository.ts`, `content/writing/adapters/gemini.ts`,
    `server/subscriptions/feature-registry.ts`, `tests/unit/feature-registry.test.ts`,
