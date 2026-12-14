@@ -74,4 +74,4 @@ Judged on a phone (~360px) first.
   voice note stays parked (programme Q9).
 
 ## Open questions
-Q5 (TRD).
+None (Q5 decided by the TRD's first check).
