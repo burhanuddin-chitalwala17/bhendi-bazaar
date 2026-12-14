@@ -154,7 +154,7 @@ the read's suggestion when nothing changed since, or writes again from everythin
      per field; a moment outside the video's length is dropped.
   5. **Contacts.** The suggestion's fields are stripped as every reply is; the transcript is marked,
      not stripped, under ADR-0089 decision 4's exception for a seller's own spoken words, which this
-     part widens from voice notes to a video's words (ADR-0089 amended in U2).
+     part widens from voice notes to a video's words (ADR-0089, Proposed, says so).
   6. **Frames.** For each moment, ffmpeg cuts one frame from the **original** at that time, as JPEG
      with its longest side at most 2,000 pixels, to `frames/{readId}/{n}.jpg` in the private store. Frames are offered, never added (Q3).
   7. **Write** the transcript, numbers, frames, `seen`, `DONE` and `expiresAt`; then, with
@@ -389,7 +389,7 @@ listing-chat U6 and sale-preview U6.
    `shared/jobs/video-read.job.ts` (new), voice-input's purge job, `server/shared/jobs/jobs.registry.ts`,
    `server/shared/jobs/index.ts`, `content/writing/` (types, registry, prompts, reply),
    `server/subscriptions/feature-registry.ts`, `tests/unit/feature-registry.test.ts`,
-   `docs/adr/0089-ai-text-goes-through-one-port.md`, `docs/INTEGRATIONS.md`.
+   `docs/INTEGRATIONS.md`.
 3. **U3 — after U2. [CONTRACT]** Using it and showing it: frames into the library, the suggestion
    from the read, retry, the shown video and its gallery append, the Drafts row (D6–D8's retry, D10).
    Closes A6, A7, A9 server side. Files: `server/catalog/media-import.service.ts`,
