@@ -25,6 +25,7 @@ import { ConflictError, DomainError } from "@server/shared/domain-error";
 import { matchImage, imageMatchMessage } from "@server/catalog/bulk/image-match";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { commercialTermsService } from "@server/catalog/commercial-terms.service";
 import { promotionService } from "@server/promotions/promotion.service";
 import {
@@ -92,7 +93,7 @@ export async function validateProductRows(
   const taken = skus.length
     ? // Archived products are included deliberately: they still hold their SKU, so a row
       // claiming one is refused rather than silently restoring it (ADR-0029, product-archive Q1).
-      await adminProductsRepository.listSkusTaken(orgId, skus.map((s) => s.sku))
+      await productLookupRepository.listSkusTaken(orgId, skus.map((s) => s.sku))
     : [];
   const archivedSkus = new Set(
     taken.filter((p) => p.archivedAt).map((p) => p.sku as string)
@@ -211,7 +212,7 @@ export async function planProductRows(
 
   // Archived products are excluded: they hold their SKU but an import must not restore one,
   // which validation refuses separately with a message naming the product.
-  const existing = await adminProductsRepository.listLiveSkus(orgId, skus);
+  const existing = await productLookupRepository.listLiveSkus(orgId, skus);
   const bySku = new Map(existing.map((product) => [product.sku as string, product.id]));
 
   rows.forEach(({ row }, index) => {
@@ -293,7 +294,7 @@ async function assignSlugs(
 ): Promise<string[]> {
   const existing = new Set(
     // Archived included (ADR-0029): an import must not reuse a slug a restore will want back.
-    (await adminProductsRepository.listAllSlugs()).map((p) => p.slug)
+    (await productLookupRepository.listAllSlugs()).map((p) => p.slug)
   );
   return rows.map(({ row }, index) => {
     // An updating row's slug is never recomputed: it is frozen at creation, because changing

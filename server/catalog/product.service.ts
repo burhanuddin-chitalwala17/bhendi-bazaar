@@ -6,6 +6,7 @@ import type { Prisma } from "@prisma/client";
  */
 
 import { adminProductsRepository } from "@server/catalog/product.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/product.read.repository";
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { collectSubtreeIds } from "@server/catalog/category.tree";
@@ -122,11 +123,11 @@ export class ProductService {
    */
   /** Names of some products, across shops (setup-requests Q22). */
   async namesByIds(ids: readonly string[]): Promise<Map<string, string>> {
-    return new Map((await adminProductsRepository.namesByIds(ids)).map((r) => [r.id, r.name]));
+    return new Map((await productLookupRepository.namesByIds(ids)).map((r) => [r.id, r.name]));
   }
 
   async listWithSku(orgId: string): Promise<Array<{ id: string; sku: string | null; name: string; archived: boolean }>> {
-    const rows = await adminProductsRepository.listWithSku(orgId);
+    const rows = await productLookupRepository.listWithSku(orgId);
     return rows.map((row) => ({ id: row.id, sku: row.sku, name: row.name, archived: row.archivedAt !== null }));
   }
 
@@ -207,7 +208,7 @@ export class ProductService {
 
   /** A shop's products by name, archived included, for matching a marketplace listing (product-merge D3). */
   async listForMatching(orgId: string) {
-    const rows = await adminProductsRepository.listForMatching(orgId);
+    const rows = await productLookupRepository.listForMatching(orgId);
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
@@ -220,7 +221,7 @@ export class ProductService {
 
   /** One product's own values, beside a marketplace listing's (channel-import Q17). Null when not this org's. */
   async compareFacts(orgId: string, id: string) {
-    const row = await adminProductsRepository.compareFacts(orgId, id);
+    const row = await productLookupRepository.compareFacts(orgId, id);
     if (!row) return null;
     return {
       id: row.id,
@@ -365,12 +366,12 @@ export class ProductService {
 
   /** How many products match a predicate — the fact correction's preview (ADR-0051 D5). */
   async countProductsWhere(where: Prisma.ProductWhereInput): Promise<number> {
-    return await adminProductsRepository.countWhere(where);
+    return await productLookupRepository.countWhere(where);
   }
 
   /** The facts of every product matching a predicate — the rows a fact correction rewrites. */
   async listProductFactsWhere(where: Prisma.ProductWhereInput) {
-    return await adminProductsRepository.listFactsWhere(where);
+    return await productLookupRepository.listFactsWhere(where);
   }
 
   /** Writes each product's facts whole, all-or-nothing. */

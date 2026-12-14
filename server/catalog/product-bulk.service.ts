@@ -3,6 +3,7 @@ import { recordAdminActions } from "@server/shared/audit/audit.service";
 import type { CreateLogInput } from "@server/shared/audit/audit.types";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { adminProductsRepository, type BulkScope } from "@server/catalog/product.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { stockService } from "@server/catalog/stock.service";
 import { PRODUCT_TEAM_ACTION } from "@server/catalog/product-team";
 import {
@@ -98,7 +99,7 @@ export const productBulkService = {
     // One read for the whole selection: which shop owns each product, for the trail and to tell a
     // location outside the shop from a product outside the caller's reach.
     const owners = new Map(
-      (await adminProductsRepository.ownersOf([...new Set(rows.map((row) => row.productId))], scope.orgId)).map((owner) => [owner.id, owner.orgId]),
+      (await productLookupRepository.ownersOf([...new Set(rows.map((row) => row.productId))], scope.orgId)).map((owner) => [owner.id, owner.orgId]),
     );
     const skipped: BulkSkippedDTO[] = [];
     const conflicts: BulkStockConflictDTO[] = [];
@@ -156,6 +157,6 @@ export const productBulkService = {
 
   /** The shop each selected product belongs to, within the caller's reach: what a bulk send groups by. */
   async ownersOf(productIds: readonly string[], orgId: string | null) {
-    return await adminProductsRepository.ownersOf(productIds, orgId);
+    return await productLookupRepository.ownersOf(productIds, orgId);
   },
 };

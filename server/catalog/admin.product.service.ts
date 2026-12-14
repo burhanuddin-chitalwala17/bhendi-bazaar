@@ -2,6 +2,7 @@
 
 import type { Prisma } from "@prisma/client";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { resolveShotList, unknownSlots } from "@server/catalog/shot-list";
 import { fillListing } from "@server/listing/listing-fill.service";
 import { holdsKind, resolveProductType } from "@server/listing/product-type";
@@ -239,7 +240,7 @@ export class ProductsService {
   }
 
   async listCategoriesSoldBy(orgId: string): Promise<Array<{ id: string; name: string }>> {
-    return adminProductsRepository.listCategoriesSoldBy(orgId);
+    return productLookupRepository.listCategoriesSoldBy(orgId);
   }
 
   async listCopyOptions(orgId: string): Promise<ProductCopyOption[]> {
