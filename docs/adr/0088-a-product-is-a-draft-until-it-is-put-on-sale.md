@@ -1,7 +1,7 @@
 # ADR-0088: A product is a draft until it is put on sale
 
 - **Date:** 2026-12-13
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-14)
 
 ## Context
 

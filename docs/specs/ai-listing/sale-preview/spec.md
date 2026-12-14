@@ -1,7 +1,7 @@
 # Spec — sale-preview
 
 - **Summary:** A ready card, the buyer's-eye preview and a choice of which channels the product goes on sale on
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** catalog, listing, channels
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13

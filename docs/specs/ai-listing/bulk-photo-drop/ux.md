@@ -243,8 +243,8 @@ Close is in the batch menu at every stage, B1 to B4.
 **No UI in this part, by design:** R15 and A13 (batch active minutes, products made and put on
 sale, spend), read in the saved query only.
 
-## Changes after sign-off (TRD review, 2026-12-13 — owner to confirm)
-These change words the owner signed off; they take effect when the owner accepts the TRD.
+## Changes after sign-off (TRD review, 2026-12-13 — accepted by the owner with the TRD, 2026-12-14)
+These change words the owner signed off; the owner accepted them with the TRD on 2026-12-14.
 - **B7 until sale-preview is built (Q18).** First use: "Put {k} products on sale?" · "Each goes on
   sale on Bhendi-Bazaar.Com." with the one count "Bhendi-Bazaar.Com · {k} products" and no marketplace
   rows. Partial and Success: "They're on Bhendi-Bazaar.Com now." without "Marketplaces are being sent;

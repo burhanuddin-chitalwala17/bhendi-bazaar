@@ -1,6 +1,6 @@
 # TRD — sale-preview
 
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** channels (starting a listing at Put on sale, "Where it will sell"), catalog (Put on sale's channels), listing (readiness per channel)
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-14
@@ -318,4 +318,4 @@ listing-chat U6.
 
 ## Open questions
 None for design. Q15 and Q16 record what this part completes for bulk-photo-drop and listing-chat;
-Q17 (how a marketplace that needs facts is ticked, under ADR-0053) is marked for the owner to confirm.
+Q17 (how a marketplace that needs facts is ticked, under ADR-0053) was confirmed by the owner with this TRD.

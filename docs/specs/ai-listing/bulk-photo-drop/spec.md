@@ -1,7 +1,7 @@
 # Spec — bulk-photo-drop
 
 - **Summary:** A pile of photos becomes grouped drafts in a queue, answered across products and put on sale together
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** listing, catalog, content
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13

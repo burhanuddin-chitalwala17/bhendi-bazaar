@@ -1,9 +1,9 @@
 # TRD — bulk-photo-drop
 
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** listing (the batch, its jobs, cross-product answers), catalog (drafts, photos, Put on sale), content (the writing port)
 - **Phase:** 12 — The shop's own store
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-14
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md) (signed off 2026-12-13;
   its "Changes after sign-off" await the owner), [../hld.md](../hld.md) D2, D4, D6, D7, D8, D9, D11,
   D13, D14, [../decisions.md](../decisions.md), [../listing-drafts/trd.md](../listing-drafts/trd.md),

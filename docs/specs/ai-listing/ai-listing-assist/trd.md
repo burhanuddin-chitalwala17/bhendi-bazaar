@@ -1,9 +1,9 @@
 # TRD — ai-listing-assist
 
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content (the writing port, its ledger, the spend guard), listing (the assistant), catalog (applying a suggestion), subscriptions (the AI listing feature)
 - **Phase:** 12 — The shop's own store
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-14
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md) (signed off 2026-12-13),
   [../hld.md](../hld.md) D4–D7, D9, D10, D13, D14, [../decisions.md](../decisions.md), [../spike.md](../spike.md),
   [../listing-drafts/trd.md](../listing-drafts/trd.md), ADR-0020, ADR-0038, ADR-0053, ADR-0076,

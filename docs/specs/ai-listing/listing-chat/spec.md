@@ -1,7 +1,7 @@
 # Spec — listing-chat
 
 - **Summary:** Each product has its own guided chat, reachable from its row, that asks only what is missing
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** listing, catalog, content
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13

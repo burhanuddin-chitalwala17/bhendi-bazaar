@@ -13,8 +13,9 @@
   (Q1–Q46), [hld.md](hld.md) (D1–D14, accepted after two fresh-context reviews, Q24),
   [spike.md](spike.md) (costs).
 - **Seven subfeature specs, all Draft**, each with `spec.md`, `decisions.md`, a signed-off `ux.md` and
-  a **Draft `trd.md`, written and reviewed in Stage 2** (one fresh-context review each, its findings
-  fixed, one commit per part). They await the owner's acceptance. Build order (Q1, Q44):
+  a `trd.md` written and reviewed in Stage 2 (one fresh-context review each, its findings fixed, one
+  commit per part). **The owner accepted all seven, with ADR-0088 and ADR-0089, on 2026-12-14**; the
+  handoffs are in [`handoff/`](../../../handoff/ai-listing.md) and the build has begun (Stage 3). Build order (Q1, Q44):
   1. [listing-drafts](listing-drafts/), shipped in two releases (listing-drafts Q13)
   2. [ai-listing-assist](ai-listing-assist/)
   3. [bulk-photo-drop](bulk-photo-drop/)
@@ -26,14 +27,12 @@
   https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN. The same source is in [prototype/](prototype/)
   (one `.dc.html` per screen, `canvas.json` naming each), so it is readable without the artifact.
   It fixes the shape; each part's `ux.md` fixes every state and the exact words.
-- **ADRs drafted, Proposed:** ADR-0088 (a product is a draft until it is put on sale) and ADR-0089
+- **ADRs accepted 2026-12-14:** ADR-0088 (a product is a draft until it is put on sale) and ADR-0089
   (AI text goes through one port, with its exception for a seller's own spoken words).
 - **Open questions:** none for design. The first checks decided ai-listing-assist Q19, bulk-photo-drop
   Q5, voice-input Q5 and video-input Q6.
-- **Waiting on the owner:** accepting the seven TRDs and the two ADRs; the words changed after
-  sign-off, each in its `ux.md` under "Changes after sign-off" (bulk-photo-drop B1 and B7,
-  listing-chat C4, C5 and C8); bulk-photo-drop Q18 and sale-preview Q17, marked "owner to confirm";
-  and the release items below.
+- **Accepted with the TRDs (2026-12-14):** the words changed after sign-off in bulk-photo-drop's and
+  listing-chat's `ux.md`, bulk-photo-drop Q18 and sale-preview Q17. The release items below remain.
 
 ## The owner's plan (2026-12-13)
 1. **One session writes the UX for all seven parts** (Stage 1). Each part's `ux.md` gets a
@@ -63,7 +62,7 @@ For each part, follow `/bb-sdlc ux-start <part>` with these specifics:
 - **End:** one message to the owner with a short summary per part, the open owner questions, and the
   request to sign off all seven.
 
-## Stage 2 — TRDs (one session, all seven, after the UX is signed off) — done 2026-12-14, awaiting acceptance
+## Stage 2 — TRDs (one session, all seven, after the UX is signed off) — done and accepted 2026-12-14
 For each part, fill `trd.md` from its template:
 - Cite the `hld.md` D ids it builds on and its `ux.md`; no code, references to existing code only.
 - A Delivery list of units, each tied to its R and A ids, at most about six a release
@@ -80,7 +79,7 @@ For each part, fill `trd.md` from its template:
   (prompt `/bb-build <part> unit <n>`, `after U<k>` or `independent`, files per unit), chained across
   parts in build order, and start the first unit in a new session (ADR-0085).
 
-## Stage 3 — build (unit after unit)
+## Stage 3 — build (unit after unit) — started 2026-12-14, two chains ([handoff/ai-listing.md](../../../handoff/ai-listing.md))
 Each unit: failing test per A id first, build, `npm run gate`, `/bb-review` in a fresh context,
 commit, push the branch, start the next unit. It stops only when the same check fails twice (CLAUDE.md),
 a decision is missing from the docs, or a review finds something blocking, and says why. Each part

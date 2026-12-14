@@ -1,7 +1,7 @@
 # Spec — ai-listing-assist
 
 - **Summary:** From a seller's photos and a few words, a name, description and key points are suggested for them to check, with what buyers will still ask shown beside them
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content, listing, catalog
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13

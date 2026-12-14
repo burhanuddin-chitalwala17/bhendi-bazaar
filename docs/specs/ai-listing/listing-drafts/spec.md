@@ -1,7 +1,7 @@
 # Spec — listing-drafts
 
 - **Summary:** A new product stays a draft, on any device, until the seller puts it on sale with what Bhendi-Bazaar.Com needs
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** catalog
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13

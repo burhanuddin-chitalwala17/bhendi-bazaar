@@ -273,8 +273,8 @@ marketplace sent and another not: each gets its own line (programme Q45).
 | Refused | Archived products: Chat opens read-only with C1's archived line | Restore |
 | Other rows | n/a — a menu item; what it opens is C1 | — |
 
-## Changes after sign-off (TRD review, 2026-12-13 — owner to confirm)
-These change words the owner signed off; they take effect when the owner accepts the TRD.
+## Changes after sign-off (TRD review, 2026-12-13 — accepted by the owner with the TRD, 2026-12-14)
+These change words the owner signed off; the owner accepted them with the TRD on 2026-12-14.
 - **C8 on a product on sale, until sale-preview is built (Q17).** Success: "Saved. {marketplace} gets
   these when sending to marketplaces arrives." with **Save answers** in place of **Save and send to
   {marketplace}**; no Slow or sending-failed line; the turned-down entry (Terminal error) is

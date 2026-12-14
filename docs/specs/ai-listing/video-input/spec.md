@@ -1,7 +1,7 @@
 # Spec — video-input
 
 - **Summary:** A short video of the product, with the seller talking, gives the suggestion its details and offers its best frames as photos
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content, listing, catalog
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-14

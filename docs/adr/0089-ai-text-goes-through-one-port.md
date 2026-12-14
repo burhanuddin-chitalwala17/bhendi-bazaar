@@ -1,7 +1,7 @@
 # ADR-0089: AI text goes through one port
 
 - **Date:** 2026-12-13
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-14)
 
 ## Context
 

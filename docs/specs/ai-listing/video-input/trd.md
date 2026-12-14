@@ -1,6 +1,6 @@
 # TRD — video-input
 
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content (the private store, the read, the writing port), catalog (frames and a shown video into the media library), listing (counts, the suggestion, the Drafts row)
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-14

@@ -1,7 +1,7 @@
 # Spec — voice-input
 
 - **Summary:** A spoken note in the seller's language feeds the same draft as typed words
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content, listing
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-13

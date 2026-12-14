@@ -1,6 +1,6 @@
 # TRD — listing-chat
 
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** listing (the conversation, its reading, question order), catalog (saving through the draft and on-sale saves), content (the writing port)
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-14

@@ -1,6 +1,6 @@
 # TRD — voice-input
 
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content (the private voice store, the transcription purpose), listing (where the words go), catalog (the product a note belongs to)
 - **Phase:** 12 — The shop's own store
 - **Verified:** 2026-12-14

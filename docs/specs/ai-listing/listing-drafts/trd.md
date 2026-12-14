@@ -1,9 +1,9 @@
 # TRD — listing-drafts
 
-- **Status:** Draft
+- **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** catalog, with listing (the measure row)
 - **Phase:** 12 — The shop's own store
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-14
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md) (signed off 2026-12-13),
   [../hld.md](../hld.md) D1, D2, D3, D13, D14, [../decisions.md](../decisions.md), [../spike.md](../spike.md),
   ADR-0003, ADR-0020, ADR-0029, ADR-0053, ADR-0065, ADR-0083, ADR-0087,
