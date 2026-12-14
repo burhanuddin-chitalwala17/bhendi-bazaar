@@ -26,6 +26,7 @@ import { matchImage, imageMatchMessage } from "@server/catalog/bulk/image-match"
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
 import { productLookupRepository } from "@server/catalog/product-lookup.repository";
+import { productsRepository } from "@server/catalog/product.read.repository";
 import { commercialTermsService } from "@server/catalog/commercial-terms.service";
 import { promotionService } from "@server/promotions/promotion.service";
 import {
@@ -34,6 +35,8 @@ import {
   type BulkProductCreateRow,
   type RowError,
 } from "@server/catalog/bulk/bulk.types";
+
+const DRAFT_SALE_PRICE = (sku: string) => `SKU ${sku} is a draft. Leave its sale price empty until it is on sale.`;
 
 export interface RowWithNumber<T> {
   rowNumber: number;
@@ -100,6 +103,8 @@ export async function validateProductRows(
   );
   // A row updating a product may keep its running sale price, however deep (the form's rule).
   const liveIdBySku = new Map(taken.filter((p) => !p.archivedAt).map((p) => [p.sku as string, p.id]));
+  // A row may fill a draft's fields and leave it a draft (Q10), but give it no sale price: that is an offer (D6).
+  const draftSkus = new Set(taken.filter((p) => p.putOnSaleAt === null).map((p) => p.sku as string));
   const seenInSheet = new Map<string, SheetRowRef>();
 
   for (const { row, rowNumber, tab } of rows) {
@@ -156,6 +161,9 @@ export async function validateProductRows(
           message: imageMatchMessage(reference, match),
         });
       }
+    }
+    if (row.sku && draftSkus.has(row.sku) && row.salePrice !== undefined && row.salePrice > 0) {
+      rowErrors.push({ row: rowNumber, field: "salePrice", message: DRAFT_SALE_PRICE(row.sku) });
     }
     // The product form's refusal, as a row error (offers-hardening Q7).
     if (terms && row.salePrice !== undefined && row.salePrice > 0 && row.salePrice < row.price) {
@@ -486,6 +494,8 @@ async function markdownsFor(
   productIds: string[],
 ) {
   const terms = await commercialTermsService.find(orgId);
+  // Re-checked here as the ceiling is, since validation is a separate call: a draft takes no markdown (D6).
+  const drafts = new Set((await productsRepository.notOnSaleAmong([...updates.values()])).flatMap((p) => (p.draft ? [p.id] : [])));
   const markdowns: Parameters<typeof promotionService.setProductMarkdown>[0][] = [];
   for (const [index, { row, rowNumber }] of rows.entries()) {
     const isUpdate = updates.has(index);
@@ -501,6 +511,7 @@ async function markdownsFor(
         })
       : null;
     if (breach) throw new DomainError(`Row ${rowNumber}: ${breach}`, { field: "salePrice" });
+    if (isMarkdown && drafts.has(productId)) throw new DomainError(`Row ${rowNumber}: ${DRAFT_SALE_PRICE(row.sku ?? "")}`, { field: "salePrice" });
     markdowns.push({ productId, productName: row.name, orgId, fixedPricePaise: isMarkdown ? sale : null });
   }
   return markdowns;

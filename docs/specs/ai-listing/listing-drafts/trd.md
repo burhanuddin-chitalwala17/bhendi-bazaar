@@ -165,8 +165,10 @@ moves reads out of it in the same commit (D1).
     with D12 in U8 (Q29); `check-stock` is a buyer's route and never refuses for an address.
 
 - **D6 — Drafts are refused wherever a product joins another aggregate.** Each picker reads with
-  `ON_SALE` and each write asserts `catalog.assertOnSale(ids, tx)` (D5's gate, reused), so a request
-  typed by hand is refused too: promotion targets (`server/promotions/promotion.service.ts`,
+  `ON_SALE` (or `NOT_DRAFT` where it shows archived rows on purpose) and each write refuses a draft,
+  so a request typed by hand is refused too: bidding with `catalog.assertOnSale(ids, tx)` (D5's gate),
+  offers and marketplace matches with `assertNotDraft`, which leaves an archived product joinable as
+  today (Q30). The paths: promotion targets (`server/promotions/promotion.service.ts`,
   `targeting.ts`, and `admin.promotion.service.ts`'s picker), a bidding event
   (`server/bidding/bidding.service.ts`), a marketplace link by SKU
   (`server/channels/channel-import.service.ts` via `listWithSku`) or by merge
@@ -174,14 +176,16 @@ moves reads out of it in the same commit (D1).
   and the product-merge picker (`ProductRowMenu.tsx`'s source, `listCopyOptions`). The bulk sheet's
   SKU pool (`listLiveSkus`) is the exception: it keeps drafts on purpose (Q10), so a sheet row with a
   draft's SKU updates the draft's fields and leaves it a draft, instead of meeting the `(orgId, sku)`
-  unique index as a new row; a violation of `Product_put_on_sale_complete` from any sheet write
-  becomes that row's error. Restrict foreign keys from `PromotionTarget`, `BiddingEvent`,
+  unique index as a new row; such a row with a sale price is that row's error, as a markdown is an
+  offer (Q30). `Product_put_on_sale_complete` cannot fire from a sheet, whose schema requires a
+  description and a weight (Q30). Restrict foreign keys from `PromotionTarget`, `BiddingEvent`,
   `ChannelListing` and `PlatformListing` then guarantee that a draft can always be deleted (D11).
 
 - **D7 — Archive skips drafts.** `archiveProduct` (`admin.product.service.ts`) refuses a draft with
   "A draft is removed, not archived." (never reached from the UI, which offers Remove); `bulkArchiveIn`
   and the team's bulk edit (`product-bulk.service.ts`, `product-team.service.ts`) add `NOT_DRAFT` to
-  their statements, so a selection with drafts archives the rest. `restoreProduct` is untouched: an
+  their statements, so a selection with drafts archives the rest and reports each draft
+  `not_found`. `restoreProduct` is untouched: an
   archived product was on sale.
 
 - **D8 — Release N's close.** The worker is restarted on N (hld.md D1). `docs/OPERATIONS.md`

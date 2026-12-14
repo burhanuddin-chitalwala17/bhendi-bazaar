@@ -18,6 +18,7 @@ import { isExhausted, isLive, overBudget } from "@server/promotions/targeting";
 import { saleFloorBreach } from "@server/promotions/ceiling";
 import { storefrontOffers, type StorefrontOfferDto } from "@server/promotions/storefront-offers";
 import { DomainError, ConflictError } from "@server/shared/domain-error";
+import { assertNotDraft } from "@server/catalog/product.sale-gate";
 import {
   commercialTermsService,
   type CommercialTermsDb,
@@ -226,6 +227,8 @@ export class PromotionService {
       if (existing?.isActive) await promotionRepository.deactivateById(id);
       return;
     }
+    // A markdown is an offer whose target is the product: never a draft (listing-drafts D6).
+    await assertNotDraft([input.productId], "salePrice");
 
     // A save that does not change the price changes nothing at all — including a
     // markdown someone stopped. Two surfaces write this offer, and the form has to be

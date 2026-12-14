@@ -183,7 +183,7 @@ export class ProductsRepository {
    */
   async forListing(orgId: string, productIds: readonly string[], db: ProductDb = prisma) {
     const rows = await db.product.findMany({
-      where: { orgId, id: { in: [...productIds] } },
+      where: { orgId, id: { in: [...productIds] }, ...NOT_DRAFT },
       select: {
         id: true, orgId: true, name: true, price: true, description: true, keyFeatures: true,
         mrpPaise: true, barcode: true, sku: true, archivedAt: true, familyId: true, categoryId: true,
@@ -407,7 +407,7 @@ export class ProductsRepository {
   async listByIds(ids: string[]) {
     if (ids.length === 0) return [];
     const rows = await prisma.product.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, ...NOT_DRAFT },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });

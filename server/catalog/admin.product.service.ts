@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
 import { productLookupRepository } from "@server/catalog/product-lookup.repository";
+import { productsRepository } from "@server/catalog/product.read.repository";
 import { resolveShotList, unknownSlots } from "@server/catalog/shot-list";
 import { fillListing } from "@server/listing/listing-fill.service";
 import { holdsKind, resolveProductType } from "@server/listing/product-type";
@@ -13,6 +14,7 @@ import {
   ProductCopySource,
   ProductFilters,
   ProductFormInput,
+  DRAFT_NOT_ARCHIVED,
 } from "@server/catalog/admin.product.types";
 import { ProductFlag } from "@server/catalog/product.flags";
 import { onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
@@ -138,6 +140,10 @@ export class ProductsService {
     // Idempotent: archiving something already archived is the state the caller
     // asked for, not a conflict.
     if (product.archivedAt) return product;
+    // The database refuses it too (`Product_draft_not_archived`); this says why (listing-drafts D7).
+    if ((await productsRepository.notOnSaleAmong([id])).some((row) => row.draft)) {
+      throw new ConflictError(DRAFT_NOT_ARCHIVED);
+    }
 
     // A live event is a standing commitment to the people bidding on it (R11).
     // Cancelling it is the org's own separate act, deliberately not chained to this.

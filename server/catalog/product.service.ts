@@ -132,6 +132,12 @@ export class ProductService {
     return rows.map((row) => ({ id: row.id, sku: row.sku, name: row.name, archived: row.archivedAt !== null }));
   }
 
+  /** Every SKU this shop's products hold, drafts and archived included: what a new product's SKU must not clash with. */
+  async skuHolders(orgId: string): Promise<Array<{ sku: string; name: string | null; archived: boolean }>> {
+    const rows = await productLookupRepository.listSkuHolders(orgId);
+    return rows.flatMap((row) => (row.sku === null ? [] : [{ sku: row.sku, name: row.name, archived: row.archivedAt !== null }]));
+  }
+
   /** A product being matched to a listing, for the Settle page (product-merge R4). Null when not this org's. */
   async settleFacts(orgId: string, id: string) {
     // A draft is never matched to a listing (listing-drafts D6): it reads as not this org's.

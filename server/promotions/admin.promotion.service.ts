@@ -8,6 +8,7 @@
  */
 
 import { mustBeOnSale } from "@server/catalog/product.visibility";
+import { assertNotDraft } from "@server/catalog/product.sale-gate";
 import { rupeesToPaise } from "@server/shared/money";
 import { promotionRepository } from "@server/promotions/promotion.repository";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
@@ -100,8 +101,12 @@ export class AdminPromotionService {
   private async toRow(input: OfferInput, owner: PromotionWriter) {
     if (owner.scope === "ORG") {
       await this.assertCodePrefixed(input, owner.orgId);
-      // Ownership first: the ceiling message quotes a product's price.
+      // Ownership first: the ceiling message quotes a product's price, the draft refusal its name.
       await this.assertProductsBelongToOrg(input, owner.orgId);
+    }
+    // A draft is never an offer's target (listing-drafts D6); an archived one may stay one, as today.
+    await assertNotDraft(input.productIds, "productIds");
+    if (owner.scope === "ORG") {
       await this.assertWithinOrgCeiling(input, owner.orgId);
     }
 

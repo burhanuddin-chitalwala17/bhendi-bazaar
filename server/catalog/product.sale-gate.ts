@@ -35,3 +35,11 @@ export async function assertOnSale(
     `${refused.length} items in your order are no longer available${names.length > 0 ? `: ${names.join(", ")}` : ""}.`
   );
 }
+
+/** Refuse a draft joining an offer or a listing, which an archived product may still join (listing-drafts D6, Q30). */
+// Safe outside a transaction: a product goes from draft to on sale and never back.
+export async function assertNotDraft(productIds: string[], field?: string, db?: ProductDb): Promise<void> {
+  const drafts = (await productsRepository.notOnSaleAmong(productIds, db)).filter((row) => row.draft);
+  if (drafts.length === 0) return;
+  throw new ConflictError(`${drafts[0].name ?? "That product"} is still a draft. Put it on sale first.`, { field });
+}

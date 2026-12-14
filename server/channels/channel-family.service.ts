@@ -307,7 +307,8 @@ export const channelFamilyService = {
 
     // New members: SKU, price and stock, checked before anything is written.
     const fresh = rows.filter((r) => !r.product);
-    const taken = await productService.listForMatching(orgId);
+    // Drafts included: a draft cannot join the family (listing-drafts D6) but still holds its SKU.
+    const taken = await productService.skuHolders(orgId);
     const seen = new Set<string>();
     const planned = fresh.map((r) => {
       const m = chosen.get(r.id);
@@ -315,8 +316,8 @@ export const channelFamilyService = {
       const pricePaise = m?.pricePaise ?? r.pricePaise;
       if (!sku) throw new DomainError(`Give SKU ${r.sku} a SKU.`, { status: 400, field: "members" });
       if (!pricePaise || pricePaise <= 0) throw new DomainError(`Give ${r.title ?? r.sku} a price.`, { status: 400, field: "members" });
-      const owner = taken.find((p) => p.sku !== null && skuKey(p.sku) === skuKey(sku));
-      if (owner) throw new ConflictError(`SKU ${owner.sku} is already used by ${owner.name}. Pick another SKU.`, { field: "members" });
+      const owner = taken.find((p) => skuKey(p.sku) === skuKey(sku));
+      if (owner) throw new ConflictError(`SKU ${owner.sku} is already used by ${owner.name ?? "a draft"}. Pick another SKU.`, { field: "members" });
       if (seen.has(skuKey(sku))) throw new ConflictError(`Two members have SKU ${sku}. Pick another SKU for one.`, { field: "members" });
       seen.add(skuKey(sku));
       return { row: r, sku, pricePaise, stock: m?.stock ?? [] };

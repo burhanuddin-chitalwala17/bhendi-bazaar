@@ -18,7 +18,7 @@ import { Prisma } from "@prisma/client";
 import { slugCandidates, isUniqueViolation } from "@server/shared/slug";
 import { blankToNull } from "@server/shared/nullable";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
-import { ARCHIVED, ON_SALE, shelfFilter } from "@server/catalog/product.visibility";
+import { ARCHIVED, NOT_DRAFT, ON_SALE, shelfFilter } from "@server/catalog/product.visibility";
 import { PRODUCT_MEDIA_ASSET_SELECT } from "@server/catalog/product.read.repository";
 import { stockRepository } from "@server/catalog/stock.repository";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
@@ -568,7 +568,7 @@ export class AdminProductsRepository {
     /** What the Settle page shows of a product being matched (product-merge R4). */
     async settleFacts(orgId: string, id: string) {
         return await prisma.product.findFirst({
-            where: { id, orgId },
+            where: { id, orgId, ...NOT_DRAFT },
             select: {
                 id: true,
                 name: true,
@@ -995,14 +995,14 @@ export class AdminProductsRepository {
 
   /**
    * Archive the selected products in one statement (ADR-0029), leaving out those `held` names (a
-   * live bidding event) and those already archived. The caller has taken the stock locks first, as
+   * live bidding event), those already archived and drafts (listing-drafts D7). The caller has taken the stock locks first, as
    * `setArchived` does, so a checkout and a withdrawal serialise.
    */
   async bulkArchiveIn(tx: Prisma.TransactionClient, scope: BulkScope, ids: readonly string[], held: readonly string[], now: Date) {
     return await tx.$queryRaw<Array<{ id: string; orgId: string; name: string; wasArchived: boolean; updated: boolean }>>`
       WITH cand AS (
         SELECT id, "orgId", name, "archivedAt" IS NOT NULL AS "wasArchived"
-        FROM "Product" WHERE id = ANY(${[...ids]}::text[]) ${orgClause(scope)} FOR UPDATE
+        FROM "Product" WHERE id = ANY(${[...ids]}::text[]) AND "putOnSaleAt" IS NOT NULL ${orgClause(scope)} FOR UPDATE
       ), upd AS (
         UPDATE "Product" p SET "archivedAt" = ${now}, "updatedAt" = ${now}
         FROM cand c

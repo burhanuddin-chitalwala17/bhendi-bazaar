@@ -133,3 +133,6 @@ export interface MarketplaceFilled {
   mrp: boolean;
   brand: boolean;
 }
+
+/** Archive's refusal of a draft (listing-drafts D7); the UI offers Remove instead, so only a hand-made request meets it. */
+export const DRAFT_NOT_ARCHIVED = "A draft is removed, not archived.";

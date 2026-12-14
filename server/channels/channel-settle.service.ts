@@ -332,13 +332,14 @@ export const channelSettleService = {
     return { ...result, archived, mode: matching ? "match" : "new" };
   },
 
-  /** A SKU another product holds, archived included, refuses with that product named (journey 4). Any SKU otherwise (Q31). */
+  /** A SKU another product holds, archived or draft, refuses with that product named (journey 4). Any SKU otherwise (Q31). */
   async assertSkuFree(orgId: string, sku: string): Promise<void> {
     // Compared as listings are matched, ignoring case and spaces: "aby-blk-l" beside "ABY-BLK-L" would split a read's links.
-    const owner = (await productService.listForMatching(orgId)).find((p) => p.sku !== null && skuKey(p.sku) === skuKey(sku));
+    // Drafts included: a draft cannot be matched (listing-drafts D6) but still holds its SKU.
+    const owner = (await productService.skuHolders(orgId)).find((p) => skuKey(p.sku) === skuKey(sku));
     if (owner) {
       throw new ConflictError(
-        `SKU ${owner.sku} is already used by ${owner.name}${owner.archived ? " (archived)" : ""}. Pick another SKU, or match to that product.`,
+        `SKU ${owner.sku} is already used by ${owner.name ?? "a draft"}${owner.archived ? " (archived)" : ""}. Pick another SKU, or match to that product.`,
         { field: "sku" },
       );
     }

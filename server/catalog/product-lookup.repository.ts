@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { productValueRepository } from "@server/listing/product-value.repository";
 import { prisma } from "@server/shared/prisma";
-import { ON_SALE, FROM_ACTIVE_ORG } from "@server/catalog/product.visibility";
+import { ON_SALE, NOT_DRAFT, FROM_ACTIVE_ORG } from "@server/catalog/product.visibility";
 
 /** The product reads that are not the console's, moved out of product.repository.ts, which keeps every write (listing-drafts D1). */
 export class ProductLookupRepository {
@@ -16,11 +16,11 @@ export class ProductLookupRepository {
     return rows.flatMap((row) => (row.category ? [row.category] : []));
   }
 
-  /** Which of these SKUs this org already holds. Archived included: an archived product keeps its SKU (ADR-0029). */
+  /** Which of these SKUs this org already holds. Archived and drafts included: each keeps its SKU (ADR-0029, ADR-0088). */
   async listSkusTaken(orgId: string, skus: string[]) {
     return await prisma.product.findMany({
       where: { orgId, sku: { in: skus } },
-      select: { id: true, sku: true, name: true, archivedAt: true },
+      select: { id: true, sku: true, name: true, archivedAt: true, putOnSaleAt: true },
     });
   }
 
@@ -44,19 +44,19 @@ export class ProductLookupRepository {
 
   /**
    * Every product of a shop that has a SKU, archived included (ADR-0029): what a marketplace listing
-   * can link to by SKU (channel-import D7). A shop's catalogue, not the platform's.
+   * can link to by SKU (channel-import D7). A shop's catalogue, not the platform's. Never a draft (listing-drafts D6).
    */
   async listWithSku(orgId: string) {
     return await prisma.product.findMany({
-      where: { orgId, sku: { not: null } },
+      where: { orgId, sku: { not: null }, ...NOT_DRAFT },
       select: { id: true, sku: true, name: true, archivedAt: true },
     });
   }
 
-  /** Every product of a shop by name, archived included: what a listing may be matched to (product-merge D3). */
+  /** Every product of a shop by name, archived included, never a draft: what a listing may be matched to (product-merge D3, listing-drafts D6). */
   async listForMatching(orgId: string) {
     return await prisma.product.findMany({
-      where: { orgId },
+      where: { orgId, ...NOT_DRAFT },
       select: { id: true, name: true, sku: true, price: true, thumbnail: true, archivedAt: true },
       orderBy: { name: "asc" },
     });
@@ -65,12 +65,20 @@ export class ProductLookupRepository {
   /** One product as a marketplace listing is compared against (channel-import Q17). */
   async compareFacts(orgId: string, id: string) {
     return await prisma.product.findFirst({
-      where: { id, orgId },
+      where: { id, orgId, ...NOT_DRAFT },
       select: { id: true, name: true, sku: true, price: true, thumbnail: true, archivedAt: true, stockLocations: { select: { quantity: true } } },
     });
   }
 
-  /** The live products holding these SKUs: the rows a bulk import updates rather than creates. */
+  /** Every SKU a shop's products hold, drafts and archived included: what a new product's SKU must not clash with. */
+  async listSkuHolders(orgId: string) {
+    return await prisma.product.findMany({
+      where: { orgId, sku: { not: null } },
+      select: { sku: true, name: true, archivedAt: true },
+    });
+  }
+
+  /** The live products holding these SKUs, drafts included: the rows a bulk import updates rather than creates (listing-drafts Q10). */
   async listLiveSkus(orgId: string, skus: string[]) {
     return await prisma.product.findMany({
       where: { orgId, sku: { in: skus }, archivedAt: null },
