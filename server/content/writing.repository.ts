@@ -1,0 +1,163 @@
+import { Prisma, WritingState } from "@prisma/client";
+import { prisma } from "@server/shared/prisma";
+import type { ListingSuggestField, ListingSuggestion, WritingUsage } from "@server/content/writing/writing.types";
+
+/**
+ * The one reader and writer of `Writing` (ADR-0003; ai-listing-assist trd D2). A row is reserved at
+ * the call's worst case before the call and moved once, from RESERVED, to the state it ends in; a
+ * second move changes nothing.
+ */
+export interface WritingRow {
+  id: string;
+  idempotencyKey: string;
+  orgId: string;
+  subjectKey: string;
+  modelId: string | null;
+  state: WritingState;
+  reservedPaise: number;
+  costPaise: number | null;
+  reply: ListingSuggestion | null;
+  droppedFields: ListingSuggestField[];
+  contactStripped: boolean;
+  createdAt: Date;
+}
+
+const SELECT = {
+  id: true,
+  idempotencyKey: true,
+  orgId: true,
+  subjectKey: true,
+  modelId: true,
+  state: true,
+  reservedPaise: true,
+  costPaise: true,
+  reply: true,
+  droppedFields: true,
+  contactStripped: true,
+  createdAt: true,
+} satisfies Prisma.WritingSelect;
+
+type Selected = Prisma.WritingGetPayload<{ select: typeof SELECT }>;
+
+const toRow = (row: Selected): WritingRow => ({
+  ...row,
+  reply: (row.reply as ListingSuggestion | null) ?? null,
+  droppedFields: row.droppedFields as ListingSuggestField[],
+});
+
+export interface ReserveInput {
+  idempotencyKey: string;
+  purpose: string;
+  orgId: string;
+  subjectKey: string;
+  attempt: number;
+  modelId: string;
+  tier: string;
+  promptVersion: string;
+  reservedPaise: number;
+  rateDay: Date;
+}
+
+/** A reply that arrived, whatever became of it after: its usage is what it cost. */
+export interface SettleInput {
+  state: typeof WritingState.DONE | typeof WritingState.PARTLY_DROPPED | typeof WritingState.DROPPED;
+  /** The model that answered, which may be a fallback of the one reserved for. */
+  modelId: string;
+  usage: WritingUsage;
+  costMicroUsd: number;
+  costPaise: number;
+  reply: ListingSuggestion;
+  droppedFields: ListingSuggestField[];
+  contactStripped: boolean;
+  latencyMs: number;
+}
+
+/** A call that ended without a usable reply. Cost stays null, so the reservation is what counts (trd D9). */
+export interface FailInput {
+  state: typeof WritingState.REFUSED | typeof WritingState.FAILED | typeof WritingState.UNKNOWN;
+  modelId: string;
+  error: string;
+  latencyMs: number;
+  /** Known when the provider answered (a refusal, a reply cut short) and was billed for it. */
+  usage?: WritingUsage;
+  costMicroUsd?: number;
+  costPaise?: number;
+}
+
+/** States a call may still be settled from: only its own reservation. */
+const OPEN = { state: WritingState.RESERVED } as const;
+
+export class WritingRepository {
+  async findByKey(idempotencyKey: string): Promise<WritingRow | null> {
+    const row = await prisma.writing.findUnique({ where: { idempotencyKey }, select: SELECT });
+    return row ? toRow(row) : null;
+  }
+
+  async findById(id: string): Promise<WritingRow | null> {
+    const row = await prisma.writing.findUnique({ where: { id }, select: SELECT });
+    return row ? toRow(row) : null;
+  }
+
+  /**
+   * The RESERVED row for this key, made if absent; inside the caller's transaction when it holds the
+   * spend guard's lock (trd D9). A row already there is returned as it stands, so the caller can
+   * tell a replay from a first call by its state.
+   */
+  async reserve(input: ReserveInput, tx: Prisma.TransactionClient = prisma): Promise<{ row: WritingRow; created: boolean }> {
+    const existing = await tx.writing.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: SELECT });
+    if (existing) return { row: toRow(existing), created: false };
+    try {
+      const row = await tx.writing.create({ data: { ...input, state: WritingState.RESERVED }, select: SELECT });
+      return { row: toRow(row), created: true };
+    } catch (error) {
+      // Two first calls raced: outside a transaction the loser reads the winner's row. Inside one the
+      // transaction is already aborted, and the guard's per-shop lock means this cannot happen there.
+      const raced = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+      const winner = raced && tx === prisma ? await this.findByKey(input.idempotencyKey) : null;
+      if (winner) return { row: winner, created: false };
+      throw error;
+    }
+  }
+
+  async settle(id: string, input: SettleInput): Promise<boolean> {
+    const { count } = await prisma.writing.updateMany({
+      where: { id, ...OPEN },
+      data: {
+        state: input.state,
+        modelId: input.modelId,
+        inputTokens: input.usage.inputTokens,
+        outputTokens: input.usage.outputTokens,
+        thinkingTokens: input.usage.thinkingTokens,
+        costMicroUsd: input.costMicroUsd,
+        costPaise: input.costPaise,
+        reply: input.reply as Prisma.InputJsonValue,
+        droppedFields: input.droppedFields,
+        contactStripped: input.contactStripped,
+        latencyMs: input.latencyMs,
+        settledAt: new Date(),
+      },
+    });
+    return count === 1;
+  }
+
+  async fail(id: string, input: FailInput): Promise<boolean> {
+    const { count } = await prisma.writing.updateMany({
+      where: { id, ...OPEN },
+      data: {
+        state: input.state,
+        modelId: input.modelId,
+        error: input.error.slice(0, 500),
+        latencyMs: input.latencyMs,
+        inputTokens: input.usage?.inputTokens,
+        outputTokens: input.usage?.outputTokens,
+        thinkingTokens: input.usage?.thinkingTokens,
+        costMicroUsd: input.costMicroUsd,
+        costPaise: input.costPaise,
+        settledAt: new Date(),
+      },
+    });
+    return count === 1;
+  }
+}
+
+export const writingRepository = new WritingRepository();

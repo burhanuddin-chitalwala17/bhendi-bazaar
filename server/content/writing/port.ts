@@ -1,0 +1,189 @@
+import { createHash } from "node:crypto";
+import { WritingState, type Prisma } from "@prisma/client";
+import { mediaAssetService } from "@server/catalog/media-asset.service";
+import { writingRepository, type WritingRow } from "@server/content/writing.repository";
+import { rateFor } from "@server/content/generation/exchange-rate";
+import { WRITING_ADAPTERS } from "@server/content/writing/adapters";
+import { LISTING_SUGGEST_PLATFORM_MAX_CHARS, listingSuggestPrompt, type WritingPrompt } from "@server/content/writing/prompts";
+import { parseListingSuggestReply, listingSuggestReplySchema, replyJsonSchema, REPLY_OUTCOME } from "@server/content/writing/reply";
+import { DEFAULT_WRITING_MODELS, PURPOSES, writingModelById, type WritingModel } from "@server/content/writing/registry";
+import { tokenPriceMicroUsd, writingPaise } from "@server/content/writing/pricing";
+import {
+  WRITING_FAILURE,
+  WritingFailure,
+  type WritingImage,
+  type WritingRequest,
+  type WritingResult,
+  type WritingUsage,
+} from "@server/content/writing/writing.types";
+
+/**
+ * The writing port (ai-listing-assist trd D1–D4; ADR-0089). A caller names a purpose and never a
+ * model. Three steps, so the reservation can sit inside the caller's transaction under the spend
+ * guard's lock (trd D9, D12): `prepare` before any transaction (it reads photos and may fetch the
+ * day's rate), `reserve` inside it, `run` after it, outside any transaction.
+ */
+
+/** The server's own limit on one call; the request's signal may stop it sooner (trd D8). */
+export const WRITING_CALL_TIMEOUT_MS = 10_000;
+
+/** Why a call was refused before it was made. */
+export const NO_RATE = "NO_RATE";
+
+/** The platform part counted as tokens at three characters each, a ceiling for English (trd D4). */
+const CHARS_PER_PROMPT_TOKEN = 3;
+
+export interface PreparedWriting {
+  request: WritingRequest;
+  idempotencyKey: string;
+  prompt: WritingPrompt;
+  images: WritingImage[];
+  /** Configured models in the order they are tried; the first is the one reserved for. */
+  models: WritingModel[];
+  reservedPaise: number;
+  paisePerUsd: number;
+  rateDay: Date;
+  /** The call's start, which picks the price row (H9). */
+  at: Date;
+}
+
+/** Subject, purpose, attempt and a hash of what is sent: the same ask replays, a new one is new (trd D2). */
+export function idempotencyKeyFor(request: WritingRequest): string {
+  const inputs = createHash("sha256")
+    .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds]))
+    .digest("hex")
+    .slice(0, 32);
+  return `${request.subjectKey}:${request.purpose}:${request.attempt}:${inputs}`;
+}
+
+/** The most input one call can send, in tokens, priced before it is made (trd D4). */
+export function worstInputTokens(prompt: WritingPrompt, photos: number, tokensPerPhoto: number): number {
+  // The shop's part at one token per character: a ceiling for Indian scripts.
+  return Math.ceil(prompt.platform.length / CHARS_PER_PROMPT_TOKEN) + prompt.shopData.length + photos * tokensPerPhoto;
+}
+
+function configuredModels(request: WritingRequest): WritingModel[] {
+  return DEFAULT_WRITING_MODELS[request.purpose]
+    .map((id) => writingModelById(id))
+    .filter((model): model is WritingModel => !!model && WRITING_ADAPTERS[model.adapter].isConfigured());
+}
+
+async function prepare(request: WritingRequest, at: Date = new Date()): Promise<PreparedWriting> {
+  const spec = PURPOSES[request.purpose];
+  if (request.imageAssetIds.length > spec.maxPhotos) throw new Error(`At most ${spec.maxPhotos} photos per call`);
+  const prompt = listingSuggestPrompt(request.input);
+  if (prompt.platform.length > LISTING_SUGGEST_PLATFORM_MAX_CHARS) throw new Error("Prompt passes its budget");
+  const models = configuredModels(request);
+  if (models.length === 0) throw new WritingFailure(WRITING_FAILURE.UNAVAILABLE, "no model configured");
+  const rate = await rateFor(at);
+  if (!rate) throw new WritingFailure(WRITING_FAILURE.UNAVAILABLE, NO_RATE);
+
+  const worst = { inputTokens: worstInputTokens(prompt, request.imageAssetIds.length, spec.tokensPerPhoto), outputTokens: spec.maxOutputTokens, thinkingTokens: 0 };
+  const reservedPaise = Math.max(...models.map((model) => writingPaise(tokenPriceMicroUsd(model.price, worst, at), rate.paisePerUsd)));
+  const images = await Promise.all(
+    request.imageAssetIds.map(async (id) => {
+      const read = await mediaAssetService.readImageForModel(id);
+      return { bytes: read.bytes, mimeType: read.mimeType ?? "image/jpeg" };
+    }),
+  );
+  return { request, idempotencyKey: idempotencyKeyFor(request), prompt, images, models, reservedPaise, paisePerUsd: rate.paisePerUsd, rateDay: rate.day, at };
+}
+
+/** The RESERVED row, inside the caller's transaction when it holds the guard's lock. */
+async function reserve(prepared: PreparedWriting, tx?: Prisma.TransactionClient): Promise<{ row: WritingRow; created: boolean }> {
+  const { request } = prepared;
+  return await writingRepository.reserve(
+    {
+      idempotencyKey: prepared.idempotencyKey,
+      purpose: request.purpose,
+      orgId: request.orgId,
+      subjectKey: request.subjectKey,
+      attempt: request.attempt,
+      modelId: prepared.models[0]!.id,
+      tier: PURPOSES[request.purpose].tier,
+      promptVersion: prepared.prompt.version,
+      reservedPaise: prepared.reservedPaise,
+      rateDay: prepared.rateDay,
+    },
+    tx,
+  );
+}
+
+const SETTLED: WritingState[] = [WritingState.DONE, WritingState.PARTLY_DROPPED, WritingState.DROPPED];
+
+function replayOf(row: WritingRow): WritingResult {
+  return {
+    writingId: row.id,
+    reply: row.reply ?? {},
+    droppedFields: row.droppedFields,
+    contactStripped: row.contactStripped,
+    costPaise: row.costPaise ?? row.reservedPaise,
+    replayed: true,
+  };
+}
+
+/**
+ * Call the purpose's models in order, falling through only on UNAVAILABLE, and settle the row. A
+ * settled row replays without a call. Throws a `WritingFailure` once the row records it.
+ */
+async function run(prepared: PreparedWriting, row: WritingRow, signal: AbortSignal): Promise<WritingResult> {
+  if (SETTLED.includes(row.state)) return replayOf(row);
+  if (row.state !== WritingState.RESERVED) throw new WritingFailure(WRITING_FAILURE.BAD_OUTPUT, `row is ${row.state}`);
+
+  const spec = PURPOSES[prepared.request.purpose];
+  const started = Date.now();
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(WRITING_CALL_TIMEOUT_MS)]);
+  const cost = (usage: WritingUsage, model: WritingModel) => {
+    const costMicroUsd = tokenPriceMicroUsd(model.price, usage, prepared.at);
+    return { costMicroUsd, costPaise: writingPaise(costMicroUsd, prepared.paisePerUsd) };
+  };
+
+  let failure: WritingFailure = new WritingFailure(WRITING_FAILURE.UNAVAILABLE, "no model answered");
+  let failedModel = prepared.models[0]!;
+  for (const model of prepared.models) {
+    try {
+      const answer = await WRITING_ADAPTERS[model.adapter].call(
+        model,
+        {
+          instructions: prepared.prompt.platform,
+          data: prepared.prompt.shopData,
+          images: prepared.images,
+          responseSchema: replyJsonSchema(listingSuggestReplySchema),
+          maxOutputTokens: spec.maxOutputTokens,
+          mediaResolution: spec.mediaResolution,
+        },
+        deadline,
+      );
+      const parsed = parseListingSuggestReply(answer.json, new Set(prepared.request.input.categories.map((c) => c.id)));
+      const priced = cost(answer.usage, model);
+      if (priced.costPaise > row.reservedPaise) {
+        console.error(`[writing] ${row.id} cost ${priced.costPaise} paise, above its reservation of ${row.reservedPaise}`);
+      }
+      const state = { [REPLY_OUTCOME.DONE]: WritingState.DONE, [REPLY_OUTCOME.PARTLY_DROPPED]: WritingState.PARTLY_DROPPED, [REPLY_OUTCOME.DROPPED]: WritingState.DROPPED }[parsed.outcome];
+      await writingRepository.settle(row.id, { state, modelId: model.id, usage: answer.usage, ...priced, reply: parsed.reply, droppedFields: parsed.droppedFields, contactStripped: parsed.contactStripped, latencyMs: Date.now() - started });
+      return { writingId: row.id, reply: parsed.reply, droppedFields: parsed.droppedFields, contactStripped: parsed.contactStripped, costPaise: priced.costPaise, replayed: false };
+    } catch (error) {
+      if (!(error instanceof WritingFailure)) throw error;
+      failure = error;
+      failedModel = model;
+      if (error.kind !== WRITING_FAILURE.UNAVAILABLE || deadline.aborted) break;
+    }
+  }
+
+  const state = {
+    [WRITING_FAILURE.REFUSED]: WritingState.REFUSED,
+    [WRITING_FAILURE.UNCERTAIN]: WritingState.UNKNOWN,
+    [WRITING_FAILURE.BAD_OUTPUT]: WritingState.FAILED,
+    [WRITING_FAILURE.UNAVAILABLE]: WritingState.FAILED,
+  }[failure.kind];
+  // Billed usage is recorded when known; nothing sent costs nothing; otherwise the reservation stands.
+  const billed = failure.usage
+    ? cost(failure.usage, failedModel)
+    : failure.kind === WRITING_FAILURE.UNAVAILABLE
+      ? { costMicroUsd: 0, costPaise: 0 }
+      : {};
+  await writingRepository.fail(row.id, { state, modelId: failedModel.id, error: failure.message, latencyMs: Date.now() - started, usage: failure.usage ?? undefined, ...billed });
+  throw failure;
+}
+
+export const writingPort = { prepare, reserve, run };

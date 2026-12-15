@@ -1,6 +1,6 @@
 # Contracts — content
 
-- **Verified:** 2026-11-24
+- **Verified:** 2026-12-15
 - **Covers:** `server/content/*.types.ts`
 
 The content shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -12,7 +12,7 @@ Since PR-185 the org portal speaks **`EnhancementDto`** (`server/content/enhance
 
 Two admin routes since PR-190, both `requirePlatformAdminId` and parsed by the same schema module. `PUT /api/admin/enhancements/settings` takes `{ defaultMonthlyAllowance, dailyCapPaise }` — both positive integers, the cap in **paise** (Invariant 3), since the form shows rupees and converts before it sends — and answers `{ settings }`, an **`EnhancementSettingsDto`** of `defaultMonthlyAllowance`, `dailyCapPaise` and `configured` (false while those are the code's fallbacks and nothing has been saved). `PUT /api/admin/enhancements/orgs/:orgId` takes `{ monthlyAllowance, paused, pauseReason }` — `monthlyAllowance` is `number | null`, and **null is not a missing field**: it says the org defers to the platform, which is what lets its row be deleted rather than kept holding a copy — and answers `{ policy }`, an **`OrgEnhancementPolicyView`** of `monthlyAllowance` (resolved), `monthlyAllowanceOverride` (what the org's own row says, or null), `paused` and `pauseReason`. `EnhancementUsage.allowance` is likewise the **resolved** number — the org's override where it has one, else the platform's setting, else the fallback in `server/content/enhancement.types.ts` — so a refusal names the number that actually applied.
 
-The editor's shape is `StorefrontSettingsInput` in `src/lib/validation/schemas/storefront.schema.ts`, parsed by the settings route and rendered by `useServerForm`; it too now reads and writes the profile. Since PR-162 the portal's listing-context screen speaks two private-face shapes, neither of which reaches a storefront payload: **`BrandDto`** (`server/catalog/brand.types.ts` — `id`, `name`, `manufacturer`, `packerOrImporter`, `countryOfOrigin`, `isDefault`, `retiredAt` as ISO or null) and **`OrgListingDefaultsDto`** (`server/listing/org-listing-defaults.types.ts` — `countryOfOrigin`, `taxRatePercent`, `taxCodes` as a list of `{ categoryId, taxCode }`). The write shapes are `brandSchema` / `updateBrandSchema` and `listingDefaultsSchema` in `src/lib/validation/schemas/`, two envelopes for the brand as for locations. **The wire talks percent and a list; the column holds basis points and a JSON map keyed by category id**, converted in one place, so a reader never divides. Only a brand's name is required anywhere here ([seller-profile](../specs/seller-profile) R5). **`countryOfOrigin` is an ISO 3166-1 alpha-2 code** on both shapes, since PR-164 — `COUNTRY_CODES` in `server/shared/countries.ts` is the closed set the schemas accept, and `countryName` is how a code is shown.
+The editor's shape is `StorefrontSettingsInput` in `src/lib/validation/schemas/storefront.schema.ts`, parsed by the settings route and rendered by `useServerForm`; it too now reads and writes the profile. Since PR-162 the portal's listing-context screen speaks two private-face shapes, neither of which reaches a storefront payload: **`BrandDto`** (`server/catalog/brand.types.ts` — `id`, `name`, `manufacturer`, `packerOrImporter`, `countryOfOrigin`, `isDefault`, `retiredAt` as ISO or null) and **`OrgListingDefaultsDto`** (`server/listing/org-listing-defaults.types.ts` — `countryOfOrigin`, `taxRatePercent`, `taxCodes` as a list of `{ categoryId, taxCode }`). The write shapes are `brandSchema` / `updateBrandSchema` and `listingDefaultsSchema` in `src/lib/validation/schemas/`, two envelopes for the brand as for locations. **The wire talks percent and a list; the column holds basis points and a JSON map keyed by category id**, converted in one place, so a reader never divides. Only a brand's name is required anywhere here ([shop-profile](../specs/shop-profile) R5). **`countryOfOrigin` is an ISO 3166-1 alpha-2 code** on both shapes, since PR-164 — `COUNTRY_CODES` in `server/shared/countries.ts` is the closed set the schemas accept, and `countryName` is how a code is shown.
 
 ## ai-images (tags, credit, payment proof)
 
@@ -47,3 +47,16 @@ tools; a shop short of credit is `409` "Not enough credit for this picture". **`
 null) }`. **`PATCH /api/admin/settlements/[id]`** now parses **`settlementStatusSchema`**: `{ status: "PAID", ...proof }`
 or `{ status: "CANCELLED" }`. **Breaking:** `PAID` without `method` and `reference` is `400`; `paidAt` is replaced by
 `paidOn` (ai-images Q18).
+
+## The writing port (internal, ai-listing-assist)
+
+Not on the wire: the shapes later parts call, in `server/content/writing/writing.types.ts` (ADR-0089). A caller
+builds a **`WritingRequest`** — `purpose` (`WRITING_PURPOSE`, today `listing_suggest`), `orgId`, `subjectKey`
+(opaque, e.g. `product:<id>`), `attempt` (numbered by server code, never a request), `input` (`notes`, and the live
+leaf `categories` as `{ id, path }`) and `imageAssetIds` the server chose — and calls `writingPort.prepare` (before
+any transaction: reads the photos, fetches the day's rate, prices the worst case), `reserve` (inside the caller's
+transaction) and `run(prepared, row, signal)`. `run` answers **`WritingResult`**: `writingId`, `reply` (a
+**`ListingSuggestion`** of `name`, `description`, `keyFeatures`, `categoryId`, each absent when dropped),
+`droppedFields`, `contactStripped`, `costPaise` (integer paise) and `replayed`; or throws a **`WritingFailure`**
+whose `kind` is `UNAVAILABLE`, `REFUSED`, `BAD_OUTPUT` or `UNCERTAIN`, after the row records it. A failure with
+`detail` `NO_RATE` from `prepare` means no exchange rate is stored, and nothing was charged.

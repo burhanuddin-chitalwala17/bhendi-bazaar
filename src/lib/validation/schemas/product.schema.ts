@@ -2,6 +2,13 @@ import { z } from "zod";
 import { optionalNumber, rupeeAmount } from "./common.schemas";
 import { ProductFlag } from "@server/catalog/product.flags";
 import { MEDIA_KINDS, MAX_MEDIA_PER_PRODUCT } from "@server/catalog/media";
+import {
+  KEY_FEATURE_MAX,
+  KEY_FEATURES_MAX,
+  PRODUCT_DESCRIPTION_MAX,
+  PRODUCT_NAME_MAX,
+  PRODUCT_NAME_MIN,
+} from "@server/catalog/product-text-limits";
 
 /** Units at one location: far past any shop, and inside the column's int range so a typo is a message, not a 500. */
 export const STOCK_MAX = 1_000_000;
@@ -92,9 +99,9 @@ const listingAnswerFields = {
 const productFields = z
   .object({
     // Field copy is product-form ux.md's copy deck: the shop reads it beside the field.
-    name: z.string().trim().min(2, "Name needs 2 or more letters").max(255),
+    name: z.string().trim().min(PRODUCT_NAME_MIN, `Name needs ${PRODUCT_NAME_MIN} or more letters`).max(PRODUCT_NAME_MAX),
     // Required to match the form, which has always enforced it.
-    description: z.string().trim().min(1, "Description is required").max(5000),
+    description: z.string().trim().min(1, "Description is required").max(PRODUCT_DESCRIPTION_MAX),
 
     // Rupees as typed; the service converts to paise at its boundary (server/shared/money).
     price: z.number({ message: PRICE_MISSING }).positive(PRICE_MISSING).pipe(rupeeAmount("Price")),
@@ -146,8 +153,8 @@ const productFields = z
       .refine((value) => value === "" || /^\d{8,14}$/.test(value), "A barcode is 8 to 14 digits")
       .optional(),
     keyFeatures: z
-      .array(z.string().trim().min(1, "Write the point, or remove it").max(500, "Keep each point to 500 characters"))
-      .max(5, "Up to five points")
+      .array(z.string().trim().min(1, "Write the point, or remove it").max(KEY_FEATURE_MAX, `Keep each point to ${KEY_FEATURE_MAX} characters`))
+      .max(KEY_FEATURES_MAX, "Up to five points")
       .optional(),
     lowStockThreshold: optionalNumber(z.number().int("Low stock threshold must be a whole number").min(0)),
 

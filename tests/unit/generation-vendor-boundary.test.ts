@@ -12,7 +12,9 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const ROOT = process.cwd();
-const ADAPTERS = "server/content/generation/adapters/";
+/** The image port's adapters and, from ai-listing-assist D1, the writing port's (ADR-0089). */
+const ADAPTER_DIRS = ["server/content/generation/adapters/", "server/content/writing/adapters/"];
+const inAdapters = (file: string) => ADAPTER_DIRS.some((dir) => file.startsWith(dir));
 
 /** What only an adapter may say. */
 const VENDOR_MARKS = [
@@ -22,6 +24,7 @@ const VENDOR_MARKS = [
   /IMAGE_GEN_CLOUDFLARE_ACCOUNT_ID/,
   /IMAGE_GEN_CLOUDFLARE_API_TOKEN/,
   /IMAGE_GEN_GEMINI_API_KEY/,
+  /WRITING_GEMINI_API_KEY/,
 ];
 
 /**
@@ -47,11 +50,11 @@ const scanned = [...sourceFiles(join(ROOT, "server")), ...sourceFiles(join(ROOT,
 describe("the generation vendor boundary", () => {
   it("scans the code it claims to, adapters included", () => {
     expect(scanned.length).toBeGreaterThan(500);
-    expect(scanned.filter((f) => f.startsWith(ADAPTERS)).length).toBeGreaterThanOrEqual(4);
+    for (const dir of ADAPTER_DIRS) expect(scanned.filter((f) => f.startsWith(dir)).length, dir).toBeGreaterThanOrEqual(3);
   });
 
   it("finds each mark in an adapter, so a mark that matches nothing cannot pass vacuously", () => {
-    const adapterText = scanned.filter((f) => f.startsWith(ADAPTERS)).map((f) => readFileSync(f, "utf8")).join("\n");
+    const adapterText = scanned.filter(inAdapters).map((f) => readFileSync(f, "utf8")).join("\n");
     const hostText = readFileSync("server/content/providers/model-host.ts", "utf8");
     for (const mark of VENDOR_MARKS) expect(mark.test(adapterText) || mark.test(hostText), String(mark)).toBe(true);
   });
@@ -59,7 +62,7 @@ describe("the generation vendor boundary", () => {
   it("keeps every provider host and credential inside the adapters", () => {
     const offenders: string[] = [];
     for (const file of scanned) {
-      if (file.startsWith(ADAPTERS) || ALLOWED[file]) continue;
+      if (inAdapters(file) || ALLOWED[file]) continue;
       const text = readFileSync(file, "utf8");
       for (const mark of VENDOR_MARKS) if (mark.test(text)) offenders.push(`${file} → ${mark}`);
     }
