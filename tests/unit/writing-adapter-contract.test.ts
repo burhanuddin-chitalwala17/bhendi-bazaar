@@ -150,6 +150,20 @@ describe.each(CASES)("$name text adapter", (c) => {
     });
     await expect(c.adapter.call(model, input, stop.signal)).rejects.toMatchObject({ kind: WRITING_FAILURE.UNCERTAIN });
   });
+
+  it("calls a reply stopped while its body arrived uncertain, not bad output (review, 2026-12-15)", async () => {
+    configure();
+    const stop = new AbortController();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"candidates": ['));
+        stop.abort();
+        controller.error(Object.assign(new Error("aborted"), { name: "AbortError" }));
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(body, { status: 200 }));
+    await expect(c.adapter.call(model, input, stop.signal)).rejects.toMatchObject({ kind: WRITING_FAILURE.UNCERTAIN });
+  });
 });
 
 describe("the Gemini text key", () => {

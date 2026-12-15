@@ -61,7 +61,7 @@ export const WRITING_MODELS: readonly WritingModel[] = [
 /** What each purpose needs of a call (trd D1). */
 export interface PurposeSpec {
   tier: WritingTier;
-  /** Thinking and answer together (INTEGRATIONS: `maxOutputTokens` counts both). */
+  /** Thinking and answer together, if `maxOutputTokens` caps both: unverified (INTEGRATIONS). */
   maxOutputTokens: number;
   mediaResolution: MediaResolution;
   /** A photo's input tokens at that resolution, as a ceiling for the reservation. */
@@ -75,7 +75,7 @@ export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
     tier: WRITING_TIER.STANDARD,
     maxOutputTokens: 3_072,
     mediaResolution: MEDIA_RESOLUTION.MEDIUM,
-    // Measured 529 at medium on 2026-12-15 (INTEGRATIONS); the TRD's 560 is kept as the ceiling.
+    // countTokens measured 529 at medium on 2026-12-15 (INTEGRATIONS); the TRD's 560 is kept as the ceiling.
     tokensPerPhoto: 560,
     maxPhotos: 10,
   },

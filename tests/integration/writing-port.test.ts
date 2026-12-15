@@ -66,7 +66,8 @@ describe.skipIf(!isDisposableDb)("the writing port's ledger (local db)", () => {
 
   it("reserves the worst case, then settles at the reported usage, stripped and parsed (trd D2, D4, D5)", async () => {
     const prepared = await port.prepare(request(), new Date("2027-01-02T00:00:00Z"));
-    const { row: reserved, created } = await port.reserve(prepared);
+    const reservation = await port.reserve(prepared);
+    const { row: reserved, created } = reservation;
     expect(created).toBe(true);
     expect(reserved.state).toBe("RESERVED");
     // Two photos, a short prompt and 3,072 tokens out at 2027 prices and ₹95: a few rupees at most.
@@ -74,7 +75,7 @@ describe.skipIf(!isDisposableDb)("the writing port's ledger (local db)", () => {
     expect(reserved.reservedPaise).toBeLessThan(400);
 
     fetchMock.mockResolvedValueOnce(gemini(JSON.stringify(REPLY)));
-    const result = await port.run(prepared, reserved, new AbortController().signal);
+    const result = await port.run(prepared, reservation, new AbortController().signal);
     expect(result).toMatchObject({ replayed: false, contactStripped: true, droppedFields: [] });
     expect(result.reply.description).toBe("A blue kurta. Call.");
 
@@ -90,14 +91,24 @@ describe.skipIf(!isDisposableDb)("the writing port's ledger (local db)", () => {
     const ask = request();
     const first = await port.prepare(ask);
     fetchMock.mockResolvedValueOnce(gemini(JSON.stringify(REPLY)));
-    const done = await port.run(first, (await port.reserve(first)).row, new AbortController().signal);
+    const done = await port.run(first, await port.reserve(first), new AbortController().signal);
 
     const again = await port.prepare(ask);
-    const { row: found, created } = await port.reserve(again);
-    expect(created).toBe(false);
+    const found = await port.reserve(again);
+    expect(found.created).toBe(false);
     const replay = await port.run(again, found, new AbortController().signal);
     expect(replay).toMatchObject({ writingId: done.writingId, replayed: true, reply: done.reply });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("never calls the model twice for a row still in flight, such as a double tap (review, 2026-12-15)", async () => {
+    const ask = request();
+    const first = await port.prepare(ask);
+    await port.reserve(first);
+    const twin = await port.reserve(await port.prepare(ask));
+    expect(twin.created).toBe(false);
+    await expect(port.run(first, twin, new AbortController().signal)).rejects.toMatchObject({ kind: "UNCERTAIN" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("gives a second ask with a new attempt its own row", async () => {
@@ -108,13 +119,14 @@ describe.skipIf(!isDisposableDb)("the writing port's ledger (local db)", () => {
 
   it("settles a call it stopped waiting for as UNKNOWN, its reservation standing as its cost (trd D8)", async () => {
     const prepared = await port.prepare(request());
-    const { row: reserved } = await port.reserve(prepared);
+    const reservation = await port.reserve(prepared);
+    const reserved = reservation.row;
     const stop = new AbortController();
     fetchMock.mockImplementationOnce(() => {
       stop.abort();
       return Promise.reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
     });
-    await expect(port.run(prepared, reserved, stop.signal)).rejects.toMatchObject({ kind: "UNCERTAIN" });
+    await expect(port.run(prepared, reservation, stop.signal)).rejects.toMatchObject({ kind: "UNCERTAIN" });
     const after = await row(reserved.id);
     expect(after.state).toBe("UNKNOWN");
     expect(after.costPaise).toBeNull();
@@ -123,9 +135,10 @@ describe.skipIf(!isDisposableDb)("the writing port's ledger (local db)", () => {
 
   it("records a refusal and never asks another model (ADR-0076 D4)", async () => {
     const prepared = await port.prepare(request());
-    const { row: reserved } = await port.reserve(prepared);
+    const reservation = await port.reserve(prepared);
+    const reserved = reservation.row;
     fetchMock.mockResolvedValueOnce(gemini("", "SAFETY"));
-    await expect(port.run(prepared, reserved, new AbortController().signal)).rejects.toMatchObject({ kind: "REFUSED" });
+    await expect(port.run(prepared, reservation, new AbortController().signal)).rejects.toMatchObject({ kind: "REFUSED" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const after = await row(reserved.id);
     expect(after.state).toBe("REFUSED");
@@ -134,17 +147,19 @@ describe.skipIf(!isDisposableDb)("the writing port's ledger (local db)", () => {
 
   it("records a provider that never answered as FAILED at no cost", async () => {
     const prepared = await port.prepare(request());
-    const { row: reserved } = await port.reserve(prepared);
+    const reservation = await port.reserve(prepared);
+    const reserved = reservation.row;
     fetchMock.mockResolvedValueOnce(new Response("high demand", { status: 503 }));
-    await expect(port.run(prepared, reserved, new AbortController().signal)).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    await expect(port.run(prepared, reservation, new AbortController().signal)).rejects.toMatchObject({ kind: "UNAVAILABLE" });
     expect(await row(reserved.id)).toMatchObject({ state: "FAILED", costPaise: 0 });
   });
 
   it("stores a reply that kept nothing as DROPPED (W3 Empty)", async () => {
     const prepared = await port.prepare(request());
-    const { row: reserved } = await port.reserve(prepared);
+    const reservation = await port.reserve(prepared);
+    const reserved = reservation.row;
     fetchMock.mockResolvedValueOnce(gemini(JSON.stringify({ name: "9876543210", description: "", keyFeatures: [], categoryId: "nope" })));
-    const result = await port.run(prepared, reserved, new AbortController().signal);
+    const result = await port.run(prepared, reservation, new AbortController().signal);
     expect(result.droppedFields).toEqual(["name", "description", "keyFeatures", "categoryId"]);
     expect((await row(reserved.id)).state).toBe("DROPPED");
   });

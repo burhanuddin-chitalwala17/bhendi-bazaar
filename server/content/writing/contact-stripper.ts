@@ -12,7 +12,12 @@ const URL = /\b(?:https?:\/\/|www\.)\S+/gi;
 const BARE_DOMAIN = /\b[\w-]+(?:\.[\w-]+)*\.(?:com|in|net|org|co|shop|store|me|io|app|link|ly|biz|info)\b(?:\/\S*)?/gi;
 /** Emails and UPI ids alike: `name@bank` needs no dot to be a payment address. */
 const AT_ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*/g;
-const SOCIAL = /\b(?:insta(?:gram)?|ig|fb|facebook|whats\s?app|wa|telegram|youtube|yt|twitter|snapchat)\b\s*(?::|-|@|\bid\b|\bhandle\b)\s*@?[\w.]+/gi;
+const SOCIAL_NAME = "(?:insta(?:gram)?|ig|fb|facebook|whats\\s?app|wa|telegram|youtube|yt|twitter|snapchat)";
+/** A social name, then a handle: after a `:`, `-`, `@`, "id" or "handle", or one that looks like a handle (`_`, `.`, a digit). */
+const SOCIAL = new RegExp(
+  `\\b${SOCIAL_NAME}\\b\\s*(?:(?::|-|@|\\bid\\b|\\bhandle\\b)\\s*@?[\\w.]+|@?[a-z]*[_.\\d][\\w.]*)`,
+  "gi",
+);
 const HANDLE = /(^|[^\w])@[\w.]{2,}/g;
 
 /** Digit words in English, Hindi and romanised Hindi; seven running together is a number read out. */
@@ -25,13 +30,17 @@ const SPELLED = new RegExp(`(?<![\\p{L}])${DIGIT_WORD}(?:[\\s,\\-]+${DIGIT_WORD}
 const digitsIn = (text: string) => text.match(new RegExp(DIGIT, "g")) ?? [];
 
 /**
- * A run of 8–13 digits with at least one group of four is a phone number; "32 34 36 38" (sizes)
- * and a 14-digit barcode are not.
+ * Which digit runs are phone numbers. Kept: an unbroken run past 13 digits (a barcode), and sizes —
+ * groups of at most two digits split only by spaces ("32 34 36 38"). Everything else of eight or
+ * more digits goes, including two numbers run together ("98765 43210 98765 43211").
  */
 function isPhone(match: string): boolean {
   const count = digitsIn(match).length;
-  if (count < 8 || count > 13) return false;
-  return match.split(/[\s\-.()+]+/).some((group) => digitsIn(group).length >= 4);
+  if (count < 8) return false;
+  const groups = match.split(/[\s\-.()+]+/).filter((group) => group !== "");
+  if (groups.length === 1) return count <= 13;
+  const sizes = !/[-.()+]/.test(match) && groups.every((group) => digitsIn(group).length <= 2);
+  return !sizes;
 }
 
 export interface Stripped {
@@ -52,10 +61,11 @@ export function stripContacts(input: string): Stripped {
   let text = input;
   text = drop(text, URL);
   text = drop(text, AT_ADDRESS);
+  text = drop(text, BARE_DOMAIN);
+  // Numbers before social names, so "WhatsApp 98765 43210" loses all ten digits, not the first five.
+  text = drop(text, PHONE, (match) => !isPhone(match));
   text = drop(text, SOCIAL);
   text = drop(text, HANDLE);
-  text = drop(text, BARE_DOMAIN);
-  text = drop(text, PHONE, (match) => !isPhone(match));
   text = drop(text, SPELLED);
   if (!removed) return { text: input, stripped: false };
   const tidy = text

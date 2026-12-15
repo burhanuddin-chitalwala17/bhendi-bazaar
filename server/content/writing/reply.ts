@@ -27,7 +27,7 @@ export const listingSuggestReplySchema = z
 
 /**
  * The JSON schema sent as `responseJsonSchema`. Zod 4 adds `$schema`, which the provider does not
- * need; `additionalProperties: false` is accepted (INTEGRATIONS, 2026-12-15).
+ * need, so it is dropped; whether `additionalProperties: false` is accepted awaits the live call (INTEGRATIONS).
  */
 export function replyJsonSchema(schema: z.ZodType): Record<string, unknown> {
   const { $schema: _dropped, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>;

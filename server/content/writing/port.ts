@@ -90,7 +90,7 @@ async function prepare(request: WritingRequest, at: Date = new Date()): Promise<
 }
 
 /** The RESERVED row, inside the caller's transaction when it holds the guard's lock. */
-async function reserve(prepared: PreparedWriting, tx?: Prisma.TransactionClient): Promise<{ row: WritingRow; created: boolean }> {
+async function reserve(prepared: PreparedWriting, tx?: Prisma.TransactionClient): Promise<Reserved> {
   const { request } = prepared;
   return await writingRepository.reserve(
     {
@@ -111,6 +111,25 @@ async function reserve(prepared: PreparedWriting, tx?: Prisma.TransactionClient)
 
 const SETTLED: WritingState[] = [WritingState.DONE, WritingState.PARTLY_DROPPED, WritingState.DROPPED];
 
+/** What a row that cannot be called again says to a caller who finds it. */
+const ENDED_AS: Record<WritingState, WritingFailure["kind"]> = {
+  [WritingState.RESERVED]: WRITING_FAILURE.UNCERTAIN,
+  [WritingState.UNKNOWN]: WRITING_FAILURE.UNCERTAIN,
+  [WritingState.REFUSED]: WRITING_FAILURE.REFUSED,
+  [WritingState.FAILED]: WRITING_FAILURE.BAD_OUTPUT,
+  [WritingState.DONE]: WRITING_FAILURE.BAD_OUTPUT,
+  [WritingState.PARTLY_DROPPED]: WRITING_FAILURE.BAD_OUTPUT,
+  [WritingState.DROPPED]: WRITING_FAILURE.BAD_OUTPUT,
+};
+
+/** A reservation, and whether this call made it. */
+export interface Reserved {
+  row: WritingRow;
+  created: boolean;
+}
+
+export type { WritingRow };
+
 function replayOf(row: WritingRow): WritingResult {
   return {
     writingId: row.id,
@@ -126,9 +145,11 @@ function replayOf(row: WritingRow): WritingResult {
  * Call the purpose's models in order, falling through only on UNAVAILABLE, and settle the row. A
  * settled row replays without a call. Throws a `WritingFailure` once the row records it.
  */
-async function run(prepared: PreparedWriting, row: WritingRow, signal: AbortSignal): Promise<WritingResult> {
+async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult> {
+  const { row } = reserved;
   if (SETTLED.includes(row.state)) return replayOf(row);
-  if (row.state !== WritingState.RESERVED) throw new WritingFailure(WRITING_FAILURE.BAD_OUTPUT, `row is ${row.state}`);
+  // Only the call that made the row calls the model: a double tap finds it RESERVED and waits for nothing.
+  if (!reserved.created || row.state !== WritingState.RESERVED) throw new WritingFailure(ENDED_AS[row.state], `row is ${row.state}`);
 
   const spec = PURPOSES[prepared.request.purpose];
   const started = Date.now();
@@ -160,7 +181,8 @@ async function run(prepared: PreparedWriting, row: WritingRow, signal: AbortSign
         console.error(`[writing] ${row.id} cost ${priced.costPaise} paise, above its reservation of ${row.reservedPaise}`);
       }
       const state = { [REPLY_OUTCOME.DONE]: WritingState.DONE, [REPLY_OUTCOME.PARTLY_DROPPED]: WritingState.PARTLY_DROPPED, [REPLY_OUTCOME.DROPPED]: WritingState.DROPPED }[parsed.outcome];
-      await writingRepository.settle(row.id, { state, modelId: model.id, usage: answer.usage, ...priced, reply: parsed.reply, droppedFields: parsed.droppedFields, contactStripped: parsed.contactStripped, latencyMs: Date.now() - started });
+      const settled = await writingRepository.settle(row.id, { state, modelId: model.id, usage: answer.usage, ...priced, reply: parsed.reply, droppedFields: parsed.droppedFields, contactStripped: parsed.contactStripped, latencyMs: Date.now() - started });
+      if (!settled) throw new Error(`[writing] ${row.id} was settled by another call`);
       return { writingId: row.id, reply: parsed.reply, droppedFields: parsed.droppedFields, contactStripped: parsed.contactStripped, costPaise: priced.costPaise, replayed: false };
     } catch (error) {
       if (!(error instanceof WritingFailure)) throw error;
@@ -182,7 +204,8 @@ async function run(prepared: PreparedWriting, row: WritingRow, signal: AbortSign
     : failure.kind === WRITING_FAILURE.UNAVAILABLE
       ? { costMicroUsd: 0, costPaise: 0 }
       : {};
-  await writingRepository.fail(row.id, { state, modelId: failedModel.id, error: failure.message, latencyMs: Date.now() - started, usage: failure.usage ?? undefined, ...billed });
+  const recorded = await writingRepository.fail(row.id, { state, modelId: failedModel.id, error: failure.message, latencyMs: Date.now() - started, usage: failure.usage ?? undefined, ...billed });
+  if (!recorded) console.error(`[writing] ${row.id} was settled by another call before its failure was recorded`);
   throw failure;
 }
 

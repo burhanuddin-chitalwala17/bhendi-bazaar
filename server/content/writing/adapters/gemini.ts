@@ -3,8 +3,9 @@ import { WRITING_ADAPTER } from "@server/content/writing/registry";
 import { signalledFetch, type WritingAdapter } from "@server/content/writing/adapters/adapter";
 
 /**
- * Gemini's `generateContent` for text (ai-listing-assist trd D3). Field names, levels and the usage
- * shape are the live call's of 2026-12-15, recorded in docs/INTEGRATIONS.md.
+ * Gemini's `generateContent` for text (ai-listing-assist trd D3). What docs/INTEGRATIONS.md records
+ * as measured is marked so there; the reply and usage shapes are Google's documented ones until a live
+ * reply confirms them (every call answered 503 on 2026-12-15).
  */
 const endpoint = (path: string) => `https://generativelanguage.googleapis.com/v1beta/models/${path}:generateContent`;
 
@@ -81,6 +82,8 @@ export const geminiWritingAdapter: WritingAdapter = {
       throw classifyHttp(response.status);
     }
     const reply = (await response.json().catch(() => null)) as Reply | null;
+    // Stopped while the body was arriving: sent and maybe billed, as any abort after sending (trd D8).
+    if (!reply && signal.aborted) throw new WritingFailure(WRITING_FAILURE.UNCERTAIN, "aborted while reading");
     if (!reply) throw new WritingFailure(WRITING_FAILURE.BAD_OUTPUT, "not JSON");
     const usage = usageOf(reply);
     if (reply.promptFeedback?.blockReason) {
