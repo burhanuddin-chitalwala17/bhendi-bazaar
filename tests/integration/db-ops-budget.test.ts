@@ -26,7 +26,7 @@
  */
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi, type MockInstance } from "vitest";
-import { isDisposableDb } from "../helpers/test-db";
+import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
 
 process.env.PRISMA_LOG_QUERIES = "1";
 
@@ -59,7 +59,13 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
     productSlug = heroes[0]?.slug ?? "rose-musk-blend";
   });
 
-  afterAll(() => {
+  let assetId: string | null = null;
+  let orgRestore: { id: string; updatedAt: Date } | null = null;
+
+  afterAll(async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    if (assetId) await prisma.mediaAsset.deleteMany({ where: { id: assetId } });
+    if (orgRestore) await prisma.org.update({ where: { id: orgRestore.id }, data: { updatedAt: orgRestore.updatedAt } });
     spy?.mockRestore();
   });
 
@@ -120,5 +126,28 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
     // the context now carries each shop's discount ceiling, one two-column read.
     const n = await countQueries(() => productsRepository.getOfferProducts(4));
     expect(n).toBeLessThanOrEqual(4);
+  });
+
+  // The query event fires only once a statement has run, so a refusal that counts zero statements never reached the database.
+  it("with no listener, the quiet scope refuses another table and an asset update before either runs (listing-drafts D9)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { inQuietScope, QuietWriteRefused } = await import("@server/shared/quiet-writes");
+    const { orgId } = await ensureFixtures();
+    const asset = await prisma.mediaAsset.create({ data: { kind: "IMAGE", ref: `dob-${Date.now()}`, source: "UPLOAD", orgId }, select: { id: true, ref: true } });
+    assetId = asset.id;
+    const orgBefore = await prisma.org.findUniqueOrThrow({ where: { id: orgId }, select: { updatedAt: true } });
+    orgRestore = { id: orgId, updatedAt: orgBefore.updatedAt };
+
+    // The scope without the loud retry, which would run the statement for real. Nothing here installs a listener.
+    const refuse = (write: () => Promise<unknown>) =>
+      countQueries(() => inQuietScope("draft-1", write).then(
+        () => { throw new Error("not refused"); },
+        (e: unknown) => { if (!(e instanceof QuietWriteRefused)) throw e; },
+      ));
+
+    expect(await refuse(() => prisma.org.update({ where: { id: orgId }, data: { updatedAt: new Date(0) } }))).toBe(0);
+    expect(await refuse(() => prisma.mediaAsset.update({ where: { id: asset.id }, data: { ref: "changed" } }))).toBe(0);
+    expect((await prisma.org.findUniqueOrThrow({ where: { id: orgId }, select: { updatedAt: true } })).updatedAt).toEqual(orgBefore.updatedAt);
+    expect((await prisma.mediaAsset.findUniqueOrThrow({ where: { id: asset.id }, select: { ref: true } })).ref).toBe(asset.ref);
   });
 });

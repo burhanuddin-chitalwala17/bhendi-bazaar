@@ -202,7 +202,8 @@ moves reads out of it in the same commit (D1).
     statement's written table and throws, rejecting the query, unless the table is in `QUIET_TABLES`
     (`Product`, `ProductMedia`, `ProductStock`, `ProductValue`, `ProductValueSet`) or the statement
     is an `INSERT` into `MediaAsset` (a new upload; an asset may be shared with a product on sale, so
-    no `UPDATE` of one is ever quiet). Otherwise it adds `quiet='draft'`.
+    no `UPDATE` of one is ever quiet). Otherwise it adds `quiet='draft'`. Of the answer functions only `bb_write_answers`
+    is quiet, and a statement with no rendered SQL is refused (Q31).
   - The refusal sits in the plugin, not in `noteStatement`, because `noteStatement`
     (`server/shared/table-writes.ts`) returns early when nothing listens (the worker, scripts) and the
     query event fires only after a statement has run. `noteStatement` reads the tag only to skip
