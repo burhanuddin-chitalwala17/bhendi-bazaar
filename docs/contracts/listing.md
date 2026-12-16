@@ -1,6 +1,6 @@
 # Contracts — listing
 
-- **Verified:** 2026-11-24
+- **Verified:** 2026-12-16
 - **Covers:** `server/listing/*.types.ts`
 
 The listing shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -53,3 +53,18 @@ never asks about. The listing is read by the product form's page on the server, 
 numbers rather than one, because twenty abayas in five colours is twenty families and a hundred
 sellable things, and a figure that does not say which it counts is the ambiguous one
 ([variants](../specs/listing-vocabulary/variants) D6).
+
+## What buyers will still ask
+
+Since ai-listing-assist U3, `GET /api/org/[orgId]/products/[id]/questions` answers `ListingQuestionsDTO`
+(`server/listing/listing-questions.types.ts`): `{ questions: ListingQuestion[], noType }`. It reads the
+saved answers and calls no model, so it answers when suggestions are off; another shop's product is a 404.
+
+A `ListingQuestion` is one card per fact or measure: `key`, `label` in the type's words, `answer` (a fact's
+`ANSWER` kind, or `"measure"`), `unit` (a measure's), `options` (a choice's permitted answers for this shop),
+`askedBy` (`store` first when Bhendi-Bazaar.Com requires it, then each enabled marketplace whose readiness
+calls it compulsory) and `step` (`"details"`). Answered questions are absent. They come ranked — the store's
+required first, then by how many marketplaces ask, then the type's order — and the device shows the first
+three. With no type yet the list is empty and `noType` is true; the sale minimum's open items join it
+once listing-drafts ships `saleMinimum` (ai-listing-assist decisions Q40). Every fact takes one answer, so
+there is no `many` flag (Q41).
