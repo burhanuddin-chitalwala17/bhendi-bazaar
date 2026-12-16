@@ -465,18 +465,26 @@ train on what it receives). `POST https://generativelanguage.googleapis.com/v1be
     for this model", so `low` is the lowest level and the one the adapter sends.
   - An empty account answers 402 "Your prepayment credits are depleted". That was the previous key, whose project
     had billing on and no credit.
-- **Not yet settled.** On 2026-12-15 every `generateContent` call answered **503 "This model is currently
-  experiencing high demand"**, even a two-word text call, for about an hour. Some attempts hung past undici's
-  five-minute header timeout instead. A 503 is availability: the adapter falls through on it.
-- **The free tier allows 20 `generateContent` requests a day per project per model, and refused calls count.** After
-  about twenty 503s, the next call answered 429 `RESOURCE_EXHAUSTED`, quota id
-  `GenerateRequestsPerDayPerProjectPerModel-FreeTier`, "retry in 20h". A 429 is also availability to the adapter.
-  The live call still has to answer three questions:
-  - Does `maxOutputTokens` cap thinking as well as the answer? The reservation assumes it does.
-  - Are `responseJsonSchema` and Zod 4's `additionalProperties: false` accepted? `$schema` is dropped before sending.
-  - The `usageMetadata` names: `promptTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`.
-  The adapter reads Google's documented names meanwhile. A reply without `promptTokenCount` is BAD_OUTPUT, and its
-  reservation stands as its cost.
+- **Flash on the free tier was overloaded, 2026-12-15 and 16.** Nearly every `generateContent` call to
+  gemini-3.8-flash answered **503 "This model is currently experiencing high demand"**, even a two-word text call.
+  A few calls were accepted but answered only after minutes, far past the 10-second limit (trd D8); the usage page
+  shows them billed. A 503 is availability to the adapter.
+- **The free tier allows 20 `generateContent` requests a day per project per model, and refused calls count.** The
+  21st answered 429 `RESOURCE_EXHAUSTED`, quota id `GenerateRequestsPerDayPerProjectPerModel-FreeTier`, "retry in
+  20h". A 429 is also availability. Each model has its own allowance.
+- **Settled by live replies from gemini-3.5-flash-lite, 2026-12-16** (same API; 2.2–3.6 s each; one 503 first):
+  - `responseJsonSchema` accepts Zod 4's output as it is, `additionalProperties: false` and `$schema` included
+    (the adapter drops `$schema` anyway). `responseMimeType: application/json` returns the JSON as one text part,
+    which may carry a `thoughtSignature` beside `text`.
+  - Usage arrives as `usageMetadata.promptTokenCount`, `candidatesTokenCount` and `totalTokenCount`, with
+    `promptTokensDetails` by modality and `serviceTier: "standard"`. `thoughtsTokenCount` is absent when the model
+    did not think, and the adapter reads that as 0.
+  - Four 1,200-pixel photos at medium resolution: 2,116 input tokens (529 each). A product's real four photos plus
+    prompt v1 with ten categories: 2,509 in, 128 out, no thinking. At the 2027 rates that is ≈₹0.10 on Flash-Lite
+    and ≈₹0.45 on Flash for the same tokens, plus any thinking.
+- **Still unsettled: whether `maxOutputTokens` caps Flash's thinking.** Flash-Lite did not think, so it could not
+  show it. The reservation assumes the cap holds. A call priced above its reservation logs an error, and spend sums
+  count the settled cost. Settle it on the first Flash reply that reports `thoughtsTokenCount`.
 - **Prices** are `writing/registry.ts`'s dated rows, from aistudio.google.com/docs/pricing (read 2026-12-15).
   Paid tier: $0.75 in and $3.75 out per million tokens until 2026-12-31, then $1.50 and $7.50 from 2027-01-01. The
   page gives dates, not times. Output includes thinking.

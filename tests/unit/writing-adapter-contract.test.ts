@@ -29,9 +29,9 @@ interface Case {
   assertRequest: (url: string, init: RequestInit) => void;
 }
 
-/** Recorded from the live call of 2026-12-15 (docs/INTEGRATIONS.md), trimmed to what is read. */
+/** The live replies' shape of 2026-12-16 (docs/INTEGRATIONS.md), with Flash's `thoughtsTokenCount` added. */
 const geminiReply = (text: string, finishReason = "STOP", usage: unknown = { promptTokenCount: 2_710, candidatesTokenCount: 95, thoughtsTokenCount: 310, totalTokenCount: 3_115 }) =>
-  json({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason }], usageMetadata: usage, modelVersion: "gemini-3.8-flash" });
+  json({ candidates: [{ content: { role: "model", parts: [{ text, thoughtSignature: "sig" }] }, finishReason }], usageMetadata: usage, modelVersion: "gemini-3.8-flash" });
 
 const CASES: Case[] = [
   {
