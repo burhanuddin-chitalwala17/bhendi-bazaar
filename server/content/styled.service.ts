@@ -138,6 +138,7 @@ export const styledService = {
     const marginBps = await creditService.marginFor(orgId);
 
     const row = await prisma.$transaction(async (tx) => {
+      await enhancementService.assertPlatformSpend(tx, orgId, now, quoted.worstCostPaise);
       const created = await enhancementRepository.create(
         {
           orgId,

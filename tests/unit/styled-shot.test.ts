@@ -28,7 +28,7 @@ const media = {
   publicUrlOf: (key: string) => `https://img.test/${key}`,
 };
 const credit = { charge: vi.fn(), settle: vi.fn(), refund: vi.fn(), marginFor: vi.fn(), priceFor: vi.fn(), account: vi.fn() };
-const enhancement = { assertMayRun: vi.fn(), accept: vi.fn() };
+const enhancement = { assertMayRun: vi.fn(), accept: vi.fn(), assertPlatformSpend: vi.fn(async () => undefined) };
 const generate = vi.fn();
 const quoteRange = vi.fn();
 const enqueue = vi.fn();
@@ -50,7 +50,7 @@ const sharp = (await import("sharp")).default;
 const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#ffffff" } }).png().toBuffer();
 const photo = { id: "a1", ref: "https://img.test/a.webp" };
 const mood = { id: "r1", ref: "https://img.test/mood.webp" };
-const usage = { used: 3, allowance: 300, paused: false, pauseReason: null };
+const usage = { used: 3, allowance: 300, paused: false, pauseReason: null, pausedUntil: null };
 const ask = { sourceAssetId: "a1", brief: "Worn in a sunlit courtyard", referenceRefs: [mood.ref], face: "no-face" as const, aspect: "4:5" as const };
 const row = (over: Record<string, unknown> = {}) => ({
   id: "e1",

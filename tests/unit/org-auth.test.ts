@@ -17,7 +17,7 @@ vi.mock("@server/subscriptions/feature-access.service", async (original) => ({
   ...(await original<typeof import("@server/subscriptions/feature-access.service")>()),
   featureAccessService: { forOrg: (o: string) => forOrg(o) },
 }));
-const NONE = { channels: false, storefront: false, imageEnhancement: false };
+const NONE = { channels: false, storefront: false, imageEnhancement: false, aiListing: false };
 
 const { withOrg } = await import("@/lib/org-auth");
 

@@ -105,8 +105,8 @@ export class EnhancementRepository {
    * the request time rather than the moment of spend: a run finishes within its minute, and the
    * request is the act the cap exists to stop.
    */
-  async sumCostPaise(window: TimeWindow): Promise<number> {
-    const result = await prisma.enhancement.aggregate({
+  async sumCostPaise(window: TimeWindow, tx: Prisma.TransactionClient = prisma): Promise<number> {
+    const result = await tx.enhancement.aggregate({
       _sum: { costPaise: true },
       where: { createdAt: { gte: window.start, lt: window.end } },
     });

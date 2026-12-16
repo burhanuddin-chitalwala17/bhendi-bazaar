@@ -28,6 +28,7 @@ function toAccess(enabled: readonly string[]): FeatureAccessDTO {
     channels: has.has(FEATURE.CHANNELS),
     storefront: has.has(FEATURE.STOREFRONT),
     imageEnhancement: has.has(FEATURE.IMAGE_ENHANCEMENT),
+    aiListing: has.has(FEATURE.AI_LISTING),
   };
 }
 
@@ -38,7 +39,7 @@ export function lockedError(feature: Feature): FeatureLockedError {
 }
 
 export const featureAccessService = {
-  /** The shop's three answers; the home brand holds all with no read (Q13). */
+  /** The shop's answers, one per feature; the home brand holds all with no read (Q13). */
   async forOrg(orgId: string): Promise<FeatureAccessDTO> {
     if (isHomeBrand(orgId)) return ALL_ON;
     return toAccess(await orgFeatureRepository.enabledFor(orgId));

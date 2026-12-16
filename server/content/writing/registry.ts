@@ -81,7 +81,7 @@ export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
   },
 };
 
-/** The order each purpose tries models in until content's settings module names one (U2, trd D10). */
+/** Each purpose's coded model order; `WRITING_MODEL_<PURPOSE>` in `content/ai-settings.ts` replaces it (trd D10). */
 export const DEFAULT_WRITING_MODELS: Record<WritingPurpose, readonly string[]> = {
   [WRITING_PURPOSE.LISTING_SUGGEST]: ["gemini-3.8-flash"],
 };

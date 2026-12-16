@@ -88,8 +88,8 @@ export interface FailInput {
 const OPEN = { state: WritingState.RESERVED } as const;
 
 export class WritingRepository {
-  async findByKey(idempotencyKey: string): Promise<WritingRow | null> {
-    const row = await prisma.writing.findUnique({ where: { idempotencyKey }, select: SELECT });
+  async findByKey(idempotencyKey: string, tx: Prisma.TransactionClient = prisma): Promise<WritingRow | null> {
+    const row = await tx.writing.findUnique({ where: { idempotencyKey }, select: SELECT });
     return row ? toRow(row) : null;
   }
 
@@ -117,6 +117,23 @@ export class WritingRepository {
       if (winner) return { row: winner, created: false };
       throw error;
     }
+  }
+
+  /**
+   * What writing spent in a window, every shop's and this shop's, each call once: its settled cost,
+   * or its reservation while it has none (trd D9). Inside the guard's transaction.
+   */
+  async spendPaise(
+    window: { start: Date; end: Date },
+    orgId: string,
+    tx: Prisma.TransactionClient = prisma,
+  ): Promise<{ platform: number; shop: number }> {
+    const [row] = await tx.$queryRaw<{ platform: bigint; shop: bigint }[]>`
+      SELECT COALESCE(SUM(COALESCE("costPaise", "reservedPaise")), 0) AS platform,
+             COALESCE(SUM(COALESCE("costPaise", "reservedPaise")) FILTER (WHERE "orgId" = ${orgId}), 0) AS shop
+      FROM "Writing"
+      WHERE "createdAt" >= ${window.start} AND "createdAt" < ${window.end}`;
+    return { platform: Number(row?.platform ?? 0), shop: Number(row?.shop ?? 0) };
   }
 
   async settle(id: string, input: SettleInput): Promise<boolean> {

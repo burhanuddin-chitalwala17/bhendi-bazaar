@@ -10,6 +10,8 @@
  */
 import { appEnv } from "@server/shared/app-env";
 import { assertRateLimitConfig } from "@/lib/rate-limit/config";
+import { aiSettings } from "@server/content/ai-settings";
+import { assistSettings } from "@server/listing/assist-settings";
 
 const requiredEnvVars = [
   "DATABASE_URL",
@@ -55,5 +57,8 @@ export function validateEnv(env: Record<string, string | undefined> = process.en
 /** Throws when this environment must not serve requests (spec R2). */
 export function checkBootEnvironment(env: Record<string, string | undefined> = process.env): void {
   assertRateLimitConfig(appEnv(), env);
+  // A spend limit out of bounds is refused here, not at the first AI call (ai-listing-assist trd D10).
+  aiSettings(env);
+  assistSettings(env);
   validateEnv(env);
 }

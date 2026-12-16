@@ -48,6 +48,11 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `IMAGE_GEN_GEMINI_API_KEY` | ○ | A Gemini API key (Google AI Studio). Makes every `gemini/…` model available — the direct route to Nano Banana, which takes up to 14 reference pictures where the gateway's takes 3 |
 | `WRITING_GEMINI_API_KEY` | ○ | A Gemini API key for AI-written text (the writing port, ai-listing-assist). Unset, the writing port uses `IMAGE_GEN_GEMINI_API_KEY`; set it in production to a **paid** key, so text spend is its own project and free-tier terms (which allow training on what is sent) never apply to shops' data |
 | `IMAGE_GEN_MODELS_SCENE` / `IMAGE_GEN_MODELS_LISTING` | ○ | The ordered model list for a purpose, comma-separated registry ids (`cf/flux-2-klein-4b,fal/bria-product-shot`). Unset is the default in the registry. The first configured model that can take a request runs; the next is tried only when one is unavailable or out of credit, never after a refusal. Changing it needs no code change, only a redeploy for the variable |
+| `AI_LISTING_ENABLED` | ○ | The platform's off switch for every AI-written listing part (`on`/`off`, default on). Off refuses each new call; one already reserved finishes (ai-listing-assist D9, D10) |
+| `WRITING_MODEL_LISTING_SUGGEST` | ○ | The text models for a listing suggestion, comma-separated `server/content/writing/registry.ts` ids, first tried first; a later one only when the first is unavailable. Default `gemini-3.8-flash`; `gemini-3.5-flash-lite` is accepted. An id not in the registry stops the server at start |
+| `SHOP_MONTHLY_PAISE` / `LISTING_MONTHLY_PAISE` | ○ | One shop's AI writing per month (default 75000, ₹750) and every shop's together (default 500000, ₹5,000), in paise, counted in Indian time. Out of bounds stops the server at start |
+| `IMAGE_MONTHLY_PAISE` / `AI_CEILING_PAISE` | ○ | Every shop's image enhancement per month (default 500000, ₹5,000) and the ceiling over all AI, images and writing together (default 1000000, ₹10,000), in paise, Indian time. **Image limits have two sources until the platform configuration (programme Q8) joins them:** these two here, and the daily cap and shop allowance in admin (below) |
+| `SHOP_DAILY_PRODUCTS` / `SHOP_MONTHLY_PRODUCTS` / `ASKS_PER_PRODUCT` / `NOTES_MAX_CHARS` | ○ | Listing's per-shop limits on suggestions: products a day (50) and a month (150), asks counted as one product (3), and the notes' length (2000). Read by `server/listing/assist-settings.ts`; out of bounds stops the server at start |
 | `RATE_LIMIT_STORE_URL` / `RATE_LIMIT_STORE_TOKEN` | ✅ preview, production | The shared rate-limit store's REST URL and token (Upstash). **Required when `APP_ENV` is `preview` or `production`** — without them the build and the boot refuse. Unset locally, where limits are in-process. `KV_REST_API_URL` / `KV_REST_API_TOKEN` are still read as a fallback, the names Vercel's integration used; see [Rate limiting](#rate-limiting) |
 | `RATE_LIMIT_CLIENT_IP_HEADER` | ✅ preview, production | The header the edge sets with the caller's address: `cf-connecting-ip` behind Cloudflare Tunnel. **Required when deployed**; never `x-forwarded-for` unless the edge overwrites it, because a caller can send that one. Unset locally |
 | `ENCRYPTION_KEY` | ○ | Decrypts shipping credentials stored before 2026-10-20 only (`server/shared/crypto.ts`). Keep it set while any such row exists; new values use `CREDENTIAL_KEYS` |
@@ -274,6 +279,9 @@ Then, for the duration of that session:
 Tunnel URLs are ephemeral on free tiers; each restart means repeating steps 1–3. Revert `.env` afterwards, or the next non-tunnelled run mails links to a dead host.
 
 ### Set in admin, not in the environment: the enhancement allowance and the daily cap
+The monthly image limit and the ceiling over all AI are the exception: they are environment variables
+(`IMAGE_MONTHLY_PAISE`, `AI_CEILING_PAISE`, above) until the platform configuration joins the two sources.
+
 How many photo enhancements a shop may run in a month, and what every shop together may spend in a
 day, are rows in the database and are edited at `/admin/enhancements` — not variables, because they
 are the answer to a provider bill and that answer should not wait for a deploy. **With no settings

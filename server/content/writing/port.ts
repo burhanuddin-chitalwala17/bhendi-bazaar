@@ -6,7 +6,8 @@ import { rateFor } from "@server/content/generation/exchange-rate";
 import { WRITING_ADAPTERS } from "@server/content/writing/adapters";
 import { LISTING_SUGGEST_PLATFORM_MAX_CHARS, listingSuggestPrompt, type WritingPrompt } from "@server/content/writing/prompts";
 import { parseListingSuggestReply, listingSuggestReplySchema, replyJsonSchema, REPLY_OUTCOME } from "@server/content/writing/reply";
-import { DEFAULT_WRITING_MODELS, PURPOSES, writingModelById, type WritingModel } from "@server/content/writing/registry";
+import { PURPOSES, writingModelById, type WritingModel } from "@server/content/writing/registry";
+import { aiSettings } from "@server/content/ai-settings";
 import { tokenPriceMicroUsd, writingPaise } from "@server/content/writing/pricing";
 import {
   WRITING_FAILURE,
@@ -63,7 +64,7 @@ export function worstInputTokens(prompt: WritingPrompt, photos: number, tokensPe
 }
 
 function configuredModels(request: WritingRequest): WritingModel[] {
-  return DEFAULT_WRITING_MODELS[request.purpose]
+  return aiSettings().writingModels[request.purpose]
     .map((id) => writingModelById(id))
     .filter((model): model is WritingModel => !!model && WRITING_ADAPTERS[model.adapter].isConfigured());
 }

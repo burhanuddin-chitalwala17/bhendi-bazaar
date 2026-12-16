@@ -1,6 +1,6 @@
 # CLAUDE.md — content domain
 
-- **Verified:** 2026-12-15
+- **Verified:** 2026-12-16
 - **Covers:** `server/content/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **content** only. Requirements are in [docs/specs/image-enhancement/](../../docs/specs/image-enhancement/) and docs/specs/ai-images/ (`planning-archive-2026-11-25:docs/specs/ai-images/`); every decision, with who made it, is in each spec's `decisions.md`.
@@ -25,6 +25,7 @@ What is made from an image: the six exact improvements and their ledger (`Enhanc
 - **Every AI text goes through `writing/`** (ADR-0089; ai-listing-assist trd D1–D7), on the same rules as `generation/`: a caller names a purpose, never a model; only `writing/adapters/` names a provider; a model is a `writing/registry.ts` entry with dated price rows; a new provider passes `tests/unit/writing-adapter-contract.test.ts`. `Writing` has no foreign key to its subject (ADR-0089 D3).
 - **A `Writing` row is reserved at the call's worst case before the call** (`writingPort.prepare` → `reserve` → `run`) and settled once from the reported usage; a call we stopped waiting for is `UNKNOWN` and its reservation is its cost.
 - **A reply is stripped of contact details, then parsed field by field, never repaired** (`contact-stripper.ts`, `reply.ts`), against the product save's limits in `catalog/product-text-limits.ts`. A shop's words go only in the prompt's labelled data part.
+- **Every AI call asks the one spend guard** (`writing/spend-guard.ts`, trd D9, D13): inside the transaction that records the call, `lockShop` then `assertWithin` — writing through `spendGuard.reserve`, image enhancement through `enhancementService.assertPlatformSpend`. Limits are read from `ai-settings.ts` (environment, bounded, coded defaults) and count in Indian time (`shared/ist-windows.ts`); writing counts `COALESCE(costPaise, reservedPaise)`, an enhancement its recorded cost.
 
 ## Known drift
 - `TOOL_COST_PAISE` in `enhancement.types.ts` still prices the paid cut-out model in paise typed from a dollar price (`MODEL_SEGMENT_PAISE`). That is the hard-coded rate ai-images Q13 forbids; it stays until segmentation moves onto the generation registry's pricing (generation-foundation TRD, prior art).
