@@ -37,20 +37,20 @@ Both chains started on 2026-12-14, from the feature branch: listing-drafts U1 an
   (last unit: [ai-listing-assist-u3.md](ai-listing-assist-u3.md)).
 - **Chain A: paused after listing-drafts U7**, at the owner's request, on `ai-listing-build`
   (`handoff/listing-drafts-u7.md` on that branch). U1–U6 are release N, ready for the owner to release.
-- **Next:** `/bb-build ai-listing/listing-drafts unit 8` on `ai-listing-build`. Before assist U4, merge the
-  feature branch into `ai-listing-build` so chain A has chain B's port, spend guard and questions service.
+- **Next:** merge the feature branch into `ai-listing-build` (local build mode, below), then
+  `/bb-build ai-listing/listing-drafts unit 8` on `ai-listing-build`.
 
 ## Local build mode (owner, 2026-12-17) — overrides `/bb-build` steps 8 and 10
 From listing-drafts U8 on, the build runs on the owner's own computer with no GitHub access. Until the
 owner says otherwise:
-- **Work on `ai-listing-build`** (check it out, or add a git worktree for it), even when the session
-  starts on the feature branch.
+- **First, once: merge the feature branch into `ai-listing-build`**, before U8. That brings this note,
+  the local-mode `/bb-build` and chain B's work onto the build branch. The only conflict is in the counts
+  in `docs/ARCHITECTURE.md`; `npm run gate` checks them. Then work on `ai-listing-build` (check it out,
+  or add a git worktree for it), even when the session starts on the feature branch.
 - **Commit each unit and its handoff; never push** (`git push` cannot reach GitHub). Skip step 8's push.
 - **Never start a cloud session** for the next unit: it clones from GitHub and would not see the local
   commits. Instead, once the unit is committed, run the next unit in this same session, or in a local
   worktree subagent on the same branch, one unit at a time.
-- **Before ai-listing-assist U4**, merge the feature branch into `ai-listing-build` once. The only
-  conflict is in the counts in `docs/ARCHITECTURE.md`; `npm run gate` checks them.
 - **The chain's last unit** merges `ai-listing-build` into the feature branch locally, runs `npm run gate`,
   and tells the owner both branches are ready to push. The owner pushes them by hand.
 
