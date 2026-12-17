@@ -40,6 +40,20 @@ Both chains started on 2026-12-14, from the feature branch: listing-drafts U1 an
 - **Next:** `/bb-build ai-listing/listing-drafts unit 8` on `ai-listing-build`. Before assist U4, merge the
   feature branch into `ai-listing-build` so chain A has chain B's port, spend guard and questions service.
 
+## Local build mode (owner, 2026-12-17) — overrides `/bb-build` steps 8 and 10
+From listing-drafts U8 on, the build runs on the owner's own computer with no GitHub access. Until the
+owner says otherwise:
+- **Work on `ai-listing-build`** (check it out, or add a git worktree for it), even when the session
+  starts on the feature branch.
+- **Commit each unit and its handoff; never push** (`git push` cannot reach GitHub). Skip step 8's push.
+- **Never start a cloud session** for the next unit: it clones from GitHub and would not see the local
+  commits. Instead, once the unit is committed, run the next unit in this same session, or in a local
+  worktree subagent on the same branch, one unit at a time.
+- **Before ai-listing-assist U4**, merge the feature branch into `ai-listing-build` once. The only
+  conflict is in the counts in `docs/ARCHITECTURE.md`; `npm run gate` checks them.
+- **The chain's last unit** merges `ai-listing-build` into the feature branch locally, runs `npm run gate`,
+  and tells the owner both branches are ready to push. The owner pushes them by hand.
+
 ## Before an AI part is released (owner)
 Listed in next-steps.md: Google's paid-tier training terms, the privacy notice's words, the
 20-product evaluation set, the Gemini key serving text, audio and video, and the five-language check.
