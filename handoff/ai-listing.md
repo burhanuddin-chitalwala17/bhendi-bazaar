@@ -30,7 +30,15 @@
   guard, the questions service), which need nothing of listing-drafts. U3 merges into the feature
   branch; chain A's assist U4 takes it from there.
 
-Both chains start now, from the feature branch: listing-drafts U1 and ai-listing-assist U1.
+Both chains started on 2026-12-14, from the feature branch: listing-drafts U1 and ai-listing-assist U1.
+
+## Where the build stands (2026-12-17)
+- **Chain B: finished.** ai-listing-assist U1–U3 built, reviewed and merged into the feature branch
+  (last unit: [ai-listing-assist-u3.md](ai-listing-assist-u3.md)).
+- **Chain A: paused after listing-drafts U7**, at the owner's request, on `ai-listing-build`
+  (`handoff/listing-drafts-u7.md` on that branch). U1–U6 are release N, ready for the owner to release.
+- **Next:** `/bb-build ai-listing/listing-drafts unit 8` on `ai-listing-build`. Before assist U4, merge the
+  feature branch into `ai-listing-build` so chain A has chain B's port, spend guard and questions service.
 
 ## Before an AI part is released (owner)
 Listed in next-steps.md: Google's paid-tier training terms, the privacy notice's words, the

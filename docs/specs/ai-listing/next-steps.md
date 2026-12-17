@@ -1,6 +1,6 @@
 # ai-listing — where planning stands and what comes next
 
-- **Verified:** 2026-12-14
+- **Verified:** 2026-12-17
 - **Branch:** `ccr-4b1a676a-hyk21k`. All of the programme's planning lives here, not on `main` (ADR-0084).
   Check this branch out before anything else; `main` has none of it.
 - **Removed:** with the other planning files when the last subfeature is Implemented.
@@ -33,6 +33,10 @@
   Q5, voice-input Q5 and video-input Q6.
 - **Accepted with the TRDs (2026-12-14):** the words changed after sign-off in bulk-photo-drop's and
   listing-chat's `ux.md`, bulk-photo-drop Q18 and sale-preview Q17. The release items below remain.
+
+- **Build (2026-12-17):** chain B (ai-listing-assist U1–U3) is done and merged here; chain A paused after
+  listing-drafts U7 on `ai-listing-build`. Next unit: listing-drafts U8. Detail in the handoff's "Where the
+  build stands".
 
 ## The owner's plan (2026-12-13)
 1. **One session writes the UX for all seven parts** (Stage 1). Each part's `ux.md` gets a
