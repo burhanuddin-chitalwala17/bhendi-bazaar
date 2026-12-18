@@ -30,6 +30,7 @@ import { lockedAmong } from "@server/bidding/bidding-lock";
 import { askCompleteness } from "@server/listing/completeness.queue";
 import { DRAFT_MESSAGE, type DraftSavedDTO, type ProductDraftCreate, type ProductDraftSave, type PutOnSaleInput, type PutOnSaleResult, PUT_ON_SALE_REASON } from "@server/catalog/product-draft.types";
 import { copiedFields, hasContent, type DraftWrite } from "@server/catalog/product-draft.shape";
+import { suggestionMarksService as marks } from "@server/catalog/suggestion-marks.service";
 
 /**
  * Pure, exported for tests: every submitted stock row must name a location the
@@ -264,6 +265,7 @@ export class ProductsService {
     const before = await adminProductsRepository.marketplaceFacts(data.orgId, id);
     // A draft and a product on sale never share a save path (listing-drafts D13).
     if (before && before.putOnSaleAt === null) throw new ConflictError(DRAFT_MESSAGE.USE_THE_DRAFT_SAVE);
+    await marks.checked(data.orgId, id, data.suggestionMarks);
     const stored = before ? { facts: before.facts as never, measurements: before.measurements as never } : undefined;
     const priced = { ...this.moneyToPaise(data), ...(await this.fill(data, stored)) };
     await this.checkMarkdown(priced, id);
@@ -283,6 +285,7 @@ export class ProductsService {
   async createDraft(orgId: string, input: ProductDraftCreate, editor: ProductEditor): Promise<DraftSavedDTO> {
     if (!hasContent(input)) throw new DomainError(DRAFT_MESSAGE.NOTHING_TO_SAVE);
     const { copyFrom, ...fields } = input;
+    await marks.checked(orgId, null, fields.suggestionMarks);
     const copied = copyFrom ? await this.copyFields(copyFrom, orgId) : {};
     const merged: ProductDraftSave | ProductDraftCreate = { ...copied, ...fields };
     const write = await this.draftWrite(orgId, merged, null);
@@ -296,6 +299,7 @@ export class ProductsService {
   /** An autosave: the fields that changed, compared on the version the device holds (D11). */
   async saveDraft(id: string, orgId: string, input: ProductDraftSave, editor: ProductEditor): Promise<DraftSavedDTO> {
     const { seenVersion, ...fields } = input;
+    await marks.checked(orgId, id, fields.suggestionMarks);
     const write = await this.draftWrite(orgId, fields, id);
     const draft = await adminProductsRepository.patchDraft(id, orgId, seenVersion, write, editor);
     await productMeasureService.draftSaved({ productId: id, orgId, madeAs: editor.team ? MADE_AS.TEAM : MADE_AS.FORM, activeSeconds: input.activeSeconds });
@@ -319,7 +323,7 @@ export class ProductsService {
       const draft = await this.ownedByOrg(id, orgId);
       if (draft.price !== null && draft.putOnSaleAt === null) await this.checkSaleBelowPrice({ salePrice: salePaise, price: draft.price, orgId });
     }
-    const result = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor);
+    const { clearedMarks: _d17, ...result } = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor);
     if (result.status === "missing") {
       const noAddress = result.missing.includes(SALE_ITEM.STOCK) && (await orgAddressRepository.listByOrg(orgId)).length === 0;
       return noAddress ? { ...result, reason: PUT_ON_SALE_REASON.NO_PICKUP_ADDRESS } : result;

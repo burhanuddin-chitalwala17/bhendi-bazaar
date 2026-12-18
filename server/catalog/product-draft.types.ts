@@ -1,5 +1,6 @@
 import type { ProductFlag } from "@server/catalog/product.flags";
 import type { ProductMediaInput } from "@server/catalog/media";
+import type { SuggestionMarks } from "@server/catalog/suggestion-marks.types";
 
 /** The form's steps, a closed set: where a draft was last left (listing-drafts Q24, D10). */
 export const DRAFT_STEPS = ["photos", "what", "price", "details", "review"] as const;
@@ -59,6 +60,8 @@ export interface ProductDraftFields {
   facts?: Record<string, string | number | boolean | null | undefined>;
   measurements?: Record<string, number | null | undefined>;
   draftStep?: DraftStep;
+  /** "Use this" marks a field the server did not fill; each id is checked against this product's own replies (ai-listing-assist D15). */
+  suggestionMarks?: SuggestionMarks;
   /** The device's count of seconds spent, for the measure row (D14). */
   activeSeconds?: number;
   /** The step changed with this save, which is when completeness is asked for (D15). */
@@ -97,3 +100,6 @@ export type PutOnSaleResult =
       product: { id: string; slug: string; name: string; price: number; thumbnail: string; version: number; stock: number };
     }
   | { status: "missing"; missing: SaleItem[]; reason?: PutOnSaleReason };
+
+/** What the repository's Put on sale answers: the result, and the marks the draft held as it went on sale, for the outcome counts (ai-listing-assist D17). Never sent to the device. */
+export type PutOnSaleWritten = PutOnSaleResult & { clearedMarks: SuggestionMarks };

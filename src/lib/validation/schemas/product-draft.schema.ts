@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { optionalNumber, rupeeAmount } from "./common.schemas";
-import { listingAnswerFields, productMediaSchema, STOCK_MAX, teamReasonField } from "./product.schema";
+import { listingAnswerFields, productMediaSchema, STOCK_MAX, suggestionMarksSchema, teamReasonField } from "./product.schema";
 import { ProductFlag } from "@server/catalog/product.flags";
 import { MAX_MEDIA_PER_PRODUCT } from "@server/catalog/media";
 import { DRAFT_STEPS } from "@server/catalog/product-draft.types";
@@ -74,6 +74,8 @@ const draftFields = z
     lowStockThreshold: optionalNumber(z.number().int("Low stock threshold must be a whole number").min(0)),
     ...listingAnswerFields,
     draftStep: z.enum(DRAFT_STEPS).optional(),
+    // "Use this" marks a field the server did not fill (ai-listing-assist D15); a mark with no field written beside it is dropped.
+    suggestionMarks: suggestionMarksSchema.optional(),
     // The device's own count, capped per call so a wrong clock cannot inflate the measure (D10, D14).
     activeSeconds: z.number().int().min(0).max(900).optional(),
     stepChanged: z.boolean().optional(),

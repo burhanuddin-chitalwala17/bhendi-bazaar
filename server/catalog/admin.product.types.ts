@@ -1,6 +1,7 @@
 import { ProductFlag } from "@server/catalog/product.flags";
 import type { ProductShelf } from "@server/catalog/product.visibility";
 import type { ProductMediaInput } from "@server/catalog/media";
+import type { SuggestionMarks } from "@server/catalog/suggestion-marks.types";
 
 export interface ProductFilters {
   /**
@@ -58,6 +59,8 @@ export interface ProductFormInput {
   keyFeatures?: string[];
   lowStockThreshold?: number;
   weight: number;
+  /** A save of a product on sale only: the fields the form still marks, checked then cleared with the rest (ai-listing-assist D15, D17). Never stored. */
+  suggestionMarks?: SuggestionMarks;
   /**
    * The listing vocabulary's answers. `productType` is absent deliberately — it is resolved
    * from the category tree on save and is server-owned, so accepting it would be accepting a

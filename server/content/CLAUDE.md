@@ -1,6 +1,6 @@
 # CLAUDE.md — content domain
 
-- **Verified:** 2026-12-16
+- **Verified:** 2026-12-19
 - **Covers:** `server/content/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **content** only. Requirements are in [docs/specs/image-enhancement/](../../docs/specs/image-enhancement/) and docs/specs/ai-images/ (`planning-archive-2026-11-25:docs/specs/ai-images/`); every decision, with who made it, is in each spec's `decisions.md`.
@@ -22,7 +22,7 @@ What is made from an image: the six exact improvements and their ledger (`Enhanc
 - **Money is micro-dollars to integer paise at a stored day's rate** (`generation/pricing.ts`, `generation/exchange-rate.ts`); never a rate typed into code.
 - **The exact tools never change the product's pixels** ([ADR-0059](../../docs/adr/0059-an-enhancement-never-changes-the-products-pixels-proven-before-encoding.md)): `white`, `studio` and `scene` paste the cut-out back and check it before encoding, whichever model painted the scene.
 - **A prompt version is never edited once a row records it**; a change is a new version in `generation/prompts.ts`. A shop's own words only ever go inside the marked brief section.
-- **Every AI text goes through `writing/`** (ADR-0089; ai-listing-assist trd D1–D7), on the same rules as `generation/`: a caller names a purpose, never a model; only `writing/adapters/` names a provider; a model is a `writing/registry.ts` entry with dated price rows; a new provider passes `tests/unit/writing-adapter-contract.test.ts`. `Writing` has no foreign key to its subject (ADR-0089 D3).
+- **Every AI text goes through `writing/`** (ADR-0089; ai-listing-assist trd D1–D7), on the same rules as `generation/`: a caller names a purpose, never a model; only `writing/adapters/` names a provider; a model is a `writing/registry.ts` entry with dated price rows; a new provider passes `tests/unit/writing-adapter-contract.test.ts`. `Writing` has no foreign key to its subject (ADR-0089 D3). Catalog asks whether a suggestion mark names a usable reply through `writing.service.ts` (`settledAmong`), never the repository.
 - **A `Writing` row is reserved at the call's worst case before the call** (`writingPort.prepare` → `reserve` → `run`) and settled once from the reported usage; a call we stopped waiting for is `UNKNOWN` and its reservation is its cost.
 - **A reply is stripped of contact details, then parsed field by field, never repaired** (`contact-stripper.ts`, `reply.ts`), against the product save's limits in `catalog/product-text-limits.ts`. A shop's words go only in the prompt's labelled data part.
 - **Every AI call asks the one spend guard** (`writing/spend-guard.ts`, trd D9, D13): inside the transaction that records the call, `lockShop` then `assertWithin` — writing through `spendGuard.reserve`, image enhancement through `enhancementService.assertPlatformSpend`. Limits are read from `ai-settings.ts` (environment, bounded, coded defaults) and count in Indian time (`shared/ist-windows.ts`); writing counts `COALESCE(costPaise, reservedPaise)`, an enhancement its recorded cost.

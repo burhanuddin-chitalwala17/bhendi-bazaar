@@ -18,8 +18,11 @@ import { Prisma } from "@prisma/client";
 import { quietDraftWrites, QUIET_TABLES } from "@server/shared/quiet-writes";
 import { noteTables } from "@server/shared/table-writes";
 import { draftColumns, draftMediaWrite, asDraftStep, type DraftWrite } from "@server/catalog/product-draft.shape";
-import { DRAFT_MESSAGE, type DraftSavedDTO, type PutOnSaleResult } from "@server/catalog/product-draft.types";
+import { DRAFT_MESSAGE, type DraftSavedDTO, type PutOnSaleResult, type PutOnSaleWritten } from "@server/catalog/product-draft.types";
 import { saleMinimum } from "@server/catalog/product.sale-minimum";
+import { applySuggestionSql } from "@server/catalog/product-suggestion.sql";
+import { asMarks, nextMarks, writtenSuggestionFields } from "@server/catalog/suggestion-marks";
+import type { SuggestionField, SuggestionFill, SuggestionMarks } from "@server/catalog/suggestion-marks.types";
 import { slugCandidates, isUniqueViolation } from "@server/shared/slug";
 import { blankToNull } from "@server/shared/nullable";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
@@ -30,45 +33,11 @@ import { stockRepository } from "@server/catalog/stock.repository";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { pushStockSpec } from "@server/shared/jobs/push-stock.job";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
-import type { MediaKind } from "@server/catalog/media";
-import { isEmptyEntry, listingIdentity, mediaWrite } from "@server/catalog/product-write-shapes";
-import { mediaAssetRepository, type MediaDb } from "@server/catalog/media-asset.repository";
+import { isEmptyEntry, listingIdentity, mediaWrite, withAssetIds } from "@server/catalog/product-write-shapes";
+import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { MEDIA_TAG } from "@server/catalog/media-library.types";
 import { VERSION_FIELD, versionConflictMessage } from "@server/catalog/product-edit";
 import { BULK_PRICE_MODE, MAX_PRICE_PAISE, PRODUCT_AUDIT_ACTION, type BulkPriceChange } from "@server/catalog/product-bulk.types";
-
-/**
- * The asset behind each row (media-library trd D1). A stored file — a photograph or a hosted
- * video — is found by URL; a photograph with no ready asset links to nothing and the backfill
- * catches it later, so the write never waits on it. A YouTube video is the org's own reference,
- * created the moment a gallery first names it (R5a), because nothing else ever will. Exported
- * for tests.
- */
-export async function withAssetIds<T extends { kind: MediaKind; ref: string }>(
-    rows: T[],
-    orgId: string,
-    db: MediaDb = prisma,
-    // A draft's gallery write leaves the tag to Put on sale: tagging updates an asset, which the quiet scope refuses (listing-drafts Q34).
-    tag = true,
-) {
-    const imageIds = await mediaAssetRepository.idsByRefs(
-        rows.filter((row) => row.kind !== "YOUTUBE").map((row) => row.ref),
-        db,
-    );
-    // An image put in a gallery is a product photograph (ai-images/media-tags D3): every gallery write passes here.
-    if (tag) await mediaAssetRepository.addTag([...imageIds.values()], MEDIA_TAG.PRODUCT, orgId, db);
-    const videoRefs = [...new Set(rows.filter((row) => row.kind === "YOUTUBE").map((row) => row.ref))];
-    const videoIds = await mediaAssetRepository.embedIdsByRefs(orgId, videoRefs, db);
-    for (const ref of videoRefs) {
-        if (videoIds.has(ref)) continue;
-        const created = await mediaAssetRepository.createEmbed({ orgId, ref }, db);
-        videoIds.set(ref, created.id);
-    }
-    return rows.map((row) => ({
-        ...row,
-        assetId: (row.kind === "YOUTUBE" ? videoIds : imageIds).get(row.ref) ?? null,
-    }));
-}
 
 /** The person saving: the version moves and they are named on the product (product-form D6, D7). */
 export interface ProductEditor {
@@ -348,8 +317,8 @@ export class AdminProductsRepository {
 
     /** The draft's row under lock, or null: gone, another shop's, or already on sale (listing-drafts D11). */
     private async lockDraft(tx: Prisma.TransactionClient, id: string, orgId: string) {
-        const [row] = await tx.$queryRaw<Array<{ version: number; draftStep: string | null; weight: number | null }>>`
-            SELECT version, "draftStep", weight FROM "Product" WHERE id = ${id} AND "orgId" = ${orgId} AND "putOnSaleAt" IS NULL FOR UPDATE`;
+        const [row] = await tx.$queryRaw<Array<{ version: number; draftStep: string | null; weight: number | null; suggestionMarks: unknown }>>`
+            SELECT version, "draftStep", weight, "suggestionMarks" FROM "Product" WHERE id = ${id} AND "orgId" = ${orgId} AND "putOnSaleAt" IS NULL FOR UPDATE`;
         return row ?? null;
     }
 
@@ -421,11 +390,14 @@ export class AdminProductsRepository {
             if (locked.version !== seenVersion) throw await this.versionConflict(tx, id, orgId, editor.userId);
             const now = new Date();
             const media = w.media ? draftMediaWrite(w.media) : null;
+            const written = writtenSuggestionFields(w);
             await tx.product.updateMany({
                 where: { id, orgId, putOnSaleAt: null },
                 data: {
                     ...draftColumns(w),
                     ...(media ? { thumbnail: media.thumbnail } : {}),
+                    // An edit clears its field's mark unless the same save marks it (ai-listing-assist D15).
+                    ...(written.length || w.suggestionMarks ? { suggestionMarks: nextMarks(asMarks(locked.suggestionMarks), written, w.suggestionMarks) } : {}),
                     version: { increment: 1 },
                     lastEditedById: editor.userId,
                     lastEditedAt: now,
@@ -435,6 +407,17 @@ export class AdminProductsRepository {
             await this.writeDraftChildren(tx, id, orgId, w, media, w.weight !== undefined ? w.weight : locked.weight);
             return { id, version: seenVersion + 1, lastEditedAt: now, draftStep: w.draftStep ?? asDraftStep(locked.draftStep), putOnSaleAt: null };
         })));
+    }
+
+    /**
+     * What a suggestion fills of a draft (ai-listing-assist D15): one statement, each field only where it is still empty,
+     * its mark added, the version left alone. Returns the fields it filled; none for a product on sale or another shop's.
+     */
+    async applySuggestion(id: string, orgId: string, writingId: string, fill: SuggestionFill): Promise<SuggestionField[]> {
+        const statement = applySuggestionSql(id, orgId, writingId, fill);
+        if (!statement) return [];
+        const [row] = await quietDraftWrites(id, () => prisma.$queryRaw<Array<Record<SuggestionField, boolean>>>(statement));
+        return row ? (Object.keys(row) as SuggestionField[]).filter((field) => row[field]) : [];
     }
 
     /**
@@ -460,7 +443,7 @@ export class AdminProductsRepository {
      * history row from the trigger. A slug race aborts the transaction, so the whole of it runs again with the
      * next candidate, as `createProduct` does.
      */
-    async putOnSale(id: string, orgId: string, seenVersion: number, editor: ProductEditor): Promise<PutOnSaleResult> {
+    async putOnSale(id: string, orgId: string, seenVersion: number, editor: ProductEditor): Promise<PutOnSaleWritten> {
         for (let attempt = 0; ; attempt++) {
             try {
                 const result = await this.putOnSaleOnce(id, orgId, seenVersion, editor, attempt);
@@ -474,7 +457,7 @@ export class AdminProductsRepository {
         }
     }
 
-    private async putOnSaleOnce(id: string, orgId: string, seenVersion: number, editor: ProductEditor, attempt: number): Promise<PutOnSaleResult> {
+    private async putOnSaleOnce(id: string, orgId: string, seenVersion: number, editor: ProductEditor, attempt: number): Promise<PutOnSaleWritten> {
         return await prisma.$transaction(async (tx) => {
             const locked = await this.lockDraft(tx, id, orgId);
             if (!locked) throw await this.noDraft(tx, id, orgId, DRAFT_MESSAGE.ALREADY_ON_SALE);
@@ -488,7 +471,7 @@ export class AdminProductsRepository {
                 },
             });
             const missing = saleMinimum(row, row.stockLocations.length);
-            if (missing.length > 0) return { status: "missing", missing };
+            if (missing.length > 0) return { status: "missing", missing, clearedMarks: {} };
             // Free names first, so a busy name does not spend the retries; the unique index still settles a race.
             const candidates = slugCandidates(row.name!);
             const base = candidates.next().value as string;
@@ -498,7 +481,7 @@ export class AdminProductsRepository {
             const now = new Date();
             const moved = await tx.product.updateMany({
                 where: { id, orgId, putOnSaleAt: null },
-                data: { slug, putOnSaleAt: now, draftStep: null, version: { increment: 1 }, lastEditedById: editor.userId, lastEditedAt: now, teamEditedAt: editor.team ? now : null },
+                data: { slug, putOnSaleAt: now, draftStep: null, suggestionMarks: {}, version: { increment: 1 }, lastEditedById: editor.userId, lastEditedAt: now, teamEditedAt: editor.team ? now : null },
             });
             if (moved.count !== 1) throw await this.versionConflict(tx, id, orgId, editor.userId);
             // A draft's photographs were left untagged (Q34); an image on a product on sale is a product photograph.
@@ -507,6 +490,7 @@ export class AdminProductsRepository {
             await stockRepository.announce([id], tx);
             return {
                 status: "onSale",
+                clearedMarks: asMarks(locked.suggestionMarks),
                 product: {
                     id, slug, name: row.name!, price: row.price!, thumbnail: row.thumbnail!, version: seenVersion + 1,
                     stock: row.stockLocations.reduce((sum, s) => sum + s.quantity, 0),
@@ -680,6 +664,8 @@ export class AdminProductsRepository {
                     kind: blankToNull(data.kind ?? undefined),
                     familyId: data.familyId ?? null,
                     brandId: data.brandId ?? null,
+                    // Saving a product on sale counts as checking what it still marks (ai-listing-assist Q7, D15).
+                    suggestionMarks: {},
                 },
             }).then(async (updated) => {
                 await productValueRepository.writeAnswersIn(tx, id, { facts: data.facts, measurements: data.measurements, weight: data.weight });

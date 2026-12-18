@@ -18,6 +18,7 @@ import {
   type PriceContext,
 } from "@server/promotions/price-context";
 import { DomainError } from "@server/shared/domain-error";
+import type { SuggestionField, SuggestionFill } from "@server/catalog/suggestion-marks.types";
 
 export class ProductService {
   /**
@@ -136,6 +137,14 @@ export class ProductService {
   async skuHolders(orgId: string): Promise<Array<{ sku: string; name: string | null; archived: boolean }>> {
     const rows = await productLookupRepository.listSkuHolders(orgId);
     return rows.flatMap((row) => (row.sku === null ? [] : [{ sku: row.sku, name: row.name, archived: row.archivedAt !== null }]));
+  }
+
+  /**
+   * What a suggestion fills of a draft, each field only where it is still empty (ai-listing-assist D15). Listing's assistant
+   * calls this with the parsed reply's fields and a category the shop may use (it checks neither); a product on sale is never changed here (Q9), and the version never moves.
+   */
+  async applySuggestion(orgId: string, id: string, writingId: string, fill: SuggestionFill): Promise<SuggestionField[]> {
+    return await adminProductsRepository.applySuggestion(id, orgId, writingId, fill);
   }
 
   /** A product being matched to a listing, for the Settle page (product-merge R4). Null when not this org's. */

@@ -506,6 +506,9 @@ model Product {
   /// ISBN), a strict field every marketplace shares (channel-listings Q6, parent Q28).
   keyFeatures String[] @default([])
   barcode     String?
+  /// The fields still holding an AI suggestion, each mapped to the `Writing` id whose value it holds (ai-listing-assist D15).
+  /// Written only in `product.repository.ts`; emptied by Put on sale and by a save of a product on sale.
+  suggestionMarks Json @default("{}")
 
   /// Bumped by every person's save and compared on the next one, so a save from a stale form is
   /// refused rather than undoing someone else's (product-form D6, Q35). Not `updatedAt`: that moves
