@@ -10,7 +10,7 @@ import {
   type BatchPhotoReport, type BatchRowDTO, type BatchStartDTO, type ListingBatchDTO,
 } from "./batch.types";
 
-const toGroup = (g: OpenBatch["groups"][number]): BatchGroupDTO => ({
+export const toGroupDTO = (g: OpenBatch["groups"][number]): BatchGroupDTO => ({
   id: g.id, position: g.position, label: g.label, notSure: g.notSure, familyKey: g.familyKey,
   colours: (g.colours ?? {}) as Record<string, string>, photoAssetIds: g.photoAssetIds, productId: g.productId,
   suggestion: g.suggestion, suggestionReason: g.suggestionReason,
@@ -26,7 +26,7 @@ function rowsOf(groups: BatchGroupDTO[], products: Map<string, BatchProductSumma
 }
 
 async function readRows(orgId: string, batch: OpenBatch): Promise<BatchRowDTO[]> {
-  const groups = batch.groups.map(toGroup);
+  const groups = batch.groups.map(toGroupDTO);
   const ids = groups.flatMap((g) => (g.productId ? [g.productId] : []));
   return rowsOf(groups, ids.length > 0 ? await productService.batchSummaries(orgId, ids) : new Map());
 }

@@ -105,7 +105,7 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   analytics: [],
   wishlist: [],
   // ai-listing-assist D1 (ADR-0089): the writing port, which listing's assistant calls.
-  content: ["writing/writing.types", "writing/port"],
+  content: ["writing/writing.types", "writing/port", "writing/spend-guard"],
   // channel-connectors D1: the connection service and its types only. Tokens never leave.
   channels: [],
   // setup-requests D1: its service and types only; the repository and kinds stay inside.

@@ -1,4 +1,4 @@
-import { WRITING_FAILURE, WritingFailure, type MediaResolution, type WritingImage, type WritingUsage } from "@server/content/writing/writing.types";
+import { WRITING_FAILURE, WritingFailure, type MediaResolution, type WritingImage, type WritingTier, type WritingUsage } from "@server/content/writing/writing.types";
 import { OUTBOUND_TIMEOUT_MS } from "@server/shared/deadline";
 import type { WritingAdapterKey, WritingModel } from "@server/content/writing/registry";
 
@@ -16,6 +16,12 @@ export interface WritingAdapterCall {
   responseSchema: Record<string, unknown>;
   maxOutputTokens: number;
   mediaResolution: MediaResolution;
+  /** The provider's service tier; absent means its standard one. */
+  tier?: WritingTier;
+  /** Introduce each image by its number, from 1, so a reply can name them (bulk-photo-drop D3). */
+  numberImages?: boolean;
+  /** How long the connection may stay open, when longer than a small transfer (a Flex call waits minutes). */
+  deadlineMs?: number;
 }
 
 export interface WritingAnswer {
@@ -36,9 +42,9 @@ export interface WritingAdapter {
  * `fetch` under the caller's signal. A connection that never opened is UNAVAILABLE; once sent, a
  * timeout or an abort is UNCERTAIN, because the provider may have billed it (trd D8).
  */
-export async function signalledFetch(url: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
+export async function signalledFetch(url: string, init: RequestInit, signal: AbortSignal, boundMs: number = OUTBOUND_TIMEOUT_MS.transfer): Promise<Response> {
   // The caller's deadline decides; the transfer bound only stops a caller that passed none.
-  return await fetch(url, { ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(OUTBOUND_TIMEOUT_MS.transfer)]) }).catch((cause: unknown) => {
+  return await fetch(url, { ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(boundMs)]) }).catch((cause: unknown) => {
     const name = cause instanceof Error ? cause.name : "network";
     const stopped = signal.aborted || name === "TimeoutError" || name === "AbortError";
     throw new WritingFailure(stopped ? WRITING_FAILURE.UNCERTAIN : WRITING_FAILURE.UNAVAILABLE, name);

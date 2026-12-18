@@ -1,6 +1,6 @@
 # Contracts — content
 
-- **Verified:** 2026-12-16
+- **Verified:** 2026-12-19
 - **Covers:** `server/content/*.types.ts`
 
 The content shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -60,6 +60,17 @@ transaction) and `run(prepared, row, signal)`. `run` answers **`WritingResult`**
 `droppedFields`, `contactStripped`, `costPaise` (integer paise) and `replayed`; or throws a **`WritingFailure`**
 whose `kind` is `UNAVAILABLE`, `REFUSED`, `BAD_OUTPUT` or `UNCERTAIN`, after the row records it. A failure with
 `detail` `NO_RATE` from `prepare` means no exchange rate is stored, and nothing was charged.
+
+**`BULK_GROUP` and the Flex tier (bulk-photo-drop U2).** A second purpose, `bulk_group`, sorts a batch's photos in one call: the
+request's `input.categories` are the platform's top-level categories as a hint, `imageAssetIds` are every photo of the batch in order
+(photo 1 is the first), `subjectKey` is `batch:<id>`; the adapter introduces each photo by its number. `writingPort.runBulkGroup`
+answers a **`WritingResult<BulkGroupReply>`**: `groups` (`photos` as 1-based numbers, `label` of at most 40 characters, `familyKey` or null,
+`colours` by photo number) and `notSure` (numbers). Every number from 1 to N is in exactly one place: one the model left out or
+numbered outside the photos goes to `notSure`, a duplicate stays in its first group, and a reply of the wrong shape is `DROPPED` and
+empty. `WRITING_TIER` gains **`FLEX`** (half the standard price, best effort, minutes): a purpose declares its tier, a `WritingRequest`
+may name another (`tier`) to fall back, and the tier is part of the call's idempotency key, so a fallback is its own `Writing` row.
+A model's Flex price is its `flexPrice` rows (`priceFor(model, tier)`); a model without them is never chosen for Flex. The
+`Writing.tier` column records which. The model order for the purpose is `WRITING_MODEL_BULK_GROUP`.
 
 **The spend guard** (`writing/spend-guard.ts`, trd D9): `reserve(tx, prepared)` takes the shop's lock
 (`lockShop`), asks `assertWithin` and inserts the RESERVED row in the caller's transaction. A refusal throws

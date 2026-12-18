@@ -25,6 +25,17 @@ export interface WritingModel {
   price: PerTokenRule;
   /** The tiers it is offered in; a purpose's tier must be one of them. */
   tiers: readonly WritingTier[];
+  /** The Flex tier's price rows, where it offers Flex: half of each standard row (bulk-photo-drop Q4). */
+  flexPrice?: PerTokenRule;
+}
+
+/** What a call at `tier` is billed by; a model without that tier's rows is never chosen for it. */
+export function priceFor(model: WritingModel, tier: WritingTier): PerTokenRule {
+  if (tier === WRITING_TIER.FLEX) {
+    if (!model.flexPrice) throw new Error(`${model.id} has no Flex price`);
+    return model.flexPrice;
+  }
+  return model.price;
 }
 
 const PRICING_PAGE = "aistudio.google.com/docs/pricing";
@@ -34,7 +45,14 @@ export const WRITING_MODELS: readonly WritingModel[] = [
     id: "gemini-3.8-flash",
     adapter: WRITING_ADAPTER.GEMINI,
     path: "gemini-3.8-flash",
-    tiers: [WRITING_TIER.STANDARD],
+    tiers: [WRITING_TIER.STANDARD, WRITING_TIER.FLEX],
+    flexPrice: {
+      kind: "perToken",
+      rows: [
+        { from: "2026-12-01T00:00:00Z", inputPerMillion: 375_000, outputPerMillion: 1_875_000, source: `${PRICING_PAGE} (Flex, half of Standard), read 2026-12-13` },
+        { from: "2027-01-01T00:00:00Z", inputPerMillion: 750_000, outputPerMillion: 3_750_000, source: `${PRICING_PAGE} (Flex, half of Standard), read 2026-12-13` },
+      ],
+    },
     price: {
       kind: "perToken",
       // The page names dates, not times; midnight UTC is the earlier reading of each, so a call
@@ -68,6 +86,10 @@ export interface PurposeSpec {
   tokensPerPhoto: number;
   /** The most photos one call sends. */
   maxPhotos: number;
+  /** How long a call at each tier is waited for; the port's own limit when absent (bulk-photo-drop D3: Flex's target is minutes). */
+  timeoutMs?: Partial<Record<WritingTier, number>>;
+  /** Each photo is introduced by its number in the call, so a reply can name them. */
+  numberedPhotos?: boolean;
 }
 
 export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
@@ -79,11 +101,22 @@ export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
     tokensPerPhoto: 560,
     maxPhotos: 10,
   },
+  // bulk-photo-drop D3: one call over every photo of a batch, at the half-price tier; three minutes is the wait before the standard tier.
+  [WRITING_PURPOSE.BULK_GROUP]: {
+    tier: WRITING_TIER.FLEX,
+    maxOutputTokens: 6_144,
+    mediaResolution: MEDIA_RESOLUTION.MEDIUM,
+    tokensPerPhoto: 560,
+    maxPhotos: 50,
+    timeoutMs: { [WRITING_TIER.FLEX]: 180_000, [WRITING_TIER.STANDARD]: 60_000 },
+    numberedPhotos: true,
+  },
 };
 
 /** Each purpose's coded model order; `WRITING_MODEL_<PURPOSE>` in `content/ai-settings.ts` replaces it (trd D10). */
 export const DEFAULT_WRITING_MODELS: Record<WritingPurpose, readonly string[]> = {
   [WRITING_PURPOSE.LISTING_SUGGEST]: ["gemini-3.8-flash"],
+  [WRITING_PURPOSE.BULK_GROUP]: ["gemini-3.8-flash"],
 };
 
 export function writingModelById(id: string): WritingModel | undefined {

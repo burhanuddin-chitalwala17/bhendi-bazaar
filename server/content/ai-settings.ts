@@ -30,6 +30,7 @@ export const writingModelSettingName = (purpose: WritingPurpose) => `WRITING_MOD
 const AI_SETTINGS = {
   AI_LISTING_ENABLED: switchSetting(true),
   [writingModelSettingName(WRITING_PURPOSE.LISTING_SUGGEST)]: modelOrderSetting(DEFAULT_WRITING_MODELS[WRITING_PURPOSE.LISTING_SUGGEST]),
+  [writingModelSettingName(WRITING_PURPOSE.BULK_GROUP)]: modelOrderSetting(DEFAULT_WRITING_MODELS[WRITING_PURPOSE.BULK_GROUP]),
   LISTING_MONTHLY_PAISE: intSetting(500_000, 0, MAX_PAISE),
   IMAGE_MONTHLY_PAISE: intSetting(500_000, 0, MAX_PAISE),
   AI_CEILING_PAISE: intSetting(1_000_000, 0, MAX_PAISE),

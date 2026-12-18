@@ -36,6 +36,34 @@ export type GroupSuggestionState = (typeof GROUP_SUGGESTION)[keyof typeof GROUP_
 export const BATCH_PHOTO_MAX = 50;
 export const BATCH_GROUP_MAX = 20;
 
+/** "Try sorting again" is one more call, allowed once: the first sort and one retry (bulk-photo-drop D3). */
+export const SORT_ATTEMPTS_MAX = 2;
+
+/** Why a sort ended in one group, kept on the batch for B2 and B3 to word (D3). A pause carries the guard's reason after the colon. */
+export const SORT_FAILURE = {
+  FEATURE_OFF: "FEATURE_OFF",
+  SERVICE: "SERVICE",
+  UNUSABLE: "UNUSABLE",
+  EXHAUSTED: "EXHAUSTED",
+  PAUSED: "PAUSED",
+} as const;
+export const pausedBecause = (reason: string) => `${SORT_FAILURE.PAUSED}:${reason}`;
+
+/** One proposed product as it is written: the photos are asset ids, and `colours` maps an asset id to a colour name. */
+export interface GroupWrite {
+  label: string;
+  notSure: boolean;
+  familyKey: string | null;
+  colours: Record<string, string>;
+  photoAssetIds: string[];
+}
+
+/** What a sort-related command answers: where the batch is now. */
+export interface BatchVersionDTO {
+  state: BatchState;
+  version: number;
+}
+
 /** ux.md B1: the refusals a batch command carries. */
 export const BATCH_MESSAGE = {
   NOT_FOUND: "This batch was not found.",
@@ -44,6 +72,17 @@ export const BATCH_MESSAGE = {
   PHOTO_NOT_FOUND: "That photo is not in this batch.",
   UNKNOWN_ASSET: "That photo was not found in your library.",
   CHANGED: "You have a batch open — finish or close it to start another.",
+  STILL_UPLOADING: "Your photos are still uploading.",
+  NO_PHOTOS: "There are no uploaded photos to sort.",
+  CANNOT_SORT: "This batch cannot be sorted now.",
+  NO_MORE_TRIES: "Sorting was tried twice. Sort them yourself below.",
+  NOT_GROUPED: "Groups can be changed only before the drafts are made.",
+  GROUPS_MADE: "The drafts are made, so the groups are fixed. Change a photo in the product's own form.",
+  GROUPS_CHANGED: "These groups changed on another device. Reload to see them.",
+  TOO_MANY_PRODUCTS: "A batch makes up to 20 products. Join some groups, or remove some for your next batch.",
+  PHOTO_NOT_IN_BATCH: "One of those photos is not in this batch.",
+  PHOTO_TWICE: "A photo can be in only one group.",
+  ONE_NOT_SURE: "There is only one Not sure group.",
 } as const;
 
 /** What a create answers: the open batch, new or already there (A11). */

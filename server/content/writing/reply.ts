@@ -7,7 +7,7 @@ import {
   PRODUCT_NAME_MIN,
 } from "@server/catalog/product-text-limits";
 import { stripContacts } from "@server/content/writing/contact-stripper";
-import type { ListingSuggestField, ListingSuggestion } from "@server/content/writing/writing.types";
+import type { BulkGroupReply, ListingSuggestField, ListingSuggestion } from "@server/content/writing/writing.types";
 
 /**
  * A reply is stripped, then parsed, field by field, and never repaired (ai-listing-assist trd D6;
@@ -89,4 +89,72 @@ export function parseListingSuggestReply(raw: unknown, categoryIds: ReadonlySet<
   const outcome =
     droppedFields.length === 0 ? REPLY_OUTCOME.DONE : droppedFields.length === 4 ? REPLY_OUTCOME.DROPPED : REPLY_OUTCOME.PARTLY_DROPPED;
   return { reply, droppedFields, contactStripped, outcome };
+}
+
+// ---- BULK_GROUP (bulk-photo-drop D3) --------------------------------------------------------------------------
+
+/** What the model is asked to return. Colours are a list because a numeric-keyed map does not survive a JSON schema. */
+export const bulkGroupReplySchema = z
+  .object({
+    groups: z.array(
+      z.object({
+        photos: z.array(z.number().int()),
+        label: z.string(),
+        familyKey: z.string().nullable(),
+        colours: z.array(z.object({ photo: z.number().int(), colour: z.string() }).strict()),
+      }).strict(),
+    ),
+    notSure: z.array(z.number().int()),
+  })
+  .strict();
+
+export const BULK_LABEL_MAX = 40;
+const COLOUR_MAX = 30;
+
+export interface ParsedBulkReply {
+  reply: BulkGroupReply;
+  /** Photo numbers the model left out or numbered outside 1..N, which went to Not sure (programme Q16). */
+  placedByUs: number[];
+  contactStripped: boolean;
+  outcome: ReplyOutcome;
+}
+
+/**
+ * Every photo number from 1 to `photos` ends in exactly one place, and nothing is dropped (programme Q16): a missing
+ * or out-of-range number goes to Not sure, a duplicate stays in its first group, a label is cut to 40 characters.
+ * A reply that is not the shape asked for is `DROPPED` with nothing in it, which the caller treats as a failure.
+ */
+export function parseBulkGroupReply(raw: unknown, photos: number): ParsedBulkReply {
+  const shape = bulkGroupReplySchema.safeParse(raw);
+  if (!shape.success) return { reply: { groups: [], notSure: [] }, placedByUs: [], contactStripped: false, outcome: REPLY_OUTCOME.DROPPED };
+  let contactStripped = false;
+  const clean = (text: string, max: number) => {
+    const result = stripContacts(text);
+    contactStripped ||= result.stripped;
+    return result.text.trim().slice(0, max).trim();
+  };
+  const seen = new Set<number>();
+  const take = (numbers: readonly number[]) => numbers.filter((n) => n >= 1 && n <= photos && !seen.has(n) && seen.add(n));
+
+  const groups: BulkGroupReply["groups"] = [];
+  for (const group of shape.data.groups) {
+    const members = take(group.photos);
+    if (members.length === 0) continue;
+    const colours: Record<number, string> = {};
+    for (const { photo, colour } of group.colours) {
+      const name = clean(colour, COLOUR_MAX);
+      if (members.includes(photo) && name) colours[photo] = name;
+    }
+    const familyKey = group.familyKey ? clean(group.familyKey, COLOUR_MAX).toLowerCase() : "";
+    groups.push({ photos: members, label: clean(group.label, BULK_LABEL_MAX) || `Product ${groups.length + 1}`, familyKey: familyKey || null, colours: familyKey ? colours : {} });
+  }
+  const notSure = take(shape.data.notSure);
+  const placedByUs: number[] = [];
+  for (let n = 1; n <= photos; n++) if (!seen.has(n)) placedByUs.push(n);
+  return {
+    reply: { groups, notSure: [...notSure, ...placedByUs] },
+    placedByUs,
+    contactStripped,
+    outcome: placedByUs.length > 0 ? REPLY_OUTCOME.PARTLY_DROPPED : REPLY_OUTCOME.DONE,
+  };
 }

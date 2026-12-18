@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
 import type {
-  BatchCloseDTO, BatchCurrentDTO, BatchPhotoInput, BatchPhotoReport, BatchStartDTO,
+  BatchCloseDTO, BatchCurrentDTO, BatchGroupDTO, BatchPhotoInput, BatchPhotoReport, BatchStartDTO, BatchVersionDTO, GroupWrite,
 } from "@server/listing/bulk/batch.types";
 
 const base = (orgId: string) => `/api/org/${encodeURIComponent(orgId)}/listing-batches`;
@@ -30,5 +30,20 @@ export const batchApiClient = {
 
   close(orgId: string, batchId: string, activeSeconds?: number): Promise<BatchCloseDTO> {
     return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/close`, { method: "POST", body: { activeSeconds } });
+  },
+
+  /** Queues the sort (AI listing). A 202 with the batch now `SORTING`; the device then reads `current`. */
+  sort(orgId: string, batchId: string, activeSeconds?: number): Promise<BatchVersionDTO> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/sort`, { method: "POST", body: { activeSeconds } });
+  },
+
+  /** Every photo in one group, free and with AI listing off: the way out of a sort that failed or never came. */
+  sortMyself(orgId: string, batchId: string, activeSeconds?: number): Promise<BatchVersionDTO> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/sort-myself`, { method: "POST", body: { activeSeconds } });
+  },
+
+  /** The whole group list, against the version the device read (D4). */
+  saveGroups(orgId: string, batchId: string, version: number, groups: GroupWrite[], activeSeconds?: number): Promise<BatchVersionDTO & { groups: BatchGroupDTO[] }> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/groups`, { method: "PUT", body: { version, groups, activeSeconds } });
   },
 };

@@ -1,6 +1,6 @@
 # Contracts — catalog
 
-- **Verified:** 2026-12-18
+- **Verified:** 2026-12-19
 - **Covers:** `server/catalog/*.types.ts`
 
 The catalog shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in

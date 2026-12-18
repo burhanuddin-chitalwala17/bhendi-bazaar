@@ -1,4 +1,4 @@
-import type { ListingSuggestInput } from "@server/content/writing/writing.types";
+import { WRITING_PURPOSE, type ListingSuggestInput, type WritingRequest } from "@server/content/writing/writing.types";
 
 /**
  * The platform's words to a text model, versioned (ai-listing-assist trd D7). A version is never
@@ -49,4 +49,33 @@ export function listingSuggestPrompt(input: ListingSuggestInput): WritingPrompt 
     platform: `${RULES}\n\nCategories (id: path):\n${categories}`,
     shopData: `${NOTES_OPEN}\n${notes || "(no notes)"}\n${NOTES_CLOSE}`,
   };
+}
+
+export const BULK_GROUP_PROMPT_VERSION = "bulk_group.v1";
+
+/** Photos of one design in several colours are one group; the model is told how, and that every number is placed. */
+const BULK_GROUP_RULES = [
+  "You sort a shop's phone photos into products for an online shop in India. The photos follow, each introduced by its number, starting at 1.",
+  "Photos of the same item from different angles are one product. Different designs, prints or items are different products, even in one colour.",
+  "One design photographed in several colours is one group: set familyKey to a short lowercase word for the design, and give every photo its colour in colours, as a plain colour name.",
+  "A group of one colour has familyKey null and no colours.",
+  "label: what the product is, in at most 40 characters, in plain English. Never a price, brand, phone number, email, address, link or social media name.",
+  "notSure: photo numbers you cannot place with any product, such as a blurred photo or one that shows no product.",
+  "Every photo number from 1 to the last appears exactly once, in one group or in notSure. Never leave one out and never repeat one.",
+  "The top-level categories below are only a hint of what the shop sells; do not output them.",
+].join("\n");
+
+export function bulkGroupPrompt(input: ListingSuggestInput, photos: number): WritingPrompt {
+  const categories = input.categories.map((category) => `${category.id}: ${category.path}`).join("\n");
+  return {
+    version: BULK_GROUP_PROMPT_VERSION,
+    platform: `${BULK_GROUP_RULES}\n\nCategories (id: name):\n${categories}`,
+    // No shop words reach this call: the data part only counts the photos.
+    shopData: `<batch>\nPhotos: ${photos}\n</batch>`,
+  };
+}
+
+/** The prompt for a request's purpose. */
+export function promptFor(request: WritingRequest): WritingPrompt {
+  return request.purpose === WRITING_PURPOSE.BULK_GROUP ? bulkGroupPrompt(request.input, request.imageAssetIds.length) : listingSuggestPrompt(request.input);
 }

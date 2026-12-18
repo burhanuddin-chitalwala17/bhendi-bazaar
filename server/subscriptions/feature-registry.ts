@@ -12,6 +12,7 @@ type Classification = { readonly feature: Feature } | { readonly core: string };
 
 const CH = { feature: FEATURE.CHANNELS } as const;
 const ENH = { feature: FEATURE.IMAGE_ENHANCEMENT } as const;
+const AI = { feature: FEATURE.AI_LISTING } as const;
 
 const FREE = "Part of running a shop on Bhendi Bazaar, which stays free (feature-access Q2).";
 const STOREFRONT_BUILD = "Building the storefront stays free so it is ready when switched on (Q18); only showing it is locked.";
@@ -115,6 +116,10 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/listing-batches/[id]/photos": { core: FREE },
   "PATCH /api/org/[orgId]/listing-batches/[id]/photos/[clientKey]": { core: FREE },
   "POST /api/org/[orgId]/listing-batches/[id]/close": { core: FREE },
+  // U2: sorting calls a model, so it is AI listing; sorting by hand and editing the groups stay free (D12).
+  "POST /api/org/[orgId]/listing-batches/[id]/sort": AI,
+  "POST /api/org/[orgId]/listing-batches/[id]/sort-myself": { core: "Sorting by hand is free and must work with AI listing off (bulk-photo-drop D12, Q20)." },
+  "PUT /api/org/[orgId]/listing-batches/[id]/groups": { core: FREE },
   "PATCH /api/org/[orgId]/promotions/[id]": { core: FREE },
   "DELETE /api/org/[orgId]/promotions/[id]": { core: FREE },
   "GET /api/org/[orgId]/promotions/products": { core: FREE },
@@ -164,6 +169,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "requests.listing-complaints": { core: "Raised only for holders: channels refuses the listing work that would complain (D5)." },
   "requests.daily": { core: "Its marketplace needs come from channelTypesService.connectedOrgs, which keeps holders only (D5)." },
   "requests.ticket-resolved": { core: "Tells the shop a ticket it already had is resolved." },
+  "listing.bulk-sort": { ...AI, how: "A job queued before the feature went off ends as Sort them myself: one group, FEATURE_OFF (bulk-photo-drop D12)." },
   "listing.refresh-completeness": { core: "Readiness advises on every channel whatever the plan (Q5)." },
   "media.sweep": { core: FREE },
   "media.transcode": { core: FREE },
