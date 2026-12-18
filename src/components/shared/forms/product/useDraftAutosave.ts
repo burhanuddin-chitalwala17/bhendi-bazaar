@@ -42,6 +42,8 @@ export interface DraftFormHandle {
 }
 
 interface Options {
+  /** False for a product on sale: it is saved by its own edit, and none of this hook's listeners or queue run (listing-drafts D13). */
+  enabled: boolean;
   /** The draft's id; null until the first change makes one. */
   draftId: string | null;
   orgId: string;
@@ -132,22 +134,26 @@ export function useDraftAutosave(options: Options) {
       o.onGone(DRAFT_GONE.ON_SALE, error.message);
       return FLUSH.STOPPED;
     }
-    const known = (path: string) => (DRAFT_FORM_FIELDS as readonly string[]).includes(path) || path === "reason";
-    const fields = error.details.map((detail) => detail.path).filter(known);
+    // A nested path (media.0.ref, stockLocations.0.quantity) belongs to its top-level field.
+    const top = (path: string) => path.split(".")[0];
+    const known = (path: string) => (DRAFT_FORM_FIELDS as readonly string[]).includes(top(path)) || top(path) === "reason";
+    const fields = [...new Set(error.details.map((detail) => top(detail.path)).filter(known))];
     if (fields.length > 0) {
       // A refused save writes nothing: the reason goes under the field, and the others are sent again at once without it (hld.md D3).
       const now = draftPayload(values, fields, { stockTouched: o.stockTouched(), productType: o.productType });
       for (const detail of error.details) {
         if (!known(detail.path)) continue;
         o.form.setError(detail.path as never, { type: "server", message: detail.message });
-        refused.current.set(detail.path, marked(now[detail.path] ?? (values as unknown as Record<string, unknown>)[detail.path]));
+        refused.current.set(top(detail.path), marked(now[top(detail.path)] ?? (values as unknown as Record<string, unknown>)[top(detail.path)]));
       }
       publishRefused();
       setState(SAVE_STATE.REFUSED);
       return FLUSH.REFUSED;
     }
-    setState(SAVE_STATE.OFFLINE);
-    return FLUSH.OFFLINE;
+    // Any other refusal is not a connection problem, so it is not retried forever as one: it stays "not saved" and
+    // the shop's typing stays on the device until the next change tries again.
+    setState(SAVE_STATE.REFUSED);
+    return FLUSH.STOPPED;
   };
 
   /** One save of what is changed now. */
@@ -203,6 +209,7 @@ export function useDraftAutosave(options: Options) {
 
   /** One request at a time; a change made while one is in flight is sent behind it, together with any others. */
   const flush = useCallback(async (): Promise<FlushOutcome> => {
+    if (!latest.current.enabled) return FLUSH.DONE;
     clearTimeout(quiet.current);
     dirty.current = true;
     if (inFlight.current) {
@@ -232,6 +239,7 @@ export function useDraftAutosave(options: Options) {
 
   /** A field changed: send after three quiet seconds. */
   const touched = useCallback(() => {
+    if (!latest.current.enabled) return;
     dirty.current = true;
     clearTimeout(quiet.current);
     quiet.current = setTimeout(() => void flush(), AUTOSAVE_QUIET_MS);

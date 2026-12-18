@@ -103,7 +103,8 @@ describe("saving a new product", () => {
 
     await fillValidProduct();
     // Stock is recorded when the seller has been at it, even if zero: an untouched zero is not a record (R4).
-    fireEvent.blur(screen.getByLabelText("Stock at Godown"));
+    fireEvent.change(screen.getByLabelText("Stock at Godown"), { target: { value: "0" } });
+    fireEvent.input(screen.getByLabelText("Stock at Godown"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
     expect(await screen.findByText("On sale now")).toBeInTheDocument();
     expect(api.merged().stockLocations).toEqual([{ orgAddressId: "loc-2", quantity: 0 }]);
@@ -114,7 +115,8 @@ describe("saving a new product", () => {
     // The next product is a new draft, with the location still offered.
     api.calls.length = 0;
     await fillValidProduct();
-    fireEvent.blur(screen.getByLabelText("Stock at Godown"));
+    fireEvent.change(screen.getByLabelText("Stock at Godown"), { target: { value: "0" } });
+    fireEvent.input(screen.getByLabelText("Stock at Godown"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
     await waitFor(() => expect(api.of("putOnSale")).toHaveLength(1));
     expect(api.of("create")).toHaveLength(1);

@@ -54,6 +54,12 @@ export function draftApi() {
     handler,
     calls,
     next,
+    /** Forget queued answers and refusals between tests. */
+    reset: () => {
+      calls.length = 0;
+      for (const key of Object.keys(replies)) delete replies[key as keyof typeof replies];
+      refusals.length = 0;
+    },
     refuseWhen,
     of: (kind: RecordedCall["kind"]) => calls.filter((call) => call.kind === kind),
     /** Each field as the last call that named it sent it: what the server holds when the seller is done. */

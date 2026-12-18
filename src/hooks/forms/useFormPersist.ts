@@ -46,6 +46,9 @@ export function dirtyValues(dirty: Record<string, unknown>, values: Record<strin
   return out;
 }
 
+/** Where a product's unsaved edit is kept on the device, for the edit form and for a draft put on sale elsewhere. */
+export const editDraftKey = (productId: string) => `product-edit-draft:${productId}`;
+
 /** Writes a device draft where `useFormPersist` will find it: the changes a shop could not save, kept for the edit (listing-drafts R10). */
 export function writeFormDraft(key: string, values: Record<string, unknown>, meta?: unknown): void {
   try {

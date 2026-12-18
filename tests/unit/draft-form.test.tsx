@@ -70,7 +70,7 @@ const typeName = (value: string) => {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  api.calls.length = 0;
+  api.reset();
   router.push.mockReset();
   batch.mockReset();
   online = true;
@@ -402,5 +402,53 @@ describe("a draft keeps its server copy only (ux S2: not on a draft)", () => {
     const unload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(false);
+  });
+});
+
+describe("review fixes", () => {
+  it("editing a product on sale makes no draft call and queues nothing on the device (spec A8)", async () => {
+    renderNew({ product: draftProduct({ isDraft: false, draftStep: null, price: 100_000 }) });
+    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "899" } });
+    await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(api.calls).toEqual([]);
+    expect(await store.load("d-1")).toEqual({ changes: {}, photos: [] });
+  });
+
+  it("a connected device whose request fails shows Try again and does not loop (Q16)", async () => {
+    // Every request fails as a dead connection does, while the browser still believes it is online.
+    for (let n = 0; n < 4; n += 1) api.next("save", new ApiError("You seem to be offline. Check your connection and try again.", 0));
+    renderNew({ product: draftProduct({ draftStep: "review" }) });
+    fireEvent.click(chip("What it is"));
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Soft" } });
+    fireEvent.click(chip("Review"));
+    fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
+    expect(await screen.findByText("Couldn't put it on sale just now. Your draft is saved. Try again.")).toBeInTheDocument();
+    await act(async () => void vi.advanceTimersByTime(3000));
+    expect(api.of("putOnSale")).toHaveLength(0);
+    expect(screen.queryByText(/You're offline\./)).toBeNull();
+  });
+
+  it("a refusal on a nested path lands on its field instead of retrying as if offline (R15)", async () => {
+    const message = "Stock cannot be negative";
+    api.next("save", new ApiError(message, 400, [{ path: "stockLocations.0.quantity", message }]));
+    renderNew({ product: draftProduct({ draftStep: "price" }) });
+    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "899" } });
+    await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
+    await waitFor(() => expect(screen.queryByText("Not saved yet — we'll keep trying.")).toBeNull());
+    expect(screen.getByRole("button", { name: "Not saved — 1 to fix · Show" })).toBeInTheDocument();
+  });
+
+  it("passing through the stock box without typing records no stock (R4, A5)", async () => {
+    renderNew({ product: draftProduct({ draftStep: "price", stockLocations: [] }) });
+    const box = screen.getByLabelText("Stock at Shop");
+    fireEvent.focus(box);
+    fireEvent.blur(box);
+    // The hidden location field is registered as stockLocations.0.orgAddressId and is not a quantity.
+    fireEvent.input(document.querySelector('input[name="stockLocations.0.orgAddressId"]') as HTMLInputElement, { target: { value: "loc-1" } });
+    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "899" } });
+    await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
+    await waitFor(() => expect(api.of("save")).toHaveLength(1));
+    expect(api.of("save")[0].body).not.toHaveProperty("stockLocations");
   });
 });

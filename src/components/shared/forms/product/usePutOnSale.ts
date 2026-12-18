@@ -71,7 +71,9 @@ export function usePutOnSale(options: Options) {
         return;
       }
       if (typed === FLUSH.OFFLINE) {
-        setWaitingForConnection(true);
+        // Wait only when the browser says offline; a failing request on a "connected" device is a failure to retry by hand.
+        if (o.online) setFailure(SALE_FAILURE.FAILED);
+        else setWaitingForConnection(true);
         return;
       }
       if (!o.draftId()) {
@@ -85,7 +87,7 @@ export function usePutOnSale(options: Options) {
     } catch (error) {
       if (!(error instanceof ApiError)) setFailure(SALE_FAILURE.FAILED);
       else if (editConflictOf(error) === EDIT_CONFLICT.VERSION) o.onConflict(error);
-      else if (error.message === OFFLINE_MESSAGE) setWaitingForConnection(true);
+      else if (error.message === OFFLINE_MESSAGE && !o.online) setWaitingForConnection(true);
       else if (error.message === TIMEOUT_UNSURE_MESSAGE) setFailure(SALE_FAILURE.STILL_WAITING);
       else if (error.message === DRAFT_MESSAGE.ALREADY_ON_SALE) setFailure(SALE_FAILURE.ALREADY);
       else if (error.message === DRAFT_MESSAGE.REMOVED) o.onGone(error.message);

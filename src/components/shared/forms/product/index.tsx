@@ -26,7 +26,7 @@ import type {
   ProductFormInput,
   ProductDetails,
 } from "@/components/product/console/types";
-import { dirtyValues, useFormPersist } from "@/hooks/forms/useFormPersist";
+import { dirtyValues, editDraftKey, useFormPersist } from "@/hooks/forms/useFormPersist";
 import { ProductStepsForm } from "./ProductStepsForm";
 import { useProductSteps } from "./useProductSteps";
 import { productFormSchema, teamProductFormSchema } from "@/lib/validation/schemas/product.schema";
@@ -209,7 +209,7 @@ export function ProductForm({
   // locations restores an empty array over the fresh rows, and the hidden
   // orgAddressId can then fail validation invisibly (the submit "does nothing").
   // Stock is never kept either on edit: a typed quantity from days ago would undo the sales since.
-  const draft = useFormPersist(product ? `product-edit-draft:${product.id}` : "product-creation-form-draft", form, {
+  const draft = useFormPersist(product ? editDraftKey(product.id) : "product-creation-form-draft", form, {
     excludeFields: ["stockLocations"],
     enabled: persistDraft,
     maxAgeMs: DRAFT_MAX_AGE_MS,
@@ -304,6 +304,7 @@ export function ProductForm({
   const drafting = useDraftForm({
     form: form as never,
     api,
+    enabled: stepped,
     product,
     orgId,
     orgCode: orgs?.[0]?.code,

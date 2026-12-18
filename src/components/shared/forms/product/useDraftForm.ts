@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { ProductsApiClient } from "@/components/product/console/productsApiClient";
 import type { ProductDetails, ProductFormInput } from "@/components/product/console/types";
 import { useOnline } from "@/hooks/core/useOnline";
-import { writeFormDraft } from "@/hooks/forms/useFormPersist";
+import { editDraftKey, writeFormDraft } from "@/hooks/forms/useFormPersist";
 import { buildImagePath } from "@server/catalog/image-paths";
 import { MAX_MEDIA_PER_PRODUCT, type ProductMediaInput } from "@server/catalog/media";
 import { DRAFT_STEPS, PUT_ON_SALE_REASON, SALE_ITEM, type DraftStep, type SaleItem } from "@server/catalog/product-draft.types";
@@ -24,6 +24,9 @@ import { FIELD_STEP, type ProductStepKey } from "./product-steps";
 export const STALE_AFTER_MS = 10 * 60 * 1000;
 
 /** The form's draft step keys are the same five as its screen's steps (product-steps.ts). */
+/** The Drafts shelf, as the products screen of either portal reads it (listing-drafts D4). */
+const DRAFTS_SHELF_QUERY = `?shelf=${"drafts"}`;
+
 const asStep = (key: ProductStepKey): DraftStep => DRAFT_STEPS.find((step) => step === key) ?? "photos";
 
 /** The first field of an item, to take the shop to it (ux.md S3 "Go to"). */
@@ -44,6 +47,8 @@ interface Args {
     setFocus: (name: never) => void;
   };
   api: ProductsApiClient;
+  /** False for a product on sale (see useDraftAutosave). */
+  enabled: boolean;
   product: ProductDetails | undefined;
   orgId: string;
   orgCode: string | undefined;
@@ -85,8 +90,10 @@ export function useDraftForm(args: Args) {
   const touchedNow = () => stockTouched.current;
 
   const editHref = (id: string) => `${base}/${id}/edit`;
+  const draftsHref = `${base}${DRAFTS_SHELF_QUERY}`;
 
   const autosave = useDraftAutosave({
+    enabled: args.enabled,
     draftId: product?.id ?? null,
     orgId,
     versionRef,
@@ -144,6 +151,7 @@ export function useDraftForm(args: Args) {
 
   // What a closed tab left: typing put back over the draft as the shop's own, with a conflict's words if one was met (A14, A15).
   useEffect(() => {
+    if (!args.enabled) return;
     let live = true;
     void autosave.store.load(queueKey).then((queued) => {
       if (!live) return;
@@ -159,6 +167,7 @@ export function useDraftForm(args: Args) {
 
   // Typing is a change: the autosave sends it after three quiet seconds, and a refused field forgets its refusal once edited.
   useEffect(() => {
+    if (!args.enabled) return;
     const subscription = form.watch((_values, { name }) => {
       if (!name) return;
       const field = name.split(".")[0];
@@ -174,16 +183,16 @@ export function useDraftForm(args: Args) {
 
   // A change or a leave on a stock box is the shop recording it, which a value that equals the untouched 0 cannot say.
   useEffect(() => {
+    if (!args.enabled) return;
     const mark = (event: Event) => {
       const name = (event.target as { name?: unknown } | null)?.name;
-      if (typeof name !== "string" || !name.startsWith("stockLocations")) return;
+      // Only a number typed in a quantity box records stock: passing through it, or the location, records nothing (R4).
+      if (typeof name !== "string" || !/^stockLocations\.\d+\.quantity$/.test(name)) return;
       stockTouched.current = true;
       autosave.touched();
     };
-    document.addEventListener("focusout", mark);
     document.addEventListener("input", mark);
     return () => {
-      document.removeEventListener("focusout", mark);
       document.removeEventListener("input", mark);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -249,7 +258,7 @@ export function useDraftForm(args: Args) {
     const id = autosave.id();
     if (!id) return;
     void autosave.store.load(autosave.queueKey()).then((queued) => {
-      if (Object.keys(queued.changes).length > 0) writeFormDraft(`product-edit-draft:${id}`, queued.changes, { seenVersion: versionRef.current });
+      if (Object.keys(queued.changes).length > 0) writeFormDraft(editDraftKey(id), queued.changes, { seenVersion: versionRef.current });
       router.push(editHref(id));
     });
   };
@@ -263,7 +272,7 @@ export function useDraftForm(args: Args) {
     gone,
     goTo,
     openProduct,
-    backToDrafts: () => router.push(`${base}?shelf=drafts`),
+    backToDrafts: () => router.push(draftsHref),
     /** The step holding the first refused field, so the save line's Show opens it. */
     firstRefusedStep: () => {
       const first = autosave.refusedNow()[0];
