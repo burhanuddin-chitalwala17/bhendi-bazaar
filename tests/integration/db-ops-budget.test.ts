@@ -61,9 +61,11 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
 
   let assetId: string | null = null;
   let orgRestore: { id: string; updatedAt: Date } | null = null;
+  let draftId: string | null = null;
 
   afterAll(async () => {
     const { prisma } = await import("@server/shared/prisma");
+    if (draftId) await prisma.product.deleteMany({ where: { id: draftId } });
     if (assetId) await prisma.mediaAsset.deleteMany({ where: { id: assetId } });
     if (orgRestore) await prisma.org.update({ where: { id: orgRestore.id }, data: { updatedAt: orgRestore.updatedAt } });
     spy?.mockRestore();
@@ -126,6 +128,28 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
     // the context now carries each shop's discount ceiling, one two-column read.
     const n = await countQueries(() => productsRepository.getOfferProducts(4));
     expect(n).toBeLessThanOrEqual(4);
+  });
+
+  // listing-drafts D15: a busy shop autosaves about ten times a minute, so each save is a bounded, quiet round trip.
+  it("one draft autosave stays within its statement budget (listing-drafts D15, Q35)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { productsService } = await import("@server/catalog/admin.product.service");
+    const { orgId, userId, orgAddressId } = await ensureFixtures();
+    const editor = { userId, team: false };
+    const made = await productsService.createDraft(orgId, { name: `dob-draft-${Date.now()}` }, editor);
+    draftId = made.id;
+    // The usual save: a field or two. BEGIN, lock, update, COMMIT.
+    const typed = await countQueries(() => productsService.saveDraft(made.id, orgId, { seenVersion: 0, name: "dob-draft-renamed", price: 120 }, editor));
+    expect(typed).toBeLessThanOrEqual(7);
+    // The heaviest: stock and answers in one save. It is over D15's 7 because the service reads before it opens the
+    // transaction (the shop's locations, the product's stored answers, the category tree) and the stock row costs a
+    // delete and an upsert; D15 drew 7 before the service existed. The budget is the measured 10 (Q35).
+    const heavy = await countQueries(() => productsService.saveDraft(made.id, orgId, {
+      seenVersion: 1, weight: 0.4, description: "Cotton", stockLocations: [{ orgAddressId, quantity: 3 }], facts: {}, measurements: {},
+    }, editor));
+    expect(heavy).toBeLessThanOrEqual(10);
+    await prisma.product.deleteMany({ where: { id: made.id } });
+    draftId = null;
   });
 
   // The query event fires only once a statement has run, so a refusal that counts zero statements never reached the database.

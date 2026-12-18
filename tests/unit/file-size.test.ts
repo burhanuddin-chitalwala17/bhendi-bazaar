@@ -14,8 +14,8 @@ const LIMIT_KB = 25;
 /** path → ceiling in KB (its size when pinned, rounded up: room for a one-line fix, not a feature) and the split. */
 const PINNED: Record<string, { kb: number; split: string }> = {
   "server/catalog/product.repository.ts": {
-    kb: 49,
-    split: "Admin writes in one file; the lookups went to product-lookup.repository.ts (listing-drafts D1), and the console's reads follow them there in listing-drafts U8.",
+    kb: 45,
+    split: "Admin writes in one file; the lookups and the console's reads went to product-lookup.repository.ts and the pure write shapes to product-write-shapes.ts (listing-drafts D1, U1 and U8). The draft commands (createDraft, patchDraft, removeDraft, putOnSale) are the next cut, into their own writer of Product only if Invariant 5's count allows it.",
   },
   "src/components/product/product-media-manager.tsx": {
     kb: 36,

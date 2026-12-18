@@ -23,7 +23,7 @@ const unselectedIsNull = <T extends z.ZodType>(inner: T) =>
  * form parses the pasted link so the org member sees "that is not a YouTube link" inline
  * rather than after a round trip (ADR-0013).
  */
-const productMediaSchema = z.object({
+export const productMediaSchema = z.object({
   kind: z.enum(MEDIA_KINDS),
   ref: z.string().trim().min(1, "Every gallery item needs a source").max(2048),
   description: z.string().trim().max(500).optional(),
@@ -76,7 +76,7 @@ const untouchedIsNull = <T extends z.ZodType>(inner: T) =>
   z.preprocess((value) => (value === undefined ? null : value), inner);
 
 /** The listing answers a product carries, shared by the save and the readiness preview. */
-const listingAnswerFields = {
+export const listingAnswerFields = {
   kind: unselectedIsNull(z.string().trim().max(40)),
   familyId: unselectedIsNull(z.string().trim().min(1)),
   brandId: unselectedIsNull(z.string().trim().min(1)),

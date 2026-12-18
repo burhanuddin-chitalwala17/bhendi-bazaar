@@ -126,19 +126,19 @@ describe.skipIf(!isDisposableDb)("product archive (local db)", () => {
   });
 
   it("still lets the org find and restore it, which is why the portal read is unfiltered", async () => {
-    const { adminProductsRepository } = await import("@server/catalog/product.repository");
+    const { productLookupRepository } = await import("@server/catalog/product-lookup.repository");
     const { productsService } = await import("@server/catalog/admin.product.service");
     const product = await makeProduct();
     const actor = await actorFor(product.orgId);
     await productsService.archiveProduct(product.id, actor);
 
-    const detail = await adminProductsRepository.getProductById(product.id);
+    const detail = await productLookupRepository.getProductById(product.id);
     expect(detail?.archivedAt).toBeInstanceOf(Date);
 
-    const onSale = await adminProductsRepository.getProducts({ orgId: product.orgId, limit: 500 });
+    const onSale = await productLookupRepository.getProducts({ orgId: product.orgId, limit: 500 });
     expect(onSale.products.some((p) => p.id === product.id)).toBe(false);
 
-    const archivedShelf = await adminProductsRepository.getProducts({
+    const archivedShelf = await productLookupRepository.getProducts({
       orgId: product.orgId,
       shelf: "archived",
       limit: 500,

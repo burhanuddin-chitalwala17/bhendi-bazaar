@@ -10,6 +10,8 @@ import { z } from "zod";
 export const PRODUCT_TEAM_ACTION = {
   CREATED: "PRODUCT_TEAM_CREATED",
   UPDATED: "PRODUCT_TEAM_UPDATED",
+  /** The team put a draft on sale for the shop (listing-drafts D12, A9). */
+  PUT_ON_SALE: "PRODUCT_TEAM_PUT_ON_SALE",
 } as const;
 
 /** The refusal a team edit of an archived product meets (ADR-0029); "Restore" is the way through. */
@@ -105,6 +107,8 @@ export interface ProductTeamEditDto {
   id: string;
   at: Date;
   created: boolean;
+  /** The entry is the team's Put on sale, which carries no field changes (listing-drafts D12). */
+  putOnSale: boolean;
   reason: string;
   changes: FieldChange[];
 }
@@ -132,6 +136,6 @@ export function toTeamEdits(entries: StoredEntry[], orgId: string): ProductTeamE
     const parsed = teamMetadata.safeParse(entry.metadata);
     if (!parsed.success || parsed.data.orgId !== orgId) return [];
     const { reason, changes } = parsed.data;
-    return [{ id: entry.id, at: entry.createdAt, created: entry.action === PRODUCT_TEAM_ACTION.CREATED, reason, changes }];
+    return [{ id: entry.id, at: entry.createdAt, created: entry.action === PRODUCT_TEAM_ACTION.CREATED, putOnSale: entry.action === PRODUCT_TEAM_ACTION.PUT_ON_SALE, reason, changes }];
   });
 }

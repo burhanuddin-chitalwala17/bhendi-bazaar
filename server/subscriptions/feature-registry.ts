@@ -104,7 +104,11 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
     core: "Readiness advises on every channel whatever the plan (Q5, ADR-0053).",
   },
   "GET /api/org/[orgId]/products": { core: FREE },
-  "POST /api/org/[orgId]/products": { core: FREE },
+  // listing-drafts Q22: drafts are how every product is made, so none of these is the AI listing feature.
+  "POST /api/org/[orgId]/products/drafts": { core: FREE },
+  "PATCH /api/org/[orgId]/products/[id]/draft": { core: FREE },
+  "DELETE /api/org/[orgId]/products/[id]/draft": { core: FREE },
+  "POST /api/org/[orgId]/products/[id]/put-on-sale": { core: FREE },
   "PATCH /api/org/[orgId]/promotions/[id]": { core: FREE },
   "DELETE /api/org/[orgId]/promotions/[id]": { core: FREE },
   "GET /api/org/[orgId]/promotions/products": { core: FREE },

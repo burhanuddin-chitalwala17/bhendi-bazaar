@@ -1,7 +1,104 @@
 import { Prisma } from "@prisma/client";
 import { productValueRepository } from "@server/listing/product-value.repository";
 import { prisma } from "@server/shared/prisma";
-import { ON_SALE, NOT_DRAFT, FROM_ACTIVE_ORG } from "@server/catalog/product.visibility";
+import { ARCHIVED, DRAFTS, NOT_DRAFT, ON_SALE, FROM_ACTIVE_ORG, shelfFilter } from "@server/catalog/product.visibility";
+import { PRODUCT_MEDIA_ASSET_SELECT } from "@server/catalog/product.read.repository";
+import { ProductFlag } from "@server/catalog/product.flags";
+import type { ProductFilters } from "@server/catalog/admin.product.types";
+
+// ✅ Efficient select - only fetch needed fields
+const PRODUCT_LIST_SELECT = {
+    id: true,
+    orgId: true,
+    categoryId: true,
+    name: true,
+    sku: true,
+    price: true,
+    currency: true,
+    // Admin truth: every row, active or not (R9) — summed into `stock` on the way out, and kept
+    // per location so a bulk stock edit can send the quantity it saw (Invariant 6).
+    stockLocations: { select: { orgAddressId: true, quantity: true } },
+    lowStockThreshold: true,
+    flags: true,
+    thumbnail: true,
+    weight: true,
+    createdAt: true,
+    // The org sees its own archived products and can restore them, so this travels
+    // on the org-facing shape (ADR-0029). The buyer-facing DTO never carries it —
+    // a buyer is never handed an archived product at all.
+    archivedAt: true,
+    // The team's mark on a list row, until the shop next saves (product-form D13).
+    teamEditedAt: true,
+    category: {
+        select: { id: true, name: true },
+    },
+    org: {
+        select: { id: true, name: true, code: true },
+    },
+} satisfies Prisma.ProductSelect;
+
+/** Gallery order is the only order media is ever read in (R16). The asset join is what a VIDEO row's poster and state come from. */
+const MEDIA_SELECT = {
+    select: { id: true, kind: true, ref: true, description: true, isThumbnail: true, slot: true, asset: PRODUCT_MEDIA_ASSET_SELECT },
+    orderBy: { position: "asc" },
+} satisfies Prisma.Product$mediaArgs;
+
+/**
+ * A read's products with their answers attached from the value rows, where they live since the switch
+ * (listing-model/dynamic-form Q16): every caller keeps reading `facts` and `measurements` as before.
+ */
+export async function withAnswers<T extends { id: string }>(rows: T[], db: Prisma.TransactionClient | typeof prisma = prisma): Promise<Array<T & { facts: Record<string, unknown>; measurements: Record<string, unknown> }>> {
+  const answers = await productValueRepository.answersFor(rows.map((r) => r.id), db);
+  return rows.map((r) => ({ ...r, facts: answers.get(r.id)?.facts ?? {}, measurements: answers.get(r.id)?.measurements ?? {} }));
+}
+export async function oneWithAnswers<T extends { id: string }>(row: T | null, db: Prisma.TransactionClient | typeof prisma = prisma) {
+  return row ? (await withAnswers([row], db))[0] : null;
+}
+
+export const PRODUCT_DETAILS_SELECT = {
+    ...PRODUCT_LIST_SELECT,
+    slug: true,
+    description: true,
+    tags: true,
+    // The listing vocabulary, including **which level answered each fact**: a value filled in
+    // from a brand is convenient until it is wrong on one product and nothing on screen says
+    // where it came from (inherited-facts R3).
+    productType: true,
+    kind: true,
+    // Null is a draft (ADR-0088): the console reads both, and the draft commands tell them apart.
+    putOnSaleAt: true,
+    draftStep: true,
+    familyId: true,
+    brandId: true,
+    mrpPaise: true,
+    barcode: true,
+    keyFeatures: true,
+    media: MEDIA_SELECT,
+    // Who saved last, so the form can say so and refuse a save over it (product-form D6, D7).
+    version: true,
+    lastEditedAt: true,
+    teamEditedAt: true,
+    lastEditedBy: { select: { name: true } },
+    stockLocations: {
+        select: {
+            orgAddressId: true,
+            quantity: true,
+            // City and pincode too, so a read-only view lists the location as the edit form does (stock-locations R9).
+            orgAddress: { select: { name: true, isActive: true, address: { select: { city: true, pincode: true } } } },
+        },
+    },
+} satisfies Prisma.ProductSelect;
+
+/** Sum the join rows into the `stock` total every consumer already reads (D3). */
+/** A list row: the total, plus each location's count as read, for a compare-and-set edit. */
+export function withStockRows<P extends { stockLocations: Array<{ orgAddressId: string; quantity: number }> }>(product: P) {
+    return { ...withStockTotal(product), stockByLocation: product.stockLocations };
+}
+
+export function withStockTotal<P extends { stockLocations: Array<{ quantity: number }> }>(product: P) {
+    const { stockLocations, ...rest } = product;
+    return { ...rest, stock: stockLocations.reduce((sum, row) => sum + row.quantity, 0) };
+}
 
 /** The product reads that are not the console's, moved out of product.repository.ts, which keeps every write (listing-drafts D1). */
 export class ProductLookupRepository {
@@ -128,6 +225,236 @@ export class ProductLookupRepository {
     });
     return rows[0]?.productType ?? null;
   }
+
+    /**
+     * Get paginated list of products with filters
+     */
+    // the write-side product repository
+
+    async getProducts(filters: ProductFilters) {
+        const {
+            page = 1,
+            limit = 20,
+            shelf = "on_sale",
+            search,
+            categoryId,
+            orgId,
+            flags,
+            lowStock,
+            outOfStock,
+            productIds,
+            sortBy,
+            sortOrder,
+        } = filters;
+
+        // Build where clause. Stock is an aggregate since stock-locations (D3), so
+        // stock-dependent filters and sorts happen in memory below — measured fine at
+        // this catalogue size (tens of rows), which was D3's open question.
+        const where: Prisma.ProductWhereInput = {
+            ...shelfFilter(shelf),
+            ...(search && {
+                OR: [
+                    { name: { contains: search, mode: "insensitive" } },
+                    { sku: { contains: search, mode: "insensitive" } },
+                ],
+            }),
+            ...(categoryId && { categoryId }),
+            ...(orgId && { orgId }),
+            ...(flags && { flags: { hasSome: flags } }),
+            // An empty list is a real answer — a caller whose filter matched nothing
+            // wants no rows, not every row — so this tests undefined, not truthiness.
+            ...(productIds !== undefined && { id: { in: productIds } }),
+        };
+
+        const orderBy: Prisma.ProductOrderByWithRelationInput =
+            sortBy === "name"
+                ? { name: sortOrder || "asc" }
+                : sortBy === "price"
+                    ? { price: sortOrder || "desc" }
+                    : { createdAt: "desc" };
+
+        // Any stock-dependent shape: fetch the (small) matching set, aggregate, then
+        // filter/sort/slice in memory.
+        if (lowStock || outOfStock || sortBy === "stock") {
+            const allProducts = (await prisma.product.findMany({
+                where,
+                orderBy,
+                select: PRODUCT_LIST_SELECT,
+                // Product + stockLocations + category + org in one JOIN, not four
+                // statements. (The in-memory slice below stands: stock is a sum across
+                // stockLocations, so this shape cannot paginate in SQL.)
+                relationLoadStrategy: "join",
+            })).map(withStockRows);
+
+            let filteredProducts = allProducts;
+            if (outOfStock) filteredProducts = filteredProducts.filter((p) => p.stock === 0);
+            if (lowStock) {
+                filteredProducts = filteredProducts.filter(
+                    (p) => p.stock <= p.lowStockThreshold && p.stock > 0
+                );
+            }
+            if (sortBy === "stock") {
+                filteredProducts = [...filteredProducts].sort((a, b) =>
+                    (sortOrder || "desc") === "desc" ? b.stock - a.stock : a.stock - b.stock
+                );
+            }
+
+            const total = filteredProducts.length;
+            const startIndex = (page - 1) * limit;
+            const paginatedProducts = filteredProducts.slice(startIndex, startIndex + limit);
+
+            return {
+                products: paginatedProducts,
+                pagination: {
+                    page,
+                    limit,
+                    total,
+                    totalPages: Math.ceil(total / limit),
+                },
+            };
+        }
+
+        // ✅ Standard query for other filters
+        const [products, total] = await Promise.all([
+            prisma.product.findMany({
+                where,
+                orderBy,
+                skip: (page - 1) * limit,
+                take: limit,
+                select: PRODUCT_LIST_SELECT,
+                relationLoadStrategy: "join",
+            }),
+            prisma.product.count({ where }),
+        ]);
+
+        return {
+            products: products.map(withStockRows),
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages: Math.ceil(total / limit),
+            },
+        };
+    }
+
+    async getProductById(id: string) {
+        return await oneWithAnswers(await prisma.product.findUnique({
+            where: { id },
+            select: PRODUCT_DETAILS_SELECT,
+            relationLoadStrategy: "join",
+        }));
+    }
+
+    /** The copy picker's list: the org's available products, names only (copy-product D3). */
+    async listCopyOptions(orgId: string) {
+        return await prisma.product.findMany({
+            where: { orgId, ...ON_SALE },
+            select: { id: true, name: true, sku: true },
+            orderBy: { name: "asc" },
+        });
+    }
+
+    /**
+     * How many rows hold a `Restrict` foreign key on this product, per relation —
+     * null when there is no such product.
+     *
+     * These three are the only referrers that do not cascade (ADR-0020): an order
+     * line, a promotion target and a bidding event each carry money or attribution,
+     * so the database refuses to orphan them. Counted here, through the product's own
+     * relations in one round trip, purely so the refusal can name its reason — the
+     * foreign keys remain the enforcement, and a count is not a lock.
+     */
+    async countDeleteBlockers(id: string) {
+        const row = await prisma.product.findUnique({
+            where: { id },
+            select: {
+                _count: {
+                    select: { orderItems: true, promotionTargets: true, biddingEvents: true, channelListings: true },
+                },
+            },
+        });
+        return row?._count ?? null;
+    }
+
+    /**
+     * Products carrying the team's mark (product-form D13, Q23); the id too when there is just one.
+     * Available only: a product the shop archived since is one it has already acted on.
+     */
+    async teamEditedSummary(orgId: string): Promise<{ count: number; productId: string | null }> {
+        const where = { orgId, teamEditedAt: { not: null }, ...ON_SALE } satisfies Prisma.ProductWhereInput;
+        const [count, first] = await Promise.all([
+            prisma.product.count({ where }),
+            prisma.product.findFirst({ where, select: { id: true } }),
+        ]);
+        return { count, productId: count === 1 ? (first?.id ?? null) : null };
+    }
+
+    /**
+     * Get product statistics
+     */
+    /**
+     * Catalogue statistics, for one org or for the whole platform.
+     *
+     * The scope is a required argument, and `null` means the whole platform. Making it
+     * optional would default to platform-wide, which is the wrong default for a
+     * vendor-facing page — and is exactly how an org came to see the platform's product
+     * count and inventory value.
+     */
+    async getStats(orgId: string | null) {
+        const scope = orgId ? { orgId } : {};
+
+        // Stock is an aggregate (D3): load the scope's products with their rows and
+        // sum in memory — measured fine at this catalogue size.
+        // Every figure below is about what is available (ADR-0029): an archived
+        // product's stock is real but not sellable, and a low-stock alert on something
+        // deliberately archived is noise. Archived is reported as its own count
+        // rather than folded in, so no figure is silently ambiguous.
+        // "Products" is two numbers once a product can have siblings (variants D6): twenty
+        // abayas in five colours is twenty families and a hundred sellable things, and a figure
+        // that does not say which it counts is the ambiguous one. The family count is reported
+        // beside the sellable one rather than instead of it.
+        const [totalProducts, archivedProducts, familyCount, scopedProducts] = await Promise.all([
+            prisma.product.count({ where: { ...scope, ...ON_SALE } }),
+            prisma.product.count({ where: { ...scope, ...ARCHIVED } }),
+            prisma.productFamily.count({
+                where: { retiredAt: null, products: { some: { ...scope, ...ON_SALE } } },
+            }),
+            prisma.product.findMany({
+                where: { ...scope, ...ON_SALE },
+                select: {
+                    price: true,
+                    stockLocations: { select: { quantity: true } },
+                    lowStockThreshold: true,
+                    flags: true,
+                },
+            }),
+        ]);
+
+        const withTotals = scopedProducts.map(withStockTotal);
+        const outOfStockProducts = withTotals.filter((p) => p.stock === 0).length;
+        const lowStockProducts = withTotals.filter(
+            (p) => p.stock > 0 && p.stock <= p.lowStockThreshold
+        ).length;
+
+        const featuredProducts = withTotals.filter((p) =>
+            p.flags.includes(ProductFlag.FEATURED)
+        ).length;
+
+        const totalInventoryValue = withTotals.reduce((sum, product) => {
+            return product.price === null ? sum : sum + product.price * product.stock;
+        }, 0);
+
+        return {
+            totalProducts,
+            archivedProducts,
+            familyCount,
+            lowStockProducts,
+            outOfStockProducts,
+            featuredProducts,
+            totalInventoryValue,
+        };
+    }
 }
 
 export const productLookupRepository = new ProductLookupRepository();

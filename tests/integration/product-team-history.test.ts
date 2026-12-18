@@ -93,7 +93,7 @@ describe.skipIf(!isDisposableDb)("product team history (local db)", () => {
     expect(history[1].changes).toEqual([{ field: "price", before: 249_900, after: 229_900 }]);
     expect(history[1].created).toBe(false);
     // Mutation-tested: spreading the stored entry into the DTO puts adminId on the wire.
-    expect(Object.keys(history[0]).sort()).toEqual(["at", "changes", "created", "id", "reason"]);
+    expect(Object.keys(history[0]).sort()).toEqual(["at", "changes", "created", "id", "putOnSale", "reason"]);
     expect(JSON.stringify(history)).not.toContain(adminId);
   });
 

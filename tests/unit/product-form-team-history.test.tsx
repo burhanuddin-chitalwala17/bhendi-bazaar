@@ -30,6 +30,7 @@ const edit = (id: string, over: Partial<ProductTeamEditDto> = {}): ProductTeamEd
   id,
   at,
   created: false,
+  putOnSale: false,
   reason: "Shop asked to fix the price",
   changes: metadata.changes,
   ...over,
@@ -61,7 +62,7 @@ describe("the team's history as the shop reads it", () => {
       "o1",
     );
     expect(edits.map((e) => [e.id, e.created])).toEqual([["log-1", false], ["log-4", true]]);
-    expect(Object.keys(edits[0]).sort()).toEqual(["at", "changes", "created", "id", "reason"]);
+    expect(Object.keys(edits[0]).sort()).toEqual(["at", "changes", "created", "id", "putOnSale", "reason"]);
     expect(JSON.stringify(edits)).not.toContain("Asma");
   });
 });

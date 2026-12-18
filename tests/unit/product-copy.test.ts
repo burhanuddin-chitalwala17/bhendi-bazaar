@@ -14,8 +14,8 @@ const listCopyOptions = vi.fn();
 
 // Neighbouring modules import the client at load; nothing on the copy path queries it.
 vi.mock("@server/shared/prisma", () => ({ prisma: {} }));
-vi.mock("@server/catalog/product.repository", () => ({
-  adminProductsRepository: {
+vi.mock("@server/catalog/product-lookup.repository", () => ({
+  productLookupRepository: {
     getProductById: (id: string) => getProductById(id),
     listCopyOptions: (orgId: string) => listCopyOptions(orgId),
   },

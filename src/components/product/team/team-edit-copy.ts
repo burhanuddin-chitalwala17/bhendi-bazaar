@@ -11,6 +11,7 @@ export const TEAM_EDIT_COPY = {
   showAll: "Show all changes",
   more: "More",
   created: "Added this product",
+  putOnSale: "Put this on sale",
 } as const;
 
 /** The anchor "See what changed" opens on the product page. */
@@ -70,6 +71,6 @@ export function changeText(change: FieldChange): string {
 
 /** "Bhendi Bazaar team · 30 Oct, 4:12 pm · Price ₹2,499 → ₹2,299 · 'Shop asked to fix the price'". */
 export function historyLine(edit: ProductTeamEditDto): string {
-  const what = edit.created ? TEAM_EDIT_COPY.created : edit.changes.map(changeText).join(" · ");
+  const what = edit.putOnSale ? TEAM_EDIT_COPY.putOnSale : edit.created ? TEAM_EDIT_COPY.created : edit.changes.map(changeText).join(" · ");
   return [`Bhendi Bazaar team · ${day(edit.at)}, ${formatTime(edit.at)}`, what, `'${edit.reason}'`].filter(Boolean).join(" · ");
 }

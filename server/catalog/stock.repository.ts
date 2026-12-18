@@ -267,6 +267,28 @@ export class StockRepository {
   }
 
   /**
+   * A draft's stock, replaced by the rows the shop has given: a draft cannot be sold, so there is no sale to
+   * compare against, and a row at zero is kept because Put on sale asks for stock *recorded* (listing-drafts Q2).
+   * Only the draft commands call this, under the draft's row lock (product.repository.ts `lockDraft`); never use it on a
+   * product that can be sold, whose rows move by the guarded `adjust` (Invariant 6). Announces nothing: a draft is on no marketplace (D15).
+   */
+  async setDraftRows(productId: string, rows: ReadonlyArray<{ orgAddressId: string; quantity: number }>, tx: ProductStockDb): Promise<void> {
+    await tx.productStock.deleteMany({ where: { productId, orgAddressId: { notIn: rows.map((row) => row.orgAddressId) } } });
+    for (const row of rows) {
+      await tx.productStock.upsert({
+        where: { productId_orgAddressId: { productId, orgAddressId: row.orgAddressId } },
+        create: { productId, orgAddressId: row.orgAddressId, quantity: row.quantity },
+        update: { quantity: row.quantity },
+      });
+    }
+  }
+
+  /** A product just put on sale: its marketplaces hear its count, as after any stock change (inventory-sync D2). */
+  async announce(productIds: readonly string[], db: ProductStockDb = prisma): Promise<void> {
+    await stockChanged(db, productIds);
+  }
+
+  /**
    * A bulk import's rows, as an absolute set: every listed product's rows are replaced by what
    * the sheet says. An import deliberately states the truth and may overwrite a concurrent sale —
    * the sheet is the org's count, and there is no "seen" value to compare against.

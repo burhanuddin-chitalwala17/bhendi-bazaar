@@ -53,6 +53,16 @@ export function onTableWrites(listener: Listener): () => void {
   };
 }
 
+/**
+ * Tell the listeners these tables changed, by name. For a command whose statements ran quiet (a draft's save)
+ * and that then changes what buyers read, so no cached read of a child table alone is left stale (listing-drafts D12).
+ */
+export function noteTables(tables: Iterable<string>): void {
+  const written = new Set(tables);
+  if (written.size === 0) return;
+  for (const listener of listeners()) listener(written);
+}
+
 /** Called by the prisma client for every statement it runs. A quiet statement clears nothing. */
 export function noteStatement(sql: string): void {
   const all = listeners();

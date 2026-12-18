@@ -20,11 +20,14 @@ import { ProductFlag } from "@server/catalog/product.flags";
 import { onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
 import { rupeesToPaise } from "@server/shared/money";
+import { SALE_ITEM } from "@server/catalog/product-draft.types";
 import { orgAddressRepository } from "@server/catalog/org.address.repository";
 import { DomainError } from "@server/shared/domain-error";
 import { promotionService } from "@server/promotions/promotion.service";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { askCompleteness } from "@server/listing/completeness.queue";
+import { DRAFT_MESSAGE, type DraftSavedDTO, type ProductDraftCreate, type ProductDraftSave, type PutOnSaleInput, type PutOnSaleResult, PUT_ON_SALE_REASON } from "@server/catalog/product-draft.types";
+import { hasContent, type DraftWrite } from "@server/catalog/product-draft.shape";
 
 /**
  * Pure, exported for tests: every submitted stock row must name a location the
@@ -91,11 +94,11 @@ export function describeDeleteBlockers(counts: DeleteBlockers): string | null {
 
 export class ProductsService {
   async getProducts(filters: ProductFilters) {
-    return await adminProductsRepository.getProducts(filters);
+    return await productLookupRepository.getProducts(filters);
   }
   
   async getStats(orgId: string | null) {
-    return await adminProductsRepository.getStats(orgId);
+    return await productLookupRepository.getStats(orgId);
   }
 
   /**
@@ -116,7 +119,7 @@ export class ProductsService {
    * surfaces through the `restricted` branch of `toErrorResponse`.
    */
   async deleteProduct(id: string): Promise<void> {
-    const blockers = await adminProductsRepository.countDeleteBlockers(id);
+    const blockers = await productLookupRepository.countDeleteBlockers(id);
     if (!blockers) {
       throw new NotFoundError("Product not found");
     }
@@ -186,7 +189,7 @@ export class ProductsService {
    * sees archived products — restoring one requires finding it first.
    */
   private async ownedByOrg(id: string, orgId: string) {
-    const product = await adminProductsRepository.getProductById(id);
+    const product = await productLookupRepository.getProductById(id);
     if (!product || product.org.id !== orgId) {
       throw new NotFoundError("Product not found");
     }
@@ -222,7 +225,7 @@ export class ProductsService {
   }
 
   async getProductById({ id }: { id: string }) {
-    const product = await adminProductsRepository.getProductById(id);
+    const product = await productLookupRepository.getProductById(id);
     if (!product) {
       throw new NotFoundError("Product not found");
     }
@@ -253,7 +256,7 @@ export class ProductsService {
   }
 
   async listCopyOptions(orgId: string): Promise<ProductCopyOption[]> {
-    return onlyOnSale(await adminProductsRepository.listCopyOptions(orgId));
+    return onlyOnSale(await productLookupRepository.listCopyOptions(orgId));
   }
 
   /** A person's save, refused when the product moved on since `seenVersion` was read (product-form D6). */
@@ -263,6 +266,8 @@ export class ProductsService {
     await this.checkKind(data);
     // What it stored before, so a marketplace's answers keep their mark on this save (marketplace-facts Q31).
     const before = await adminProductsRepository.marketplaceFacts(data.orgId, id);
+    // A draft and a product on sale never share a save path (listing-drafts D13).
+    if (before && before.putOnSaleAt === null) throw new ConflictError(DRAFT_MESSAGE.USE_THE_DRAFT_SAVE);
     const stored = before ? { facts: before.facts as never, measurements: before.measurements as never } : undefined;
     const priced = { ...this.moneyToPaise(data), ...(await this.fill(data, stored)) };
     await this.checkMarkdown(priced, id);
@@ -274,6 +279,117 @@ export class ProductsService {
     // What each channel still needs from it is recomputed off the request (dynamic-form D3).
     await askCompleteness([data.orgId], [id]);
     return product;
+  }
+
+  /** The first change makes the draft (R1); `copyFrom` starts it from one of the shop's own products (copy-product R2). */
+  async createDraft(orgId: string, input: ProductDraftCreate, editor: ProductEditor): Promise<DraftSavedDTO> {
+    if (!hasContent(input)) throw new DomainError(DRAFT_MESSAGE.NOTHING_TO_SAVE);
+    const { copyFrom, ...fields } = input;
+    const copied = copyFrom ? await this.copyFields(copyFrom, orgId) : {};
+    const merged: ProductDraftSave | ProductDraftCreate = { ...copied, ...fields };
+    const write = await this.draftWrite(orgId, merged, null);
+    const draft = await adminProductsRepository.createDraft(orgId, write, editor);
+    if (input.stepChanged) await askCompleteness([orgId], [draft.id]);
+    return draft;
+  }
+
+  /** An autosave: the fields that changed, compared on the version the device holds (D11). */
+  async saveDraft(id: string, orgId: string, input: ProductDraftSave, editor: ProductEditor): Promise<DraftSavedDTO> {
+    const { seenVersion, ...fields } = input;
+    const write = await this.draftWrite(orgId, fields, id);
+    const draft = await adminProductsRepository.patchDraft(id, orgId, seenVersion, write, editor);
+    if (input.stepChanged) await askCompleteness([orgId], [id]);
+    return draft;
+  }
+
+  async removeDraft(id: string, orgId: string) {
+    return await adminProductsRepository.removeDraft(id, orgId);
+  }
+
+  /**
+   * Put on sale (D12). The typed sale price is judged first (Q20) and becomes a markdown once the product is
+   * on sale (Q32). With no stock recorded and nowhere to keep any, the refusal says so (ux.md S3, Q29).
+   */
+  async putOnSale(id: string, orgId: string, input: PutOnSaleInput, editor: ProductEditor): Promise<PutOnSaleResult> {
+    const salePaise = input.salePrice === undefined ? undefined : rupeesToPaise(input.salePrice);
+    if (salePaise !== undefined) {
+      const draft = await this.ownedByOrg(id, orgId);
+      if (draft.price !== null && draft.putOnSaleAt === null) await this.checkSaleBelowPrice({ salePrice: salePaise, price: draft.price, orgId });
+    }
+    const result = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor);
+    if (result.status === "missing") {
+      const noAddress = result.missing.includes(SALE_ITEM.STOCK) && (await orgAddressRepository.listByOrg(orgId)).length === 0;
+      return noAddress ? { ...result, reason: PUT_ON_SALE_REASON.NO_PICKUP_ADDRESS } : result;
+    }
+    if (salePaise !== undefined && salePaise < result.product.price) {
+      // On sale already: a failure here must not become a 500 whose retry meets "already on sale" (review U8). The price
+      // was judged before the lock against the draft's then price; one edited since is simply not marked down.
+      try {
+        await this.syncMarkdown(id, { salePrice: salePaise, price: result.product.price, name: result.product.name, orgId });
+      } catch (error) {
+        console.error("[product] sale price not saved after Put on sale", { productId: id, error });
+      }
+    }
+    await askCompleteness([orgId], [id]);
+    return result;
+  }
+
+  /** A draft's sale price is judged against a price the body may not carry: at or above it is refused at the field (R15), else the ceiling decides. */
+  private async checkSaleBelowPrice(data: { salePrice: number; price: number; orgId: string }, productId?: string): Promise<void> {
+    if (data.salePrice >= data.price) throw new DomainError(DRAFT_MESSAGE.SALE_ABOVE_PRICE, { field: "salePrice" });
+    await this.checkMarkdown(data, productId);
+  }
+
+  /** The description, category, tags, flags and answers of one of the shop's own products; never a draft (copy-product R2, D6). */
+  private async copyFields(copyFrom: string, orgId: string): Promise<ProductDraftCreate> {
+    const source = await this.getCopySource(copyFrom, orgId);
+    const held = await adminProductsRepository.marketplaceFacts(orgId, copyFrom);
+    const answers = (parsed: unknown) => Object.fromEntries(Object.entries((parsed ?? {}) as Record<string, { value?: unknown }>).map(([key, entry]) => [key, entry?.value]));
+    return {
+      description: source.description,
+      categoryId: source.categoryId,
+      tags: source.tags,
+      flags: source.flags,
+      ...(held ? { facts: answers(held.facts) as never, measurements: answers(held.measurements) as never } : {}),
+    };
+  }
+
+  /**
+   * A draft body past the service's seams: money to paise, stock at the shop's own locations, a gallery slot the
+   * category asks for, and the answers filled when anything they depend on changed. Nothing here fills in the
+   * minimum (R4): a weight, a price and a category stay as the shop left them.
+   */
+  private async draftWrite(orgId: string, fields: Omit<ProductDraftSave, "seenVersion"> | ProductDraftCreate, id: string | null): Promise<DraftWrite> {
+    const { salePrice, activeSeconds: _seconds, stepChanged: _step, mrp, facts, measurements, copyFrom: _copy, ...rest } = fields as ProductDraftCreate & { copyFrom?: string };
+    if (rest.stockLocations?.length) await this.checkLocations({ orgId, stockLocations: rest.stockLocations });
+    const write: DraftWrite = { ...rest, price: rest.price === undefined || rest.price === null ? rest.price : rupeesToPaise(rest.price) };
+    if (mrp !== undefined) write.mrpPaise = mrp === null ? null : rupeesToPaise(mrp);
+    const answered = facts !== undefined || measurements !== undefined || rest.categoryId !== undefined || rest.brandId !== undefined || rest.familyId !== undefined || rest.kind !== undefined;
+    const stored = answered && id ? await adminProductsRepository.marketplaceFacts(orgId, id) : null;
+    const categoryId = rest.categoryId === undefined ? (stored?.categoryId ?? null) : rest.categoryId;
+    if (rest.media?.some((item) => item.slot) && categoryId) {
+      const list = resolveShotList(categoryId, await categoryRepository.list());
+      const unknown = unknownSlots(rest.media.map((item) => item.slot), list);
+      if (unknown.length) throw new DomainError(`This category has no "${unknown[0]}" slot`, { status: 400, field: "media" });
+    }
+    if (rest.kind && categoryId) await this.checkKind({ categoryId, kind: rest.kind } as ProductFormInput);
+    if (salePrice !== undefined) {
+      const price = write.price ?? (id ? (await this.ownedByOrg(id, orgId)).price : null);
+      if (price !== null && price !== undefined) await this.checkSaleBelowPrice({ salePrice: rupeesToPaise(salePrice), price, orgId }, id ?? undefined);
+    }
+    if (answered) {
+      const filled = await fillListing({
+        categoryId: categoryId ?? "",
+        orgId,
+        familyId: (rest.familyId === undefined ? stored?.familyId : rest.familyId) ?? null,
+        brandId: (rest.brandId === undefined ? stored?.brandId : rest.brandId) ?? null,
+        facts: (facts ?? undefined) as never,
+        measurements: (measurements ?? undefined) as never,
+        stored: stored ? { facts: stored.facts as never, measurements: stored.measurements as never } : undefined,
+      });
+      write.answers = { facts: filled.facts as never, measurements: filled.measurements as never };
+    }
+    return write;
   }
 
   /**
@@ -325,7 +441,7 @@ export class ProductsService {
     }
   }
 
-  private async checkLocations(data: ProductFormInput): Promise<void> {
+  private async checkLocations(data: Pick<ProductFormInput, "orgId" | "stockLocations">): Promise<void> {
     const locations = await orgAddressRepository.listByOrg(data.orgId);
     assertLocationsBelongToOrg(data.stockLocations, locations.map((l) => l.id));
   }

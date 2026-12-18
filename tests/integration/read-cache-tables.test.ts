@@ -130,6 +130,32 @@ describe.skipIf(!isDisposableDb)("cached reads name every table they read (local
     }
   });
 
+  it("an autosave clears no cached read, and Put on sale clears every table a draft's save left quiet (listing-drafts D9, D12)", async () => {
+    const { productsService } = await import("@server/catalog/admin.product.service");
+    const { prisma } = await import("@server/shared/prisma");
+    const { QUIET_TABLES } = await import("@server/shared/quiet-writes");
+    const { orgId, userId, orgAddressId, categoryId } = await ensureFixtures();
+    const editor = { userId, team: false };
+    const heard: string[] = [];
+    const stop = onTableWrites((tables) => heard.push(...tables));
+    let id: string | null = null;
+    try {
+      const made = await productsService.createDraft(orgId, { name: `RCT draft ${Date.now()}` }, editor);
+      id = made.id;
+      const saved = await productsService.saveDraft(id, orgId, {
+        seenVersion: 0, description: "Cotton", price: 90, weight: 0.3, categoryId,
+        media: [{ kind: "IMAGE", ref: "https://placehold.co/600x600", isThumbnail: true }],
+        stockLocations: [{ orgAddressId, quantity: 1 }],
+      }, editor);
+      expect(heard).toEqual([]);
+      await productsService.putOnSale(id, orgId, { seenVersion: saved.version }, editor);
+      for (const table of QUIET_TABLES) expect(heard, table).toContain(table);
+    } finally {
+      stop();
+      if (id) await prisma.product.deleteMany({ where: { id } });
+    }
+  });
+
   it("a quiet save that writes another table rolls back and runs again loud (listing-drafts D9)", async () => {
     const { prisma } = await import("@server/shared/prisma");
     const { quietDraftWrites } = await import("@server/shared/quiet-writes");

@@ -68,20 +68,20 @@ describe.skipIf(!isDisposableDb)("product drafts, the reads (local db)", () => {
 
   it("the shop's, the buyers' and the platform's counts never include a draft (spec R8)", async () => {
     const { productsRepository } = await import("@server/catalog/product.read.repository");
-    const { adminProductsRepository } = await import("@server/catalog/product.repository");
+    const { productLookupRepository } = await import("@server/catalog/product-lookup.repository");
     const { productFamilyRepository } = await import("@server/listing/product-family.repository");
     const { orgRepository } = await import("@server/catalog/org.repository");
 
     const before = {
       store: await productsRepository.countOnSaleForOrg(fixtures.orgId),
-      stats: await adminProductsRepository.getStats(fixtures.orgId),
+      stats: await productLookupRepository.getStats(fixtures.orgId),
       sellable: (await productFamilyRepository.counts(fixtures.orgId)).sellable,
       platform: (await orgRepository.findById(fixtures.orgId))?.productCount,
     };
     const another = await makeDraft(fixtures.orgId, { name: `${PREFIX}another ${s}`, price: 100 });
 
     expect(await productsRepository.countOnSaleForOrg(fixtures.orgId)).toBe(before.store);
-    const stats = await adminProductsRepository.getStats(fixtures.orgId);
+    const stats = await productLookupRepository.getStats(fixtures.orgId);
     expect(stats.totalProducts).toBe(before.stats.totalProducts);
     expect(stats.archivedProducts).toBe(before.stats.archivedProducts);
     expect(stats.totalInventoryValue).toBe(before.stats.totalInventoryValue);
@@ -91,9 +91,9 @@ describe.skipIf(!isDisposableDb)("product drafts, the reads (local db)", () => {
   });
 
   it("the seller's shelves: on sale by default, drafts apart, and all never a draft (D4)", async () => {
-    const { adminProductsRepository } = await import("@server/catalog/product.repository");
+    const { productLookupRepository } = await import("@server/catalog/product-lookup.repository");
     const ids = async (shelf?: "on_sale" | "drafts" | "archived" | "all") =>
-      (await adminProductsRepository.getProducts({ orgId: fixtures.orgId, search: PREFIX, shelf, limit: 50 })).products.map((p) => p.id);
+      (await productLookupRepository.getProducts({ orgId: fixtures.orgId, search: PREFIX, shelf, limit: 50 })).products.map((p) => p.id);
 
     expect(await ids()).toEqual([onSaleId]);
     expect(await ids("on_sale")).toEqual([onSaleId]);
@@ -105,11 +105,11 @@ describe.skipIf(!isDisposableDb)("product drafts, the reads (local db)", () => {
   it("the console still answers N−1's shelf=available, as on sale (H7)", async () => {
     const { productListScopeSchema } = await import("@/lib/validation/schemas/product-list.schema");
     const { shelfFromQuery } = await import("@server/catalog/product.visibility");
-    const { adminProductsRepository } = await import("@server/catalog/product.repository");
+    const { productLookupRepository } = await import("@server/catalog/product-lookup.repository");
 
     const scope = productListScopeSchema.parse({ shelf: "available", search: PREFIX });
-    const fromBody = await adminProductsRepository.getProducts({ orgId: fixtures.orgId, ...scope, limit: 50 });
-    const fromUrl = await adminProductsRepository.getProducts({ orgId: fixtures.orgId, search: PREFIX, shelf: shelfFromQuery("available"), limit: 50 });
+    const fromBody = await productLookupRepository.getProducts({ orgId: fixtures.orgId, ...scope, limit: 50 });
+    const fromUrl = await productLookupRepository.getProducts({ orgId: fixtures.orgId, search: PREFIX, shelf: shelfFromQuery("available"), limit: 50 });
     expect(fromBody.products.map((p) => p.id)).toEqual([onSaleId]);
     expect(fromUrl.products.map((p) => p.id)).toEqual([onSaleId]);
   });
