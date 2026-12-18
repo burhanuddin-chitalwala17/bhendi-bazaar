@@ -92,6 +92,8 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/products/[id]/listings/[channel]": { core: SERVICE },
   "PATCH /api/org/[orgId]/products/[id]": { core: FREE },
   "DELETE /api/org/[orgId]/products/[id]": { core: FREE },
+  // ai-listing-assist D14: no model is called, so it answers when suggestions are off.
+  "GET /api/org/[orgId]/products/[id]/questions": { core: FREE },
   "POST /api/org/[orgId]/products/bulk-edit": { core: SERVICE },
   "POST /api/org/[orgId]/products/bulk/marker": { core: FREE },
   "POST /api/org/[orgId]/products/bulk": { core: FREE },

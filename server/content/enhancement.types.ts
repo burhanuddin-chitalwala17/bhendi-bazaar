@@ -3,6 +3,7 @@ import type {
   EnhancementTool as PrismaEnhancementTool,
 } from "@prisma/client";
 import { hasAiMark } from "@server/catalog/media-library.types";
+import { istMonthName } from "@server/shared/ist-windows";
 import { GENERATION_ASPECT, type GenerationAspect } from "@server/content/generation/generation.types";
 
 /**
@@ -384,6 +385,16 @@ export interface EnhancementUsage {
   allowance: number;
   paused: boolean;
   pauseReason: string | null;
+  /**
+   * ISO instant when a platform limit lifts — the image month or the ceiling over all AI, both
+   * counted in Indian time (ai-listing-assist trd D13) — or null while neither is reached.
+   */
+  pausedUntil: string | null;
+}
+
+/** W7's words, for a refused run and for the usage line before a tap (ai-listing-assist ux.md). */
+export function enhancementPausedMessage(until: Date): string {
+  return `Enhancement is paused until 1 ${istMonthName(until)}: the platform's monthly limit is reached.`;
 }
 
 /** The platform's two numbers as the admin page reads them (spec R7). Money is paise (Invariant 3). */

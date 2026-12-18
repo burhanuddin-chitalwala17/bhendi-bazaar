@@ -53,6 +53,12 @@ vi.mock("@server/content/enhancement-settings.repository", () => ({ enhancementS
 vi.mock("@server/catalog/org.service", () => ({ adminOrgService: orgs }));
 vi.mock("@server/catalog/media-asset.service", () => ({ mediaAssetService: media }));
 vi.mock("@server/shared/prisma", () => ({ prisma }));
+// The platform's month and the ceiling are the spend guard's, proven against a database (spend-guard.test.ts).
+vi.mock("@server/content/writing/spend-guard", () => ({
+  SPEND_KIND: { WRITING: "writing", IMAGE: "image" },
+  SpendRefused: class extends Error {},
+  spendGuard: { lockShop: async () => undefined, assertWithin: async () => undefined, imagesPausedUntil: async () => null },
+}));
 // A paying shop: the lock itself is held by tests/integration/feature-enforcement.test.ts (feature-access A5).
 vi.mock("@server/subscriptions/feature-access.service", () => ({ featureAccessService: { assert: async () => undefined } }));
 vi.mock("@server/shared/jobs", () => ({ enqueue: (...args: unknown[]) => enqueue(...args) }));
@@ -130,6 +136,7 @@ describe("usage", () => {
       allowance: FALLBACK_MONTHLY_ALLOWANCE,
       paused: false,
       pauseReason: null,
+      pausedUntil: null,
     });
     expect(repo.countUsage).toHaveBeenCalledWith("org-1", {
       start: new Date("2026-09-01T00:00:00Z"),
@@ -149,7 +156,7 @@ describe("request", () => {
     );
     expect(enqueue).toHaveBeenCalledWith(tx, expect.objectContaining({ type: "image.enhance" }), { enhancementId: "e1", orgId: "org-1" });
     expect(result.enhancement).toMatchObject({ id: "e1", state: "REQUESTED", sourceRef: source.ref, proposalUrl: null });
-    expect(result.usage).toEqual({ used: 4, allowance: FALLBACK_MONTHLY_ALLOWANCE, paused: false, pauseReason: null });
+    expect(result.usage).toEqual({ used: 4, allowance: FALLBACK_MONTHLY_ALLOWANCE, paused: false, pauseReason: null, pausedUntil: null });
   });
 
   it("resolves the photo by the URL the row carries, scoped to the org", async () => {

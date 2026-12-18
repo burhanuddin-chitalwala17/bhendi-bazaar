@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import type { Prisma } from "@prisma/client";
 import { enqueue } from "@server/shared/jobs";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { mediaAssetService } from "@server/catalog/media-asset.service";
@@ -7,6 +8,7 @@ import { SHOT_ROLE } from "@server/catalog/shot-list";
 import { featureAccessService } from "@server/subscriptions/feature-access.service";
 import { FEATURE } from "@server/subscriptions/feature-access.types";
 import { enhancementRepository } from "@server/content/enhancement.repository";
+import { SPEND_KIND, SpendRefused, spendGuard } from "@server/content/writing/spend-guard";
 import { enhancementPolicyRepository } from "@server/content/enhancement-policy.repository";
 import {
   enhancementSettingsRepository,
@@ -39,6 +41,7 @@ import {
   PROPOSAL_EXTENSION,
   TOOL_MIME_TYPE,
   dayWindow,
+  enhancementPausedMessage,
   isAvailableTool,
   monthWindow,
   proposalKeyFor,
@@ -147,14 +150,16 @@ const toDto = (row: EnhancementRow): EnhancementDto => toEnhancementDto(row, med
 
 /**
  * Where one org stands, and what the platform allows today — the three layers resolved once
- * (trd D5). The settings row is read once per call rather than once per question, and beside the
+ * (trd D5), and whether a platform limit pauses images this month (ai-listing-assist trd D13). The
+ * settings row is read once per call rather than once per question, and beside the
  * two reads that do not depend on it, because a refusal must not cost three round trips.
  */
 async function standing(orgId: string, now: Date): Promise<{ usage: EnhancementUsage; dailyCapPaise: number }> {
-  const [settings, policy, used] = await Promise.all([
+  const [settings, policy, used, pausedUntil] = await Promise.all([
     enhancementSettingsRepository.read(),
     enhancementPolicyRepository.policyFor(orgId),
     enhancementRepository.countUsage(orgId, monthWindow(now)),
+    spendGuard.imagesPausedUntil(now),
   ]);
   return {
     dailyCapPaise: resolveDailyCap(settings?.dailyCapPaise ?? null),
@@ -163,6 +168,7 @@ async function standing(orgId: string, now: Date): Promise<{ usage: EnhancementU
       allowance: resolveAllowance(policy.monthlyAllowance, settings?.defaultMonthlyAllowance ?? null),
       paused: policy.pausedAt !== null,
       pauseReason: policy.pauseReason,
+      pausedUntil: pausedUntil?.toISOString() ?? null,
     },
   };
 }
@@ -190,6 +196,21 @@ export const enhancementService = {
       throw new DomainError("Enhancement has reached today's limit across the platform. Try again tomorrow.");
     }
     return usage;
+  },
+
+  /**
+   * The platform's monthly image limit and the ceiling over all AI (ai-listing-assist trd D13), asked
+   * inside the insert transaction under the shop's spend lock, so an image run and a text call for one
+   * shop cannot pass the ceiling together. `worstPaise` is what the run may cost before it is recorded.
+   */
+  async assertPlatformSpend(tx: Prisma.TransactionClient, orgId: string, now: Date, worstPaise = 0): Promise<void> {
+    await spendGuard.lockShop(tx, orgId);
+    try {
+      await spendGuard.assertWithin(tx, { orgId, kind: SPEND_KIND.IMAGE, worstPaise, now });
+    } catch (error) {
+      if (error instanceof SpendRefused && error.pausedUntil) throw new DomainError(enhancementPausedMessage(error.pausedUntil));
+      throw error;
+    }
   },
 
   /** The org's standing this month (spec R7): a count of rows in the states that count, never a counter (trd D5). */
@@ -220,7 +241,7 @@ export const enhancementService = {
     }
     // Cheap and local: a tool whose service is not set up, or a setting that is not on the list,
     // is refused before a slot is spent.
-    const planned = (await prepareTool(tool, input.preset ?? null)).provider;
+    const { provider: planned, costPaise: plannedPaise } = await prepareTool(tool, input.preset ?? null);
 
     const usage = await this.assertMayRun(orgId, now);
 
@@ -229,6 +250,7 @@ export const enhancementService = {
     if (!source) throw new NotFoundError("Photo not found");
 
     const row = await prisma.$transaction(async (tx) => {
+      await this.assertPlatformSpend(tx, orgId, now, plannedPaise);
       const created = await enhancementRepository.create(
         {
           orgId,

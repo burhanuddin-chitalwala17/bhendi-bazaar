@@ -12,6 +12,7 @@ export const PLAN_TAB_COPY = {
     [FEATURE.CHANNELS]: "Amazon, Flipkart, Google and Meta: publish, stock sync, orders, feeds.",
     [FEATURE.STOREFRONT]: "The shop's own page, to share on WhatsApp and Instagram.",
     [FEATURE.IMAGE_ENHANCEMENT]: "Photos made ready for every platform.",
+    [FEATURE.AI_LISTING]: "Write it for me, Add many products, suggestions in the product chat, voice and video. Free.",
   },
   on: (date: string, by: string) => `On · since ${date} · by ${by}`,
   off: (date: string, by: string) => `Off · since ${date} · by ${by}`,
@@ -27,6 +28,8 @@ export const TURN_OFF_COPY = {
     [FEATURE.CHANNELS]: "Publishing, stock sync, orders and feeds stop. Live listings stay up, but their stock stops updating and may oversell.",
     [FEATURE.STOREFRONT]: "Their link shows 'not yet available' and the store leaves search.",
     [FEATURE.IMAGE_ENHANCEMENT]: "No new enhancements. Photos already in the queue still finish.",
+    [FEATURE.AI_LISTING]:
+      "Write it for me, bulk sorting, suggestions in the product chat, voice and video stop for this shop. Questions, the form, the chat's question cards and drafts keep working.",
   },
   kept: "Nothing the shop has set up is deleted.",
   confirm: "Turn off",
@@ -48,6 +51,8 @@ export const LOCK_COPY = {
     [FEATURE.CHANNELS]: "List once on Amazon, Flipkart, Google and Meta, with one stock count everywhere.",
     [FEATURE.STOREFRONT]: "Your own shop page to share on WhatsApp, cards and Instagram.",
     [FEATURE.IMAGE_ENHANCEMENT]: "Phone photos made ready for every platform.",
+    // Never shown: AI listing is free, so its refusal is a sentence, not the plan sheet (ai-listing-assist Q27).
+    [FEATURE.AI_LISTING]: "Write it for me, Add many products, suggestions in the product chat, voice and video. Free.",
   },
   price: "₹699 a month, GST included. Everything you've set up stays.",
   talkToUs: "Talk to us",

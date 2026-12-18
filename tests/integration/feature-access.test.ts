@@ -43,13 +43,13 @@ describe.skipIf(!isDisposableDb)("feature access (local db)", () => {
   });
 
   it("locks every feature of a shop with no rows, failing closed (spec A6, D3)", async () => {
-    expect(await access.forOrg(lockedOrg)).toEqual({ channels: false, storefront: false, imageEnhancement: false });
+    expect(await access.forOrg(lockedOrg)).toEqual({ channels: false, storefront: false, imageEnhancement: false, aiListing: false });
     await expect(access.assert(lockedOrg, FEATURE.CHANNELS)).rejects.toBeInstanceOf(FeatureLockedError);
   });
 
   it("holds every feature for the home brand with no row at all (spec A6, Q13)", async () => {
     expect(await prisma.orgFeature.count({ where: { orgId: homeOrg } })).toBe(0);
-    expect(await access.forOrg(homeOrg)).toEqual({ channels: true, storefront: true, imageEnhancement: true });
+    expect(await access.forOrg(homeOrg)).toEqual({ channels: true, storefront: true, imageEnhancement: true, aiListing: true });
     expect((await access.allowedOrgs(FEATURE.STOREFRONT, [homeOrg, lockedOrg])).has(homeOrg)).toBe(true);
     await expect(access.set(adminId, homeOrg, FEATURE.CHANNELS, false)).rejects.toThrow(/home brand/);
   });
@@ -77,11 +77,50 @@ describe.skipIf(!isDisposableDb)("feature access (local db)", () => {
     expect([...allowed]).toEqual([lockedOrg]);
   });
 
+  it("opens a new shop with AI listing on, which the admin can switch off for it (ai-listing-assist spec A15)", async () => {
+    const { AdminOrgService } = await import("@server/catalog/org.service");
+    const opened = await new AdminOrgService().createOrgWithOwner({ name: `Feature ${stamp} ai`, phone: "", email: `${stamp}-ai@example.invalid` }, adminId);
+    try {
+      expect(await access.can(opened.id, FEATURE.AI_LISTING)).toBe(true);
+      await access.set(adminId, opened.id, FEATURE.AI_LISTING, false);
+      expect(await access.can(opened.id, FEATURE.AI_LISTING)).toBe(false);
+      expect((await access.planFor(opened.id)).switches.find((s) => s.feature === FEATURE.AI_LISTING)).toMatchObject({ enabled: false });
+    } finally {
+      await prisma.adminLog.deleteMany({ where: { resourceId: opened.id } });
+      await prisma.orgMember.deleteMany({ where: { orgId: opened.id } });
+      await prisma.org.deleteMany({ where: { id: opened.id } });
+    }
+  });
+
+  it("the data migration turns AI listing on for an existing shop and leaves one switched off (ai-listing-assist D11)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const sql = readFileSync("prisma/migrations/20261216090000_ai_listing_feature/migration.sql", "utf8");
+    const without = (await makeOrg("pre-ai")).id;
+    const switchedOff = (await makeOrg("ai-off")).id;
+    const rollback = new Error("rolled back: other suites' orgs keep their rows as they were");
+    try {
+      await access.set(adminId, switchedOff, FEATURE.AI_LISTING, false);
+      // Run inside a transaction that is rolled back, so the migration touches no other suite's org.
+      const seen = await prisma
+        .$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(sql);
+          const rows = await tx.orgFeature.findMany({ where: { orgId: { in: [without, switchedOff] }, feature: FEATURE.AI_LISTING } });
+          throw Object.assign(rollback, { rows });
+        })
+        .catch((error: unknown) => (error === rollback ? (rollback as Error & { rows: { orgId: string; enabled: boolean }[] }).rows : Promise.reject(error)));
+      expect(seen.find((r) => r.orgId === without)?.enabled).toBe(true);
+      expect(seen.find((r) => r.orgId === switchedOff)?.enabled).toBe(false);
+    } finally {
+      await prisma.adminLog.deleteMany({ where: { resourceId: { in: [without, switchedOff] } } });
+      await prisma.org.deleteMany({ where: { id: { in: [without, switchedOff] } } });
+    }
+  });
+
   it("opens a new shop with every feature on, and leaves one the admin switched off (Q37)", async () => {
     const { AdminOrgService } = await import("@server/catalog/org.service");
     const opened = await new AdminOrgService().createOrgWithOwner({ name: `Feature ${stamp} opened`, phone: "", email: `${stamp}-opened@example.invalid` }, adminId);
     try {
-      expect(await access.forOrg(opened.id)).toEqual({ channels: true, storefront: true, imageEnhancement: true });
+      expect(await access.forOrg(opened.id)).toEqual({ channels: true, storefront: true, imageEnhancement: true, aiListing: true });
       await access.set(adminId, opened.id, FEATURE.STOREFRONT, false);
       await access.grantAllToNewShop(opened.id);
       expect(await access.can(opened.id, FEATURE.STOREFRONT)).toBe(false);

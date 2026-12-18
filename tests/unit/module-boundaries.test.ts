@@ -47,6 +47,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
     // listing-fill reads brand defaults and category trees to fill a product's blanks.
     "brand.repository",
     "category.read.repository",
+    // ai-listing-assist D6: the product save's text limits, read by the writing port's reply parser.
+    "product-text-limits",
   ],
   listing: [
     // ADR-0051/0052: the vocabulary, types and readiness are listing's public answers.
@@ -99,7 +101,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   payouts: ["commission"],
   analytics: [],
   wishlist: [],
-  content: [],
+  // ai-listing-assist D1 (ADR-0089): the writing port, which listing's assistant calls.
+  content: ["writing/writing.types", "writing/port"],
   // channel-connectors D1: the connection service and its types only. Tokens never leave.
   channels: [],
   // setup-requests D1: its service and types only; the repository and kinds stay inside.

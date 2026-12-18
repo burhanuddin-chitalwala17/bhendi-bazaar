@@ -6,6 +6,8 @@ export const FEATURE = {
   CHANNELS: "channels",
   STOREFRONT: "storefront",
   IMAGE_ENHANCEMENT: "image_enhancement",
+  /** Every AI-written listing part, free for now (ai-listing programme Q5, Q41). */
+  AI_LISTING: "ai_listing",
 } as const;
 
 export type Feature = (typeof FEATURE)[keyof typeof FEATURE];
@@ -21,6 +23,7 @@ export interface FeatureAccessDTO {
   channels: boolean;
   storefront: boolean;
   imageEnhancement: boolean;
+  aiListing: boolean;
 }
 
 /** One switch as the admin's Plan tab reads it: absent means never switched, which is off. */
@@ -41,14 +44,16 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   [FEATURE.CHANNELS]: "Channels",
   [FEATURE.STOREFRONT]: "Storefront",
   [FEATURE.IMAGE_ENHANCEMENT]: "Image enhancement",
+  [FEATURE.AI_LISTING]: "AI listing",
 };
 
-export const ALL_ON: FeatureAccessDTO = { channels: true, storefront: true, imageEnhancement: true };
+export const ALL_ON: FeatureAccessDTO = { channels: true, storefront: true, imageEnhancement: true, aiListing: true };
 
 const ACCESS_KEY: Record<Feature, keyof FeatureAccessDTO> = {
   [FEATURE.CHANNELS]: "channels",
   [FEATURE.STOREFRONT]: "storefront",
   [FEATURE.IMAGE_ENHANCEMENT]: "imageEnhancement",
+  [FEATURE.AI_LISTING]: "aiListing",
 };
 
 /** Whether these answers hold a feature: the one reading, shared by the server and the browser (D4). */

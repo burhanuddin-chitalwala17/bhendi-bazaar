@@ -449,6 +449,48 @@ ai.google.dev to aistudio.google.com, and the pricing table was read as a summar
 - **No usage or cost in the reply**, and the shape of a safety refusal is not documented, so the adapter
   reads refusal words from whatever comes back. Every output carries a SynthID watermark; C2PA not stated.
 
+**Gemini API for text — the writing port (`WRITING_GEMINI_API_KEY`, falling back to `IMAGE_GEN_GEMINI_API_KEY`).**
+Checked 2026-12-15 for ai-listing-assist trd D3, with a free-tier key and synthetic test data only (the free tier may
+train on what it receives). `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`,
+`x-goog-api-key`. The key cannot be a proxy-injected network secret, because the header is not one the proxy fills.
+- **Measured:**
+  - `models/gemini-3.8-flash` exists (output limit 65,536 tokens, thinking on).
+  - A 1,200-pixel JPEG costs **529 tokens at medium** media resolution (`countTokens`). Google's default
+    resolution costs 1,089 tokens.
+  - Medium resolution is accepted both as `generationConfig.mediaResolution: "MEDIA_RESOLUTION_MEDIUM"` and per
+    part as `mediaResolution: {level: …}` beside `inlineData`, in v1beta and v1alpha. The adapter uses the
+    generation-config form.
+  - `thinkingConfig.thinkingLevel` validates `minimal` and `low`, and rejects a made-up value with 400. **At
+    generation, `minimal` is refused for gemini-3.8-flash** with 400 "Thinking level MINIMAL is not supported
+    for this model", so `low` is the lowest level and the one the adapter sends.
+  - An empty account answers 402 "Your prepayment credits are depleted". That was the previous key, whose project
+    had billing on and no credit.
+- **Flash on the free tier was overloaded, 2026-12-15 and 16.** Nearly every `generateContent` call to
+  gemini-3.8-flash answered **503 "This model is currently experiencing high demand"**, even a two-word text call.
+  A few calls were accepted but answered only after minutes, far past the 10-second limit (trd D8); the usage page
+  shows them billed. A 503 is availability to the adapter.
+- **The free tier allows 20 `generateContent` requests a day per project per model, and refused calls count.** The
+  21st answered 429 `RESOURCE_EXHAUSTED`, quota id `GenerateRequestsPerDayPerProjectPerModel-FreeTier`, "retry in
+  20h". A 429 is also availability. Each model has its own allowance.
+- **Settled by live replies from gemini-3.5-flash-lite, 2026-12-16** (same API; 2.2–3.6 s each; one 503 first):
+  - `responseJsonSchema` accepts Zod 4's output as it is, `additionalProperties: false` and `$schema` included
+    (the adapter drops `$schema` anyway). `responseMimeType: application/json` returns the JSON as one text part,
+    which may carry a `thoughtSignature` beside `text`.
+  - Usage arrives as `usageMetadata.promptTokenCount`, `candidatesTokenCount` and `totalTokenCount`, with
+    `promptTokensDetails` by modality and `serviceTier: "standard"`. `thoughtsTokenCount` is absent when the model
+    did not think, and the adapter reads that as 0.
+  - Four 1,200-pixel photos at medium resolution: 2,116 input tokens (529 each). A product's real four photos plus
+    prompt v1 with ten categories: 2,509 in, 128 out, no thinking. At the 2027 rates that is ≈₹0.10 on Flash-Lite
+    and ≈₹0.45 on Flash for the same tokens, plus any thinking.
+- **Still unsettled: whether `maxOutputTokens` caps Flash's thinking.** Flash-Lite did not think, so it could not
+  show it. The reservation assumes the cap holds. A call priced above its reservation logs an error, and spend sums
+  count the settled cost. Settle it on the first Flash reply that reports `thoughtsTokenCount`.
+- **Prices** are `writing/registry.ts`'s dated rows, from aistudio.google.com/docs/pricing (read 2026-12-15).
+  Paid tier: $0.75 in and $3.75 out per million tokens until 2026-12-31, then $1.50 and $7.50 from 2027-01-01. The
+  page gives dates, not times. Output includes thinking.
+  - Rate limits are per project. Free-tier numbers appear only in AI Studio.
+  - "Used to improve our products": free tier Yes, paid tier No. Production needs a paid key (R15).
+
 **fal (the current scene painter, `IMAGE_MODEL_*`).** `POST {endpoint}/fal-ai/bria/product-shot`,
 `Authorization: Key …`. It takes a data URL and answers with an image URL. List prices, unverified since the
 spike: Bria product-shot ≈$0.04, Nano Banana Pro $0.15, Nano Banana 2 $0.08, Seedream 5 Pro $0.0675

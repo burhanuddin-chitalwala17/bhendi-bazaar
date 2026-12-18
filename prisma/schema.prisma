@@ -265,6 +265,54 @@ enum GenerationState {
   REFUSED
 }
 
+/// One call to a text model (ai-listing-assist trd D2; ADR-0089): reserved at its worst case before
+/// the call, settled from the usage the reply reports. Written only by `writing.repository.ts`.
+model Writing {
+  id              String       @id @default(cuid())
+  /// subject, purpose, attempt and a hash of the inputs: a retry replays, a second ask is a new attempt.
+  idempotencyKey  String       @unique
+  purpose         String
+  orgId           String
+  /// Opaque to content (`product:<id>`). No foreign key: a record of money spent outlives its subject (ADR-0089 D3).
+  subjectKey      String
+  attempt         Int
+  /// The registry id; null until a model is chosen.
+  modelId         String?
+  tier            String
+  promptVersion   String
+  state           WritingState @default(RESERVED)
+  /// The call's worst case, held until it settles.
+  reservedPaise   Int
+  costMicroUsd    Int?
+  costPaise       Int?
+  rateDay         DateTime?    @db.Date
+  inputTokens     Int?
+  outputTokens    Int?
+  thinkingTokens  Int?
+  /// The parsed, stripped reply; text, never HTML.
+  reply           Json?
+  droppedFields   String[]
+  contactStripped Boolean      @default(false)
+  latencyMs       Int?
+  error           String?
+  createdAt       DateTime     @default(now())
+  settledAt       DateTime?
+
+  @@index([orgId, createdAt])
+  @@index([purpose, createdAt])
+  @@index([createdAt])
+}
+
+enum WritingState {
+  RESERVED
+  DONE
+  PARTLY_DROPPED
+  DROPPED
+  REFUSED
+  FAILED
+  UNKNOWN
+}
+
 /// What one US dollar cost in paise on a day (generation-foundation trd D7): fetched by the worker,
 /// one row a day, never typed into code. An integer, because money is integer paise (Invariant 3).
 model ExchangeRate {
