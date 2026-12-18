@@ -1,6 +1,6 @@
 # Contracts — listing
 
-- **Verified:** 2026-12-16
+- **Verified:** 2026-12-18
 - **Covers:** `server/listing/*.types.ts`
 
 The listing shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -68,3 +68,17 @@ required first, then by how many marketplaces ask, then the type's order — and
 three. With no type yet the list is empty and `noType` is true; the sale minimum's open items join it
 once listing-drafts ships `saleMinimum` (ai-listing-assist decisions Q40). Every fact takes one answer, so
 there is no `many` flag (Q41).
+
+## The measure row (internal)
+
+Since listing-drafts U9, `ProductMeasure` (`server/listing/product-measure.repository.ts`) holds what the AI listing
+measures are read from. It has no HTTP surface and no foreign key to `Product`, so removing a draft keeps its row.
+Catalog, a sheet and a marketplace settle write it through `productMeasureService` after their own commit, and a failed
+write is logged, never a failed save. The write shapes are in `product-measure.types.ts`.
+
+`ProductMeasure` is keyed by `productId`, with `orgId`, `madeAs` (`FORM`, `COPY`, `TEAM`, `CHAT`, `BULK`, `SPREADSHEET`,
+`MARKETPLACE`, `BEFORE_DRAFTS`), `startedAt`, `qualifiedAt`, `putOnSaleAt`, `removedAt`, `activeSeconds`, `assistantWaitMs`,
+the suggestion counters (`suggestionAsked`, `suggestionApplied`, `suggestedKept`, `suggestedEdited`, `suggestedCleared`) and
+the question share set at Put on sale (`questionsAsked`, `answeredByShop`, `answeredByCopy`, `answeredByAssistant`).
+`CHAT` and `BULK` are written by later parts, which add their own columns. `madeAs` is also what the Drafts list reads for
+the team label. `queries/ai-listing-measures.sql` reads it, read-only.

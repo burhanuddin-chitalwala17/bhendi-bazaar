@@ -80,6 +80,9 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
     // brand repositories write and read them in their own transactions, through this one repository.
     "product-value.repository",
     "product-answers.service",
+    // listing-drafts D14: catalog, a sheet and a settle record how a product was made; the repository stays inside.
+    "product-measure.service",
+    "product-measure.types",
   ],
   promotions: [
     // ADR-0018: every surface that needs a price calls this resolver.

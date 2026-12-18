@@ -3290,3 +3290,44 @@ model ProductAnswersArchive {
   measurements Json?
   archivedAt   DateTime @default(now())
 }
+
+/// How a product came to be, for the AI listing measures (listing-drafts D14).
+enum MeasureMadeAs {
+  FORM
+  COPY
+  TEAM
+  CHAT
+  BULK
+  SPREADSHEET
+  MARKETPLACE
+  BEFORE_DRAFTS
+}
+
+/// What the AI listing measures M1-M3, M5 and M8 are read from: when a product started, qualified, went on sale or
+/// was removed, how it was made and how long it took (listing-drafts D14). Keyed by `productId` with no foreign key,
+/// so removing a draft keeps its record (Q3). Written after a draft command commits, only by `product-measure.repository.ts`.
+model ProductMeasure {
+  productId           String        @id
+  orgId               String
+  madeAs              MeasureMadeAs
+  startedAt           DateTime      @db.Timestamptz(3)
+  /// The draft first held a photograph and one more field.
+  qualifiedAt         DateTime?     @db.Timestamptz(3)
+  putOnSaleAt         DateTime?     @db.Timestamptz(3)
+  removedAt           DateTime?     @db.Timestamptz(3)
+  /// The device's count, summed across saves.
+  activeSeconds       Int           @default(0)
+  assistantWaitMs     Int           @default(0)
+  suggestionAsked     Boolean       @default(false)
+  suggestionApplied   Boolean       @default(false)
+  suggestedKept       Int           @default(0)
+  suggestedEdited     Int           @default(0)
+  suggestedCleared    Int           @default(0)
+  /// The type's questions and who answered them, set at Put on sale; null until then.
+  questionsAsked      Int?
+  answeredByShop      Int?
+  answeredByCopy      Int?
+  answeredByAssistant Int?
+
+  @@index([orgId, startedAt])
+}

@@ -290,7 +290,7 @@ moves reads out of it in the same commit (D1).
   `SPREADSHEET`, `MARKETPLACE`, `BEFORE_DRAFTS`, declared once in `product-measure.types.ts`),
   `startedAt`, `qualifiedAt`, `putOnSaleAt`, `removedAt`, `activeSeconds`, `assistantWaitMs`,
   `suggestionAsked`, `suggestionApplied`, `suggestedKept`, `suggestedEdited`, `suggestedCleared`,
-  `questionsAsked`, `answeredBySeller`, `answeredByCopy`, `answeredByAssistant`. Later parts add
+  `questionsAsked`, `answeredByShop`, `answeredByCopy`, `answeredByAssistant`. Later parts add
   their own columns (bulk-photo-drop, listing-chat). Written through `productMeasureService`
   (listing's public surface; catalog already imports listing's) after each draft command commits,
   never inside it and never failing it: a failure is logged. `activeSeconds` is the device's count

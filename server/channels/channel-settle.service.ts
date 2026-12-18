@@ -6,6 +6,8 @@ import { CHANNEL_LABELS } from "@server/shared/channels";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { productService } from "@server/catalog/product.service";
 import { productsService } from "@server/catalog/admin.product.service";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 import { DEFAULT_WEIGHT_KG } from "@server/catalog/admin.product.types";
 import { stockService } from "@server/catalog/stock.service";
 import { mediaImportService } from "@server/catalog/media-import.service";
@@ -329,6 +331,8 @@ export const channelSettleService = {
         : new ConflictError("This listing was just settled. Nothing was changed.", { field: "listingIds" });
     });
 
+    // A product made from a listing is on sale (or archived) as it is made, with no draft; its record says how (D14).
+    if (!matching) await productMeasureService.madeOnSale(orgId, MADE_AS.MARKETPLACE, [{ productId: result.productId, putOnSaleAt: new Date() }]);
     return { ...result, archived, mode: matching ? "match" : "new" };
   },
 

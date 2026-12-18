@@ -143,11 +143,12 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
     expect(typed).toBeLessThanOrEqual(7);
     // The heaviest: stock and answers in one save. It is over D15's 7 because the service reads before it opens the
     // transaction (the shop's locations, the product's stored answers, the category tree) and the stock row costs a
-    // delete and an upsert; D15 drew 7 before the service existed. The budget is the measured 10 (Q35).
+    // delete and an upsert; D15 drew 7 before the service existed. The budget is the measured 10 (Q35), plus the measure row's one statement (Q38).
     const heavy = await countQueries(() => productsService.saveDraft(made.id, orgId, {
       seenVersion: 1, weight: 0.4, description: "Cotton", stockLocations: [{ orgAddressId, quantity: 3 }], facts: {}, measurements: {},
     }, editor));
-    expect(heavy).toBeLessThanOrEqual(10);
+    // 10 before U9; the measure row's one statement after commit (D14) makes it 11 (Q38). A plain save stays within 7.
+    expect(heavy).toBeLessThanOrEqual(11);
     await prisma.product.deleteMany({ where: { id: made.id } });
     draftId = null;
   });

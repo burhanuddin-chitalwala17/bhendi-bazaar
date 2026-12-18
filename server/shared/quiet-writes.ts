@@ -3,7 +3,7 @@ import type { SqlCommenterPlugin } from "@prisma/client/runtime/client";
 import { QUIET_TAG, statementWrites, type StatementWrite } from "@server/shared/table-writes";
 
 /** A draft's own tables: a write to one of these inside the scope clears no cached read (ADR-0088 D8). */
-export const QUIET_TABLES: ReadonlySet<string> = new Set(["Product", "ProductMedia", "ProductStock", "ProductValue", "ProductValueSet"]);
+export const QUIET_TABLES: ReadonlySet<string> = new Set(["Product", "ProductMedia", "ProductStock", "ProductValue", "ProductValueSet", "ProductMeasure"]);
 
 // Every other bb_ function is either fanned out over many products by its callers or writes tables it does not name.
 const QUIET_FUNCTION = "bb_write_answers";

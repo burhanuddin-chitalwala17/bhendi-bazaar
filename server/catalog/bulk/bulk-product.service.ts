@@ -24,6 +24,8 @@ import { rupeesToPaise } from "@server/shared/money";
 import { ConflictError, DomainError } from "@server/shared/domain-error";
 import { matchImage, imageMatchMessage } from "@server/catalog/bulk/image-match";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
 import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { productsRepository } from "@server/catalog/product.read.repository";
@@ -447,6 +449,9 @@ export async function createProducts(
 
   try {
     await adminProductsRepository.importBulk(products, updates, media, stock, editor, answers);
+    // A sheet row is on sale from its first save, and no draft (Q10); its record says how it was made (D14).
+    const madeAt = new Date();
+    await productMeasureService.madeOnSale(orgId, MADE_AS.SPREADSHEET, products.map((p) => ({ productId: p.id as string, putOnSaleAt: madeAt })));
     // The whole shop, as a sheet can touch any of its products (dynamic-form Q9).
     await askCompleteness([orgId]);
   } catch (error) {

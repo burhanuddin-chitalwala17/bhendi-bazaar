@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-12-08
+- **Verified:** 2026-12-18
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `infra/web/**`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -571,6 +571,19 @@ deletion sweep each need that key. A write therefore stops when nothing in the l
 the configured store, and the report warns about the same thing rather than printing a clean plan
 the write will decline; `--allow-foreign` is how a library of genuinely external URLs says so.
 Report first, without `--write`, and read the summary before committing to it. Re-running is safe: a URL that already has an asset is linked, not duplicated. A URL nobody can fetch still gets a record, without dimensions, and is listed at the end so it can be looked at. Record the run in the commit that follows it, or in a commit of its own.
+
+## Reading the AI listing's success measures
+
+`queries/ai-listing-measures.sql` answers M1, M2, M3, M5 and M8 and the run length from `ProductMeasure` (listing-drafts D14; the
+others join later parts' tables and are added by them). It opens `BEGIN READ ONLY`, so it cannot change anything, and it reads
+the two dates as IST days. A window is the 60 days after a subfeature's release, leaving out its first 14 days:
+
+```bash
+psql "$DATABASE_URL" -v window_start="'2027-01-01'" -v window_end="'2027-03-02'" -f queries/ai-listing-measures.sql
+```
+
+Run it against a replica or a quiet hour; it scans one small table and joins `Product` by key. Read its first block, the run
+length, before the rest: a short run makes the before-and-after measures (M1, M4) less reliable, and the report should say so (Q33).
 
 ## Infrastructure
 

@@ -5,6 +5,8 @@ import { adminProductsRepository, type ProductEditor } from "@server/catalog/pro
 import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { productsRepository } from "@server/catalog/product.read.repository";
 import { resolveShotList, unknownSlots } from "@server/catalog/shot-list";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 import { fillListing } from "@server/listing/listing-fill.service";
 import { holdsKind, resolveProductType } from "@server/listing/product-type";
 import { productTypeRepository } from "@server/listing/product-type.repository";
@@ -27,7 +29,7 @@ import { promotionService } from "@server/promotions/promotion.service";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { askCompleteness } from "@server/listing/completeness.queue";
 import { DRAFT_MESSAGE, type DraftSavedDTO, type ProductDraftCreate, type ProductDraftSave, type PutOnSaleInput, type PutOnSaleResult, PUT_ON_SALE_REASON } from "@server/catalog/product-draft.types";
-import { hasContent, type DraftWrite } from "@server/catalog/product-draft.shape";
+import { copiedFields, hasContent, type DraftWrite } from "@server/catalog/product-draft.shape";
 
 /**
  * Pure, exported for tests: every submitted stock row must name a location the
@@ -45,13 +47,6 @@ export function assertLocationsBelongToOrg(
     });
   }
 }
-
-// `deriveThumbnail` was here until product-video. It made the thumbnail the first
-// gallery image, which stopped an edited gallery leaving a stale card image — but it
-// also meant the org could not choose. The cover is now an explicit flag on a media
-// row and gallery order means nothing outside the gallery (R16), so the derivation has
-// no job left: the repository reads the cache off the flagged row inside the same
-// transaction (D4a/D4b).
 
 /** Who is acting, and for which org. Both come from `resolveOrgScope`, never a body. */
 export type ProductActor = { orgId: string; userId: string };
@@ -205,6 +200,7 @@ export class ProductsService {
     await this.checkMarkdown(priced);
     const product = await adminProductsRepository.createProduct(priced, editor);
     await this.syncMarkdown(product.id, priced);
+    await productMeasureService.madeOnSale(data.orgId, editor?.team ? MADE_AS.TEAM : MADE_AS.FORM, [{ productId: product.id, putOnSaleAt: new Date() }]);
     await askCompleteness([data.orgId], [product.id]);
     return product;
   }
@@ -276,6 +272,8 @@ export class ProductsService {
       throw new NotFoundError("Product not found");
     }
     await this.syncMarkdown(id, priced);
+    // From before drafts: its record starts at its first save (D14).
+    if (before?.putOnSaleAt) await productMeasureService.madeOnSale(data.orgId, MADE_AS.BEFORE_DRAFTS, [{ productId: id, putOnSaleAt: before.putOnSaleAt }]);
     // What each channel still needs from it is recomputed off the request (dynamic-form D3).
     await askCompleteness([data.orgId], [id]);
     return product;
@@ -289,6 +287,8 @@ export class ProductsService {
     const merged: ProductDraftSave | ProductDraftCreate = { ...copied, ...fields };
     const write = await this.draftWrite(orgId, merged, null);
     const draft = await adminProductsRepository.createDraft(orgId, write, editor);
+    const madeAs = editor.team ? MADE_AS.TEAM : copyFrom ? MADE_AS.COPY : MADE_AS.FORM;
+    await productMeasureService.draftSaved({ productId: draft.id, orgId, madeAs, activeSeconds: input.activeSeconds, copied });
     if (input.stepChanged) await askCompleteness([orgId], [draft.id]);
     return draft;
   }
@@ -298,12 +298,15 @@ export class ProductsService {
     const { seenVersion, ...fields } = input;
     const write = await this.draftWrite(orgId, fields, id);
     const draft = await adminProductsRepository.patchDraft(id, orgId, seenVersion, write, editor);
+    await productMeasureService.draftSaved({ productId: id, orgId, madeAs: editor.team ? MADE_AS.TEAM : MADE_AS.FORM, activeSeconds: input.activeSeconds });
     if (input.stepChanged) await askCompleteness([orgId], [id]);
     return draft;
   }
 
   async removeDraft(id: string, orgId: string) {
-    return await adminProductsRepository.removeDraft(id, orgId);
+    const result = await adminProductsRepository.removeDraft(id, orgId);
+    if (result.removed) await productMeasureService.draftRemoved(id, orgId);
+    return result;
   }
 
   /**
@@ -330,6 +333,7 @@ export class ProductsService {
         console.error("[product] sale price not saved after Put on sale", { productId: id, error });
       }
     }
+    await productMeasureService.putOnSale(id, orgId);
     await askCompleteness([orgId], [id]);
     return result;
   }
@@ -343,15 +347,7 @@ export class ProductsService {
   /** The description, category, tags, flags and answers of one of the shop's own products; never a draft (copy-product R2, D6). */
   private async copyFields(copyFrom: string, orgId: string): Promise<ProductDraftCreate> {
     const source = await this.getCopySource(copyFrom, orgId);
-    const held = await adminProductsRepository.marketplaceFacts(orgId, copyFrom);
-    const answers = (parsed: unknown) => Object.fromEntries(Object.entries((parsed ?? {}) as Record<string, { value?: unknown }>).map(([key, entry]) => [key, entry?.value]));
-    return {
-      description: source.description,
-      categoryId: source.categoryId,
-      tags: source.tags,
-      flags: source.flags,
-      ...(held ? { facts: answers(held.facts) as never, measurements: answers(held.measurements) as never } : {}),
-    };
+    return copiedFields(source, await adminProductsRepository.marketplaceFacts(orgId, copyFrom));
   }
 
   /**

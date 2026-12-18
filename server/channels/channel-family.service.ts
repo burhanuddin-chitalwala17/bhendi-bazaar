@@ -7,6 +7,8 @@ import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain
 import { orgAddressService } from "@server/catalog/org.address.service";
 import { productService } from "@server/catalog/product.service";
 import { productsService } from "@server/catalog/admin.product.service";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 import { mediaImportService } from "@server/catalog/media-import.service";
 import { DEFAULT_WEIGHT_KG, type MarketplaceEntry, type MarketplaceFill } from "@server/catalog/admin.product.types";
 import { channelMapService } from "@server/listing/channel-map.service";
@@ -359,6 +361,7 @@ export const channelFamilyService = {
       );
     const familyShared = { facts: held(family?.facts), measurements: held(family?.measurements) };
 
+    const made: string[] = [];
     const result = await prisma.$transaction(
       async (tx) => {
         // The listings first, in one order, so two saves of one group queue rather than cross (D3).
@@ -413,6 +416,7 @@ export const channelFamilyService = {
               !(row.status === LISTING_STATUS.LIVE && row.goneAt === null),
             );
             productId = created.id;
+            made.push(productId);
             let linked: number;
             try {
               linked = await channelListingRepository.settleLink(tx, [row.id], orgId, productId, now);
@@ -456,6 +460,7 @@ export const channelFamilyService = {
       { timeout: 60_000 },
     );
 
+    await productMeasureService.madeOnSale(orgId, MADE_AS.MARKETPLACE, made.map((productId) => ({ productId, putOnSaleAt: new Date() })));
     const axis = labelOf(plan.axes[0], view).toLowerCase();
     return { ...result, members: plan.members.length, axisWord: plan.members.length === 1 ? axis : `${axis}s` };
   },

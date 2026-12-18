@@ -1,7 +1,8 @@
 import { blankToNull } from "@server/shared/nullable";
 import type { ProductMediaInput } from "@server/catalog/media";
 import type { ProductPersistInput } from "@server/catalog/admin.product.types";
-import { DRAFT_STEPS, type DraftStep, type ProductDraftFields } from "@server/catalog/product-draft.types";
+import type { ProductFlag } from "@server/catalog/product.flags";
+import { DRAFT_STEPS, type DraftStep, type ProductDraftCreate, type ProductDraftFields } from "@server/catalog/product-draft.types";
 
 /**
  * What a draft command writes: the draft input past the service's money seam (paise) with the answers the server
@@ -63,3 +64,10 @@ export const asDraftStep = (value: string | null): DraftStep | null => DRAFT_STE
 const NOT_CONTENT = new Set(["copyFrom", "draftStep", "activeSeconds", "stepChanged"]);
 export const hasContent = (body: object): boolean =>
   Object.entries(body).some(([key, value]) => !NOT_CONTENT.has(key) && value !== undefined);
+
+/** What a copy takes from one of the shop's own products: its text, category, tags, flags and the answers' values (copy-product R2). */
+export function copiedFields(source: { description: string; categoryId: string; tags: string[]; flags: ProductFlag[] }, held: { facts: unknown; measurements: unknown } | null): ProductDraftCreate {
+  const values = (stored: unknown) => Object.fromEntries(Object.entries((stored ?? {}) as Record<string, { value?: unknown }>).map(([key, entry]) => [key, entry?.value]));
+  const { description, categoryId, tags, flags } = source;
+  return { description, categoryId, tags, flags, ...(held ? { facts: values(held.facts) as never, measurements: values(held.measurements) as never } : {}) };
+}

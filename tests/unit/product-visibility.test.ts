@@ -113,6 +113,10 @@ const CENSUS: Record<string, { reads: Partial<Record<ReadClass, number>>; note: 
     reads: { "on-sale only": 2, "not a draft": 1 },
     note: "on-sale only — readiness is computed for products on sale, and setup-requests' `typesInUse` likewise (a type sold only by drafts or archived products raises no request). not a draft — `byIds` sees archived products on purpose and returns `archivedAt`: a marketplace complaint about a product archived since raises nothing (setup-requests Q13); a complaint names only a linked product",
   },
+  "server/listing/product-measure.repository.ts": {
+    reads: { "sees drafts on purpose": 1 },
+    note: "sees drafts on purpose — the measure row is made for a draft and asks whether it holds a name, price or the like to count as qualified (D14)",
+  },
   "server/listing/product-type.repository.ts": {
     reads: { "sees drafts on purpose": 1 },
     note: "sees drafts on purpose — a type's usage count: a draft that answers to a type holds it as much as a product on sale",
