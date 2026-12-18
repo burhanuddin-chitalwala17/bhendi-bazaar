@@ -34,6 +34,11 @@ vi.mock("@/components/product/listingApiClient", async (importActual) => ({
   },
 }));
 
+import { draftApi } from "../helpers/draft-api";
+
+const api = draftApi();
+vi.mock("@/lib/api-client", async (original) => ({ ...(await original<object>()), apiRequest: (url: string, init: never) => api.handler(url, init) }));
+
 const { ProductForm } = await import("@/components/shared/forms/product");
 
 const kurta: ProductTypeRecord = {
@@ -63,20 +68,20 @@ const org = { id: "org-1", name: "Noor Attar House", code: "NOOR", handle: "noor
 const stepTitle = () => screen.getByTestId("step-title").textContent;
 const chip = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
 
-function renderForm(onSubmit = vi.fn(async () => ({ id: "p-1", slug: "kurta", name: "Velvet Kurta" })), sellsElsewhere = true) {
+function renderForm(sellsElsewhere = true) {
   render(
     <ProductForm
       categories={[{ id: "cat-kurta", name: "Kurta", productType: "kurta" }]}
       productTypes={[kurta]}
       orgs={[org]}
       locations={[{ id: "loc-1", name: "Shop", city: "Mumbai", pincode: "400003", isActive: true }]}
-      onSubmit={onSubmit as never}
+      onSubmit={vi.fn() as never}
       onCancel={vi.fn()}
       uploadEndpoints={{ presign: "/p", confirm: "/c" } as never}
       sellsElsewhere={sellsElsewhere}
     />,
   );
-  return onSubmit;
+  return api;
 }
 
 async function pickKurta() {
@@ -98,6 +103,7 @@ async function fillValidProduct() {
 
 beforeEach(() => {
   readiness.mockReset();
+  api.calls.length = 0;
 });
 
 describe("readiness hints while filling (spec R5)", () => {
@@ -109,7 +115,8 @@ describe("readiness hints while filling (spec R5)", () => {
 
     expect(stepTitle()).toBe("Details");
     expect(await screen.findByText("Amazon also asks: Fabric")).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
+    // A hint never puts anything on sale.
+    expect(onSubmit.of("putOnSale")).toHaveLength(0);
     // Asked with the unsaved category, for the shop the form belongs to (D4).
     expect(readiness).toHaveBeenCalledWith("/api/org/org-1", expect.objectContaining({ categoryId: "cat-kurta" }), expect.anything());
   });
@@ -153,7 +160,7 @@ describe("readiness hints while filling (spec R5)", () => {
 
   it("a shop selling nowhere else sees nothing, not even 'Checking…' (spec R5)", async () => {
     readiness.mockImplementation(() => new Promise(() => {}));
-    renderForm(undefined, false);
+    renderForm(false);
     await pickKurta();
     fireEvent.click(chip("Details"));
     fireEvent.click(chip("Review"));
@@ -180,9 +187,9 @@ describe("readiness hints while filling (spec R5)", () => {
     expect(document.body.querySelectorAll("[disabled]")).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onSubmit.of("putOnSale")).toHaveLength(1));
     // Nothing of the hint reaches the save (D4).
-    expect(Object.keys((onSubmit.mock.calls[0] as unknown[])[0] as object)).not.toContain("verdicts");
+    expect(Object.keys(onSubmit.merged())).not.toContain("verdicts");
     expect(await screen.findByText("On sale now")).toBeInTheDocument();
   });
 });

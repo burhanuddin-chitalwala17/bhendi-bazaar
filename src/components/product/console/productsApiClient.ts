@@ -1,4 +1,6 @@
 import { apiRequest, TRANSFER_TIMEOUT_MS } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-error";
+import type { DraftSavedDTO, PutOnSaleResult } from "@server/catalog/product-draft.types";
 import type { ProductFormInput, ProductDetails } from "./types";
 import type { BulkActionResultDTO } from "@server/catalog/product-bulk.types";
 import type { BulkProductActionInput, TeamBulkProductActionInput } from "@/lib/validation/schemas/product-bulk.schema";
@@ -18,10 +20,37 @@ export class ProductsApiClient {
     return this.orgId && !this.team ? `/api/org/${this.orgId}/products` : "/api/admin/products";
   }
 
-  createProduct(data: ProductFormInput): Promise<ProductDetails | null> {
-    // The team adds a product under the shop's path, so the shop is never the body's to name.
-    const url = this.team ? `/api/admin/orgs/${this.orgId}/products` : this.baseUrl;
-    return apiRequest(url, { method: "POST", body: data });
+  /**
+   * The first change makes the draft (listing-drafts R1). The team makes it under the shop's path, so the shop is
+   * never the body's to name, and sends the reason the shop will read.
+   */
+  createDraft(body: Record<string, unknown>): Promise<DraftSavedDTO> {
+    const url = this.team ? `/api/admin/orgs/${this.orgId}/products/drafts` : `${this.baseUrl}/drafts`;
+    return apiRequest(url, { method: "POST", body });
+  }
+
+  /** An autosave: only the changed fields and the version the device holds (D11). */
+  saveDraft(id: string, body: Record<string, unknown>): Promise<DraftSavedDTO> {
+    return apiRequest(`${this.baseUrl}/${id}/draft`, { method: "PATCH", body });
+  }
+
+  /**
+   * Put on sale answers `422` with what is missing, which is a result and not a failure (ux.md S3): it comes back as a
+   * value, and every other refusal stays an `ApiError`.
+   */
+  async putOnSale(id: string, body: Record<string, unknown>): Promise<PutOnSaleResult> {
+    try {
+      return await apiRequest<PutOnSaleResult>(`${this.baseUrl}/${id}/put-on-sale`, { method: "POST", body });
+    } catch (error) {
+      const data = error instanceof ApiError && error.status === 422 ? (error.data as Partial<PutOnSaleResult> | undefined) : undefined;
+      if (data?.status === "missing") return data as PutOnSaleResult;
+      throw error;
+    }
+  }
+
+  /** Already removed is success (ux.md S5 Stale): the server answers `removed: false` and the caller treats both alike. */
+  removeDraft(id: string): Promise<{ removed: boolean }> {
+    return apiRequest(`${this.baseUrl}/${id}/draft`, { method: "DELETE" });
   }
 
   /** The team restores an archived shop product so it can be edited (product-form D12). */

@@ -98,6 +98,8 @@ describe.skipIf(!isDisposableDb)("product draft commands (local db)", () => {
     const stale = service.saveDraft(made.id, fixtures.orgId, { seenVersion: 0, price: 999 }, me());
     await expect(stale).rejects.toMatchObject({ status: 409, field: "seenVersion" });
     await expect(stale).rejects.toThrow(/Asma Admin changed this product/);
+    // A draft's own words (ux.md S2 Refused): the form puts the newest copy back with the seller's changes marked.
+    await expect(stale).rejects.toThrow(/You're seeing the newest copy, with your own changes put back and marked\. Check them, then carry on\.$/);
     expect((await row(made.id)).price).toBe(20_000);
   });
 
@@ -107,6 +109,8 @@ describe.skipIf(!isDisposableDb)("product draft commands (local db)", () => {
     const second = await draft({ name: `${PREFIX}second ${suffix()}` });
     const refused = service.saveDraft(second.id, fixtures.orgId, { seenVersion: 0, sku, price: 777 }, me());
     await expect(refused).rejects.toMatchObject({ status: 409, field: "sku" });
+    // Named as ux.md's copy deck has it, with the other product's name, so the reason reads at the field (R15).
+    await expect(refused).rejects.toThrow(new RegExp(`^${sku} is already used by ".+" in your shop\\. Pick another, or leave it empty\\.$`));
     expect(await row(second.id)).toMatchObject({ price: null, version: 0 });
   });
 

@@ -12,6 +12,12 @@ const jsonResponse = (body: unknown, status = 400) =>
   });
 
 describe("readApiError", () => {
+  it("keeps the whole body, so a 422 that is a result (Put on sale: what is missing) can be read (listing-drafts S3)", async () => {
+    const e = await readApiError(jsonResponse({ status: "missing", missing: ["weight"], reason: "no_pickup_address" }, 422));
+    expect(e.status).toBe(422);
+    expect(e.data).toEqual({ status: "missing", missing: ["weight"], reason: "no_pickup_address" });
+  });
+
   it("reads the `error` key the server actually sends", async () => {
     const e = await readApiError(jsonResponse({ error: "This SKU is already in use" }, 409));
     expect(e.message).toBe("This SKU is already in use");

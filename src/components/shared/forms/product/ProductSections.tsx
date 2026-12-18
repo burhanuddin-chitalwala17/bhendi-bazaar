@@ -52,6 +52,8 @@ export interface ProductSectionsProps {
   savedMedia?: ProductMediaDto[];
   /** "Start from a product you already sell", at the top of Photos and video (Q15). */
   copyFrom?: ReactNode;
+  /** What waits on the device below the gallery: photographs added with no connection (listing-drafts D17). */
+  photosExtra?: ReactNode;
   categoryChange: ReturnType<typeof useCategoryChange>;
   hints: ChannelHint[];
 }
@@ -76,6 +78,7 @@ export function ProductSections({
   uploadEndpoints,
   savedMedia,
   copyFrom,
+  photosExtra,
   categoryChange,
   hints,
 }: ProductSectionsProps) {
@@ -123,6 +126,7 @@ export function ProductSections({
                   )}
                 />
               ) : null}
+              {photosExtra}
               {errors.media && (
                 <p role="alert" className="text-sm text-destructive">
                   {errors.media.message ?? errors.media.root?.message}

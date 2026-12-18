@@ -1,7 +1,7 @@
 "use client";
 
 import type { BrandDto } from "@server/catalog/brand.types";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/icon";
 import { ActionBar } from "@/components/shared/action-bar";
@@ -12,7 +12,11 @@ import { useProductsBasePath } from "@/components/product/console/useProductsBas
 import type { ProductMediaInput } from "@server/catalog/media";
 import type { ProductTypeRecord } from "@server/listing/product-type.types";
 import type { OrgSummary } from "@/domain/org";
-import type { ProductDetails, ProductFormInput } from "@/components/product/console/types";
+import type { ProductFormInput } from "@/components/product/console/types";
+import { SaveLine } from "./SaveLine";
+import type { SaveState } from "./useDraftAutosave";
+import { SALE_FAILURE, type SaleFailure, type SoldProduct } from "./usePutOnSale";
+import { PUT_ON_SALE_COPY } from "./draft-copy";
 import { productFormSchema } from "@/lib/validation/schemas/product.schema";
 import type { useServerForm } from "@/hooks/core/useServerForm";
 import { keepAsked } from "./category-change";
@@ -27,7 +31,6 @@ import {
   PRODUCT_STEPS,
   errorCountsByStep,
   listProblems,
-  thingsToFix,
   type ProductProblem,
   type ProductStepKey,
 } from "./product-steps";
@@ -59,10 +62,25 @@ interface ProductStepsFormProps {
   /** False for a shop selling nowhere else: no hint is asked for and none shows (R5). */
   sellsElsewhere: boolean;
   /** The product just put on sale; set, the success screen replaces the steps (Q16). */
-  created: ProductDetails | null;
+  created: SoldProduct | null;
   onStartAnother: () => void;
-  /** The kept-draft line (D9), or the team's banner, above the steps. */
+  /** The team's banner, above the steps. */
   draft?: ReactNode;
+  /** Put on sale, the draft command (listing-drafts D12): saves what was typed, then asks the server. */
+  onPutOnSale: () => void;
+  /** Put on sale is in flight. */
+  putting: boolean;
+  /** The save line over the button (ux.md S2). */
+  save: { state: SaveState; savedAt: Date | null; waitingPhotos: number };
+  /** Why the last Put on sale did not go, with the way on (ux.md S4). */
+  failure: SaleFailure | null;
+  onViewProduct: () => void;
+  /** The conflict's words, a draft removed or put on sale elsewhere: above the steps. */
+  notices?: ReactNode;
+  /** What waits on the device, under the gallery. */
+  photosExtra?: ReactNode;
+  /** Opens the step holding the first refused field, for the save line's Show. */
+  onShowRefused: () => void;
   /** The save's words; the team's reads "Put on sale for shop" (ux.md copy deck, Admin). */
   saveLabel?: string;
 }
@@ -126,13 +144,19 @@ export function ProductStepsForm({
   created,
   onStartAnother,
   draft,
+  onPutOnSale,
+  putting,
+  save,
+  failure,
+  onViewProduct,
+  notices,
+  photosExtra,
+  onShowRefused,
   saveLabel = PRODUCT_STEPS_FORM_COPY.save,
 }: ProductStepsFormProps) {
   const {
     watch,
-    formError,
-    clearFormError,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = form;
   const counts = errorCountsByStep(errors);
   const errorTotal = Object.values(counts).reduce((sum, n) => sum + n, 0);
@@ -146,33 +170,9 @@ export function ProductStepsForm({
   );
   const problems = useProblems(form, errors, steps.isReview, productType);
 
-  // A ref, not isSubmitting: two taps inside one render would both read the old state.
-  const saving = useRef(false);
-  const putOnSale = async () => {
-    // Never disabled (A8): a second tap while saving is ignored instead.
-    if (saving.current) return;
-    saving.current = true;
-    try {
-      await form.onSubmit();
-    } catch {
-      // Handled below: the errors are not in this render's formState yet.
-    } finally {
-      saving.current = false;
-    }
-  };
-
-  // After each save attempt, open the step holding the first problem (Q5) — client rules and a
-  // server refusal on a field (a SKU already used) alike. Keyed on the attempt, so typing a fix
-  // on one step never pulls the shop to another.
-  const { submitCount } = form.formState;
-  const handled = useRef(0);
-  const { showFirstError } = steps;
-  useEffect(() => {
-    if (submitCount === handled.current || isSubmitting) return;
-    if (Object.keys(errors).length === 0) return;
-    handled.current = submitCount;
-    showFirstError(errors);
-  }, [submitCount, isSubmitting, errors, showFirstError]);
+  // Never disabled (A8): the hook ignores a second tap while one runs. Put on sale never validates on the device: what
+  // is missing is listed by the server's own answer, and a refused field shows at its field (listing-drafts R5, R15).
+  const putOnSale = () => void onPutOnSale();
 
   if (created) return <SuccessScreen product={created} onStartAnother={onStartAnother} />;
 
@@ -194,13 +194,14 @@ export function ProductStepsForm({
         event.preventDefault();
         // React bubbles a portalled dialog's submit (the location form) up to here; it is not ours.
         if (event.target !== event.currentTarget) return;
-        if (steps.isReview) void putOnSale();
+        if (steps.isReview) putOnSale();
         else steps.next();
       }}
       className="space-y-4"
       noValidate
     >
       {draft}
+      {notices}
       <div className="space-y-2">
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-xs text-muted-foreground">
@@ -263,6 +264,7 @@ export function ProductStepsForm({
             uploadEndpoints={uploadEndpoints}
             copyFrom={copyFrom}
             categoryChange={categoryChange}
+            photosExtra={photosExtra}
             hints={hints}
           />
 
@@ -294,19 +296,15 @@ export function ProductStepsForm({
               )}
           </section>
 
-          {formError && (
+          {failure && (
             <div role="alert" className="flex flex-col gap-2 rounded-card border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between">
-              <span>{formError}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  clearFormError();
-                  void putOnSale();
-                }}
-              >
-                {PRODUCT_STEPS_FORM_COPY.tryAgain}
+              <span>
+                {failure === SALE_FAILURE.FAILED && PUT_ON_SALE_COPY.failed}
+                {failure === SALE_FAILURE.STILL_WAITING && PUT_ON_SALE_COPY.stillWaiting}
+                {failure === SALE_FAILURE.ALREADY && PUT_ON_SALE_COPY.already}
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={failure === SALE_FAILURE.FAILED ? putOnSale : onViewProduct}>
+                {failure === SALE_FAILURE.FAILED ? PUT_ON_SALE_COPY.tryAgain : failure === SALE_FAILURE.ALREADY ? PUT_ON_SALE_COPY.viewProduct : PUT_ON_SALE_COPY.checkProducts}
               </Button>
             </div>
           )}
@@ -317,22 +315,21 @@ export function ProductStepsForm({
         </aside>
       </div>
 
-      {/* The org portal has no tab bar, so the bar sits on the screen's own edge. */}
+      {/* The org portal has no tab bar, so the bar sits on the screen's own edge. The save line sits above Put on sale / Next (ux.md S2). */}
       <ActionBar
         dock="edge"
         className="-mx-4 md:mx-0"
         status={
-          errorTotal > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="w-full justify-between text-destructive"
-              onClick={() => steps.showFirstError(errors)}
-            >
-              <span>{thingsToFix(errorTotal)} · Show</span>
-            </Button>
-          )
+          <SaveLine
+            state={save.state}
+            savedAt={save.savedAt}
+            toFix={errorTotal}
+            waitingPhotos={save.waitingPhotos}
+            onShow={() => {
+              onShowRefused();
+              steps.showFirstError(errors);
+            }}
+          />
         }
       >
         {!steps.isFirst && (
@@ -341,8 +338,8 @@ export function ProductStepsForm({
           </Button>
         )}
         {steps.isReview ? (
-          <Button type="button" size="lg" className="flex-1" pending={isSubmitting} onClick={() => void putOnSale()}>
-            {isSubmitting ? "Putting on sale…" : saveLabel}
+          <Button type="button" size="lg" className="flex-1" pending={putting} onClick={putOnSale}>
+            {putting ? PUT_ON_SALE_COPY.busy : saveLabel}
           </Button>
         ) : (
           <Button type="button" size="lg" className="flex-1" onClick={steps.next}>
@@ -356,7 +353,7 @@ export function ProductStepsForm({
 
 
 /** "On sale now" and what a shop adding many does next (Q16). */
-function SuccessScreen({ product, onStartAnother }: { product: ProductDetails; onStartAnother: () => void }) {
+function SuccessScreen({ product, onStartAnother }: { product: SoldProduct; onStartAnother: () => void }) {
   const router = useRouter();
   const base = useProductsBasePath();
   const share = () => {
@@ -372,6 +369,7 @@ function SuccessScreen({ product, onStartAnother }: { product: ProductDetails; o
       <div className="space-y-1">
         <h2 className="text-xl font-semibold text-foreground">{PRODUCT_STEPS_FORM_COPY.onSaleNow}</h2>
         <p className="text-sm text-muted-foreground">{product.name} is live on your store.</p>
+        {product.stock === 0 && <p className="text-sm text-warning">{PUT_ON_SALE_COPY.zeroStock}</p>}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
         <Button type="button" size="lg" onClick={share}>

@@ -44,64 +44,23 @@ import { ProductEditOverview } from "./ProductEditOverview";
 import { DraftNotice } from "./DraftNotice";
 import { LeaveSheet } from "./LeaveSheet";
 import { useLeaveGuard } from "./useLeaveGuard";
-import { useEditRebase } from "./useEditRebase";
+import { useEditRebase, type RebaseListener } from "./useEditRebase";
+import { useDraftForm } from "./useDraftForm";
+import type { SoldProduct } from "./usePutOnSale";
+import { useProducts } from "@/components/product/console/useProducts";
+import { useProductsBasePath } from "@/components/product/console/useProductsBasePath";
+import { FieldMarksContext } from "@/components/shared/FieldMarks";
+import { DRAFT_NOTICE_COPY_V2 } from "./draft-copy";
+import { AlmostThereSheet, OfflineSaleSheet } from "./AlmostThereSheet";
+import { PhotoTiles } from "./PhotoTiles";
+import { DRAFT_GONE } from "./useDraftAutosave";
+import { SALE_FAILURE } from "./usePutOnSale";
+import { openingStep, missingNow } from "./draft-payload";
+import type { ProductFormProps } from "./product-form-props";
 import { DRAFT_MAX_AGE_MS, seenVersionOf } from "./edit-overview";
 import { formFieldsIn, leaveBody, stepsOf } from "./product-steps";
 import { INDEX_COPY } from "./product-copy";
 import { PRODUCT_FORM_SAVE_COPY } from "@/components/shared/forms/product/product-copy";
-interface ProductFormProps {
-  product?: ProductDetails;
-  /** Create only: another of the org's products whose descriptive fields seed this one. */
-  copySource?: ProductCopySource | null;
-  /**
-   * Carrying `parentId`, `shotList` and `productType` lets the form resolve, per category, both
-   * the gallery's slots (media-library D4) and the questions this product is asked
-   * (listing-vocabulary/categories D1a) — the same walks the server does, so what is asked is
-   * what is stored.
-   */
-  categories?: {
-    id: string;
-    name: string;
-    parentId?: string | null;
-    shotList?: unknown;
-    productType?: unknown;
-  }[];
-  /** The question sets, read by the page: they are rows now, so the form cannot import them. */
-  productTypes?: ProductTypeRecord[];
-  /** The answers for the category the page rendered with; others are fetched on change. */
-  listingValues?: Record<string, Array<{ key: string; label: string; orgId: string | null }>>;
-  /** Which level supplied each filled-in value, so the form can say so (inherited-facts R3). */
-  factOrigins?: Partial<Record<string, string>>;
-  /** The org's families, for the picker; a new one is made from the form itself (variants R2). */
-  families?: Array<{ id: string; name: string }>;
-  /** The shop's brands, for the Brand picker. */
-  brands?: BrandDto[];
-  /** The shop's own country of origin, for a product whose brand names none (A4). */
-  shopCountry?: string | null;
-  orgs?: OrgSummary[];
-  /** The org's pickup locations; the form shows a stock input per active one. */
-  locations?: LocationOption[];
-  onSubmit: (
-    data: ProductFormInput,
-  ) => Promise<ProductDetails | null | undefined>;
-  onCancel: () => void;
-  isSubmitting?: boolean;
-  readOnly?: boolean;
-  /**
-   * The presign route for image uploads — the org portal passes its member-guarded one.
-   * The bytes go browser-to-store, so this route only signs (ADR-0028).
-   */
-  uploadEndpoints?: UploadEndpoints;
-  /** Create only: the "Copy from" control, shown at the top of Photos and video (product-form Q15). */
-  copyFrom?: React.ReactNode;
-  /** The shop sells on another channel, so readiness hints are asked for (R5). */
-  sellsElsewhere?: boolean;
-  /** The Bhendi Bazaar team acting for this shop: a banner, a required reason, its own words (R10, D11). */
-  team?: { shopName: string };
-  /** Edit only: a save goes here, the screen that opened the form (navigation-flows R2). */
-  returnTo?: string;
-}
-
 export function ProductForm({
   product,
   copySource,
@@ -122,13 +81,20 @@ export function ProductForm({
   sellsElsewhere = false,
   team,
   returnTo,
+  onSold,
 }: ProductFormProps) {
-  const isEdit = !!product;
-  // A new product is five steps (product-form U1); an edit is an overview of the same sections (U4).
+  const isDraft = !!product?.isDraft;
+  // An existing product on sale is edited; a new product, and a draft, are the five steps and save as they go (listing-drafts D17).
+  const isEdit = !!product && !isDraft;
   const stepped = !isEdit && !readOnly;
   const overview = isEdit && !readOnly;
-  const steps = useProductSteps();
-  const [created, setCreated] = useState<ProductDetails | null>(null);
+  const stepsAt = useMemo(
+    () => (isDraft && product ? openingStep(product.draftStep, missingNow(productDefaults(product, null, orgs, []) as ProductFormInput, product.stockLocations.length > 0)) : "photos"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- where it opens is read once
+    [],
+  );
+  const steps = useProductSteps(stepsAt);
+  const [created, setCreated] = useState<SoldProduct | null>(null);
 
   /**
    * Which level supplied each stored answer, in the words a shop would use — "from your brand".
@@ -152,7 +118,8 @@ export function ProductForm({
   // draft-persisted — and must not clear a blank-form draft the org left behind.
   // An edit keeps a draft too, per product (D9); read-only keeps nothing.
   // Nor is the team's: one device adds for many shops, and a draft would carry one shop's work to the next.
-  const persistDraft = !readOnly && !team && (isEdit || !copy);
+  // A draft is kept by the server and the device's queue (D17): the whole-form copy is for a product on sale only.
+  const persistDraft = !readOnly && !team && isEdit;
 
   // One row per offered location, prefilled from the product's existing rows. A
   // location the product never stocked shows 0; zero rows are dropped on write.
@@ -192,7 +159,8 @@ export function ProductForm({
     },
     // An edit names the version it was opened at; a refusal for a product that moved on is rebased (D8).
     submit: async (data) => {
-      if (!isEdit) return onSubmit(data);
+      // A new product and a draft save as they go (useDraftForm); only a product on sale is submitted.
+      if (!isEdit) return undefined;
       try {
         return await onSubmit({ ...data, seenVersion: versionRef.current });
       } catch (error) {
@@ -204,7 +172,6 @@ export function ProductForm({
     // prefills the next "new product" with the one just created.
     onSuccess: (result) => {
       if (persistDraft) clearSaved();
-      if (stepped && result) setCreated(result as ProductDetails);
       if (overview) {
         rebaser.saved(result);
         toast.success(team ? `Saved. ${team.shopName} will see what changed.` : "Saved. Live on your store now.");
@@ -234,7 +201,8 @@ export function ProductForm({
     control,
     formState: { errors, isDirty, dirtyFields },
   } = form;
-  const rebaser = useEditRebase(form, product, defaultsOf, versionRef);
+  const listen = useRef<RebaseListener>({});
+  const rebaser = useEditRebase(form, product, defaultsOf, versionRef, listen);
 
   // form persist
   // Location rows are never draft-persisted: a draft saved while the org had no
@@ -281,7 +249,7 @@ export function ProductForm({
   ) : null;
 
   // "Leave without saving?" on every way off a form holding changes (R8, D10).
-  const guard = useLeaveGuard(!readOnly && isDirty && !created);
+  const guard = useLeaveGuard(!readOnly && overview && isDirty && !created);
   const leaveSheet = (
     <LeaveSheet
       open={guard.pending}
@@ -329,6 +297,33 @@ export function ProductForm({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(syncStockRows, [locationIds]);
 
+  const base = useProductsBasePath();
+  const { api } = useProducts();
+  const productsHome = base;
+  const orgId = orgs?.[0]?.id ?? "";
+  const drafting = useDraftForm({
+    form: form as never,
+    api,
+    product,
+    orgId,
+    orgCode: orgs?.[0]?.code,
+    opened: defaultsOf(product),
+    versionRef,
+    listen,
+    rebaser,
+    step: steps.current,
+    goToStep: steps.goTo,
+    productType: resolveProductType(watch("categoryId"), categories ?? []) ? (productTypes.find((type) => type.key === resolveProductType(watch("categoryId"), categories ?? [])) ?? null) : null,
+    copyFromId: copy?.id,
+    team,
+    uploadEndpoints,
+    base: productsHome,
+    onSold: (sold) => {
+      setCreated(sold);
+      onSold?.(sold);
+    },
+  });
+
   if (overview) {
     return (
       <>
@@ -358,38 +353,84 @@ export function ProductForm({
   }
 
   if (stepped) {
-    return (
+    const gone = drafting.gone;
+    const sold = created;
+    const notices = (
       <>
-      <ProductStepsForm
-        form={form}
-        steps={steps}
-        categories={categories ?? []}
-        productTypes={productTypes}
-        listingValues={listingValues}
-        origins={origins}
-        families={families}
-        brands={brands}
-          shopCountry={shopCountry}
-        orgs={orgs}
-        locations={locations}
-        onLocationAdded={team ? undefined : addLocation}
-        uploadEndpoints={uploadEndpoints}
-        copyFrom={copyFrom}
-        saveLabel={team ? PRODUCT_FORM_SAVE_COPY.teamPublish : undefined}
-        sellsElsewhere={sellsElsewhere}
-        created={created}
-        onStartAnother={() => {
-          // Same route, so nothing remounts: the next product starts blank by hand.
-          // reset() restores the rows as first rendered; a location added since needs its row back.
-          form.reset();
-          syncStockRows();
-          steps.reset();
-          setCreated(null);
-        }}
-        draft={draftNotice}
-      />
-      {leaveSheet}
+        {rebaser.notice && (
+          <p role="status" className="rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+            {rebaser.notice}
+          </p>
+        )}
+        {gone && (
+          <div role="alert" className="flex flex-col gap-2 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between">
+            <span>{gone.message}</span>
+            <Button type="button" size="sm" variant="outline" onClick={gone.why === DRAFT_GONE.ON_SALE ? drafting.openProduct : drafting.backToDrafts}>
+              {gone.why === DRAFT_GONE.ON_SALE ? DRAFT_NOTICE_COPY_V2.openProduct : DRAFT_NOTICE_COPY_V2.backToDrafts}
+            </Button>
+          </div>
+        )}
       </>
+    );
+    return (
+      <FieldMarksContext.Provider value={{ fields: rebaser.kept, label: DRAFT_NOTICE_COPY_V2.conflictMark }}>
+        <ProductStepsForm
+          form={form}
+          steps={steps}
+          categories={categories ?? []}
+          productTypes={productTypes}
+          listingValues={listingValues}
+          origins={origins}
+          families={families}
+          brands={brands}
+          shopCountry={shopCountry}
+          orgs={orgs}
+          locations={locations}
+          onLocationAdded={team ? undefined : addLocation}
+          uploadEndpoints={uploadEndpoints}
+          copyFrom={copyFrom}
+          saveLabel={team ? PRODUCT_FORM_SAVE_COPY.teamPublish : undefined}
+          sellsElsewhere={sellsElsewhere}
+          created={sold}
+          onStartAnother={() => {
+            // Same route, so nothing remounts: the next product starts blank by hand.
+            form.reset();
+            syncStockRows();
+            steps.reset();
+            setCreated(null);
+            drafting.restart(defaultsOf(undefined));
+          }}
+          draft={draftNotice}
+          notices={notices}
+          onPutOnSale={drafting.sale.tap}
+          putting={drafting.sale.busy}
+          failure={drafting.sale.failure}
+          onViewProduct={() => (drafting.sale.failure === SALE_FAILURE.ALREADY ? drafting.openProduct() : onCancel())}
+          save={{ state: drafting.autosave.state, savedAt: drafting.autosave.savedAt, waitingPhotos: drafting.photos.waitingCount }}
+          onShowRefused={() => {
+            const step = drafting.firstRefusedStep();
+            if (step) steps.goTo(step);
+          }}
+          photosExtra={
+            <PhotoTiles
+              tiles={drafting.photos.tiles}
+              online={drafting.online}
+              onAdd={(files) => void drafting.photos.add(files)}
+              onRetry={(id) => void drafting.photos.retry(id)}
+              onRemove={(id) => void drafting.photos.remove(id)}
+            />
+          }
+        />
+        <AlmostThereSheet
+          open={!!drafting.sale.sheet}
+          missing={drafting.sale.sheet?.missing ?? []}
+          reason={drafting.sale.sheet?.reason}
+          onGoTo={drafting.goTo}
+          onKeep={drafting.sale.closeSheet}
+        />
+        <OfflineSaleSheet open={drafting.sale.waitingForConnection} onCancel={drafting.sale.cancelWaiting} />
+        {leaveSheet}
+      </FieldMarksContext.Provider>
     );
   }
 

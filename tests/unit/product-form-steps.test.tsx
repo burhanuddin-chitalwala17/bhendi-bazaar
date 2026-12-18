@@ -25,6 +25,11 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 const direct = vi.fn();
 vi.mock("@/lib/image/upload-direct", () => ({ uploadDirect: (...args: unknown[]) => direct(...args) }));
 
+import { draftApi } from "../helpers/draft-api";
+
+const api = draftApi();
+vi.mock("@/lib/api-client", async (original) => ({ ...(await original<object>()), apiRequest: (url: string, init: never) => api.handler(url, init) }));
+
 const { ProductForm } = await import("@/components/shared/forms/product");
 const { ProductMediaManager } = await import("@/components/product/product-media-manager");
 
@@ -101,23 +106,20 @@ describe("stepped create", () => {
     expect(screen.getByLabelText("Tell me when stock is below")).toBeInTheDocument();
   });
 
-  it("Put on sale with no price lands on Price & stock with the error under Price (spec A2)", async () => {
+  it("Put on sale on an empty form lists everything missing in the Almost there sheet and asks no draft of the server (spec A3, R5)", async () => {
     const onSubmit = renderCreate();
     fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
 
-    await waitFor(() => expect(stepHeading()).toBe("Photos and video"));
+    // Nothing was typed, so every item of the minimum is missing, the first being the photo (ux.md S3, Many items).
+    expect(await screen.findByText("Almost there")).toBeInTheDocument();
+    expect(screen.getByText("Buyers need 7 more things before this can go on sale on Bhendi-Bazaar.Com.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Go to Photo" })).toBeInTheDocument();
+    expect(screen.getByText("Your draft is saved. Nothing you typed is lost.")).toBeInTheDocument();
+    // The form behind opened the step holding the first missing item (Q18), and nothing was sent.
+    expect(stepHeading()).toBe("Photos and video");
     expect(onSubmit).not.toHaveBeenCalled();
-    // The first step with a problem opens first (Q5); the price error waits on its own step.
-    fireEvent.click(screen.getByRole("button", { name: /^Price & stock · \d/ }));
-    expect(stepHeading()).toBe("Price & stock");
-    const price = screen.getByLabelText(/Price \(₹\)/);
-    expect(price).toHaveAttribute("aria-invalid", "true");
-    const describedBy = price.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(describedBy)).toHaveTextContent("Add the price buyers pay");
-    expect(screen.getByRole("button", { name: /things? to fix · Show/ })).toBeInTheDocument();
-    // No banner at the top or bottom of the form (spec R4).
-    expect(screen.queryByText("Please fix the highlighted fields and try again.")).toBeNull();
+    expect(document.body.querySelectorAll("[disabled]")).toHaveLength(0);
   });
 
   it("Review lists every problem as a line that opens its step (spec R3)", async () => {

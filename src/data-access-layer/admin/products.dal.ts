@@ -55,6 +55,8 @@ function catalogPart(filters: ProductFilters) {
   return rest;
 }
 
+import { productDetails } from "./product-details";
+
 class ProductsDAL {
   // ✅ React cache - deduplicates requests in same render
   getProducts = cache(async (filters: ProductFilters): Promise<{ products: ProductForTable[]; pagination: Pagination }> => {
@@ -125,74 +127,26 @@ class ProductsDAL {
     };
   });
 
+  /** A product on sale or archived. A draft is not found here: it has its own page (listing-drafts U11). */
   getProductById = cache(async (id: string): Promise<ProductDetails> => {
     const [found, markdown] = await Promise.all([
       productsService.getProductById({ id }),
       promotionService.productMarkdownPaise(id),
     ]);
-    // A draft opens in the form from listing-drafts U10; until then it reads as not found here.
     const product = found && toOnSale(found);
     if (!product) {
       throw new Error("Product not found");
     }
-    return {
-      id: product.id,
-      slug: product.slug,
-      name: product.name,
-      description: product.description ?? "",
-      price: product.price,
-      // The shop's own markdown, never the resolved price (offers-hardening R3).
-      salePrice: markdown ?? undefined,
-      currency: product.currency,
-      category: product.category,
-      tags: product.tags,
-      flags: product.flags as ProductFlag[],
-      sku: product.sku ?? undefined,
-      mrpPaise: product.mrpPaise,
-      barcode: product.barcode,
-      keyFeatures: product.keyFeatures,
-      // The total across every location, active or not — admin truth (R9/D3).
-      stock: product.stockLocations.reduce(
-        (sum: number, row: { quantity: number }) => sum + row.quantity,
-        0
-      ),
-      lowStockThreshold: product.lowStockThreshold,
-      weight: product.weight ?? 0,
-      // Read defensively: a malformed stored shape must not take down the form that would let
-      // somebody fix it.
-      productType: product.productType ?? null,
-      kind: product.kind ?? null,
-      familyId: product.familyId ?? null,
-      brandId: product.brandId ?? null,
-      facts: parseStoredFacts(product.facts) as ProductDetails["facts"],
-      measurements: parseStoredMeasurements(product.measurements) as ProductDetails["measurements"],
-      // Dead photos are dropped rather than shown: they cannot render, and saving the
-      // edit form is then what clears them from the row — the re-upload remedy.
-      media: renderableMedia((product.media ?? []).map(toProductMediaDto)),
-      version: product.version,
-      lastEditedAt: product.lastEditedAt,
-      lastEditedBy: product.lastEditedBy?.name ?? null,
-      teamEditedAt: product.teamEditedAt,
-      archivedAt: product.archivedAt,
-      thumbnail: isRenderableImageUrl(product.thumbnail) ? product.thumbnail : LOGO.ICON,
-      org: {
-        id: product.org.id,
-        name: product.org.name,
-        code: product.org.code,
-        handle: "a-shop",
-      },
-      stockLocations: (product.stockLocations ?? []).map(
-        (row: { orgAddressId: string; quantity: number; orgAddress: { name: string; isActive?: boolean; address?: { city: string; pincode: string } } }) => ({
-          orgAddressId: row.orgAddressId,
-          locationName: row.orgAddress.name,
-          city: row.orgAddress.address?.city ?? "",
-          pincode: row.orgAddress.address?.pincode ?? "",
-          isActive: row.orgAddress.isActive ?? true,
-          quantity: row.quantity,
-        })
-      ),
-      createdAt: product.createdAt,
-    };
+    return productDetails(product, markdown);
+  });
+
+  /** What the form opens on: a draft, read as empty where nothing was entered (R4), or a product on sale. */
+  getEditableById = cache(async (id: string): Promise<ProductDetails> => {
+    const [found, markdown] = await Promise.all([
+      productsService.getProductById({ id }),
+      promotionService.productMarkdownPaise(id),
+    ]);
+    return productDetails(found, markdown);
   });
 
   /**

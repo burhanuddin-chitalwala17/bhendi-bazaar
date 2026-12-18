@@ -18,7 +18,8 @@ import { ROUTES } from "@server/shared/routes";
 /** The Bhendi Bazaar team editing a shop's product in the shop's own form (product-form R10, D12). */
 export default async function AdminEditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const product = await adminProductsDAL.getProductById(id);
+  // The team opens a shop's draft in the shop's own steps (listing-drafts U10, R11).
+  const product = await adminProductsDAL.getEditableById(id);
   if (!product) notFound();
   const orgId = product.org.id;
   const back = ROUTES.admin.product(id);

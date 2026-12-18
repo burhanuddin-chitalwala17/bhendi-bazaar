@@ -92,6 +92,7 @@ export const PRODUCT_ADD_HEADER_COPY = {
 } as const;
 
 export const PRODUCT_EDIT_HEADER_COPY = {
+  draftTitle: (name: string) => (name.trim() ? `Draft: ${name}` : "Untitled draft"),
   backTeam: "Back to product",
   backOpener: "Back",
   back: "Back to products",

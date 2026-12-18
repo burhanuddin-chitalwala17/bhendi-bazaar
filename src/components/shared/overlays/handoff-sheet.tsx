@@ -16,8 +16,8 @@ export type HandoffWide = (typeof HANDOFF_WIDE)[keyof typeof HANDOFF_WIDE];
 interface HandoffSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The control that opens it; the popover anchors to it. */
-  trigger: ReactNode;
+  /** The control that opens it; the popover anchors to it. Absent when the page opens it from code (a refused Put on sale). */
+  trigger?: ReactNode;
   title: string;
   /** The close control's accessible name, from the caller's copy. */
   closeLabel: string;
@@ -34,7 +34,7 @@ interface HandoffSheetProps {
 export function HandoffSheet({ open, onOpenChange, trigger, title, closeLabel, description, wide, children }: HandoffSheetProps) {
   const isDesktop = useMediaQuery(FORM_FACTOR_QUERY.desktop);
 
-  if (isDesktop && wide === HANDOFF_WIDE.POPOVER) {
+  if (isDesktop && wide === HANDOFF_WIDE.POPOVER && trigger) {
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -50,7 +50,7 @@ export function HandoffSheet({ open, onOpenChange, trigger, title, closeLabel, d
   const side = isDesktop && wide === HANDOFF_WIDE.SIDE;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetTrigger asChild>{trigger}</SheetTrigger>
+      {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
       <SheetContent side={side ? "adaptive" : "bottom"} className={cn(side && "md:max-w-md")}
         {...(description ? {} : { "aria-describedby": undefined })}
       >

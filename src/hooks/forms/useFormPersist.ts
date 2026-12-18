@@ -46,6 +46,16 @@ export function dirtyValues(dirty: Record<string, unknown>, values: Record<strin
   return out;
 }
 
+/** Writes a device draft where `useFormPersist` will find it: the changes a shop could not save, kept for the edit (listing-drafts R10). */
+export function writeFormDraft(key: string, values: Record<string, unknown>, meta?: unknown): void {
+  try {
+    const envelope: Envelope = { savedAt: Date.now(), values, meta };
+    localStorage.setItem(key, JSON.stringify(envelope));
+  } catch {
+    // A full or blocked store loses the copy, never the page.
+  }
+}
+
 export function useFormPersist<T extends FieldValues>(
   key: string,
   form: UseFormReturn<T>,

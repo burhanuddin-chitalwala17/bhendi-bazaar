@@ -31,7 +31,8 @@ export default async function OrgEditProductPage({
   const productsHref = ROUTES.org.products(orgId);
   const returnTo = safeReturnPath(from, productsHref);
   const opener = returnTo === productsHref ? undefined : returnTo;
-  const product = await adminProductsDAL.getProductById(id);
+  // A draft opens here too, in the same five steps (listing-drafts U10); its own page and list are U11's.
+  const product = await adminProductsDAL.getEditableById(id);
   if (!product || product.org.id !== orgId) notFound();
 
   const categories = (await adminCategoriesDAL.getCategories()).categories.map(

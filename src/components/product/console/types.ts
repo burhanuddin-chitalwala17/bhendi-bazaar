@@ -113,6 +113,10 @@ export interface ProductDetails {
   teamEditedAt: Date | null;
   /** Set while archived; the team's edit page offers "Restore" instead of the form (product-form D12). */
   archivedAt?: Date | null;
+  /** A draft (listing-drafts ADR-0088): its price, weight, description and category may be unentered, and read here as empty. */
+  isDraft?: boolean;
+  /** Where the shop last left a draft, so another device opens there (Q15, Q24). */
+  draftStep?: string | null;
 }
 
 export interface ProductStats {

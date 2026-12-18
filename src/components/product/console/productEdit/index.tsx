@@ -5,6 +5,8 @@
 import type { BrandDto } from "@server/catalog/brand.types";
 import type { UploadEndpoints } from "@/lib/image/upload-endpoints";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { ROUTES } from "@server/shared/routes";
 import { Icon } from "@/components/ui/icon";
 import { ProductForm } from "@/components/shared/forms/product";
 import { useProducts } from "../useProducts";
@@ -16,7 +18,7 @@ import type { ProductTypeRecord } from "@server/listing/product-type.types";
 
 import { PageHeader } from "@/components/shared/page-shell";
 import type { PortalNavKey } from "@/components/layout/portal-nav";
-import { PRODUCT_EDIT_HEADER_COPY } from "@/components/product/console/console-copy";
+import { PRODUCT_CONSOLE_COPY, PRODUCT_EDIT_HEADER_COPY } from "@/components/product/console/console-copy";
 interface ProductEditContainerProps {
   /** The shop portal's "?" key; the admin console passes none. */
   help?: PortalNavKey;
@@ -69,6 +71,13 @@ export function ProductEditContainer({
   const router = useRouter();
   const productsBasePath = useProductsBasePath();
   const { updateProduct, isLoading, error, successMessage } = useProducts({ stayAfterUpdate: true });
+  // A draft is made on sale by the form's own Put on sale, and the team and Home's list are sent on from there (listing-drafts D17).
+  const sold = () => {
+    if (team) {
+      toast.success(PRODUCT_CONSOLE_COPY.toast.teamSaved(team.shopName));
+      router.push(ROUTES.admin.product(product.id));
+    }
+  };
 
   const back = backHref ?? productsBasePath;
   const handleCancel = () => {
@@ -80,7 +89,7 @@ export function ProductEditContainer({
       <PageHeader
         help={help}
         back={{ href: back, label: returnOnSave ? PRODUCT_EDIT_HEADER_COPY.backOpener : team ? PRODUCT_EDIT_HEADER_COPY.backTeam : PRODUCT_EDIT_HEADER_COPY.back }}
-        title={`Edit Product: ${product.name}`}
+        title={product.isDraft ? PRODUCT_EDIT_HEADER_COPY.draftTitle(product.name) : `Edit Product: ${product.name}`}
       />
 
       {/* Messages */}
@@ -108,6 +117,7 @@ export function ProductEditContainer({
         orgs={orgs}
         locations={locations}
         onSubmit={updateProduct}
+        onSold={sold}
         returnTo={returnOnSave ? back : undefined}
         onCancel={handleCancel}
         isSubmitting={isLoading}

@@ -3,7 +3,7 @@
  * sheet lists the answers the new type does not ask, "Keep {old}" changes nothing, and answers stay
  * in the form until save, so switching back restores them while the save sends only what is asked.
  */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FACT, MEASURE } from "@server/listing/listing-facts";
 import type { ProductTypeRecord } from "@server/listing/product-type.types";
@@ -27,6 +27,11 @@ vi.mock("@/components/product/listingApiClient", async (importActual) => ({
   ...(await importActual<typeof import("@/components/product/listingApiClient")>()),
   listingApiClient: { readiness: (...args: unknown[]) => readiness(...(args as [])), listValues: async () => ({}), createFamily: vi.fn() },
 }));
+
+import { draftApi } from "../helpers/draft-api";
+
+const api = draftApi();
+vi.mock("@/lib/api-client", async (original) => ({ ...(await original<object>()), apiRequest: (url: string, init: never) => api.handler(url, init) }));
 
 const { ProductForm } = await import("@/components/shared/forms/product");
 
@@ -61,10 +66,14 @@ const listingValues = {
 };
 
 const org = { id: "org-1", name: "Noor Attar House", code: "NOOR", handle: "noor" };
+beforeEach(() => {
+  api.calls.length = 0;
+});
+
 const stepTitle = () => screen.getByTestId("step-title").textContent;
 const chip = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
 
-function renderForm(onSubmit = vi.fn(async () => ({ id: "p-1", slug: "abaya", name: "Crepe Abaya" }))) {
+function renderForm() {
   render(
     <ProductForm
       categories={[
@@ -76,13 +85,13 @@ function renderForm(onSubmit = vi.fn(async () => ({ id: "p-1", slug: "abaya", na
       listingValues={listingValues}
       orgs={[org]}
       locations={[{ id: "loc-1", name: "Shop", city: "Mumbai", pincode: "400003", isActive: true }]}
-      onSubmit={onSubmit as never}
+      onSubmit={vi.fn() as never}
       onCancel={vi.fn()}
       uploadEndpoints={{ presign: "/p", confirm: "/c" } as never}
       sellsElsewhere
     />,
   );
-  return onSubmit;
+  return api;
 }
 
 async function pick(name: string) {
@@ -239,8 +248,8 @@ describe("the category-change sheet (spec R6)", () => {
     expect(stepTitle()).toBe("Review");
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
 
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    const sent = (onSubmit.mock.calls[0] as unknown[])[0] as { categoryId: string; facts: object; measurements: object };
+    await waitFor(() => expect(onSubmit.of("putOnSale")).toHaveLength(1));
+    const sent = onSubmit.merged() as { categoryId: string; facts: object; measurements: object };
     expect(sent.categoryId).toBe("cat-ring");
     expect(sent.facts).toMatchObject({ colour: "black" });
     expect(Object.keys(sent.facts).sort()).toEqual(["colour", "packQuantity", "plating"]);
@@ -257,8 +266,8 @@ describe("the category-change sheet (spec R6)", () => {
     await fillTheRest("Gift voucher");
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
 
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    const sent = (onSubmit.mock.calls[0] as unknown[])[0] as { facts: object; measurements: object };
+    await waitFor(() => expect(onSubmit.of("putOnSale")).toHaveLength(1));
+    const sent = onSubmit.merged() as { facts: object; measurements: object };
     expect(sent.facts).toEqual({});
     expect(sent.measurements).toEqual({});
   });
@@ -283,8 +292,8 @@ describe("a blank number box is not an answer", () => {
     fireEvent.change(screen.getByLabelText(/^Length \(in\)/), { target: { value: "" } });
     await fillTheRest("Crepe Abaya");
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    const sent = (onSubmit.mock.calls[0] as unknown[])[0] as { measurements: Record<string, unknown> };
+    await waitFor(() => expect(onSubmit.of("putOnSale")).toHaveLength(1));
+    const sent = onSubmit.merged() as { measurements: Record<string, unknown> };
     expect(sent.measurements.length ?? null).toBeNull();
   });
 
@@ -296,7 +305,7 @@ describe("a blank number box is not an answer", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Change to Ring" }));
     await fillTheRest("Silver Ring");
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onSubmit.of("putOnSale")).toHaveLength(1));
   });
 
   it("a cleared number fact saves", async () => {
@@ -307,6 +316,6 @@ describe("a blank number box is not an answer", () => {
     fireEvent.change(screen.getByLabelText("Pack of"), { target: { value: "" } });
     await fillTheRest("Silver Ring");
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onSubmit.of("putOnSale")).toHaveLength(1));
   });
 });

@@ -78,17 +78,19 @@ export function ProductAddContainer({
   const router = useRouter();
   const productsBasePath = useProductsBasePath();
 
-  // The stepped form shows its own success screen (product-form Q16), so nothing navigates away.
-  const { createProduct, isLoading } = useProducts({ stayAfterCreate: true });
+  const { isLoading } = useProducts();
 
-  const submit = async (data: Parameters<typeof createProduct>[0]) => {
-    const product = await createProduct(data);
-    if (product && team) {
-      // The team's next step is the product it made, not the shop's success screen (ux.md, Admin).
+  /**
+   * A new product is a draft and saves as it goes (listing-drafts D17), so nothing is submitted here. Put on sale
+   * reaches the shop's success screen; the team is sent to the product it made, and Home's setup list is sent back
+   * to Home, where the "Product added" toast now fires (R18).
+   */
+  const submit = async () => undefined;
+  const sold = (product: { id: string }) => {
+    if (team) {
       toast.success(PRODUCT_CONSOLE_COPY.toast.teamSaved(team.shopName));
       router.push(ROUTES.admin.product(product.id));
-    } else if (product && returnTo) router.push(returnTo);
-    return product;
+    } else if (returnTo) router.push(returnTo);
   };
 
   const handleCancel = () => {
@@ -116,6 +118,7 @@ export function ProductAddContainer({
         orgs={orgs}
         locations={locations}
         onSubmit={submit}
+        onSold={sold}
         onCancel={handleCancel}
         isSubmitting={isLoading}
         readOnly={false}

@@ -84,7 +84,7 @@ export class AdminProductsRepository {
      * (orgId, sku), and the violation surfaces as a correctable form error rather
      * than a raw P2002.
      */
-    private async skuConflictError(orgId: string, sku: string | null | undefined) {
+    private async skuConflictError(orgId: string, sku: string | null | undefined, draft = false) {
         const taken = sku
             ? await prisma.product.findUnique({
                   where: { orgId_sku: { orgId, sku } },
@@ -99,7 +99,9 @@ export class AdminProductsRepository {
             ? `SKU "${sku}" is already used by another product in this organisation`
             : taken.archivedAt
               ? `SKU "${sku}" is still held by "${taken.name}", which is archived. An archived product keeps its SKU so it can be restored — reuse the code by restoring and editing that product, or choose another.`
-              : `Your product '${taken.name}' already uses this code.`;
+              : draft
+                ? `${sku} is already used by "${taken.name}" in your shop. Pick another, or leave it empty.`
+                : `Your product '${taken.name}' already uses this code.`;
         return new ConflictError(message, { field: "sku" });
     }
 
@@ -377,7 +379,8 @@ export class AdminProductsRepository {
         try {
             return await run();
         } catch (error) {
-            if (isUniqueViolation(error, "sku")) throw await this.skuConflictError(orgId, sku);
+            // Only the draft commands come here: a draft's refusal is worded as ux.md's copy deck has it (R15).
+            if (isUniqueViolation(error, "sku")) throw await this.skuConflictError(orgId, sku, true);
             throw error;
         }
     }
@@ -418,7 +421,7 @@ export class AdminProductsRepository {
         return await this.asSku(orgId, w.sku, () => quietDraftWrites(id, () => prisma.$transaction(async (tx) => {
             const locked = await this.lockDraft(tx, id, orgId);
             if (!locked) throw await this.noDraft(tx, id, orgId, DRAFT_MESSAGE.PUT_ON_SALE_ELSEWHERE);
-            if (locked.version !== seenVersion) throw await this.versionConflict(tx, id, orgId, editor.userId);
+            if (locked.version !== seenVersion) throw await this.versionConflict(tx, id, orgId, editor.userId, true);
             const now = new Date();
             const media = w.media ? draftMediaWrite(w.media) : null;
             await tx.product.updateMany({
@@ -478,7 +481,7 @@ export class AdminProductsRepository {
         return await prisma.$transaction(async (tx) => {
             const locked = await this.lockDraft(tx, id, orgId);
             if (!locked) throw await this.noDraft(tx, id, orgId, DRAFT_MESSAGE.ALREADY_ON_SALE);
-            if (locked.version !== seenVersion) throw await this.versionConflict(tx, id, orgId, editor.userId);
+            if (locked.version !== seenVersion) throw await this.versionConflict(tx, id, orgId, editor.userId, true);
             const row = await tx.product.findUniqueOrThrow({
                 where: { id },
                 select: {
@@ -500,7 +503,7 @@ export class AdminProductsRepository {
                 where: { id, orgId, putOnSaleAt: null },
                 data: { slug, putOnSaleAt: now, draftStep: null, version: { increment: 1 }, lastEditedById: editor.userId, lastEditedAt: now, teamEditedAt: editor.team ? now : null },
             });
-            if (moved.count !== 1) throw await this.versionConflict(tx, id, orgId, editor.userId);
+            if (moved.count !== 1) throw await this.versionConflict(tx, id, orgId, editor.userId, true);
             // A draft's photographs were left untagged (Q34); an image on a product on sale is a product photograph.
             const assetIds = row.media.flatMap((m) => (m.kind === "IMAGE" && m.assetId ? [m.assetId] : []));
             await mediaAssetRepository.addTag(assetIds, MEDIA_TAG.PRODUCT, orgId, tx);
@@ -700,14 +703,14 @@ export class AdminProductsRepository {
 
 
   /** Why a save from a seen version was refused: who saved since, and when (product-form D7). */
-  private async versionConflict(tx: Prisma.TransactionClient, id: string, orgId: string, viewerId: string) {
+  private async versionConflict(tx: Prisma.TransactionClient, id: string, orgId: string, viewerId: string, draft = false) {
     const current = await tx.product.findFirst({
       where: { id, orgId },
       select: { lastEditedById: true, lastEditedAt: true, teamEditedAt: true, lastEditedBy: { select: { name: true } } },
     });
     if (!current) return new NotFoundError("Product not found");
     return new ConflictError(
-      versionConflictMessage({ ...current, lastEditedByName: current.lastEditedBy?.name ?? null }, viewerId),
+      versionConflictMessage({ ...current, lastEditedByName: current.lastEditedBy?.name ?? null }, viewerId, new Date(), draft),
       { field: VERSION_FIELD },
     );
   }

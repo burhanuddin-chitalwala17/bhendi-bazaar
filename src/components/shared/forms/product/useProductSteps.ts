@@ -8,8 +8,8 @@ import { PRODUCT_STEPS, firstStepWithError, type ProductStepKey } from "./produc
  * Which step of a new product is open, and which have been left (product-form D1). "Next" never
  * validates; only the save does, and a failed save opens the first step with a problem (Q5).
  */
-export function useProductSteps() {
-  const [current, setCurrent] = useState<ProductStepKey>("photos");
+export function useProductSteps(initial: ProductStepKey = "photos") {
+  const [current, setCurrent] = useState<ProductStepKey>(initial);
   const [visited, setVisited] = useState<ReadonlySet<ProductStepKey>>(() => new Set());
 
   const goTo = useCallback((step: ProductStepKey) => {

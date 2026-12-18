@@ -13,6 +13,7 @@ const SKIP_DIRS = new Set(["node_modules", ".next"]);
 const FALLBACK = /\.(?:price|slug|thumbnail)\s*(?:\?\?|\|\|)\s*(?:0\b|""|''|``)|[pP]roduct\??\.name\s*(?:\?\?|\|\|)\s*(?:""|''|``)/;
 /** Files that may, with why. */
 const EXEMPT: Record<string, string> = {
+  "src/data-access-layer/admin/product-details.ts": "the form's opening values for a draft: an unentered name or price is an empty box to fill, and the buyer's reads go through the narrowed type",
   "src/components/shared/forms/product/product-defaults.ts": "the form's starting values: a blank name is an empty field to type into, never shown to a buyer",
 };
 
