@@ -11,6 +11,8 @@ import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { collectSubtreeIds } from "@server/catalog/category.tree";
 import type { ProductFilter, ProductSuggestion } from "@server/catalog/product.types";
+import { saleMinimum } from "@server/catalog/product.sale-minimum";
+import type { BatchProductSummary } from "@server/catalog/product-batch.types";
 import { keepOnSale, onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import type { MarketplaceEntry, MarketplaceFill, MarketplaceFilled } from "@server/catalog/admin.product.types";
 import {
@@ -121,6 +123,21 @@ export class ProductService {
   /** Names of some products, across shops (setup-requests Q22); null for a draft not yet named. */
   async namesByIds(ids: readonly string[]): Promise<Map<string, string | null>> {
     return new Map((await productLookupRepository.namesByIds(ids)).map((r) => [r.id, r.name]));
+  }
+
+  /**
+   * What a batch's queue shows of the products it made, by id (bulk-photo-drop D6). A product absent from the answer was
+   * removed. `missing` is the sale minimum's own rule, so the queue and Put on sale cannot disagree.
+   */
+  async batchSummaries(orgId: string, ids: readonly string[]): Promise<Map<string, BatchProductSummary>> {
+    const rows = await productLookupRepository.batchRows(orgId, ids);
+    return new Map(rows.map((row) => {
+      const onSale = row.putOnSaleAt !== null;
+      return [row.id, {
+        id: row.id, name: row.name, thumbnail: row.thumbnail, version: row.version, onSale,
+        missing: onSale ? [] : saleMinimum(row, row._count.stockLocations),
+      }];
+    }));
   }
 
   /**

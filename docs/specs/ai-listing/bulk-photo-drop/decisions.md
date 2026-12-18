@@ -9,7 +9,7 @@
 
 | Q | Question | Answer | Decided by | Date | Why | State |
 |---|---|---|---|---|---|---|
-| Q1 | How many batches may a shop have open? | One; a second "Add many products" opens it | Claude · reversible | 2026-12-13 | One queue is easier to follow on a phone, and the per-shop limits already bound the work | decided |
+| Q1 | How many batches may a shop have open? | One; a second "Add many products" opens it | Claude · reversible | 2026-12-13 | One queue is easier to follow on a phone, and the per-shop limits already bound the work | implemented (unit 1) |
 | Q2 | What if grouping or a suggestion fails? | Grouping: every photo in one group to sort by hand. A suggestion: the draft is still made, marked "write it yourself", with its questions | Claude · reversible | 2026-12-13 | Photos are never lost and the seller is never stuck behind the AI (programme Q16, Q32) | decided |
 | Q3 | What if a limit is reached part-way through a batch? | The remaining groups become drafts without suggestions, and the queue says which and why | Claude · reversible | 2026-12-13 | The seller's grouping work is kept; only the costly part stops (programme Q32) | decided |
 | Q4 | Which half-price tier for background work? | The Flex tier (half price, Google's target about 1–15 minutes, preview, best effort), falling back to the standard price when a Flex call is dropped or slow, so a batch still finishes in minutes. Not the Batch tier, whose target is up to 24 hours | Owner | 2026-12-13 | Programme Q37 chose a half-price tier; Batch's turnaround would leave a seller's queue empty for a day. Google's flex-inference and optimisation docs, read 2026-12-13. Was: open, recommended | decided |

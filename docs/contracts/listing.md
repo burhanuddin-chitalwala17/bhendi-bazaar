@@ -1,7 +1,7 @@
 # Contracts — listing
 
-- **Verified:** 2026-12-18
-- **Covers:** `server/listing/*.types.ts`
+- **Verified:** 2026-12-19
+- **Covers:** `server/listing/*.types.ts`, `server/listing/bulk/*.types.ts`, `server/catalog/product-batch.types.ts`
 
 The listing shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
 [CONTRACTS.md](../CONTRACTS.md); read those first.
@@ -82,3 +82,31 @@ the suggestion counters (`suggestionAsked`, `suggestionApplied`, `suggestedKept`
 the question share set at Put on sale (`questionsAsked`, `answeredByShop`, `answeredByCopy`, `answeredByAssistant`).
 `CHAT` and `BULK` are written by later parts, which add their own columns. `madeAs` is also what the Drafts list reads for
 the team label. `queries/ai-listing-measures.sql` reads it, read-only.
+
+## The batch (bulk-photo-drop U1)
+
+Since bulk-photo-drop U1, a shop has at most one open batch of photos on its way to products (`server/listing/bulk/`).
+Open means not closed and not finished, and a partial unique index (`ListingBatch_one_open_per_org`) makes that a database
+fact. Every route is under `/api/org/[orgId]/listing-batches/`, `{ core: FREE }`, parsed by
+`src/lib/validation/schemas/listing-batch.schema.ts` (strict: an unknown field is refused). Another shop's batch is a 404.
+
+- `POST /` answers `BatchStartDTO` `{ id, state, version, startedAt, created }`: 201 for a new batch, 200 with `created: false`
+  for the one already open (two creates at once make one). An open batch that reports finished is finished first.
+- `GET current?since={version}` answers `BatchCurrentDTO`: `{ batch: null }`, `{ unchanged: true, version }` (one statement)
+  when `since` equals the batch's version, else `{ batch: ListingBatchDTO }`. `ListingBatchDTO` carries `state`, `version`,
+  `photos` (`clientKey`, `state`, `assetId`), `sort` (the request and start times, `failedReason`, `attempts`), `rows`
+  (`BatchRowDTO`: the `group`, its `product` as `BatchProductSummary` from catalog, a `state` of `unmade`, `removed`, `onSale`,
+  `waiting`, `writing`, `needs` or `ready`, and `missing`), `summary` counted from those rows, `finished` and
+  `closeRequested`. A read never finishes a batch; the next command does.
+- `POST [id]/photos` registers up to 50 files `{ clientKey, contentHash? }` before any bytes move; known keys are kept, so a
+  resume is safe; more than 50 in all is a 400 on `photos`. `PATCH [id]/photos/[clientKey]` reports `UPLOADED` (with the
+  shop's own ready photograph's `assetId`), `FAILED` or `WAITING`; only an `UPLOADING` batch takes either (409 otherwise).
+- `POST [id]/close` answers `BatchCloseDTO` `{ state, closed, closeRequested }`: a batch not being made closes now; one being
+  made records the request and the make job closes it (U3); an already closed batch answers success.
+- Every command may carry `activeSeconds` (at most 900), summed into the batch.
+- `batchService.batchOf(orgId, productIds)` answers `Map<productId, { batchId, startedAt, open }>` for the Drafts list's marker,
+  composed in the data-access layer (U4); `batchService.line(orgId)` is B9's projection: `{ batchId, state, startedAt,
+  toFinish, sortFailed }`. Catalog reads nothing of listing for either.
+
+`ListingBatch`, `ListingBatchPhoto`, `ListingBatchGroup` and `ListingBatchAnswer` are written only by `batch.repository.ts`.
+Groups and answers have no writer yet: sorting (U2), making (U3) and answers (U4) add their commands there.

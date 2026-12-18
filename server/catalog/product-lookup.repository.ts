@@ -113,6 +113,18 @@ export class ProductLookupRepository {
     return rows.flatMap((row) => (row.category ? [row.category] : []));
   }
 
+  /** What a batch's queue row shows of each product it made (bulk-photo-drop D6): one read for all of them, scoped to the shop. */
+  async batchRows(orgId: string, ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    return await prisma.product.findMany({
+      where: { orgId, id: { in: [...ids] } },
+      select: {
+        id: true, name: true, thumbnail: true, version: true, putOnSaleAt: true, categoryId: true, price: true, weight: true,
+        description: true, _count: { select: { stockLocations: true } },
+      },
+    });
+  }
+
   /** Which of these SKUs this org already holds. Archived and drafts included: each keeps its SKU (ADR-0029, ADR-0088). */
   async listSkusTaken(orgId: string, skus: string[]) {
     return await prisma.product.findMany({

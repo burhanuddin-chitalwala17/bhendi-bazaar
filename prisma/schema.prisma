@@ -865,6 +865,7 @@ model Org {
   features           OrgFeature[]
   channelConnections ChannelConnection[]
   ticketNeeds        TicketNeed[]
+  listingBatches     ListingBatch[]
 
   @@index([email])
   @@index([isActive])
@@ -3330,4 +3331,117 @@ model ProductMeasure {
   answeredByAssistant Int?
 
   @@index([orgId, startedAt])
+}
+
+enum ListingBatchState {
+  UPLOADING
+  SORTING
+  GROUPED
+  MAKING
+  QUEUE
+  FINISHED
+  CLOSED
+}
+
+enum BatchPhotoState {
+  WAITING
+  UPLOADED
+  FAILED
+}
+
+enum GroupSuggestion {
+  WAITING
+  WRITING
+  DONE
+  FAILED
+  NONE
+}
+
+enum BatchAnswerKind {
+  APPLY
+  SKIP
+}
+
+/// A pile of photos on its way to products: the shop's one open batch (bulk-photo-drop D1). `version` is bumped by every
+/// write to the batch or its children, jobs included, so a device asks "has it changed?" in one statement. The one open
+/// batch per shop is a partial unique index (`ListingBatch_one_open_per_org`, migration only): `closedAt IS NULL AND
+/// state <> 'FINISHED'`. Children cascade; none carries money (spend is in `Writing`).
+model ListingBatch {
+  id                String            @id @default(cuid())
+  orgId             String
+  org               Org               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  state             ListingBatchState @default(UPLOADING)
+  version           Int               @default(1)
+  startedAt         DateTime          @default(now()) @db.Timestamptz(3)
+  sortRequestedAt   DateTime?         @db.Timestamptz(3)
+  sortStartedAt     DateTime?         @db.Timestamptz(3)
+  sortAttempts      Int               @default(0)
+  sortFailedReason  String?
+  /// The device's count of seconds spent on the batch, summed across commands (D11).
+  activeSeconds     Int               @default(0)
+  photosPicked      Int               @default(0)
+  closeRequestedAt  DateTime?         @db.Timestamptz(3)
+  closedAt          DateTime?         @db.Timestamptz(3)
+
+  photos  ListingBatchPhoto[]
+  groups  ListingBatchGroup[]
+  answers ListingBatchAnswer[]
+
+  @@index([orgId, startedAt])
+}
+
+/// One picked file, registered before its bytes move so the upload resumes (D2). `clientKey` is the device's id for it.
+model ListingBatchPhoto {
+  id          String          @id @default(cuid())
+  batchId     String
+  batch       ListingBatch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  clientKey   String
+  position    Int
+  contentHash String?
+  /// Null until uploaded. No foreign key: the batch is a record, and a retired asset leaves it.
+  assetId     String?
+  state       BatchPhotoState @default(WAITING)
+
+  @@unique([batchId, clientKey])
+  @@index([batchId, position])
+}
+
+/// One proposed product. `productId` is set in the transaction that makes the draft, with no foreign key, so removing a
+/// draft leaves the batch's record (D1, D5).
+model ListingBatchGroup {
+  id                   String          @id @default(cuid())
+  batchId              String
+  batch                ListingBatch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  position             Int
+  label                String
+  notSure              Boolean         @default(false)
+  familyKey            String?
+  /// Asset id to colour name, for a family's photos.
+  colours              Json            @default("{}")
+  photoAssetIds        String[]
+  productId            String?
+  suggestion           GroupSuggestion @default(WAITING)
+  suggestionReason     String?
+  suggestAttempts      Int             @default(0)
+  suggestionQueuedAt   DateTime?       @db.Timestamptz(3)
+  suggestionStartedAt  DateTime?       @db.Timestamptz(3)
+
+  @@index([batchId, position])
+  @@index([productId])
+}
+
+/// The record of an "Apply to these" and of a "Not sure" skip, so the last apply can be undone (D7). `products` holds each
+/// product's previous answer, its origin and the version the write returned; shaped by the unit that writes it.
+model ListingBatchAnswer {
+  id        String          @id @default(cuid())
+  batchId   String
+  batch     ListingBatch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  kind      BatchAnswerKind
+  factKey   String
+  answer    Json?
+  products  Json            @default("[]")
+  undoneAt  DateTime?       @db.Timestamptz(3)
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([batchId, createdAt])
 }

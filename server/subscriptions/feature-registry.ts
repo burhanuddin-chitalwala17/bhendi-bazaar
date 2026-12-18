@@ -109,6 +109,12 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "PATCH /api/org/[orgId]/products/[id]/draft": { core: FREE },
   "DELETE /api/org/[orgId]/products/[id]/draft": { core: FREE },
   "POST /api/org/[orgId]/products/[id]/put-on-sale": { core: FREE },
+  // bulk-photo-drop D12: making drafts from photos, and reading the queue, stay free; the routes that call a model arrive with U2 and U4.
+  "POST /api/org/[orgId]/listing-batches": { core: FREE },
+  "GET /api/org/[orgId]/listing-batches/current": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/photos": { core: FREE },
+  "PATCH /api/org/[orgId]/listing-batches/[id]/photos/[clientKey]": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/close": { core: FREE },
   "PATCH /api/org/[orgId]/promotions/[id]": { core: FREE },
   "DELETE /api/org/[orgId]/promotions/[id]": { core: FREE },
   "GET /api/org/[orgId]/promotions/products": { core: FREE },
