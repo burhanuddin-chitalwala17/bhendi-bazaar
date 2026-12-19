@@ -32,7 +32,7 @@ vi.mock("@/components/org/location-form", () => ({
 const { ProductForm } = await import("@/components/shared/forms/product");
 const org = { id: "org-1", name: "Noor Attar House", code: "NOOR", handle: "noor" };
 const stepTitle = () => screen.getByTestId("step-title").textContent;
-const chip = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
+const chip = (label: string) => screen.getByRole("tab", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
 
 function renderForm(onSubmit: (data: ProductFormInput) => Promise<unknown>, locations = [{ id: "loc-1", name: "Shop", city: "Mumbai", pincode: "400003", isActive: true }]) {
   render(

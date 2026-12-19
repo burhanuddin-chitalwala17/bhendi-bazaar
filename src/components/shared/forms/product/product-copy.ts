@@ -177,6 +177,8 @@ export const PRODUCT_PRICING_FIELDS_COPY = {
 /** ProductStepsForm.tsx */
 export const PRODUCT_STEPS_FORM_COPY = {
   steps: "Steps",
+  stepDone: "Section complete",
+  stepPending: "Something still to fill in",
   stillToFix: "Still to fix",
   buyerPreview: "Buyer preview",
   tryAgain: "Try again",

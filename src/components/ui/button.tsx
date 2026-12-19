@@ -20,6 +20,8 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // A section tab: underlined when current (aria-selected), quiet otherwise. Pair with size="tab".
+        tab: "-mb-px rounded-none border-b-2 border-transparent text-muted-foreground hover:text-foreground aria-selected:border-primary aria-selected:font-semibold aria-selected:text-foreground",
         // The one ask on a marketing surface, in gold so it reads on emerald and ink alike.
         spotlight: "bg-accent text-accent-foreground font-semibold shadow-raised hover:bg-accent/90",
         // On a dark surface (the selection bar): a quiet button that inherits the surface's light text.
@@ -29,6 +31,7 @@ const buttonVariants = cva(
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
         sm: "min-h-10 md:min-h-0 md:h-8 rounded-field gap-1.5 px-3 has-[>svg]:px-2.5",
         lg: "h-10 rounded-field px-6 has-[>svg]:px-4",
+        tab: "min-h-11 px-3 text-small",
       },
       // A separate axis from size (ADR-0066 D9): a square icon button at any size.
       shape: {

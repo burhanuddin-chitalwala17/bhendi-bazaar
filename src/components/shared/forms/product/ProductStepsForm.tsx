@@ -27,6 +27,7 @@ import {
   PRODUCT_STEPS,
   errorCountsByStep,
   listProblems,
+  stepStatuses,
   thingsToFix,
   type ProductProblem,
   type ProductStepKey,
@@ -144,7 +145,9 @@ export function ProductStepsForm({
     sellsElsewhere,
     steps.current,
   );
-  const problems = useProblems(form, errors, steps.isReview, productType);
+  // Parsed from the first step left, so a tab's mark comes from the schema, not from having been visited.
+  const problems = useProblems(form, errors, steps.isReview || steps.visited.size > 0, productType);
+  const status = stepStatuses(problems, steps.visited, steps.current);
 
   // A ref, not isSubmitting: two taps inside one render would both read the old state.
   const saving = useRef(false);
@@ -201,43 +204,35 @@ export function ProductStepsForm({
       noValidate
     >
       {draft}
-      <div className="space-y-2">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            Step {steps.index + 1} of {PRODUCT_STEPS.length}
-          </p>
-        </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-          <div
-            className="h-full rounded-full bg-primary transition-all"
-            style={{ width: `${((steps.index + 1) / PRODUCT_STEPS.length) * 100}%` }}
-          />
-        </div>
-      </div>
+      {/* Pinned under the portal header on every form factor; only the section below scrolls. */}
+      <nav
+        aria-label={PRODUCT_STEPS_FORM_COPY.steps}
+        role="tablist"
+        className="no-scrollbar sticky top-14 z-20 -mx-4 flex overflow-x-auto border-b border-border bg-background px-4 md:-mx-8 md:px-8"
+      >
+        {PRODUCT_STEPS.map((step) => {
+          const count = counts[step.key];
+          const mark = count > 0 ? "todo" : status[step.key];
+          const active = step.key === current;
+          return (
+            <Button
+              key={step.key}
+              type="button"
+              role="tab"
+              variant="tab"
+              size="tab"
+              aria-selected={active}
+              onClick={() => steps.goTo(step.key)}
+              className="shrink-0"
+            >              {step.label}
+              {mark === "ok" && <Icon name="success" size="sm" tone="success" label={PRODUCT_STEPS_FORM_COPY.stepDone} />}
+              {mark === "todo" && <span className="size-2 rounded-full bg-warning" role="img" aria-label={PRODUCT_STEPS_FORM_COPY.stepPending} />}
+            </Button>
+          );
+        })}
+      </nav>
 
       <div className="md:grid md:grid-cols-4 md:gap-6 lg:grid-cols-12">
-        {/* Chips on a phone, a left rail from md (Q19). */}
-        <nav aria-label={PRODUCT_STEPS_FORM_COPY.steps} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-2 md:col-span-1 md:mx-0 md:flex-col md:overflow-visible md:px-0 lg:col-span-3">
-          {PRODUCT_STEPS.map((step) => {
-            const count = counts[step.key];
-            const done = steps.visited.has(step.key) && count === 0 && step.key !== "review";
-            return (
-              <Button
-                key={step.key}
-                type="button"
-                size="sm"
-                variant={step.key === current ? "default" : "outline"}
-                aria-current={step.key === current ? "step" : undefined}
-                className="shrink-0 rounded-full md:justify-start md:rounded-field"
-                onClick={() => steps.goTo(step.key)}
-              >
-                {count > 0 ? `${step.label} · ${count}` : step.label}
-                {done && <Icon name="done" />}
-              </Button>
-            );
-          })}
-        </nav>
-
         <div className="min-w-0 space-y-4 md:col-span-3 lg:col-span-6">
           <div>
             <h2 data-testid="step-title" className="text-lg font-semibold text-foreground">
@@ -274,7 +269,7 @@ export function ProductStepsForm({
                 storeReady={problems.length === 0}
                 onOpenDetails={() => steps.goTo("details")}
               />
-              {problems.length > 0 && (
+              {steps.isReview && problems.length > 0 && (
                 <ul className="space-y-2" aria-label={PRODUCT_STEPS_FORM_COPY.stillToFix}>
                   {problems.map((problem) => (
                     <li key={`${problem.path}-${problem.message}`}>
@@ -317,10 +312,11 @@ export function ProductStepsForm({
         </aside>
       </div>
 
-      {/* The org portal has no tab bar, so the bar sits on the screen's own edge. */}
+      {/* Pinned on every form factor, above the phone tab bar; the same bar for every step. */}
       <ActionBar
-        dock="edge"
-        className="-mx-4 md:mx-0"
+        pinned
+        dock="tabbar"
+        className="-mx-4 md:-mx-8"
         status={
           errorTotal > 0 && (
             <Button
@@ -336,16 +332,16 @@ export function ProductStepsForm({
         }
       >
         {!steps.isFirst && (
-          <Button type="button" variant="outline" size="lg" className="flex-1 sm:flex-none" onClick={steps.back}>
+          <Button type="button" variant="outline" onClick={steps.back}>
             {PRODUCT_STEPS_FORM_COPY.back}
           </Button>
         )}
         {steps.isReview ? (
-          <Button type="button" size="lg" className="flex-1" pending={isSubmitting} onClick={() => void putOnSale()}>
+          <Button type="button" pending={isSubmitting} onClick={() => void putOnSale()}>
             {isSubmitting ? "Putting on sale…" : saveLabel}
           </Button>
         ) : (
-          <Button type="button" size="lg" className="flex-1" onClick={steps.next}>
+          <Button type="button" onClick={steps.next}>
             {PRODUCT_STEPS_FORM_COPY.next}
           </Button>
         )}

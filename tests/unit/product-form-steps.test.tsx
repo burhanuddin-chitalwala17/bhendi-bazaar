@@ -78,15 +78,34 @@ describe("the step map (spec R1, R2)", () => {
   });
 });
 
+describe("section marks (smooth-listing)", () => {
+  it("never ticks a section just for being left, and marks one with something missing", () => {
+    renderCreate();
+    next();
+    expect(screen.getByRole("tab", { name: /^Photos and video/ })).toHaveTextContent("Photos and video");
+    expect(screen.queryByLabelText("Section complete")).toBeNull();
+    expect(screen.getByLabelText("Something still to fill in")).toBeInTheDocument();
+  });
+
+  it("keeps the step bar and the tabs in the same place on every step", () => {
+    renderCreate();
+    for (let i = 0; i < 4; i += 1) {
+      expect(screen.getByRole("tablist")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+      next();
+    }
+  });
+});
+
 describe("stepped create", () => {
-  it("opens on Photos and video with progress, and Next moves without validating (spec R1)", () => {
+  it("opens on Photos and video with the first tab selected, and Next moves without validating (spec R1)", () => {
     renderCreate();
     expect(stepHeading()).toBe("Photos and video");
-    expect(screen.getByText("Step 1 of 5")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Photos and video/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Start with photos. Tap 'Cover' on the one buyers see first.")).toBeInTheDocument();
     next();
     expect(stepHeading()).toBe("What it is");
-    expect(screen.getByText("Step 2 of 5")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^What it is/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -103,13 +122,13 @@ describe("stepped create", () => {
 
   it("Put on sale with no price lands on Price & stock with the error under Price (spec A2)", async () => {
     const onSubmit = renderCreate();
-    fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Review/ }));
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
 
     await waitFor(() => expect(stepHeading()).toBe("Photos and video"));
     expect(onSubmit).not.toHaveBeenCalled();
     // The first step with a problem opens first (Q5); the price error waits on its own step.
-    fireEvent.click(screen.getByRole("button", { name: /^Price & stock · \d/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Price & stock/ }));
     expect(stepHeading()).toBe("Price & stock");
     const price = screen.getByLabelText(/Price \(₹\)/);
     expect(price).toHaveAttribute("aria-invalid", "true");
@@ -122,7 +141,7 @@ describe("stepped create", () => {
 
   it("Review lists every problem as a line that opens its step (spec R3)", async () => {
     renderCreate();
-    fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Review/ }));
     expect(screen.getByText("This is how buyers will see it.")).toBeInTheDocument();
     const line = await screen.findByRole("button", { name: /Add the price buyers pay/ });
     fireEvent.click(line);

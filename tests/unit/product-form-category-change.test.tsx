@@ -62,7 +62,7 @@ const listingValues = {
 
 const org = { id: "org-1", name: "Noor Attar House", code: "NOOR", handle: "noor" };
 const stepTitle = () => screen.getByTestId("step-title").textContent;
-const chip = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
+const chip = (label: string) => screen.getByRole("tab", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
 
 function renderForm(onSubmit = vi.fn(async () => ({ id: "p-1", slug: "abaya", name: "Crepe Abaya" }))) {
   render(

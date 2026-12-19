@@ -119,3 +119,24 @@ export function leaveBody(steps: readonly ProductStepKey[]): string {
   const labels = steps.map((key) => PRODUCT_STEPS.find((step) => step.key === key)?.label ?? key);
   return `Your changes to ${labels.length ? joinWords(labels) : "this product"} will be lost.`;
 }
+
+/** `todo` = left or touched with something still wrong; `ok` = left and valid; `none` = never opened. */
+export type StepStatus = "none" | "todo" | "ok";
+
+/**
+ * What each step shows beside its name. A step is ticked only when the schema finds nothing wrong
+ * in its own fields; leaving it proves nothing. Review is a summary, so it never carries a mark.
+ */
+export function stepStatuses(
+  issues: readonly { path: string; step: ProductStepKey }[],
+  visited: ReadonlySet<ProductStepKey>,
+  current: ProductStepKey,
+): Record<ProductStepKey, StepStatus> {
+  const bad = new Set(issues.map((issue) => issue.step));
+  const status = {} as Record<ProductStepKey, StepStatus>;
+  for (const { key } of PRODUCT_STEPS) {
+    const opened = visited.has(key) || key === current;
+    status[key] = key === "review" || !opened || (key === current && !visited.has(key)) ? "none" : bad.has(key) ? "todo" : "ok";
+  }
+  return status;
+}

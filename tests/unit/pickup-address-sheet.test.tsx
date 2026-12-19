@@ -22,7 +22,7 @@ vi.mock("@/components/org/orgLocationsApiClient", () => ({
 
 const { ProductForm } = await import("@/components/shared/forms/product");
 const org = { id: "org-1", name: "Noor Attar House", code: "NOOR", handle: "noor" };
-const chip = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
+const chip = (label: string) => screen.getByRole("tab", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
 const saved = { id: "loc-9", name: "Main shop", city: "Mumbai", pincode: "400003", isActive: true };
 
 function renderForm() {

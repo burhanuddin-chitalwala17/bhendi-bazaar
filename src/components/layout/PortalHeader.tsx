@@ -30,7 +30,7 @@ export function PortalHeader({
 }) {
   const phoneBar = Boolean(leading);
   return (
-    <header className="flex h-14 items-center gap-2 border-b border-border bg-card px-2 md:px-6">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-card px-2 md:px-6">
       {leading && <div className="min-w-0 flex-1 md:hidden">{leading}</div>}
       {/* Hidden below md: the label plus a full email cannot fit a phone-width row. */}
       <span className="hidden text-label uppercase text-muted-foreground md:inline">{label}</span>

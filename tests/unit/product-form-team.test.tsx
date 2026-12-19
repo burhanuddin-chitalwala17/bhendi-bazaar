@@ -114,7 +114,7 @@ describe("the team adds for a shop, in the shop's steps (R10)", () => {
       />,
     );
     // The reason has no step of its own; it must still be seen from wherever the save lands.
-    fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Review/ }));
     fireEvent.click(screen.getByRole("button", { name: "Put on sale for shop" }));
     expect(await screen.findByText("Say why — the shop will read it.")).toBeVisible();
     expect(onSubmit).not.toHaveBeenCalled();

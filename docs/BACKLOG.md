@@ -400,3 +400,8 @@ Not a phase, but tracked:
 - Scope shift inside a phase → sub-bullet; the commit says why.
 - **Append-edit, not append-only** — phase status legitimately changes.
 - This file tracks *milestones and requirements*. It is not a defect list; a defect becomes either a spec (if it needs design) or a PR (if the rule is already stated in an ADR).
+
+## Parked ideas
+
+- **Per-channel selling price override** (raised 2026-12-19, smooth-listing). One MRP for every channel (legal, printed on the pack); a shop may later want a different *selling* price on Amazon or Flipkart than in its own store. Needs a TRD: a table keyed by (product, channel), readiness and publish reading it, and a UI. Not part of the smooth-listing quick fix.
+- **Video in bulk upload** (raised 2026-12-19, smooth-listing; deferred by the owner). Either a YouTube-link column in the sheet or uploaded video files per row; the files route needs the transcoding pipeline per row. Decide which when picked up.
