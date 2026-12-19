@@ -9,7 +9,7 @@ import { SUGGESTION_FIELDS, type SuggestionField, type SuggestionFill } from "@s
 import type { SuggestionResultDTO } from "@server/listing/assist.types";
 import { ASSIST_COPY } from "./assist-copy";
 import { isEmptyField, planApply, sameValue, valueOfProduct, type SuggestableValues } from "./assist-fields";
-import { ASKS_BEFORE_COUNTING, PANEL, type PanelKind, type PhotoCounts } from "./assist-panel";
+import { ASKS_BEFORE_COUNTING, PANEL, photoCountsFor, type PanelKind, type PhotoCounts } from "./assist-panel";
 import { PREPARED, useSuggest, type Prepared } from "./useSuggest";
 import { useAssistUsage } from "./useAssistUsage";
 import { useListingQuestions } from "./useListingQuestions";
@@ -106,7 +106,7 @@ export function useAssistFlow(args: AssistFlowArgs) {
   const onResult = useCallback(
     (reply: SuggestionResultDTO) => {
       setResult(reply);
-      setPhotoCount(photosNow().landed);
+      setPhotoCount(photoCountsFor(photosNow()));
       usage.adopt(reply.usage);
       if (!reply.writingId) return;
       const plan = planApply(reply, valuesOf(form), marks.touched(), args.onSale);

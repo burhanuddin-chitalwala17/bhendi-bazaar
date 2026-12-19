@@ -82,3 +82,6 @@ export function photoGate(photos: PhotoCounts): PanelKind | null {
 
 /** The questions shown under the panel; the rest wait on Review (ux.md W4 Many items). */
 export const QUESTIONS_SHOWN = 3;
+
+/** Photographs the person gave, as the notice "Written from {n} of your photos." counts them: those that landed and those that did not. */
+export const photoCountsFor = (photos: PhotoCounts): number => photos.landed + photos.failed;

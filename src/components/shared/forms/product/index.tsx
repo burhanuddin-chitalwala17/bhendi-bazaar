@@ -179,6 +179,8 @@ export function ProductForm({
     onSuccess: (result) => {
       if (persistDraft) clearSaved();
       if (overview) {
+        // The server emptied the marks with this save (D15): the labels go, and a second Save sends none.
+        marksRef.current?.clear();
         rebaser.saved(result);
         toast.success(team ? `Saved. ${team.shopName} will see what changed.` : "Saved. Live on your store now.");
         if (returnTo) guard.leaveTo(returnTo);

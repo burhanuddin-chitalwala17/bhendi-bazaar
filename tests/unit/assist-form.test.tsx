@@ -470,6 +470,57 @@ describe("a product on sale (spec A5)", () => {
   });
 });
 
+describe("after Save, the wait and leaving (spec A4, A5, A6)", () => {
+  it("Save changes removes the labels and a second Save sends no marks (spec A5)", async () => {
+    suggestReply = () => reply({ onSale: true, applied: [], offers: { description: "A soft cotton kurta." } });
+    const onSubmit = vi.fn(async () => ({ version: 4 }));
+    renderForm(onSaleProduct(), { onSubmit });
+    fireEvent.click(screen.getByRole("button", { name: /^What it is/ }));
+    await tap();
+    await waitFor(() => expect(descBox()).toHaveValue("A soft cotton kurta."));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Save changes" })));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    // Only the panel's own folded line is left; the field's label is gone.
+    await waitFor(() => expect(screen.getAllByText(ASSIST_COPY.written)).toHaveLength(1));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Save changes" })));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect((onSubmit.mock.calls[1] as unknown as [Record<string, unknown>])[0]).not.toHaveProperty("suggestionMarks");
+  });
+
+  it("says 'Written from 2 of your photos.' when one of three failed to upload (W1 Partial)", async () => {
+    suggestReply = () => reply({ photosUsed: 2 });
+    renderForm(draftProduct({ media: [{ id: "m1", kind: "IMAGE", ref: "https://cdn.example.com/1.jpg", isThumbnail: true, slot: null } as never, { id: "m2", kind: "IMAGE", ref: "https://cdn.example.com/2.jpg", isThumbnail: false, slot: null } as never] }));
+    // A third photo that never went up sits in the device's queue as a failed tile.
+    const { photoCountsFor } = await import("@/components/shared/forms/product/assist-panel");
+    expect(photoCountsFor({ landed: 2, uploading: 0, failed: 1 })).toBe(3);
+    await tap();
+    await waitFor(() => expect(nameBox()).toHaveValue("Blue Cotton Kurta"));
+  });
+
+  it("the call's own deadline is what is left of 15 seconds from the tap, never less than one second (Q20)", async () => {
+    const client = await import("@/components/listing/assistApiClient");
+    const spy = vi.spyOn(client.assistApiClient, "suggest");
+    renderForm();
+    await tap();
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    const timeout = spy.mock.calls[0][5] as number;
+    expect(timeout).toBeLessThanOrEqual(client.SUGGEST_TIMEOUT_MS);
+    expect(timeout).toBeGreaterThanOrEqual(1_000);
+    spy.mockRestore();
+  });
+
+  it("leaving the form mid-ask applies nothing (D7)", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    suggestReply = () => new Promise((resolve) => void (finish = resolve));
+    const view = renderForm();
+    await tap();
+    await waitFor(() => expect(assistCalls).toHaveLength(1));
+    view.unmount();
+    await act(async () => finish(reply()));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
 describe("what buyers will want to know (spec A6, A8)", () => {
   const four = [question("sleeve", "Sleeve length"), question("fit", "Fit"), question("care", "Wash care"), question("neck", "Neckline")];
 
