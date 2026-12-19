@@ -40,6 +40,8 @@ export const ASSIST_PROBLEM = {
   NO_PHOTO: "NO_PHOTO",
   /** The ask id belongs to another product or shop. */
   ASK_NOT_THIS_PRODUCT: "ASK_NOT_THIS_PRODUCT",
+  /** The same ask id is still being answered; the device waits for its own call rather than starting another. */
+  ASK_IN_PROGRESS: "ASK_IN_PROGRESS",
 } as const;
 
 /** The envelope detail path a reason code travels under. */
@@ -51,7 +53,7 @@ export const SUGGESTION_STATUS = {
   WRITTEN: "written",
   /** Every field of the reply failed our checks (W3 Empty). */
   NOTHING_USABLE: "nothing_usable",
-  /** Slow, down, cut short or unreadable: the form is as the seller left it (W2 Retryable error). */
+  /** Slow, down, cut short or unreadable: the form is as the org left it (W2 Retryable error). */
   UNAVAILABLE: "unavailable",
   /** The provider refused a photo (W2 Terminal error); no other model is tried. */
   PHOTO_REFUSED: "photo_refused",

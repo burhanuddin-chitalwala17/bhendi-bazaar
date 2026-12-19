@@ -37,7 +37,7 @@ export const productMeasureService = {
   madeOnSale: (orgId: string, madeAs: MadeAs, items: readonly MadeOnSaleMeasure[]) =>
     softly("made on sale", items[0]?.productId ?? orgId, () => productMeasureRepository.madeOnSale(orgId, madeAs, items)),
 
-  /** After a suggestion was asked for: it was asked, whether anything was filled, and the time the seller waited (R16). */
+  /** After a suggestion was asked for: it was asked, whether anything was filled, and the time the org waited (R16). */
   suggested: (productId: string, orgId: string, m: { applied: boolean; waitMs: number }) =>
     softly("suggestion asked", productId, () => productMeasureRepository.suggested(productId, orgId, m)),
 

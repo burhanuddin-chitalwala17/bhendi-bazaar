@@ -1,3 +1,4 @@
+import { productService } from "@server/catalog/product.service";
 import { productsService } from "@server/catalog/admin.product.service";
 import { orgRepository } from "@server/catalog/org.repository";
 import type { ProductFormInput } from "@server/catalog/admin.product.types";
@@ -57,6 +58,16 @@ export class ProductTeamService {
     const draft = await productsService.createDraft(orgId, fields, { userId: adminId, team: true });
     await this.record(adminId, PRODUCT_TEAM_ACTION.CREATED, draft.id, orgId, reason, null);
     return draft;
+  }
+
+  /**
+   * The shop a product belongs to, for the team's asks on its behalf: a suggestion counts against that shop, as the shop's own
+   * would (ai-listing-assist Q37). It writes nothing, so it takes no reason. Throws when there is no such product.
+   */
+  async shopOf(id: string): Promise<string> {
+    const orgId = await productService.ownerOf(id);
+    if (!orgId) throw new NotFoundError("Product not found");
+    return orgId;
   }
 
   /** The team's autosave of a shop's draft; the shop reads it through the mark, and the entry is written once, at Put on sale. */

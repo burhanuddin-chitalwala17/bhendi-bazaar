@@ -245,7 +245,7 @@ export class ProductsService {
     if (before?.putOnSaleAt) await productMeasureService.madeOnSale(data.orgId, MADE_AS.BEFORE_DRAFTS, [{ productId: id, putOnSaleAt: before.putOnSaleAt }]);
     // The marks the form held at this save are what it suggested and kept; counted once (D17).
     if (Object.keys(data.suggestionMarks ?? {}).length > 0) {
-      await productMeasureService.suggestionOutcome(id, data.orgId, data.suggestionMarks ?? {}, { name: priced.name, description: priced.description ?? null, keyFeatures: priced.keyFeatures ?? [], categoryId: priced.categoryId });
+      await productMeasureService.suggestionOutcome(id, data.orgId, data.suggestionMarks ?? {}, { name: priced.name, description: data.description, keyFeatures: data.keyFeatures, categoryId: priced.categoryId });
     }
     // What each channel still needs from it is recomputed off the request (dynamic-form D3).
     await askCompleteness([data.orgId], [id]);

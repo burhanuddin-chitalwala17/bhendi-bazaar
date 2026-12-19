@@ -1,6 +1,6 @@
 /**
  * POST /api/org/[orgId]/products/[id]/suggest — ask for a name, description, key features and category from the
- * product's own photos and the seller's notes (ai-listing-assist D16). The request names no photo; a seen `askId` replays.
+ * product's own photos and the shop's notes (ai-listing-assist D16). The request names no photo; a seen `askId` replays.
  */
 import { NextResponse } from "next/server";
 import { withOrg } from "@/lib/org-auth";

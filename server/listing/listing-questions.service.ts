@@ -15,7 +15,7 @@ import { productTypeRepository } from "./product-type.repository";
 export const listingQuestionsService = {
   async forProduct(orgId: string, productId: string): Promise<ListingQuestionsDTO> {
     // Null when the product is not this shop's: the id in the path is the caller's to choose.
-    const product = await productService.marketplaceFacts(orgId, productId);
+    const product = await productService.factsIncludingDraft(orgId, productId);
     if (!product) throw new NotFoundError("Product not found");
     const type = await productTypeRepository.byKey(product.productType);
     // No type yet: the minimum's open items join here once listing-drafts' saleMinimum exists (decisions Q40).

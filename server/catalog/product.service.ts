@@ -192,6 +192,14 @@ export class ProductService {
     return found && toOnSale(found);
   }
 
+  /**
+   * The same read for a draft too, not narrowed: a draft may have no name or category yet and still be asked about
+   * (ai-listing-assist D14). Never for a surface a buyer or a marketplace reaches. Null when not this org's.
+   */
+  async factsIncludingDraft(orgId: string, id: string) {
+    return await adminProductsRepository.marketplaceFacts(orgId, id);
+  }
+
   /** Only what is still empty, under the row's lock (marketplace-facts D7). Null when not this org's. */
   async fillFromMarketplace(orgId: string, id: string, fill: MarketplaceFill, tx?: Prisma.TransactionClient): Promise<MarketplaceFilled | null> {
     return await adminProductsRepository.fillFromMarketplace(orgId, id, fill, tx);

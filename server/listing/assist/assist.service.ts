@@ -26,7 +26,7 @@ import { productMeasureService } from "../product-measure.service";
  *
  * Deviation from D8: applying is one conditional statement (U4), so the signal and the 11-second deadline are checked
  * just before it rather than inside it. The statement fills only empty fields, so the worst a late pass does is the
- * same fill the seller would see marked on their next read.
+ * same fill the org would see marked on their next read.
  */
 
 /** How long after arrival a reply may still be applied (D8): the device gives up at 15 seconds, the server before. */
@@ -109,9 +109,12 @@ async function replay(input: SuggestInput, seen: AssistAskRow): Promise<Suggesti
     throw assistProblem(ASSIST_PROBLEM.ASK_NOT_THIS_PRODUCT, "That ask belongs to another product.", 409);
   }
   if (seen.refusedFor) throw assistRefused(seen.refusedFor as AssistRefusal, null);
+  // Still being answered by the first tap: it is neither a result nor a failure yet.
+  if (seen.status === null) throw assistProblem(ASSIST_PROBLEM.ASK_IN_PROGRESS, "That ask is still being written.", 409);
   const row = seen.writingId ? await writingService.ownRow(seen.writingId, input.orgId) : null;
   const basis = await productService.assistBasis(input.orgId, input.productId);
-  const settled = row?.reply && (row.state === "DONE" || row.state === "PARTLY_DROPPED");
+  // A reply that was not used (photos changed, Q34) is not handed out by a replay either.
+  const settled = seen.status === SUGGESTION_STATUS.WRITTEN && row?.reply && (row.state === "DONE" || row.state === "PARTLY_DROPPED");
   return await result(input, {
     status: (seen.status as SuggestionStatus | null) ?? SUGGESTION_STATUS.UNAVAILABLE,
     writingId: settled ? row.id : null,
@@ -199,7 +202,8 @@ async function suggestFor(purpose: WritingPurpose, input: SuggestInput): Promise
     const refusal = refusalOf(error);
     if (refusal) {
       if (LEDGERED_REFUSALS.includes(refusal.reason)) {
-        await assistAskRepository.insertRefused({ askId: input.askId, orgId: input.orgId, subjectKey, attempt: asked.length + 1 }, refusal.reason);
+        // A failure to record must not turn the refusal into a 500.
+        await assistAskRepository.insertRefused({ askId: input.askId, orgId: input.orgId, subjectKey, attempt: asked.length + 1 }, refusal.reason).catch((cause: unknown) => console.error("[assist] refusal not recorded", cause));
       }
       throw assistRefused(refusal.reason, refusal.until);
     }
@@ -234,19 +238,23 @@ async function suggestFor(purpose: WritingPurpose, input: SuggestInput): Promise
 
   let applied: SuggestionField[] = [];
   let onSale = basis.onSale;
-  if (status === SUGGESTION_STATUS.WRITTEN) {
-    const now = await productService.assistBasis(input.orgId, input.productId);
-    const photosKept = !!now && basis.photoAssetIds.every((id) => now.photoAssetIds.includes(id));
-    onSale = now?.onSale ?? onSale;
-    if (!photosKept) {
-      status = SUGGESTION_STATUS.PHOTOS_CHANGED;
-      reply = {};
-    } else if (!onSale && !input.signal.aborted && Date.now() - input.arrivedAt <= APPLY_DEADLINE_MS && writingId) {
-      applied = await productService.applySuggestion(input.orgId, input.productId, writingId, reply as SuggestionFill);
+  try {
+    if (status === SUGGESTION_STATUS.WRITTEN) {
+      const now = await productService.assistBasis(input.orgId, input.productId);
+      const photosKept = !!now && basis.photoAssetIds.every((id) => now.photoAssetIds.includes(id));
+      onSale = now?.onSale ?? onSale;
+      if (!photosKept) {
+        status = SUGGESTION_STATUS.PHOTOS_CHANGED;
+        reply = {};
+      } else if (!onSale && !input.signal.aborted && Date.now() - input.arrivedAt <= APPLY_DEADLINE_MS && writingId) {
+        applied = await productService.applySuggestion(input.orgId, input.productId, writingId, reply as SuggestionFill);
+      }
     }
+  } finally {
+    // Whatever happened, the ask ends: a replay must not wait on a row that never settles.
+    await assistAskRepository.settle(input.askId, status, applied);
+    await productMeasureService.suggested(input.productId, input.orgId, { applied: applied.length > 0, waitMs });
   }
-  await assistAskRepository.settle(input.askId, status, applied);
-  await productMeasureService.suggested(input.productId, input.orgId, { applied: applied.length > 0, waitMs });
   return await result(input, { status, writingId, reply, applied, dropped, contactStripped, onSale, photosUsed: basis.photoAssetIds.length, replayed: false });
 }
 
