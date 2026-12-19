@@ -20,6 +20,7 @@ import {
   type PriceContext,
 } from "@server/promotions/price-context";
 import { DomainError } from "@server/shared/domain-error";
+import type { DraftSavedDTO } from "@server/catalog/product-draft.types";
 import type { SuggestionField, SuggestionFill } from "@server/catalog/suggestion-marks.types";
 
 export class ProductService {
@@ -142,6 +143,19 @@ export class ProductService {
   }
 
   /**
+   * A draft made by a batch, in the caller's transaction (bulk-photo-drop D5): its photographs in order, the first the cover,
+   * the family its colours share and this one's colour. Nothing is read here, so a worker's transaction holds no read it
+   * could have done before; it names no editor, as no one was at the form.
+   */
+  async batchDraftIn(tx: Prisma.TransactionClient, orgId: string, draft: { photoRefs: string[]; familyId: string | null; colour: string | null }): Promise<DraftSavedDTO> {
+    return await adminProductsRepository.createDraftIn(tx, orgId, {
+      media: draft.photoRefs.map((ref, i) => ({ kind: "IMAGE" as const, ref, isThumbnail: i === 0 })),
+      ...(draft.familyId ? { familyId: draft.familyId } : {}),
+      ...(draft.colour ? { answers: { facts: { colour: { value: draft.colour, origin: "product" } } as never, measurements: {} as never } } : {}),
+    }, null);
+  }
+
+  /**
    * A shop's products that have a SKU, archived included: what a marketplace listing can link to
    * (channel-import D7, decision Q4). A draft cannot be linked (listing-drafts D6).
    */
@@ -181,7 +195,7 @@ export class ProductService {
   /** A product being matched to a listing, for the Settle page (product-merge R4). Null when not this org's. */
   async settleFacts(orgId: string, id: string) {
     // A draft is never matched to a listing (listing-drafts D6): it reads as not this org's.
-    const found = await adminProductsRepository.settleFacts(orgId, id);
+    const found = await productLookupRepository.settleFacts(orgId, id);
     const row = found && toOnSale(found);
     if (!row) return null;
     return {

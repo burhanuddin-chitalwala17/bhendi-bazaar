@@ -14,11 +14,15 @@ export interface Codec {
   parse(raw: unknown, request: WritingRequest): { reply: WritingReply; droppedFields: ListingSuggestField[]; contactStripped: boolean; outcome: ReplyOutcome };
 }
 
+const LISTING_SUGGEST_CODEC: Codec = {
+  schema: listingSuggestReplySchema,
+  parse: (raw, request) => parseListingSuggestReply(raw, new Set(request.input.categories.map((c) => c.id))),
+};
+
 export const CODECS: Record<WritingPurpose, Codec> = {
-  [WRITING_PURPOSE.LISTING_SUGGEST]: {
-    schema: listingSuggestReplySchema,
-    parse: (raw, request) => parseListingSuggestReply(raw, new Set(request.input.categories.map((c) => c.id))),
-  },
+  [WRITING_PURPOSE.LISTING_SUGGEST]: LISTING_SUGGEST_CODEC,
+  // The same reply as the form's: a batch's suggestion is applied by the same statement.
+  [WRITING_PURPOSE.BULK_SUGGEST]: LISTING_SUGGEST_CODEC,
   [WRITING_PURPOSE.BULK_GROUP]: {
     schema: bulkGroupReplySchema,
     parse: (raw, request) => {

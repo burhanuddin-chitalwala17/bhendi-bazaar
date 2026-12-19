@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
 import type {
-  BatchCloseDTO, BatchCurrentDTO, BatchGroupDTO, BatchPhotoInput, BatchPhotoReport, BatchStartDTO, BatchVersionDTO, GroupWrite,
+  BatchCloseDTO, BatchCurrentDTO, BatchGroupDTO, BatchPhotoInput, BatchPhotoReport, BatchStartDTO, BatchVersionDTO, GroupSuggestionState, GroupWrite,
 } from "@server/listing/bulk/batch.types";
 
 const base = (orgId: string) => `/api/org/${encodeURIComponent(orgId)}/listing-batches`;
@@ -45,5 +45,15 @@ export const batchApiClient = {
   /** The whole group list, against the version the device read (D4). */
   saveGroups(orgId: string, batchId: string, version: number, groups: GroupWrite[], activeSeconds?: number): Promise<BatchVersionDTO & { groups: BatchGroupDTO[] }> {
     return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/groups`, { method: "PUT", body: { version, groups, activeSeconds } });
+  },
+
+  /** Makes a draft of each checked group (free). A 202 with the batch now `MAKING`; drafts appear as `current` reads them. */
+  make(orgId: string, batchId: string, activeSeconds?: number): Promise<BatchVersionDTO> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/make`, { method: "POST", body: { activeSeconds } });
+  },
+
+  /** "Try again" on a row whose suggestion failed or was never made: the form's ask on that product. */
+  retrySuggestion(orgId: string, batchId: string, groupId: string, askId: string): Promise<{ suggestion: GroupSuggestionState; reason: string | null }> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/groups/${encodeURIComponent(groupId)}/suggest`, { method: "POST", body: { askId } });
   },
 };

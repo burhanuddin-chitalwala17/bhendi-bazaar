@@ -10,6 +10,8 @@ export const WRITING_PURPOSE = {
   LISTING_SUGGEST: "listing_suggest",
   /** Every photo of a batch, sorted into products in one call (bulk-photo-drop D3). */
   BULK_GROUP: "bulk_group",
+  /** One drafted product's suggestion, made in the background for a batch: `LISTING_SUGGEST`'s reply on the Flex tier (bulk-photo-drop D5). */
+  BULK_SUGGEST: "bulk_suggest",
 } as const;
 export type WritingPurpose = (typeof WRITING_PURPOSE)[keyof typeof WRITING_PURPOSE];
 

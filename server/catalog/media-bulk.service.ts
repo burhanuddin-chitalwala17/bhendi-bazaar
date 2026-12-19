@@ -26,6 +26,12 @@ async function rowsById(orgId: string, ids: string[]) {
 }
 
 export const mediaBulkService = {
+  /** The public URL of each of these photographs that is the shop's, ready and an image; one an owner does not hold is absent (bulk-photo-drop D5). */
+  async imageRefs(orgId: string, ids: string[]): Promise<Map<string, string>> {
+    const rows = await mediaAssetRepository.findManyForOrg(orgId, ids);
+    return new Map(rows.filter((r) => r.kind === MediaAssetKind.IMAGE && r.state === MediaAssetState.READY).map((r) => [r.id, r.ref]));
+  },
+
   /**
    * The one-asset retire, once per id (D2), so each keeps its own conditional write, by-URL check and
    * rendition retirement; a use added since the grid loaded refuses only that one.

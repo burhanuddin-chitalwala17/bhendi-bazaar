@@ -111,12 +111,22 @@ export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
     timeoutMs: { [WRITING_TIER.FLEX]: 180_000, [WRITING_TIER.STANDARD]: 60_000 },
     numberedPhotos: true,
   },
+  // bulk-photo-drop D5: the form's ask in the background, so the half-price tier; the fallback at the standard tier is the caller's.
+  [WRITING_PURPOSE.BULK_SUGGEST]: {
+    tier: WRITING_TIER.FLEX,
+    maxOutputTokens: 3_072,
+    mediaResolution: MEDIA_RESOLUTION.MEDIUM,
+    tokensPerPhoto: 560,
+    maxPhotos: 10,
+    timeoutMs: { [WRITING_TIER.FLEX]: 180_000, [WRITING_TIER.STANDARD]: 60_000 },
+  },
 };
 
 /** Each purpose's coded model order; `WRITING_MODEL_<PURPOSE>` in `content/ai-settings.ts` replaces it (trd D10). */
 export const DEFAULT_WRITING_MODELS: Record<WritingPurpose, readonly string[]> = {
   [WRITING_PURPOSE.LISTING_SUGGEST]: ["gemini-3.8-flash"],
   [WRITING_PURPOSE.BULK_GROUP]: ["gemini-3.8-flash"],
+  [WRITING_PURPOSE.BULK_SUGGEST]: ["gemini-3.8-flash"],
 };
 
 export function writingModelById(id: string): WritingModel | undefined {

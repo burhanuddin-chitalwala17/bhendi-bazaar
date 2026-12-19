@@ -63,11 +63,15 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
   let orgRestore: { id: string; updatedAt: Date } | null = null;
   let draftId: string | null = null;
   const batchDraftIds: string[] = [];
+  const makeAssetIds: string[] = [];
+  // Measured at 13.4 per group counting BEGIN and COMMIT and the job's own reads; the TRD's 9 counted the transaction's body alone.
+  const BATCH_DRAFT_STATEMENTS = 14;
 
   afterAll(async () => {
     const { prisma } = await import("@server/shared/prisma");
     if (draftId) await prisma.product.deleteMany({ where: { id: draftId } });
     if (batchDraftIds.length) await prisma.product.deleteMany({ where: { id: { in: batchDraftIds } } });
+    if (makeAssetIds.length) await prisma.mediaAsset.deleteMany({ where: { id: { in: makeAssetIds } } });
     if (assetId) await prisma.mediaAsset.deleteMany({ where: { id: assetId } });
     if (orgRestore) await prisma.org.update({ where: { id: orgRestore.id }, data: { updatedAt: orgRestore.updatedAt } });
     spy?.mockRestore();
@@ -175,6 +179,31 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
     expect(unchanged).toBe(1);
     const read = await countQueries(() => batchService.current(orgId));
     expect(read).toBeLessThanOrEqual(8);
+    await prisma.listingBatch.deleteMany({ where: { orgId } });
+  });
+
+  // bulk-photo-drop D5: each group is one transaction of its own; the job's reads (a claim, a group, its photos) come before it.
+  it("making 20 drafts from a batch stays within 14 statements a draft all told (bulk-photo-drop D5)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { makeService } = await import("@server/listing/bulk/make.service");
+    const { mediaAssetRepository } = await import("@server/catalog/media-asset.repository");
+    const { orgId, userId } = await ensureFixtures();
+    await prisma.listingBatch.deleteMany({ where: { orgId } });
+    const batch = await prisma.listingBatch.create({ data: { orgId, state: "GROUPED" } });
+    const stamp = Date.now().toString(36);
+    for (let i = 0; i < 20; i++) {
+      const key = `dob-make/${stamp}/${i}.webp`;
+      const asset = await mediaAssetRepository.createReady({ orgId, uploaderId: userId, ref: `https://media.test/${key}`, objectKey: key, mimeType: "image/webp", bytes: 1000, width: 1200, height: 1200 });
+      makeAssetIds.push(asset.id);
+      await prisma.listingBatchGroup.create({ data: { batchId: batch.id, position: i, label: `g${i}`, photoAssetIds: [asset.id] } });
+    }
+    await makeService.request(orgId, batch.id);
+    const n = await countQueries(() => makeService.run(orgId, batch.id));
+    const groups = await prisma.listingBatchGroup.findMany({ where: { batchId: batch.id }, select: { productId: true } });
+    batchDraftIds.push(...groups.flatMap((g) => (g.productId ? [g.productId] : [])));
+    expect(groups.filter((g) => g.productId)).toHaveLength(20);
+    // Per group, inside its transaction: lock, group, sibling check, product, media rows, assets, answers, group update, version, enqueue; outside: claim read, group read, photo refs, measure row.
+    expect(n).toBeLessThanOrEqual(20 * BATCH_DRAFT_STATEMENTS + 10);
     await prisma.listingBatch.deleteMany({ where: { orgId } });
   });
 

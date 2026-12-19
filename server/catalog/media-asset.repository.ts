@@ -495,7 +495,7 @@ export class MediaAssetRepository {
   async findManyForOrg(orgId: string, ids: string[]) {
     return await prisma.mediaAsset.findMany({
       where: { id: { in: ids }, orgId, state: { not: MediaAssetState.PENDING } },
-      select: { id: true, kind: true, state: true, objectKey: true, bytes: true, mimeType: true },
+      select: { id: true, ref: true, kind: true, state: true, objectKey: true, bytes: true, mimeType: true },
     });
   }
 
