@@ -25,3 +25,7 @@
 
 ## Verify
 `npx vitest run tests/unit/voice-note-schema.test.ts tests/unit/module-boundaries.test.ts tests/unit/feature-registry.test.ts tests/unit/route-reachability.test.ts`; `DATABASE_URL=postgresql://burhanuddin.c@127.0.0.1:5433/bhendi_bazaar_ci npx vitest run tests/integration/voice-note.test.ts` (store and rate stubbed, no network).
+
+## Review leftovers (U3 must know)
+- `voice-note.schema.ts` imports constants from `voice.types.ts`, which imports `node:crypto` (for the key hash): a client form importing the schema would break the bundle. U3 moves the limits/closed sets to a crypto-free module before using `useServerForm` on it.
+- Boundary guard, schema max, deliver CAS, ledger clear, over-size, release and assertWithin were each mutation-tested red.
