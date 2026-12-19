@@ -58,6 +58,28 @@ export const batchReadRepository = {
     return await prisma.listingBatchGroup.findFirst({ where: { id: groupId, batchId: id, productId: null } });
   },
 
+  /** A batch of this shop that is still open, with the products its groups made: what an answer or a sale is checked against (D7, D9). One statement. */
+  async membersOf(orgId: string, id: string) {
+    const batch = await prisma.listingBatch.findFirst({
+      where: { id, orgId, ...OPEN },
+      select: { id: true, state: true, groups: { where: { productId: { not: null } }, select: { productId: true } } },
+      relationLoadStrategy: "join",
+    });
+    return batch && { state: batch.state, productIds: batch.groups.flatMap((g) => (g.productId ? [g.productId] : [])) };
+  },
+
+  /** A batch of this shop whatever its state: where it is now and at which version (the answer a command ends with). */
+  async headOf(orgId: string, id: string): Promise<{ state: BatchState; version: number } | null> {
+    return await prisma.listingBatch.findFirst({ where: { id, orgId }, select: { state: true, version: true } });
+  },
+
+  /** The batch's answer log, oldest first: what the cards skip and what Undo may name (D7). */
+  async answersOf(batchId: string) {
+    return await prisma.listingBatchAnswer.findMany({
+      where: { batchId }, orderBy: { createdAt: "asc" }, select: { id: true, kind: true, factKey: true, answer: true, products: true, undoneAt: true, createdAt: true },
+    });
+  },
+
   /** R14: which batch each of these products came from, in the shop's own batches. */
   async byProducts(orgId: string, productIds: readonly string[]) {
     if (productIds.length === 0) return [];

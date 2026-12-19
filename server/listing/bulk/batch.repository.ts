@@ -26,7 +26,7 @@ export type { GroupRow } from "./batch.results";
 /** Longer than a Flex call is waited for (3 minutes) and its standard fallback (1 minute) together. */
 const STALE_WRITING_MS = 5 * 60_000;
 
-interface Locked {
+export interface Locked {
   id: string;
   state: BatchState;
   closedAt: Date | null;
@@ -36,14 +36,14 @@ interface Locked {
   closeRequestedAt: Date | null;
 }
 
-async function lock(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<Locked | null> {
+export async function lock(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<Locked | null> {
   const rows = await tx.$queryRaw<Locked[]>`SELECT "id", "state"::text AS "state", "closedAt", "version", "sortAttempts", "sortFailedReason", "closeRequestedAt" FROM "ListingBatch" WHERE "id" = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
   return rows[0] ?? null;
 }
 
-const isOpen = (batch: Locked) => batch.closedAt === null && batch.state !== BATCH_STATE.FINISHED;
+export const isOpen = (batch: Locked) => batch.closedAt === null && batch.state !== BATCH_STATE.FINISHED;
 
-const bump = (activeSeconds?: number) => ({ version: { increment: 1 }, activeSeconds: { increment: activeSeconds ?? 0 } });
+export const bump = (activeSeconds?: number) => ({ version: { increment: 1 }, activeSeconds: { increment: activeSeconds ?? 0 } });
 
 /** The batch's uploaded photos in the order they were picked, one asset once even when two files were the same picture (D2). */
 async function uploadedAssetIds(tx: Prisma.TransactionClient, batchId: string): Promise<{ assetIds: string[]; waiting: boolean }> {
@@ -78,6 +78,13 @@ export const batchRepository = {
       if (!open) throw error;
       return { batch: open, created: false };
     }
+  },
+
+  /** A write the batch did not make itself (an answer, a price, a sale): its version moves, so a device's check sees it, and the device's seconds are added (D6, D11). */
+  async touch(orgId: string, id: string, activeSeconds?: number): Promise<number | null> {
+    const moved = await prisma.listingBatch.updateMany({ where: { id, orgId }, data: bump(activeSeconds) });
+    if (moved.count === 0) return null;
+    return (await prisma.listingBatch.findUniqueOrThrow({ where: { id }, select: { version: true } })).version;
   },
 
   /** Moves a batch along the state machine, only from the state the caller read; false when it had already moved. */

@@ -63,6 +63,8 @@ export interface ProductForTable {
   notReady?: NotReadyReason[];
   /** Set only on a draft's row (listing-drafts D16): what is left before Put on sale, where it was left, and who made it. */
   draft?: DraftRowFacts;
+  /** Set on a draft's row when a batch made it (bulk-photo-drop R14); the screen that words it is U6's. */
+  batch?: { batchId: string; startedAt: Date; open: boolean } | null;
 }
 
 /** What the Drafts shelf shows of a draft beyond a product's row (ux.md S1). */

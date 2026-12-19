@@ -125,6 +125,12 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "PUT /api/org/[orgId]/listing-batches/[id]/groups": { core: FREE },
   "POST /api/org/[orgId]/listing-batches/[id]/make": { core: "Making drafts from a shop's photos is free: a shop without AI listing still gets its drafts (bulk-photo-drop D12, R12)." },
   "POST /api/org/[orgId]/listing-batches/[id]/groups/[groupId]/suggest": AI,
+  // U4: only reading a typed "Other" calls a model; chips, prices and Put on sale stay free (D12).
+  "POST /api/org/[orgId]/listing-batches/[id]/answers": { core: "A chip answer needs no model, so a shop without AI listing answers across products too (bulk-photo-drop D12)." },
+  "POST /api/org/[orgId]/listing-batches/[id]/answers/read": AI,
+  "POST /api/org/[orgId]/listing-batches/[id]/answers/[answerId]/undo": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/values": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/put-on-sale": { core: FREE },
   "PATCH /api/org/[orgId]/promotions/[id]": { core: FREE },
   "DELETE /api/org/[orgId]/promotions/[id]": { core: FREE },
   "GET /api/org/[orgId]/promotions/products": { core: FREE },

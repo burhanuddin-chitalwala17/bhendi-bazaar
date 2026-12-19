@@ -111,6 +111,11 @@ export class WritingRepository {
     return new Map(rows.map((row) => [row.id, (row.reply as ListingSuggestion | null) ?? {}]));
   }
 
+  /** How many calls of this purpose a subject has made: the next attempt number, which only server code assigns (trd D12). */
+  async countFor(orgId: string, subjectKey: string, purpose: string): Promise<number> {
+    return await prisma.writing.count({ where: { orgId, subjectKey, purpose } });
+  }
+
   async findById(id: string): Promise<WritingRow | null> {
     const row = await prisma.writing.findUnique({ where: { id }, select: SELECT });
     return row ? toRow(row) : null;

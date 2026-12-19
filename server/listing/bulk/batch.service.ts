@@ -1,28 +1,28 @@
 import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { productService } from "@server/catalog/product.service";
 import type { BatchProductSummary } from "@server/catalog/product-batch.types";
+import { listingQuestionsService } from "../listing-questions.service";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { batchRepository } from "./batch.repository";
 import { batchReadRepository, type OpenBatch } from "./batch.read.repository";
-import { reportsFinished, rowState, summarise, toFinish } from "./batch-queue";
+import { reportsFinished, rowState, summarise, toFinish, toGroupDTO } from "./batch-queue";
+import { buildCards, buildValueCards, lastApplyOf, rowQuestionOf, skipsOf, type CardProduct } from "./batch-questions";
 import {
   BATCH_MESSAGE, BATCH_STATE, PHOTO_STATE,
   type BatchCloseDTO, type BatchCurrentDTO, type BatchGroupDTO, type BatchLineDTO, type BatchOfDTO, type BatchPhotoInput,
-  type BatchPhotoReport, type BatchRowDTO, type BatchStartDTO, type ListingBatchDTO,
+  type BatchPhotoReport, type BatchRowDTO, type RowQuestionDTO, type BatchStartDTO, type ListingBatchDTO,
 } from "./batch.types";
 
-export const toGroupDTO = (g: OpenBatch["groups"][number]): BatchGroupDTO => ({
-  id: g.id, position: g.position, label: g.label, notSure: g.notSure, familyKey: g.familyKey,
-  colours: (g.colours ?? {}) as Record<string, string>, photoAssetIds: g.photoAssetIds, productId: g.productId,
-  suggestion: g.suggestion, suggestionReason: g.suggestionReason,
-  suggestionQueuedAt: g.suggestionQueuedAt, suggestionStartedAt: g.suggestionStartedAt,
-});
+export { toGroupDTO } from "./batch-queue";
 
 /** Rows from groups and products: one place, so the read, the summary and Finish agree (A5). */
-function rowsOf(groups: BatchGroupDTO[], products: Map<string, BatchProductSummary>): BatchRowDTO[] {
+function rowsOf(groups: BatchGroupDTO[], products: Map<string, BatchProductSummary>, questions: ReadonlyMap<string, RowQuestionDTO[]> = new Map()): BatchRowDTO[] {
   return groups.map((group) => {
     const product = group.productId ? (products.get(group.productId) ?? null) : null;
-    return { group, product, state: rowState(group, product), missing: product && !product.onSale ? product.missing : [] };
+    return {
+      group, product, state: rowState(group, product), missing: product && !product.onSale ? product.missing : [],
+      questions: product && !product.onSale && group.productId ? (questions.get(group.productId) ?? []) : [],
+    };
   });
 }
 
@@ -30,6 +30,32 @@ async function readRows(orgId: string, batch: OpenBatch): Promise<BatchRowDTO[]>
   const groups = batch.groups.map(toGroupDTO);
   const ids = groups.flatMap((g) => (g.productId ? [g.productId] : []));
   return rowsOf(groups, ids.length > 0 ? await productService.batchSummaries(orgId, ids) : new Map());
+}
+
+/**
+ * The queue in full (D6, D7): the rows, each draft's own questions, the cards asked of several, and the last apply. One read
+ * of the products with their answers, one of the questions' types, registers and lists for all of them, one of the answer log.
+ */
+async function readQueue(orgId: string, batch: OpenBatch) {
+  const groups = batch.groups.map(toGroupDTO);
+  const ids = groups.flatMap((g) => (g.productId ? [g.productId] : []));
+  if (ids.length === 0) return { rows: rowsOf(groups, new Map()), questionCards: [], valueCards: [], lastApply: null };
+  const basis = await productService.batchBasis(orgId, ids);
+  const drafts = [...basis.values()].filter((p) => !p.onSale);
+  const [asked, log] = await Promise.all([
+    listingQuestionsService.forProducts(orgId, drafts.map((p) => ({ id: p.id, productType: p.productType, kind: p.kind, facts: p.facts, measurements: p.measurements }))),
+    batchReadRepository.answersOf(batch.id),
+  ]);
+  const own = new Map([...asked].map(([id, dto]) => [id, dto.questions]));
+  const cards: CardProduct[] = groups.flatMap((g) => {
+    const p = g.productId ? basis.get(g.productId) : undefined;
+    return p && !p.onSale ? [{ productId: p.id, name: p.name, version: p.version, familyKey: g.familyKey, questions: own.get(p.id) ?? [], missing: p.missing }] : [];
+  });
+  const questions = new Map([...own].map(([id, list]) => [id, list.map(rowQuestionOf)]));
+  return {
+    rows: rowsOf(groups, basis, questions),
+    questionCards: buildCards(cards, skipsOf(log)), valueCards: buildValueCards(cards), lastApply: lastApplyOf(log),
+  };
 }
 
 /**
@@ -63,14 +89,26 @@ export const batchService = {
     }
     const batch = await batchReadRepository.readOpen(orgId);
     if (!batch) return { batch: null };
-    const rows = await readRows(orgId, batch);
+    const { rows, questionCards, valueCards, lastApply } = await readQueue(orgId, batch);
     const dto: ListingBatchDTO = {
       id: batch.id, state: batch.state, version: batch.version, startedAt: batch.startedAt, photosPicked: batch.photosPicked,
       photos: batch.photos,
       sort: { requestedAt: batch.sortRequestedAt, startedAt: batch.sortStartedAt, failedReason: batch.sortFailedReason, attempts: batch.sortAttempts },
-      rows, summary: summarise(rows), finished: reportsFinished(batch.state, rows), closeRequested: batch.closeRequestedAt !== null,
+      rows, summary: summarise(rows), questionCards, valueCards, lastApply,
+      finished: reportsFinished(batch.state, rows), closeRequested: batch.closeRequestedAt !== null,
     };
     return { batch: dto };
+  },
+
+  /**
+   * Finishes the batch when every product in it is on sale or removed (D1): called by the commands that can cause it, never
+   * by a read. True when it is finished now.
+   */
+  async finishIfDone(orgId: string, batchId: string): Promise<boolean> {
+    const open = await batchReadRepository.readOpen(orgId);
+    if (!open || open.id !== batchId || open.state !== BATCH_STATE.QUEUE) return false;
+    if (!reportsFinished(open.state, await readRows(orgId, open))) return false;
+    return await batchRepository.move(orgId, batchId, BATCH_STATE.QUEUE, BATCH_STATE.FINISHED);
   },
 
   /** B9: the line for the Drafts list and home. Light: the batch and its groups' product ids, no product read until there are drafts. */
