@@ -199,6 +199,7 @@ export function StorePolicies({
             STORE_POLICIES_COPY.shopSellingItemBuy,
           ]}
         />
+        <p>{STORE_POLICIES_COPY.writingNotice}</p>
         <p>{STORE_POLICIES_COPY.weDoNotSell}</p>
         <p>{STORE_POLICIES_COPY.seeCorrectCloseAccount}<ReachUs />. A closed account is deactivated rather
           than erased, because order and payment records must be kept for accounting and tax law.

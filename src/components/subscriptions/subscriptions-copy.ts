@@ -7,7 +7,7 @@ export const FEATURE_NAME: Record<Feature, string> = FEATURE_LABEL;
 
 export const PLAN_TAB_COPY = {
   tab: "Plan",
-  lead: "What this shop pays for. Changes apply on the shop's next screen.",
+  lead: "What this shop can use. Changes apply on the shop's next screen.",
   covers: {
     [FEATURE.CHANNELS]: "Amazon, Flipkart, Google and Meta: publish, stock sync, orders, feeds.",
     [FEATURE.STOREFRONT]: "The shop's own page, to share on WhatsApp and Instagram.",
