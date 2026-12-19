@@ -105,6 +105,7 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   analytics: [],
   wishlist: [],
   // ai-listing-assist D1 (ADR-0089): the writing port, which listing's assistant calls.
+  // U5: listing opens the transaction, takes the shop's lock and reserves through the one guard (D9, D12).
   content: ["writing/writing.types", "writing/port", "writing/spend-guard"],
   // channel-connectors D1: the connection service and its types only. Tokens never leave.
   channels: [],

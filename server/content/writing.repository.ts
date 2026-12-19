@@ -93,6 +93,24 @@ export class WritingRepository {
     return row ? toRow(row) : null;
   }
 
+  /** Of these ids, the rows that hold a usable reply for this shop's subject; any other row is not one a mark may name. */
+  async settledAmong(ids: readonly string[], orgId: string, subjectKey: string): Promise<Set<string>> {
+    const rows = await prisma.writing.findMany({
+      where: { id: { in: [...ids] }, orgId, subjectKey, state: { in: [WritingState.DONE, WritingState.PARTLY_DROPPED] } },
+      select: { id: true },
+    });
+    return new Set(rows.map((row) => row.id));
+  }
+
+  /** The stored replies of these rows, for this shop only and only the usable ones (an outcome compares a field with the reply its mark names). */
+  async repliesAmong(ids: readonly string[], orgId: string): Promise<Map<string, ListingSuggestion>> {
+    const rows = await prisma.writing.findMany({
+      where: { id: { in: [...ids] }, orgId, state: { in: [WritingState.DONE, WritingState.PARTLY_DROPPED] } },
+      select: { id: true, reply: true },
+    });
+    return new Map(rows.map((row) => [row.id, (row.reply as ListingSuggestion | null) ?? {}]));
+  }
+
   async findById(id: string): Promise<WritingRow | null> {
     const row = await prisma.writing.findUnique({ where: { id }, select: SELECT });
     return row ? toRow(row) : null;

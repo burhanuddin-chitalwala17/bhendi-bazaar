@@ -30,6 +30,7 @@ import { lockedAmong } from "@server/bidding/bidding-lock";
 import { askCompleteness } from "@server/listing/completeness.queue";
 import { DRAFT_MESSAGE, type DraftSavedDTO, type ProductDraftCreate, type ProductDraftSave, type PutOnSaleInput, type PutOnSaleResult, PUT_ON_SALE_REASON } from "@server/catalog/product-draft.types";
 import { copiedFields, hasContent, type DraftWrite } from "@server/catalog/product-draft.shape";
+import { suggestionMarksService as marks } from "@server/catalog/suggestion-marks.service";
 
 /**
  * Pure, exported for tests: every submitted stock row must name a location the
@@ -51,41 +52,8 @@ export function assertLocationsBelongToOrg(
 /** Who is acting, and for which org. Both come from `resolveOrgScope`, never a body. */
 export type ProductActor = { orgId: string; userId: string };
 
-/** What blocks a product's deletion, in the order the owning org would find useful. */
-export type DeleteBlockers = {
-  orderItems: number;
-  promotionTargets: number;
-  biddingEvents: number;
-  channelListings: number;
-};
-
-const BLOCKER_NOUNS: Array<[keyof DeleteBlockers, string, string]> = [
-  ["orderItems", "order", "orders"],
-  ["promotionTargets", "promotion", "promotions"],
-  ["biddingEvents", "bidding event", "bidding events"],
-  ["channelListings", "marketplace listing", "marketplace listings"],
-];
-
-/**
- * Pure, exported for tests: the sentence a refused delete is reported with, or null
- * when nothing blocks it.
- *
- * It names the counts because "this has been ordered" leaves the org guessing
- * whether one abandoned basket or a year of trade is in the way.
- */
-export function describeDeleteBlockers(counts: DeleteBlockers): string | null {
-  const parts = BLOCKER_NOUNS.filter(([key]) => counts[key] > 0).map(
-    ([key, one, many]) => `${counts[key]} ${counts[key] === 1 ? one : many}`
-  );
-  if (!parts.length) return null;
-  const list =
-    parts.length === 1
-      ? parts[0]
-      : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  const total = BLOCKER_NOUNS.reduce((sum, [key]) => sum + counts[key], 0);
-  const [verb, record] = total === 1 ? ["refers", "that record"] : ["refer", "those records"];
-  return `This product cannot be deleted — ${list} still ${verb} to it, and deleting it would break ${record}. Archive it instead to take it off the storefront.`;
-}
+export { describeDeleteBlockers, type DeleteBlockers } from "@server/catalog/delete-blockers";
+import { describeDeleteBlockers, type DeleteBlockers } from "@server/catalog/delete-blockers";
 
 export class ProductsService {
   async getProducts(filters: ProductFilters) {
@@ -269,6 +237,7 @@ export class ProductsService {
     const before = await adminProductsRepository.marketplaceFacts(data.orgId, id);
     // A draft and a product on sale never share a save path (listing-drafts D13).
     if (before && before.putOnSaleAt === null) throw new ConflictError(DRAFT_MESSAGE.USE_THE_DRAFT_SAVE);
+    await marks.checked(data.orgId, id, data.suggestionMarks);
     const stored = before ? { facts: before.facts as never, measurements: before.measurements as never } : undefined;
     const priced = { ...this.moneyToPaise(data), ...(await this.fill(data, stored)) };
     await this.checkMarkdown(priced, id);
@@ -279,6 +248,10 @@ export class ProductsService {
     await this.syncMarkdown(id, priced);
     // From before drafts: its record starts at its first save (D14).
     if (before?.putOnSaleAt) await productMeasureService.madeOnSale(data.orgId, MADE_AS.BEFORE_DRAFTS, [{ productId: id, putOnSaleAt: before.putOnSaleAt }]);
+    // The marks the form held at this save are what it suggested and kept; counted once (D17).
+    if (Object.keys(data.suggestionMarks ?? {}).length > 0) {
+      await productMeasureService.suggestionOutcome(id, data.orgId, data.suggestionMarks ?? {}, { name: priced.name, description: data.description, keyFeatures: data.keyFeatures, categoryId: priced.categoryId });
+    }
     // What each channel still needs from it is recomputed off the request (dynamic-form D3).
     await askCompleteness([data.orgId], [id]);
     return product;
@@ -288,6 +261,7 @@ export class ProductsService {
   async createDraft(orgId: string, input: ProductDraftCreate, editor: ProductEditor): Promise<DraftSavedDTO> {
     if (!hasContent(input)) throw new DomainError(DRAFT_MESSAGE.NOTHING_TO_SAVE);
     const { copyFrom, ...fields } = input;
+    await marks.checked(orgId, null, fields.suggestionMarks);
     const copied = copyFrom ? await this.copyFields(copyFrom, orgId) : {};
     const merged: ProductDraftSave | ProductDraftCreate = { ...copied, ...fields };
     const write = await this.draftWrite(orgId, merged, null);
@@ -301,6 +275,7 @@ export class ProductsService {
   /** An autosave: the fields that changed, compared on the version the device holds (D11). */
   async saveDraft(id: string, orgId: string, input: ProductDraftSave, editor: ProductEditor): Promise<DraftSavedDTO> {
     const { seenVersion, ...fields } = input;
+    await marks.checked(orgId, id, fields.suggestionMarks);
     const write = await this.draftWrite(orgId, fields, id);
     const draft = await adminProductsRepository.patchDraft(id, orgId, seenVersion, write, editor);
     await productMeasureService.draftSaved({ productId: id, orgId, madeAs: editor.team ? MADE_AS.TEAM : MADE_AS.FORM, activeSeconds: input.activeSeconds });
@@ -324,7 +299,7 @@ export class ProductsService {
       const draft = await this.ownedByOrg(id, orgId);
       if (draft.price !== null && draft.putOnSaleAt === null) await this.checkSaleBelowPrice({ salePrice: salePaise, price: draft.price, orgId });
     }
-    const result = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor);
+    const { clearedMarks, current, ...result } = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor);
     if (result.status === "missing") {
       const noAddress = result.missing.includes(SALE_ITEM.STOCK) && (await orgAddressRepository.listByOrg(orgId)).length === 0;
       return noAddress ? { ...result, reason: PUT_ON_SALE_REASON.NO_PICKUP_ADDRESS } : result;
@@ -339,6 +314,7 @@ export class ProductsService {
       }
     }
     await productMeasureService.putOnSale(id, orgId);
+    if (result.status === "onSale" && current) await productMeasureService.suggestionOutcome(id, orgId, clearedMarks, current);
     await askCompleteness([orgId], [id]);
     return result;
   }

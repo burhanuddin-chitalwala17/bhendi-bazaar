@@ -506,6 +506,9 @@ model Product {
   /// ISBN), a strict field every marketplace shares (channel-listings Q6, parent Q28).
   keyFeatures String[] @default([])
   barcode     String?
+  /// The fields still holding an AI suggestion, each mapped to the `Writing` id whose value it holds (ai-listing-assist D15).
+  /// Written only in `product.repository.ts`; emptied by Put on sale and by a save of a product on sale.
+  suggestionMarks Json @default("{}")
 
   /// Bumped by every person's save and compared on the next one, so a save from a stale form is
   /// refused rather than undoing someone else's (product-form D6, Q35). Not `updatedAt`: that moves
@@ -3304,6 +3307,30 @@ enum MeasureMadeAs {
   BEFORE_DRAFTS
 }
 
+/// One ask for a suggestion, as listing counts it (ai-listing-assist trd D12): the device's `askId` makes a retry a replay,
+/// `countedAsNew` is the per-shop product count (three asks on one product are one), and a refusal is a row with `refusedFor`.
+/// `writingId` names the ledger row with no foreign key, as the ledger names its subject. Written only by `assist-ask.repository.ts`.
+model AssistAsk {
+  id            String   @id @default(cuid())
+  askId         String   @unique
+  orgId         String
+  /// `product:<id>`, the ledger's own subject key.
+  subjectKey    String
+  attempt       Int
+  askedAt       DateTime @default(now()) @db.Timestamptz(3)
+  countedAsNew  Boolean
+  writingId     String?
+  refusedFor    String?
+  /// How it ended (`SuggestionStatus`), so a replay answers as the first did; null until the call returns.
+  status        String?
+  /// The fields this ask filled on a draft, kept because an edit clears a field's mark and the outcome at Put on sale
+  /// (D17) still has to know the field was suggested.
+  appliedFields String[] @default([])
+
+  @@index([orgId, askedAt])
+  @@index([subjectKey, askedAt])
+}
+
 /// What the AI listing measures M1-M3, M5 and M8 are read from: when a product started, qualified, went on sale or
 /// was removed, how it was made and how long it took (listing-drafts D14). Keyed by `productId` with no foreign key,
 /// so removing a draft keeps its record (Q3). Written after a draft command commits, only by `product-measure.repository.ts`.
@@ -3324,6 +3351,8 @@ model ProductMeasure {
   suggestedKept       Int           @default(0)
   suggestedEdited     Int           @default(0)
   suggestedCleared    Int           @default(0)
+  /// When kept, edited and cleared were counted: once, at Put on sale or the first save of a product on sale (D17).
+  suggestionOutcomeAt DateTime?     @db.Timestamptz(3)
   /// The type's questions and who answered them, set at Put on sale; null until then.
   questionsAsked      Int?
   answeredByShop      Int?

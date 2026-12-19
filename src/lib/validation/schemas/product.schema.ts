@@ -185,11 +185,26 @@ export const productFormSchema = productFields.refine(...salePriceBelowPrice);
 export type ProductFormSchemaInput = z.infer<typeof productFormSchema>;
 
 /**
+ * The fields still marked as an AI suggestion, each with the `Writing` id whose value it holds (ai-listing-assist D15).
+ * A closed set of four; the service checks each id belongs to this product's own replies.
+ */
+export const suggestionMarksSchema = z
+  .object({
+    name: z.string().trim().min(1).max(64).optional(),
+    description: z.string().trim().min(1).max(64).optional(),
+    keyFeatures: z.string().trim().min(1).max(64).optional(),
+    categoryId: z.string().trim().min(1).max(64).optional(),
+  })
+  .strict();
+
+/**
  * An edit: the product as above plus the version the form was opened at (product-form D6). The save
  * is a compare-and-set on it, so it is the client's claim of what it loaded, never a value written.
  */
 export const productEditSchema = productFormSchema.safeExtend({
   seenVersion: z.number().int().min(0),
+  // Only an edit carries marks: "Use this" on a product on sale marks on the device until Save (ai-listing-assist D15).
+  suggestionMarks: suggestionMarksSchema.optional(),
 });
 
 /**
@@ -209,7 +224,7 @@ export const teamProductFormSchema = productFormSchema.safeExtend({ reason: team
 /** A team edit: the shop's edit, plus the reason. */
 export const teamProductEditSchema = productFields
   .omit({ orgId: true }) // the product's own org; the body never names one
-  .extend({ seenVersion: z.number().int().min(0), reason: teamReasonField })
+  .extend({ seenVersion: z.number().int().min(0), reason: teamReasonField, suggestionMarks: suggestionMarksSchema.optional() })
   .refine(...salePriceBelowPrice);
 
 /** Field names the product form owns, so server details can be routed to them. */

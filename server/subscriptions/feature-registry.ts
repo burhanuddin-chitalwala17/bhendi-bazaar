@@ -11,6 +11,7 @@ import { FEATURE, type Feature } from "./feature-access.types";
 type Classification = { readonly feature: Feature } | { readonly core: string };
 
 const CH = { feature: FEATURE.CHANNELS } as const;
+const AI = { feature: FEATURE.AI_LISTING } as const;
 const ENH = { feature: FEATURE.IMAGE_ENHANCEMENT } as const;
 const AI = { feature: FEATURE.AI_LISTING } as const;
 
@@ -95,6 +96,9 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "DELETE /api/org/[orgId]/products/[id]": { core: FREE },
   // ai-listing-assist D14: no model is called, so it answers when suggestions are off.
   "GET /api/org/[orgId]/products/[id]/questions": { core: FREE },
+  // ai-listing-assist D16: both reach the writing port's spend, so a shop with the switch off is refused before the handler.
+  "POST /api/org/[orgId]/products/[id]/suggest": AI,
+  "GET /api/org/[orgId]/assist/usage": AI,
   "POST /api/org/[orgId]/products/bulk-edit": { core: SERVICE },
   "POST /api/org/[orgId]/products/bulk/marker": { core: FREE },
   "POST /api/org/[orgId]/products/bulk": { core: FREE },

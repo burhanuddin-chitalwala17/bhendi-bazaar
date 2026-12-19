@@ -69,6 +69,23 @@ three. With no type yet the list is empty and `noType` is true; the sale minimum
 once listing-drafts ships `saleMinimum` (ai-listing-assist decisions Q40). Every fact takes one answer, so
 there is no `many` flag (Q41).
 
+## Asking for a suggestion
+
+Since ai-listing-assist U5 (`server/listing/assist.types.ts`; the request is `suggestRequestSchema`, `src/lib/validation/schemas/assist.schema.ts`):
+
+- `POST /api/org/[orgId]/products/[id]/suggest` takes `{ askId (uuid, one per tap), notes (at most 2,000 characters) }`, nothing else, and
+  answers `SuggestionResultDTO`: `status` (`written`, `nothing_usable`, `unavailable`, `photo_refused`, `photos_changed`), `writingId`, `offers`
+  (the whole reply), `applied` (the fields the server filled on a draft; empty on a product on sale), `dropped`, `contactStripped`, `onSale`,
+  `photosUsed`, `askedOnProduct`, the first three `questions` and `questionsTotal`, `usage`, and `replayed`. The photos are the product's own,
+  read on the server; the request names none. A seen `askId` answers from what was stored and counts and charges nothing. It is a paid-feature route (`ai_listing`).
+- `GET /api/org/[orgId]/assist/usage` answers `AssistUsageDTO`: counted new products today and this month, the limits, what is left, `showCount`
+  (at five or fewer), and `standing` (`{ reason, until }` when the next new product would be refused). No model is called.
+- A refusal is the error envelope with `details: [{ path: "reason", message: <code> }]`: `SHOP_DAY`, `SHOP_MONTH`, `SHOP_MONEY`, `LISTING_MONTH`,
+  `CEILING`, `PLATFORM_OFF`, `FEATURE_OFF` (429) and, for a request that is not a limit, `NO_PHOTO` (422) or `ASK_NOT_THIS_PRODUCT` (409). The error
+  text is the words the device shows.
+- The team's twins: `POST /api/admin/products/[id]/suggest`, `GET /api/admin/products/[id]/questions` and `GET /api/admin/orgs/[id]/assist/usage`
+  take the same shapes and count against the product's own shop.
+
 ## The measure row (internal)
 
 Since listing-drafts U9, `ProductMeasure` (`server/listing/product-measure.repository.ts`) holds what the AI listing
@@ -78,7 +95,7 @@ write is logged, never a failed save. The write shapes are in `product-measure.t
 
 `ProductMeasure` is keyed by `productId`, with `orgId`, `madeAs` (`FORM`, `COPY`, `TEAM`, `CHAT`, `BULK`, `SPREADSHEET`,
 `MARKETPLACE`, `BEFORE_DRAFTS`), `startedAt`, `qualifiedAt`, `putOnSaleAt`, `removedAt`, `activeSeconds`, `assistantWaitMs`,
-the suggestion counters (`suggestionAsked`, `suggestionApplied`, `suggestedKept`, `suggestedEdited`, `suggestedCleared`) and
+the suggestion counters (`suggestionAsked`, `suggestionApplied`, `suggestedKept`, `suggestedEdited`, `suggestedCleared`, and `suggestionOutcomeAt`, when the last three were counted: once, at Put on sale or the first save of a product on sale that carries marks) and
 the question share set at Put on sale (`questionsAsked`, `answeredByShop`, `answeredByCopy`, `answeredByAssistant`).
 `CHAT` and `BULK` are written by later parts, which add their own columns. `madeAs` is also what the Drafts list reads for
 the team label. `queries/ai-listing-measures.sql` reads it, read-only.
@@ -126,3 +143,6 @@ Groups are written by sorting (U2) and, once drafts are made (U3), carry their `
 - The sort ends in `GROUPED` with `sort.failedReason` null, or with every photo in one group and a reason: `SERVICE`, `UNUSABLE`,
   `EXHAUSTED` (the job's last attempt), `FEATURE_OFF`, or `PAUSED:<SPEND_REFUSAL>` (a limit; the device says "Sorting is paused").
   A photo the model leaves out goes to the Not sure group, never dropped (programme Q16).
+
+`AssistAsk` (`server/listing/assist-ask.repository.ts`, no HTTP surface) holds one row per ask: the device's `askId`, the shop, `product:<id>`,
+the attempt number, whether it counted as a new product, the `Writing` row it reserved (no foreign key), `refusedFor`, how it ended and the fields it filled.

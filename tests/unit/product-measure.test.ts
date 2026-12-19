@@ -27,9 +27,9 @@ describe("how a product was made is a closed set declared once (spec R12)", () =
 
 describe("the saved query (programme Q25)", () => {
   const sql = readFileSync("queries/ai-listing-measures.sql", "utf8");
-  it("is read-only and answers M1, M2, M3, M5, M8 and the run length (spec R12)", () => {
+  it("is read-only and answers M1, M2, M3, M5, M6, M8, M9 and the run length (spec R12)", () => {
     expect(sql).toMatch(/BEGIN READ ONLY;/);
-    for (const measure of ["'M1'", "'M2'", "'M3'", "'M5'", "'M8'", "'run length'"]) expect(sql).toContain(measure);
+    for (const measure of ["'M1'", "'M2'", "'M3'", "'M5'", "'M6'", "'M8'", "'M9 calls'", "'M9 shops at a limit'", "'run length'"]) expect(sql).toContain(measure);
     expect(sql).not.toMatch(/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE)\b\s/i);
   });
 });

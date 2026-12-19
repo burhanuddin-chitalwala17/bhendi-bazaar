@@ -102,4 +102,19 @@ export async function imagesPausedUntil(now: Date): Promise<Date | null> {
   return paused ? month.end : null;
 }
 
-export const spendGuard = { lockShop, assertWithin, reserve, imagesPausedUntil };
+/**
+ * Whether a writing call would be refused now, before a tap, for the usage line (trd D16): the same limits as
+ * `assertWithin` with nothing yet to add, read without the lock. The call itself asks again under it.
+ */
+async function writingStanding(orgId: string, now: Date): Promise<{ refusal: SpendRefusalReason; pausedUntil: Date | null } | null> {
+  const settings = aiSettings();
+  if (!settings.aiListingEnabled) return { refusal: SPEND_REFUSAL.PLATFORM_OFF, pausedUntil: null };
+  const { month, writing, images } = await monthSpend(prisma, orgId, now);
+  const refused = (refusal: SpendRefusalReason) => ({ refusal, pausedUntil: month.end });
+  if (over(writing.shop, 0, settings.shopMonthlyPaise)) return refused(SPEND_REFUSAL.SHOP_MONEY);
+  if (over(writing.platform, 0, settings.listingMonthlyPaise)) return refused(SPEND_REFUSAL.LISTING_MONTH);
+  if (over(writing.platform + images, 0, settings.ceilingPaise)) return refused(SPEND_REFUSAL.CEILING);
+  return null;
+}
+
+export const spendGuard = { lockShop, assertWithin, reserve, imagesPausedUntil, writingStanding };

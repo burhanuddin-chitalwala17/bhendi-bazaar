@@ -1,4 +1,4 @@
--- The AI listing's success measures M1, M2, M3, M5 and M8 (ai-listing spec.md; programme Q23, Q25; listing-drafts D14).
+-- The AI listing's success measures M1, M2, M3, M5, M6, M8 and M9 (ai-listing spec.md; programme Q23, Q25; listing-drafts D14).
 -- The other measures join later parts' tables and are added by them. Read-only; how to run it: docs/OPERATIONS.md.
 --
 --   psql "$DATABASE_URL" -v window_start="'2027-01-01'" -v window_end="'2027-03-02'" -f queries/ai-listing-measures.sql
@@ -63,6 +63,27 @@ GROUP BY p."productType" ORDER BY p."productType";
 SELECT 'M5' AS measure, sum("suggestedKept") AS kept, sum("suggestedEdited") AS edited, sum("suggestedCleared") AS cleared
 FROM "ProductMeasure"
 WHERE "putOnSaleAt" >= :window_start::timestamptz AND "putOnSaleAt" < :window_end::timestamptz;
+
+-- M6: writing spend per product put on sale that had at least one suggestion call, in paise, with the 90th percentile per product.
+-- The ledger counts a call once: its cost when settled, its reservation while it is not (the spend guard's sum).
+WITH spend AS (
+  SELECT split_part(w."subjectKey", ':', 2) AS product_id, sum(coalesce(w."costPaise", w."reservedPaise")) AS paise
+  FROM "Writing" w WHERE w."purpose" = 'listing_suggest' GROUP BY 1
+)
+SELECT 'M6' AS measure, count(*) AS products, sum(spend.paise) AS spend_paise,
+       round(sum(spend.paise)::numeric / nullif(count(*), 0), 1) AS paise_per_product,
+       round((percentile_cont(0.9) WITHIN GROUP (ORDER BY spend.paise))::numeric, 1) AS p90_paise
+FROM "ProductMeasure" m JOIN spend ON spend.product_id = m."productId"
+WHERE m."putOnSaleAt" >= :window_start::timestamptz AND m."putOnSaleAt" < :window_end::timestamptz AND m."madeAs" <> 'BULK';
+
+-- M9: writing calls by how they ended, by shop and in all, then the shops at each limit and the days suggestions were refused.
+SELECT 'M9 calls' AS measure, "state", count(*) AS calls, coalesce(sum("costPaise"), 0) AS paise
+FROM "Writing" WHERE "purpose" = 'listing_suggest' AND "createdAt" >= :window_start::timestamptz AND "createdAt" < :window_end::timestamptz
+GROUP BY "state" ORDER BY "state";
+SELECT 'M9 shops at a limit' AS measure, "refusedFor" AS reason, count(DISTINCT "orgId") AS shops, count(*) AS refusals,
+       count(DISTINCT ("askedAt")::date) AS days
+FROM "AssistAsk" WHERE "refusedFor" IS NOT NULL AND "askedAt" >= :window_start::timestamptz AND "askedAt" < :window_end::timestamptz
+GROUP BY "refusedFor" ORDER BY "refusedFor";
 
 -- M8 (read, no aim): new products, sheet and marketplace ones included, where a suggestion was asked for, and where one was applied.
 SELECT 'M8' AS measure, count(*) AS new_products,

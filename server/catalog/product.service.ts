@@ -20,6 +20,7 @@ import {
   type PriceContext,
 } from "@server/promotions/price-context";
 import { DomainError } from "@server/shared/domain-error";
+import type { SuggestionField, SuggestionFill } from "@server/catalog/suggestion-marks.types";
 
 export class ProductService {
   /**
@@ -155,6 +156,28 @@ export class ProductService {
     return rows.flatMap((row) => (row.sku === null ? [] : [{ sku: row.sku, name: row.name, archived: row.archivedAt !== null }]));
   }
 
+  /**
+   * What a suggestion fills of a draft, each field only where it is still empty (ai-listing-assist D15). Listing's assistant
+   * calls this with the parsed reply's fields and a category the shop may use (it checks neither); a product on sale is never changed here (Q9), and the version never moves.
+   */
+  async applySuggestion(orgId: string, id: string, writingId: string, fill: SuggestionFill): Promise<SuggestionField[]> {
+    return await adminProductsRepository.applySuggestion(id, orgId, writingId, fill);
+  }
+
+  /**
+   * What a suggestion needs of a product (ai-listing-assist D16): on sale or not, and its own photograph ids in order,
+   * never a request's. Null when it is not this shop's.
+   */
+  async assistBasis(orgId: string, id: string): Promise<{ onSale: boolean; photoAssetIds: string[] } | null> {
+    const found = await productLookupRepository.assistBasis(orgId, id);
+    return found && { onSale: found.putOnSaleAt !== null, photoAssetIds: found.media.flatMap((m) => (m.assetId ? [m.assetId] : [])) };
+  }
+
+  /** The shop a product belongs to, for the admin twins that ask on its behalf (Q37); null when there is no such product. */
+  async ownerOf(id: string): Promise<string | null> {
+    return (await productLookupRepository.ownersOf([id], null))[0]?.orgId ?? null;
+  }
+
   /** A product being matched to a listing, for the Settle page (product-merge R4). Null when not this org's. */
   async settleFacts(orgId: string, id: string) {
     // A draft is never matched to a listing (listing-drafts D6): it reads as not this org's.
@@ -184,6 +207,14 @@ export class ProductService {
   async marketplaceFacts(orgId: string, id: string) {
     const found = await adminProductsRepository.marketplaceFacts(orgId, id);
     return found && toOnSale(found);
+  }
+
+  /**
+   * The same read for a draft too, not narrowed: a draft may have no name or category yet and still be asked about
+   * (ai-listing-assist D14). Never for a surface a buyer or a marketplace reaches. Null when not this org's.
+   */
+  async factsIncludingDraft(orgId: string, id: string) {
+    return await adminProductsRepository.marketplaceFacts(orgId, id);
   }
 
   /** Only what is still empty, under the row's lock (marketplace-facts D7). Null when not this org's. */

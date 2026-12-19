@@ -124,6 +124,10 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "promotion engine and checkout's totals. A thin handler over three services rather than " +
       "logic of its own.",
   },
+  "server/listing/assist/assist.service.ts": {
+    domains: ["catalog", "content", "subscriptions"],
+    why: "The one orchestration of an ask (ai-listing-assist D16, hld.md D8): the product's photos and the apply through catalog's surface, the writing port and its spend guard through content's, the shop's switch through subscriptions. Each is one call to that domain's public surface; splitting them would only move the sequence.",
+  },
   "server/catalog/admin.product.service.ts": {
     domains: ["bidding", "listing", "promotions"],
     why: "The catalogue admin reads: bidding lock for an auctioned product, listing's type resolution for the form, promotions for offer targeting. Each is a single call to that domain's public surface.",

@@ -41,6 +41,22 @@ export const productMeasureRepository = {
       WHERE "ProductMeasure"."putOnSaleAt" IS NULL`);
   },
 
+  /** A suggestion was asked for (D16.5): the flags only ever turn on, and the wait is added. A product with no row is left, as the outcome is. */
+  async suggested(productId: string, orgId: string, m: { applied: boolean; waitMs: number }): Promise<void> {
+    await quietDraftWrites(productId, () => prisma.$executeRaw`
+      UPDATE "ProductMeasure" SET "suggestionAsked" = true, "suggestionApplied" = "suggestionApplied" OR ${m.applied}::boolean,
+        "assistantWaitMs" = "assistantWaitMs" + ${m.waitMs}::int
+      WHERE "productId" = ${productId} AND "orgId" = ${orgId}`);
+  },
+
+  /** Kept, edited and cleared, counted once: the first call wins (D17). */
+  async suggestionOutcome(productId: string, orgId: string, counts: { kept: number; edited: number; cleared: number }, now: Date): Promise<void> {
+    await quietDraftWrites(productId, () => prisma.$executeRaw`
+      UPDATE "ProductMeasure" SET "suggestedKept" = ${counts.kept}::int, "suggestedEdited" = ${counts.edited}::int,
+        "suggestedCleared" = ${counts.cleared}::int, "suggestionOutcomeAt" = ${now}::timestamptz
+      WHERE "productId" = ${productId} AND "orgId" = ${orgId} AND "suggestionOutcomeAt" IS NULL`);
+  },
+
   /** A draft removed: the record stays with the moment it went (Q3). */
   async removed(productId: string, orgId: string, now: Date): Promise<void> {
     await quietDraftWrites(productId, () => prisma.$executeRaw`
