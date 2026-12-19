@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { answered } from "@server/listing/fill-facts";
@@ -125,9 +125,13 @@ export function useAssistFlow(args: AssistFlowArgs) {
     [form, marks, autosave, usage.adopt],
   );
 
+  // Read at the moment the ask ends: the seller may have moved on while it ran.
+  const stepNow = useRef(args);
+  stepNow.current = args;
   const toastAway = useCallback((kind: PanelKind) => {
-    if (args.step === "what") return;
-    if (kind === PANEL.DONE) toast.success(ASSIST_COPY.toastIn, { action: { label: ASSIST_COPY.see, onClick: () => args.goToStep("what") } });
+    const now = stepNow.current;
+    if (now.step === "what") return;
+    if (kind === PANEL.DONE) toast.success(ASSIST_COPY.toastIn, { action: { label: ASSIST_COPY.see, onClick: () => now.goToStep("what") } });
     else if (kind === PANEL.FAILED || kind === PANEL.NOTHING_USABLE) toast.error(ASSIST_COPY.toastFailed);
   }, []);
 
@@ -206,8 +210,12 @@ export function useAssistFlow(args: AssistFlowArgs) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the answers typed are read on each render of the form
   }, [questions.questions, JSON.stringify(form.getValues().facts), JSON.stringify(form.getValues().measurements)]);
 
+  // W4 shows after the first suggestion, or when none can be made or writing is paused (ux.md W4 First use).
+  const questionsOpen = !!result || usage.usage?.standing != null || [PANEL.FAILED, PANEL.REFUSED, PANEL.UNAVAILABLE_NOW, PANEL.PHOTO_REFUSED, PANEL.NOTHING_USABLE, PANEL.PHOTOS_CHANGED].includes(suggest.panel.kind as never);
+
   return {
     ...suggest,
+    questionsOpen,
     usage: usage.usage,
     refreshUsage: usage.refresh,
     result,
@@ -237,3 +245,29 @@ export function useAssistFlow(args: AssistFlowArgs) {
   };
 }
 export type AssistFlow = ReturnType<typeof useAssistFlow>;
+
+/** What the flow reads of the draft composition: its autosave, connection, waiting photographs and the team's reason rule. */
+export function assistArgsOf(
+  drafting: {
+    autosave: AssistFlowArgs["autosave"];
+    online: boolean;
+    photos: { tiles: Array<{ status: string }> };
+    stockTouched: () => boolean;
+    reasonGiven: () => boolean;
+    askForReason: () => void;
+  },
+  product: ProductDetails | undefined,
+): Pick<AssistFlowArgs, "autosave" | "online" | "product" | "waitingTiles" | "stockRecorded" | "canCreate" | "askForReason"> {
+  return {
+    autosave: drafting.autosave,
+    online: drafting.online,
+    product,
+    waitingTiles: {
+      uploading: drafting.photos.tiles.filter((tile) => tile.status === "uploading").length,
+      failed: drafting.photos.tiles.filter((tile) => tile.status === "failed").length,
+    },
+    stockRecorded: () => drafting.stockTouched() || (product?.stockLocations.length ?? 0) > 0,
+    canCreate: drafting.reasonGiven,
+    askForReason: drafting.askForReason,
+  };
+}

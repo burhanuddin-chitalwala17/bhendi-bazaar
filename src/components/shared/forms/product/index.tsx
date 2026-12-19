@@ -46,7 +46,7 @@ import { LeaveSheet } from "./LeaveSheet";
 import { useLeaveGuard } from "./useLeaveGuard";
 import { useEditRebase, type RebaseListener } from "./useEditRebase";
 import { useDraftForm } from "./useDraftForm";
-import { marksOfProduct, useAssistFlow } from "./useAssistFlow";
+import { assistArgsOf, marksOfProduct, useAssistFlow } from "./useAssistFlow";
 import { useSuggestionMarks } from "./useSuggestionMarks";
 import { SUGGESTION_FIELDS } from "@server/catalog/suggestion-marks.types";
 import type { SoldProduct } from "./usePutOnSale";
@@ -54,9 +54,9 @@ import { useProducts } from "@/components/product/console/useProducts";
 import { useProductsBasePath } from "@/components/product/console/useProductsBasePath";
 import { FieldMarksContext } from "@/components/shared/FieldMarks";
 import { DRAFT_NOTICE_COPY_V2 } from "./draft-copy";
+import { FormNotices } from "./FormNotices";
 import { AlmostThereSheet, OfflineSaleSheet } from "./AlmostThereSheet";
 import { PhotoTiles } from "./PhotoTiles";
-import { DRAFT_GONE } from "./useDraftAutosave";
 import { SALE_FAILURE } from "./usePutOnSale";
 import { openingStep, missingNow } from "./draft-payload";
 import type { ProductFormProps } from "./product-form-props";
@@ -335,26 +335,7 @@ export function ProductForm({
   });
 
   // "Write it for me" fills this form: a draft saves as it goes, a product on sale is filled here and Save sends it (Q9).
-  const assist = useAssistFlow({
-    form: form as never,
-    autosave: drafting.autosave,
-    marks,
-    orgId,
-    team: !!team,
-    online: drafting.online,
-    onSale: isEdit,
-    enabled: !readOnly,
-    product,
-    waitingTiles: {
-      uploading: drafting.photos.tiles.filter((tile) => tile.status === "uploading").length,
-      failed: drafting.photos.tiles.filter((tile) => tile.status === "failed").length,
-    },
-    step: steps.current,
-    goToStep: steps.goTo,
-    stockRecorded: () => drafting.stockTouched() || (product?.stockLocations.length ?? 0) > 0,
-    canCreate: drafting.reasonGiven,
-    askForReason: drafting.askForReason,
-  });
+  const assist = useAssistFlow({ ...assistArgsOf(drafting, product), form: form as never, marks, orgId, team: !!team, onSale: isEdit, enabled: !readOnly, step: steps.current, goToStep: steps.goTo });
 
   if (overview) {
     return (
@@ -388,23 +369,7 @@ export function ProductForm({
   if (stepped) {
     const gone = drafting.gone;
     const sold = created;
-    const notices = (
-      <>
-        {rebaser.notice && (
-          <p role="status" className="rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
-            {rebaser.notice}
-          </p>
-        )}
-        {gone && (
-          <div role="alert" className="flex flex-col gap-2 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between">
-            <span>{gone.message}</span>
-            <Button type="button" size="sm" variant="outline" onClick={gone.why === DRAFT_GONE.ON_SALE ? drafting.openProduct : drafting.backToDrafts}>
-              {gone.why === DRAFT_GONE.ON_SALE ? DRAFT_NOTICE_COPY_V2.openProduct : DRAFT_NOTICE_COPY_V2.backToDrafts}
-            </Button>
-          </div>
-        )}
-      </>
-    );
+    const notices = <FormNotices notice={rebaser.notice} gone={gone} onOpenProduct={drafting.openProduct} onBackToDrafts={drafting.backToDrafts} />;
     return (
       <FieldMarksContext.Provider value={{ fields: rebaser.kept, label: DRAFT_NOTICE_COPY_V2.conflictMark }}>
         <ProductStepsForm

@@ -22,15 +22,17 @@ export function AssistReview({ assist, categoryId, values, onStep }: { assist: A
           focusAssistField(field);
         }}
       />
-      <BuyersWillAsk
-        items={buyersItems(assist, categoryId, values, assist.stockRecorded())}
-        pickCategory={!categoryId}
-        capped={false}
-        onOpen={(item) => {
-          onStep(item.step);
-          focusAssistField(item.field);
-        }}
-      />
+      {assist.questionsOpen && (
+        <BuyersWillAsk
+          items={buyersItems(assist, categoryId, values, assist.stockRecorded())}
+          pickCategory={!categoryId}
+          capped={false}
+          onOpen={(item) => {
+            onStep(item.step);
+            focusAssistField(item.field);
+          }}
+        />
+      )}
     </>
   );
 }

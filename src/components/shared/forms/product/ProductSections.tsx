@@ -155,12 +155,14 @@ export function ProductSections({
               {assist && (
                 <>
                   <AssistPanel flow={assist} onGoToPhotos={() => onStep?.("photos")} onFillMyself={() => { assist.close(); focusAssistField("name"); }} />
+                  {assist.questionsOpen && (
                   <BuyersWillAsk
                     items={buyersItems(assist, watch("categoryId"), form.getValues(), assist.stockRecorded())}
                     pickCategory={!categoryId}
                     capped
                     onOpen={(item) => { onStep?.(item.step); focusAssistField(item.field); }}
                   />
+                  )}
                 </>
               )}
               <FormController
