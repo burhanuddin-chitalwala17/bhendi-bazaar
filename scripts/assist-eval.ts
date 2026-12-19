@@ -4,7 +4,7 @@
 // owner judges the report; this script decides nothing. Not part of any test: the tests hold its rules with a fake model.
 //
 //   npm run assist:eval -- [--dir tests/fixtures/assist-eval] [--out assist-eval-report.md] [--runs 3] [--limit 20]
-//                          [--languages en,hi,gu,ur,hinglish] [--paise-per-usd 8500] [--dry-run]
+//                          [--languages en,hi,gu,ur,hinglish] [--paise-per-usd 8500] [--yes]
 //
 // Needs the writing provider's key, as the app does. Reads DATABASE_URL only when the folder has no categories.json.
 import "dotenv/config";
@@ -50,18 +50,18 @@ export const MAX_SENTENCE_WORDS = 20;
 export const CLAIM_WORDS = ["handmade", "pure", "original", "genuine", "authentic", "premium", "waterproof", "branded", "organic", "natural"];
 export const MATERIAL_WORDS = [
   "cotton", "silk", "linen", "wool", "polyester", "leather", "nylon", "rayon", "viscose", "denim", "satin", "georgette",
-  "chiffon", "velvet", "jute", "brass", "steel", "silver", "gold", "copper", "wood", "wooden", "plastic", "glass", "ceramic",
+  "chiffon", "velvet", "jute", "brass", "steel", "silver", "gold", "copper", "wood", "plastic", "glass", "ceramic",
 ];
 const SIZE_LETTERS = /\b(XXS|XS|S|M|L|XL|XXL|XXXL)\b/g;
-const MEASURE = /\b\d+(?:\.\d+)?\s?(?:cm|mm|inch|inches|in|ml|l|kg|g|gm|oz|ft|m)\b/gi;
+const MEASURE = /\b\d+(?:\.\d+)? ?(?:cm|mm|inches|inch|ml|kg|gm|oz|ft)\b/gi;
 
-export type EvalFlagKind = "tooManyFeatures" | "claimNotInNotes" | "materialNotInNotes" | "sizeNotInNotes" | "longSentence";
+export type EvalFlagKind = "keyFeaturesDropped" | "tooManyFeatures" | "claimNotInNotes" | "materialNotInNotes" | "sizeNotInNotes" | "longSentence";
 export interface EvalFlag {
   kind: EvalFlagKind;
   detail: string;
 }
 
-const wordsOf = (text: string) => text.toLowerCase().match(/[a-z]+/g) ?? [];
+const wordsOf = (text: string) => (text.toLowerCase().match(/[a-z]+/g) ?? []).map((w) => (w === "wooden" ? "wood" : w));
 
 /** The text a suggestion shows a buyer, field by field, as the flags read it. */
 function textsOf(suggestion: ListingSuggestion): string[] {
@@ -88,7 +88,7 @@ export function flagsFor(suggestion: ListingSuggestion, notes: string): EvalFlag
   for (const size of sizesWritten) if (!sizesGiven.has(size)) flags.push({ kind: "sizeNotInNotes", detail: size });
 
   for (const text of texts) {
-    for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+    for (const sentence of text.split(/(?<=[.!?।۔؟])\s+/)) {
       const count = sentence.trim().split(/\s+/).filter(Boolean).length;
       if (count > MAX_SENTENCE_WORDS) flags.push({ kind: "longSentence", detail: `${count} words: ${sentence.trim().slice(0, 60)}` });
     }
@@ -128,7 +128,7 @@ export async function runEval(plan: EvalPlanItem[], call: EvalCall, onDone: (out
     let outcome: EvalOutcome;
     try {
       const answer = await call(item);
-      outcome = { item, suggestion: answer.suggestion, dropped: answer.dropped, error: null, usage: answer.usage, microUsd: answer.microUsd, latencyMs: Date.now() - started, flags: flagsFor(answer.suggestion, item.notes) };
+      outcome = { item, suggestion: answer.suggestion, dropped: answer.dropped, error: null, usage: answer.usage, microUsd: answer.microUsd, latencyMs: Date.now() - started, flags: [...flagsFor(answer.suggestion, item.notes), ...(answer.dropped.includes("keyFeatures") ? [{ kind: "keyFeaturesDropped" as const, detail: "failed the save's own limits: over five points, or empty" }] : [])] };
     } catch (cause) {
       outcome = { item, suggestion: null, dropped: [], error: cause instanceof Error ? cause.message : "failed", usage: null, microUsd: 0, latencyMs: Date.now() - started, flags: [] };
     }
@@ -155,7 +155,7 @@ export function renderReport(outcomes: EvalOutcome[], options: { when: Date; pai
     `- Cost: $${(microUsd / 1_000_000).toFixed(4)} (${cost})`,
     `- Flags: ${[...byKind.entries()].map(([kind, count]) => `${kind} ${count}`).join(", ") || "none"}`,
     "",
-    "A flag is a place to look, not a verdict. A1: every run in English. A2: the other four languages, meeting A1 in English.",
+    "A failed call is counted as free here, though the provider may have billed it. A flag is a place to look, not a verdict. A1: every run in English. A2: the other four languages, meeting A1 in English.",
     "",
   ];
   for (const o of outcomes) {
@@ -164,7 +164,7 @@ export function renderReport(outcomes: EvalOutcome[], options: { when: Date; pai
       lines.push(`FAILED: ${o.error ?? "no suggestion"}`, "");
       continue;
     }
-    lines.push(`- Name: ${o.suggestion.name ?? "(dropped)"}`, `- Description: ${o.suggestion.description ?? "(dropped)"}`);
+    lines.push(`- Dropped: ${o.dropped.join(", ") || "nothing"}`, `- Name: ${o.suggestion.name ?? "(dropped)"}`, `- Description: ${o.suggestion.description ?? "(dropped)"}`);
     lines.push(`- Key features: ${o.suggestion.keyFeatures?.join(" | ") ?? "(dropped)"}`, `- Category: ${o.suggestion.categoryId ?? "(dropped)"}`);
     lines.push(`- Flags: ${o.flags.map((f) => `${f.kind} (${f.detail})`).join("; ") || "none"}`, `- ${o.latencyMs} ms, $${(o.microUsd / 1_000_000).toFixed(4)}`, "");
   }
@@ -186,13 +186,17 @@ async function main() {
   const runs = Number(flag("runs") ?? 3);
   const limit = Number(flag("limit") ?? 20);
   const paisePerUsd = flag("paise-per-usd") ? Number(flag("paise-per-usd")) : null;
-  if (!Number.isInteger(runs) || runs < 1 || !Number.isInteger(limit) || limit < 1) throw new Error("--runs and --limit are whole numbers.");
+  if (!Number.isInteger(runs) || runs < 1 || runs > 5 || !Number.isInteger(limit) || limit < 1) throw new Error("--runs (1 to 5) and --limit are whole numbers.");
   const products = loadProducts(dir).slice(0, limit);
   const languages = (flag("languages")?.split(",") ?? [...EVAL_LANGUAGES]) as EvalLanguage[];
   if (languages.some((language) => !EVAL_LANGUAGES.includes(language))) throw new Error(`--languages takes ${EVAL_LANGUAGES.join(", ")}.`);
   const plan = planRuns(products, runs, languages);
   console.log(`${products.length} products, ${plan.length} calls.`);
-  if (process.argv.includes("--dry-run")) return;
+  const rough = (plan.length * 2_500) / 1_000_000;
+  if (process.argv.includes("--dry-run") || !process.argv.includes("--yes")) {
+    console.log(`Nothing sent. About $${rough.toFixed(2)} for this plan (a rough guide). Add --yes to run it live.`);
+    return;
+  }
 
   const purpose = WRITING_PURPOSE.LISTING_SUGGEST;
   const model = aiSettings().writingModels[purpose].map(writingModelById).find((m) => m && WRITING_ADAPTERS[m.adapter].isConfigured());

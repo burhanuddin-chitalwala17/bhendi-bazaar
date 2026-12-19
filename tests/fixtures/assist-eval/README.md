@@ -27,13 +27,13 @@ The owner's 20 real products, kept here so the check can be run again after any 
 ## Running it
 The writing provider's key must be in your environment, as for the app (`docs/OPERATIONS.md`).
 ```
-npm run assist:eval -- --paise-per-usd 8500
-npm run assist:eval -- --dry-run      # how many calls, nothing sent
-npm run assist:eval -- --languages en # the A1 set alone: 60 calls
+npm run assist:eval -- --paise-per-usd 8500 --yes
+npm run assist:eval                  # without --yes: the call count and a rough cost, nothing sent
+npm run assist:eval -- --languages en --yes # the A1 set alone: 60 calls
 ```
 It sends 20 products by 5 languages by 3 runs, 300 calls, to the live model. It writes `assist-eval-report.md`
 (not committed): every suggestion, the flags and the cost of the run. Flags: more than five key features, a claim word ("handmade",
-"pure", "original" and others), a material or a size the notes do not hold, a sentence over 20 words. A flag is a place to look, not a verdict:
+"pure", "original" and others), a material or a size the notes do not hold, a sentence over 20 words. An over-five list never reaches the report as a list: the save's own limit drops the field, so it shows as `keyFeaturesDropped`. A flag is a place to look, not a verdict:
 notes in Hindi, Gujarati or Urdu cannot contain the English word, so read those against the notes. You judge the report; A1 and A2 pass on your judgement.
 
 Before the first run, confirm Google's paid-tier terms (R15) and the privacy notice's words: photos of real products go to the provider.

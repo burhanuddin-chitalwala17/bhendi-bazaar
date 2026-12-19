@@ -39,6 +39,7 @@ export function useEnhancementRun(orgId: string, open: boolean = true) {
     if (!open) return;
     const controller = new AbortController();
     answered.current = false;
+    setUsage(null);
     enhancementRunApiClient
       .usage(orgId, controller.signal)
       .then((body) => {

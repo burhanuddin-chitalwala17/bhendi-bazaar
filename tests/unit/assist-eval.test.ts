@@ -85,6 +85,21 @@ describe("runEval", () => {
   });
 });
 
+describe("the reviewed gaps", () => {
+  const usage = { inputTokens: 1, outputTokens: 1, thinkingTokens: 0 };
+  it("flags key features the save's limits dropped, since an over-five list never reaches the report", async () => {
+    const call = async () => ({ suggestion: { name: "Bag" }, dropped: ["keyFeatures"], usage, microUsd: 1 });
+    const [outcome] = await runEval(planRuns([product("p1", { en: "bag" })], 1), call);
+    expect(outcome!.flags.map((f) => f.kind)).toContain("keyFeaturesDropped");
+  });
+  it("splits Hindi sentences at their own full stop, ignores plain-prose units and treats wooden as wood", () => {
+    const long = Array.from({ length: 21 }, () => "\u0936\u092c\u094d\u0926").join(" ");
+    expect(kinds({ description: `\u091b\u094b\u091f\u093e \u0935\u093e\u0915\u094d\u092f\u0964 ${long}\u0964` }, "")).toContain("longSentence");
+    expect(kinds({ description: "It is 2 in 1 and 5 m away." }, "")).not.toContain("sizeNotInNotes");
+    expect(kinds({ keyFeatures: ["Wood base"] }, "wooden base")).not.toContain("materialNotInNotes");
+  });
+});
+
 describe("renderReport", () => {
   it("states the run count, the cost and every suggestion with its flags", async () => {
     const call = async () => ({ suggestion: { name: "Silk bag", description: "A bag.", keyFeatures: ["Silk"], categoryId: "c1" }, dropped: [], usage: { inputTokens: 1, outputTokens: 1, thinkingTokens: 0 }, microUsd: 2_500_000 });

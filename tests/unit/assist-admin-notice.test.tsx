@@ -74,6 +74,16 @@ describe("W7 — Improve photos, paused (A17)", () => {
     expect(await screen.findByText("Enhancement is paused for your shop: Unpaid invoice.")).toBeInTheDocument();
   });
 
+  it("does not show the previous opening's line while the next read is out", async () => {
+    h.usage.mockResolvedValueOnce({ usage: usage({ pausedUntil: "2027-01-31T18:30:00.000Z" }) });
+    const view = open();
+    await screen.findByText(/paused until 1 February/);
+    h.usage.mockReturnValueOnce(new Promise(() => undefined));
+    view.rerender(<ImproveDialog orgId="o1" target={null} onClose={() => undefined} onAccepted={() => undefined} />);
+    view.rerender(<ImproveDialog orgId="o1" target={target} onClose={() => undefined} onAccepted={() => undefined} />);
+    expect(screen.queryByText(/paused until 1 February/)).toBeNull();
+  });
+
   it("does not read usage while closed", () => {
     h.usage.mockClear();
     render(<ImproveDialog orgId="o1" target={null} onClose={() => undefined} onAccepted={() => undefined} />);
