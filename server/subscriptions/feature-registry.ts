@@ -102,6 +102,12 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   // listing-chat D12: the conversation's reads and the switch call no model, so they answer with the feature off (R13).
   "GET /api/org/[orgId]/products/[id]/chat": { core: FREE },
   "POST /api/org/[orgId]/products/[id]/chat/switch": { core: FREE },
+  // voice-input D5: only the create reserves money; the rest finish what it paid for, so a feature switched off between the two still lets the note through.
+  "POST /api/org/[orgId]/products/[id]/voice-notes": AI,
+  "GET /api/org/[orgId]/products/[id]/voice-notes": { core: "Finishing a note already paid for." },
+  "GET /api/org/[orgId]/products/[id]/voice-notes/[noteId]": { core: "Finishing a note already paid for." },
+  "POST /api/org/[orgId]/products/[id]/voice-notes/[noteId]/uploaded": { core: "Finishing a note already paid for." },
+  "POST /api/org/[orgId]/products/[id]/voice-notes/[noteId]/delivered": { core: "Finishing a note already paid for." },
   "POST /api/org/[orgId]/products/bulk-edit": { core: SERVICE },
   "POST /api/org/[orgId]/products/bulk/marker": { core: FREE },
   "POST /api/org/[orgId]/products/bulk": { core: FREE },
@@ -181,6 +187,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "listing.bulk-sort": { ...AI, how: "A job queued before the feature went off ends as Sort them myself: one group, FEATURE_OFF (bulk-photo-drop D12)." },
   "listing.bulk-make": { core: "Making drafts from a shop's photos is free (bulk-photo-drop D12)." },
   "listing.bulk-suggest": { ...AI, how: "A job queued before the feature went off ends its row No suggestion, AI listing is off: the draft stays (bulk-photo-drop D12)." },
+  "content.voice-transcribe": { ...AI, how: "Work already queued finishes; the note was paid for at create (voice-input D4)." },
   "listing.refresh-completeness": { core: "Readiness advises on every channel whatever the plan (Q5)." },
   "media.sweep": { core: FREE },
   "media.transcode": { core: FREE },
