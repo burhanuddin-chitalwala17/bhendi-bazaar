@@ -1,5 +1,6 @@
 import { apiRequest, TRANSFER_TIMEOUT_MS } from "@/lib/api-client";
-import type { VoiceDeliveryDTO, VoiceNoteDTO, VoiceUploadDTO, VoiceBox } from "@server/content/voice/voice.types";
+import type { VoiceDeliveryDTO, VoiceNoteDTO, VoiceUploadDTO } from "@server/content/voice/voice.types";
+import type { VoiceBox } from "@server/content/voice/voice.constants";
 
 /**
  * Where a spoken note's calls live (voice-input D3, D6, D7): the shop's own portal, or the team's twin of it. Literal paths, so

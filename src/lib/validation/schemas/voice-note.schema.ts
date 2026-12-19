@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { VOICE_BOX, VOICE_MAX_BYTES, VOICE_MAX_DURATION_MS, VOICE_MIMES } from "@server/content/voice/voice.types";
+import { VOICE_BOX, VOICE_MAX_BYTES, VOICE_MAX_DURATION_MS, VOICE_MIMES } from "@server/content/voice/voice.constants";
 
 /**
  * A spoken note's create (voice-input D3): the box it is for, the fact it answers, its type, length and size as the device
