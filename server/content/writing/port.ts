@@ -13,6 +13,7 @@ import { tokenPriceMicroUsd, writingPaise } from "@server/content/writing/pricin
 import {
   WRITING_FAILURE,
   WritingFailure,
+  type AnswerReadReply,
   type BulkGroupReply,
   type WritingImage,
   type WritingReply,
@@ -58,7 +59,7 @@ export interface PreparedWriting {
 export function idempotencyKeyFor(request: WritingRequest): string {
   const inputs = createHash("sha256")
     // The tier is an input: a fallback at the standard tier is its own call under its own key (bulk-photo-drop D3).
-    .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds, request.tier ?? PURPOSES[request.purpose].tier]))
+    .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds, request.tier ?? PURPOSES[request.purpose].tier, ...(request.input.fact ? [request.input.fact] : [])]))
     .digest("hex")
     .slice(0, 32);
   return `${request.subjectKey}:${request.purpose}:${request.attempt}:${inputs}`;
@@ -233,4 +234,9 @@ async function runBulkGroup(prepared: PreparedWriting, reserved: Reserved, signa
   return (await execute(prepared, reserved, signal)) as WritingResult<BulkGroupReply>;
 }
 
-export const writingPort = { prepare, reserve, run, runBulkGroup };
+/** `ANSWER_READ` (bulk-photo-drop D7): the same ledger, a reply of permitted-answer keys. */
+async function runAnswerRead(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<AnswerReadReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<AnswerReadReply>;
+}
+
+export const writingPort = { prepare, reserve, run, runBulkGroup, runAnswerRead };

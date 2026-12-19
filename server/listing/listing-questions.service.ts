@@ -9,6 +9,15 @@ import type { ChatQuestionsDTO, ListingQuestionsDTO } from "./listing-questions.
 import { listingValueRepository } from "./listing-value.repository";
 import { productTypeRepository } from "./product-type.repository";
 
+/** A product as the batch's queue holds it: the type and answers a question list is worked out from (bulk-photo-drop D7). */
+export interface QuestionSubject {
+  id: string;
+  productType: string | null;
+  kind: string | null;
+  facts: unknown;
+  measurements: unknown;
+}
+
 /** The product's saved answers, its type and what each marketplace calls missing: what both lists rank. */
 async function load(orgId: string, productId: string) {
   // Null when the product is not this shop's: the id in the path is the caller's to choose.
@@ -45,5 +54,30 @@ export const listingQuestionsService = {
   async forChat(orgId: string, productId: string, missing: readonly SaleItem[]): Promise<ChatQuestionsDTO> {
     const { type } = await load(orgId, productId);
     return { questions: chatQuestions({ missing, type }), noType: !type };
+  },
+
+  /**
+   * The same questions for many products at once (bulk-photo-drop D7): the types, each type's channel register and the value
+   * lists are read once for all of them, so a queue of twenty costs what one product does plus its answers.
+   */
+  async forProducts(orgId: string, subjects: readonly QuestionSubject[]): Promise<Map<string, ListingQuestionsDTO>> {
+    const out = new Map<string, ListingQuestionsDTO>();
+    const typed = subjects.filter((subject) => subject.productType);
+    for (const subject of subjects) if (!subject.productType) out.set(subject.id, { questions: [], noType: true });
+    if (typed.length === 0) return out;
+
+    const types = await productTypeRepository.byKeys(typed.map((subject) => subject.productType!));
+    const lists = [...types.values()].flatMap((type) => type.facts.map((fact) => FACT_DECLARATIONS[fact as FactKey]?.list).filter((list): list is string => !!list));
+    const [verdicts, options] = await Promise.all([
+      channelReadinessService.forProducts(orgId, typed.map((subject) => ({ id: subject.id, productType: subject.productType, kind: subject.kind, facts: subject.facts }))),
+      listingValueRepository.byLists(lists, orgId),
+    ]);
+    for (const subject of typed) {
+      const type = types.get(subject.productType!);
+      out.set(subject.id, type
+        ? { questions: rankQuestions({ type, facts: subject.facts, measurements: subject.measurements, asks: marketplaceAsks(verdicts.get(subject.id) ?? []), options }), noType: false }
+        : { questions: [], noType: true });
+    }
+    return out;
   },
 };

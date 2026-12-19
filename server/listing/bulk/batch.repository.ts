@@ -10,6 +10,12 @@ import {
   type BatchPhotoInput, type BatchState, type GroupSuggestionState, type GroupWrite, type PhotoState,
 } from "./batch.types";
 import { planProducts } from "./make";
+import { OPEN } from "./batch.read.repository";
+import type {
+  CloseResult, GroupRow, GroupsResult, MadeDraft, MakeRequestResult, RegisterResult, ReportResult, RetryClaim, SortClaim, SortMyselfResult, SortRequestResult,
+} from "./batch.results";
+
+export type { GroupRow } from "./batch.results";
 
 /**
  * The one way to reach `ListingBatch` and its three children (Invariant 5; bulk-photo-drop D1). Every write to the batch
@@ -17,21 +23,10 @@ import { planProducts } from "./make";
  * as it is locks its row first (`FOR UPDATE`), so two devices cannot both pass a check and both write.
  */
 
-/** The columns the full read needs; one statement, because the relations are joined. */
-const OPEN_READ = {
-  photos: { orderBy: { position: "asc" }, select: { clientKey: true, state: true, assetId: true } },
-  groups: { orderBy: { position: "asc" } },
-} satisfies Prisma.ListingBatchInclude;
-
-export type OpenBatch = Prisma.ListingBatchGetPayload<{ include: typeof OPEN_READ }>;
-
 /** Longer than a Flex call is waited for (3 minutes) and its standard fallback (1 minute) together. */
 const STALE_WRITING_MS = 5 * 60_000;
 
-/** The "open" rule, once: not closed and not finished. The partial unique index holds the same predicate (D1). */
-const OPEN = { closedAt: null, state: { not: BATCH_STATE.FINISHED } } satisfies Prisma.ListingBatchWhereInput;
-
-interface Locked {
+export interface Locked {
   id: string;
   state: BatchState;
   closedAt: Date | null;
@@ -41,46 +36,14 @@ interface Locked {
   closeRequestedAt: Date | null;
 }
 
-async function lock(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<Locked | null> {
+export async function lock(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<Locked | null> {
   const rows = await tx.$queryRaw<Locked[]>`SELECT "id", "state"::text AS "state", "closedAt", "version", "sortAttempts", "sortFailedReason", "closeRequestedAt" FROM "ListingBatch" WHERE "id" = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
   return rows[0] ?? null;
 }
 
-const isOpen = (batch: Locked) => batch.closedAt === null && batch.state !== BATCH_STATE.FINISHED;
+export const isOpen = (batch: Locked) => batch.closedAt === null && batch.state !== BATCH_STATE.FINISHED;
 
-const bump = (activeSeconds?: number) => ({ version: { increment: 1 }, activeSeconds: { increment: activeSeconds ?? 0 } });
-
-export type RegisterResult = { kind: "ok"; total: number } | { kind: "notFound" } | { kind: "notOpen" } | { kind: "tooMany" };
-export type ReportResult = { kind: "ok" } | { kind: "notFound" } | { kind: "notOpen" } | { kind: "noPhoto" };
-export type SortRequestResult =
-  | { kind: "ok"; state: BatchState; version: number }
-  | { kind: "notFound" } | { kind: "notOpen" } | { kind: "stillUploading" } | { kind: "noPhotos" } | { kind: "noMoreTries" } | { kind: "cannotSort" };
-export type SortMyselfResult =
-  | { kind: "ok"; state: BatchState; version: number }
-  | { kind: "notFound" } | { kind: "notOpen" } | { kind: "stillUploading" } | { kind: "noPhotos" } | { kind: "cannotSort" };
-export type GroupRow = Prisma.ListingBatchGroupGetPayload<Record<string, never>>;
-export type GroupsResult =
-  | { kind: "ok"; state: BatchState; version: number; groups: GroupRow[] }
-  | { kind: "notFound" } | { kind: "notOpen" } | { kind: "notGrouped" } | { kind: "made" } | { kind: "changed" } | { kind: "refused"; message: string };
-export interface SortClaim {
-  /** `sortAttempts` as the request left it: the call's attempt, which only a request raises (D3). */
-  attempt: number;
-  assetIds: string[];
-}
-export type MakeRequestResult =
-  | { kind: "ok"; state: BatchState; version: number }
-  | { kind: "notFound" } | { kind: "notOpen" } | { kind: "notGrouped" } | { kind: "nothingToMake" } | { kind: "tooMany" };
-/** What the make job takes from its claim: the unmade groups in order, and whether a close waits on it. */
-export interface MakeClaim {
-  groupIds: string[];
-}
-/** What a draft made for a group hands back to be recorded with it. */
-export interface MadeDraft {
-  productId: string;
-  familyId: string | null;
-}
-export type RetryClaim = { kind: "ok"; productId: string; attempt: number } | { kind: "notFound" } | { kind: "cannotRetry" };
-export type CloseResult = { kind: "notFound" } | { kind: "closed"; state: BatchState; changed: boolean } | { kind: "requested" };
+export const bump = (activeSeconds?: number) => ({ version: { increment: 1 }, activeSeconds: { increment: activeSeconds ?? 0 } });
 
 /** The batch's uploaded photos in the order they were picked, one asset once even when two files were the same picture (D2). */
 async function uploadedAssetIds(tx: Prisma.TransactionClient, batchId: string): Promise<{ assetIds: string[]; waiting: boolean }> {
@@ -101,25 +64,6 @@ async function replaceGroupRows(tx: Prisma.TransactionClient, batchId: string, g
 }
 
 export const batchRepository = {
-  /** The shop's open batch, whole, in one statement: photos and groups joined. */
-  async readOpen(orgId: string): Promise<OpenBatch | null> {
-    return await prisma.listingBatch.findFirst({ where: { orgId, ...OPEN }, include: OPEN_READ, relationLoadStrategy: "join" });
-  },
-
-  /** The cheap check (D6): which batch is open, at which version. One statement. */
-  async openHead(orgId: string): Promise<{ id: string; version: number; state: BatchState } | null> {
-    return await prisma.listingBatch.findFirst({ where: { orgId, ...OPEN }, select: { id: true, version: true, state: true } });
-  },
-
-  /** B9's light projection: the open batch and which product each group made. */
-  async openLine(orgId: string) {
-    return await prisma.listingBatch.findFirst({
-      where: { orgId, ...OPEN },
-      select: { id: true, state: true, startedAt: true, sortFailedReason: true, groups: { select: { productId: true } } },
-      relationLoadStrategy: "join",
-    });
-  },
-
   /**
    * Opens a batch for the shop. The partial unique index decides a race: the loser's insert fails and it returns the
    * batch that won, so two creates at once make one batch (A11).
@@ -134,6 +78,13 @@ export const batchRepository = {
       if (!open) throw error;
       return { batch: open, created: false };
     }
+  },
+
+  /** A write the batch did not make itself (an answer, a price, a sale): its version moves, so a device's check sees it, and the device's seconds are added (D6, D11). */
+  async touch(orgId: string, id: string, activeSeconds?: number): Promise<number | null> {
+    const moved = await prisma.listingBatch.updateMany({ where: { id, orgId }, data: bump(activeSeconds) });
+    if (moved.count === 0) return null;
+    return (await prisma.listingBatch.findUniqueOrThrow({ where: { id }, select: { version: true } })).version;
   },
 
   /** Moves a batch along the state machine, only from the state the caller read; false when it had already moved. */
@@ -334,21 +285,6 @@ export const batchRepository = {
     });
   },
 
-  /** The make job's claim: the groups still to make, in order, only while the batch is `MAKING` and open; null ends the job as a no-op. */
-  async claimMake(orgId: string, id: string): Promise<MakeClaim | null> {
-    const batch = await prisma.listingBatch.findFirst({ where: { id, orgId, closedAt: null, state: BATCH_STATE.MAKING }, select: { id: true } });
-    if (!batch) return null;
-    const rows = await prisma.listingBatchGroup.findMany({ where: { batchId: id, productId: null }, orderBy: { position: "asc" }, select: { id: true } });
-    return { groupIds: rows.map((r) => r.id) };
-  },
-
-  /** The group still to make, as it is under the batch's lock: null when it was made, dropped, or the batch moved on. */
-  async groupToMake(orgId: string, id: string, groupId: string) {
-    const batch = await prisma.listingBatch.findFirst({ where: { id, orgId, closedAt: null, state: BATCH_STATE.MAKING }, select: { id: true } });
-    if (!batch) return null;
-    return await prisma.listingBatchGroup.findFirst({ where: { id: groupId, batchId: id, productId: null } });
-  },
-
   /**
    * One group's draft, in a transaction of its own that carries the batch's lock: the draft (and its family) is made by
    * `make` in the same transaction that records its product id and queues its suggestion, so a redelivered job finds the
@@ -441,15 +377,6 @@ export const batchRepository = {
       });
       await tx.listingBatch.update({ where: { id }, data: bump() });
       return { kind: "ok", productId: group.productId, attempt: group.suggestAttempts + 1 };
-    });
-  },
-
-  /** R14: which batch each of these products came from, in the shop's own batches. */
-  async byProducts(orgId: string, productIds: readonly string[]) {
-    if (productIds.length === 0) return [];
-    return await prisma.listingBatchGroup.findMany({
-      where: { productId: { in: [...productIds] }, batch: { orgId } },
-      select: { productId: true, batch: { select: { id: true, startedAt: true, closedAt: true, state: true } } },
     });
   },
 };

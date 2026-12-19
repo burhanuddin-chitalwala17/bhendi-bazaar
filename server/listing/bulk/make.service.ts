@@ -7,6 +7,7 @@ import { productFamilyService } from "../product-family.service";
 import { productMeasureService } from "../product-measure.service";
 import { MADE_AS } from "../product-measure.types";
 import { batchRepository } from "./batch.repository";
+import { batchReadRepository } from "./batch.read.repository";
 import { colourAnswer, coloursOf } from "./make";
 import { BATCH_MESSAGE, type BatchVersionDTO } from "./batch.types";
 
@@ -40,11 +41,11 @@ export const makeService = {
    */
   async run(orgId: string, batchId: string, finalAttempt = false): Promise<void> {
     try {
-      const claim = await batchRepository.claimMake(orgId, batchId);
+      const claim = await batchReadRepository.claimMake(orgId, batchId);
       if (!claim) return;
       const colours = (await listingValueRepository.byLists([LIST.COLOUR], orgId))[LIST.COLOUR] ?? [];
       for (const groupId of claim.groupIds) {
-        const group = await batchRepository.groupToMake(orgId, batchId, groupId);
+        const group = await batchReadRepository.groupToMake(orgId, batchId, groupId);
         if (!group) continue;
         const refs = await mediaBulkService.imageRefs(orgId, group.photoAssetIds);
         const photoRefs = group.photoAssetIds.flatMap((id) => (refs.has(id) ? [refs.get(id)!] : []));

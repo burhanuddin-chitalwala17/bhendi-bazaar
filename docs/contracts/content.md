@@ -77,6 +77,8 @@ and reply, at the **Flex** tier, with `WRITING_MODEL_BULK_SUGGEST` (default as t
 is retried once at the standard tier (on UNAVAILABLE or UNCERTAIN) as a second `Writing` row under the same `AssistAsk`, which is pointed at the row that answered; a guard refusal of
 that retry leaves the first failure as the ask's end. The form's own ask does not fall back.
 
+**`ANSWER_READ` (bulk-photo-drop U4).** A fourth purpose, `answer_read`: a typed "Other" and a fact's closed list in, the permitted keys it names out (zero or more, never an unoffered one), at the standard tier with no photo, with its own codec, `WRITING_MODEL_ANSWER_READ` and the batch as `Writing` subject (`batch:{id}`). It counts in money, never as a product.
+
 **The spend guard** (`writing/spend-guard.ts`, trd D9): `reserve(tx, prepared)` takes the shop's lock
 (`lockShop`), asks `assertWithin` and inserts the RESERVED row in the caller's transaction. A refusal throws
 **`SpendRefused`** with `reason` (`SPEND_REFUSAL`: `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `IMAGE_MONTH`,

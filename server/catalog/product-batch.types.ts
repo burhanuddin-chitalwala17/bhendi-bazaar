@@ -10,3 +10,27 @@ export interface BatchProductSummary {
   /** What Put on sale would still refuse for, in programme Q12's order. */
   missing: SaleItem[];
 }
+
+/** What a batch's cards and writes read of a product beyond its row: the type, the answers, the money and the stock rows (bulk-photo-drop D7, D8). Server-side only. */
+export interface BatchProductBasis extends BatchProductSummary {
+  productType: string | null;
+  kind: string | null;
+  categoryId: string | null;
+  /** Paise. */
+  price: number | null;
+  mrpPaise: number | null;
+  /** Kilograms. */
+  weight: number | null;
+  facts: Record<string, unknown>;
+  measurements: Record<string, unknown>;
+  stock: Array<{ orgAddressId: string; quantity: number }>;
+}
+
+/** The on-sale price range of a category, in paise: how many products it rests on and the 5th and 95th percentile (bulk-photo-drop D8). */
+export interface CategoryPriceRange {
+  categoryId: string;
+  name: string;
+  products: number;
+  low: number;
+  high: number;
+}

@@ -1,5 +1,8 @@
 import type { SaleItem } from "@server/catalog/product-draft.types";
 import type { BatchProductSummary } from "@server/catalog/product-batch.types";
+import type { Channel } from "@server/shared/channels";
+import type { AnswerKind, Unit } from "../listing-facts";
+import type { MEASURE_ANSWER, ListingQuestion } from "../listing-questions.types";
 
 /** A batch's states, declared once (bulk-photo-drop D1). The strings are the database enum's. */
 export const BATCH_STATE = {
@@ -90,6 +93,15 @@ export const BATCH_MESSAGE = {
   CANNOT_MAKE: "Drafts can be made only from groups you have checked.",
   NO_SUCH_GROUP: "That product is not in this batch.",
   CANNOT_RETRY: "That suggestion cannot be asked for again now.",
+  NOT_IN_QUEUE: "Answers can be applied once the drafts are being made.",
+  TOO_MANY_SELECTED: "Choose up to 20 products.",
+  PRODUCT_TWICE: "A product can be chosen once.",
+  CANNOT_READ: "That question is answered by picking from its list.",
+  READ_PAUSED: "Suggestions are paused, so we can't read typed answers right now — pick one of these.",
+  READ_FAILED: "Couldn't read that just now. Try again.",
+  NO_UNDO: "There is nothing to undo.",
+  NO_LOCATION: "Add a place your stock is kept first.",
+  CHOOSE_LOCATION: "Choose where the stock is kept.",
 } as const;
 
 /** What a create answers: the open batch, new or already there (A11). */
@@ -138,6 +150,9 @@ export const ROW_STATE = {
 } as const;
 export type RowState = (typeof ROW_STATE)[keyof typeof ROW_STATE];
 
+/** A question on one product's own row: the card carries the permitted answers once, so the row does not repeat them (A9). */
+export type RowQuestionDTO = Omit<ListingQuestion, "options" | "step">;
+
 export interface BatchRowDTO {
   group: BatchGroupDTO;
   /** Null until the draft is made, and after it was removed. */
@@ -145,6 +160,111 @@ export interface BatchRowDTO {
   state: RowState;
   /** What the minimum still lacks, in Q12's order; empty unless `state` is `needs`. */
   missing: SaleItem[];
+  /** The product's own open questions, ranked as readiness ranks them; empty until it is a draft being asked (D7). */
+  questions: RowQuestionDTO[];
+}
+
+/** The most cards the queue shows before "More questions" (D7). */
+export const CARDS_SHOWN = 3;
+/** A selection is at most a batch's products (D8, D9). */
+export const SELECTION_MAX = 20;
+
+/** One product a card asks, with the version a write to it is compared against (D7). */
+export interface BatchAskedProductDTO {
+  productId: string;
+  name: string | null;
+  version: number;
+}
+
+/** A question asked of two or more products with the same permitted answers: asked once (R7, D7). */
+export interface BatchQuestionCardDTO {
+  key: string;
+  label: string;
+  answer: AnswerKind | typeof MEASURE_ANSWER;
+  unit: Unit | null;
+  options: Array<{ key: string; label: string }>;
+  askedBy: Channel[];
+  products: BatchAskedProductDTO[];
+}
+
+/** The four numbers a selection can be given once (R8, D8). MRP is never asked, so it has no card; it is only set. */
+export const VALUE_FIELD = { PRICE: "price", MRP: "mrp", STOCK: "stock", WEIGHT: "weight" } as const;
+export type ValueField = (typeof VALUE_FIELD)[keyof typeof VALUE_FIELD];
+
+/** Price, stock or packed weight asked of two or more products that still lack it (B6). `familyKey` is the default tick. */
+export interface BatchValueCardDTO {
+  field: Exclude<ValueField, "mrp">;
+  products: Array<BatchAskedProductDTO & { familyKey: string | null }>;
+}
+
+/** The last "Apply to these" of the batch, while it can still be undone (D7, Q10). */
+export interface BatchLastApplyDTO {
+  id: string;
+  factKey: string;
+  answer: unknown;
+  changed: number;
+  createdAt: Date;
+}
+
+/** Why one product was not written to, in the words the device picks by (B5 Refused, B6 Partial, B7 Refused). */
+export const PRODUCT_REFUSAL = {
+  CHANGED: "changed",
+  GONE: "gone",
+  NOT_ASKED: "notAsked",
+  INVALID: "invalid",
+  ERROR: "error",
+} as const;
+export type ProductRefusal = (typeof PRODUCT_REFUSAL)[keyof typeof PRODUCT_REFUSAL];
+
+/** One product's outcome of a write: its new version to adopt, or why it was left as it was. */
+export type ProductOutcomeDTO =
+  | { productId: string; name: string | null; status: "applied"; version: number }
+  | { productId: string; name: string | null; status: "refused"; reason: ProductRefusal };
+
+export interface BatchAnswerResult {
+  /** The record Undo names; null when no product changed. */
+  answerId: string | null;
+  applied: number;
+  products: ProductOutcomeDTO[];
+  /** The batch's version after the record, for the next `since`. */
+  version: number;
+}
+
+export interface BatchSkipResult {
+  version: number;
+}
+
+export interface BatchUndoResult {
+  answerId: string;
+  undone: number;
+  products: ProductOutcomeDTO[];
+  version: number;
+}
+
+/** The permitted answer a typed "Other" names, or null when it fits none or more than one (D7). */
+export interface BatchReadResult {
+  match: { key: string; label: string } | null;
+}
+
+export type ValuesResult =
+  | { status: "unusual"; field: ValueField; category: string | null }
+  | { status: "done"; field: ValueField; applied: number; products: ProductOutcomeDTO[]; version: number };
+
+/** One product's Put on sale (D9, Q16): on sale, short of the minimum with what it lacks, or failed on its own. */
+export type SaleOutcomeDTO =
+  | { productId: string; name: string | null; status: "onSale"; version: number }
+  | { productId: string; name: string | null; status: "missing"; missing: SaleItem[]; reason?: string }
+  | { productId: string; name: string | null; status: "failed"; reason: ProductRefusal };
+
+export interface SelectionSaleResult {
+  onSale: number;
+  missing: number;
+  failed: number;
+  products: SaleOutcomeDTO[];
+  /** Nothing is left to do in the batch: it is `FINISHED` (D1). */
+  finished: boolean;
+  state: BatchState;
+  version: number;
 }
 
 /** The queue's summary line, counted from the same rows (A5). */
@@ -167,6 +287,10 @@ export interface ListingBatchDTO {
   sort: { requestedAt: Date | null; startedAt: Date | null; failedReason: string | null; attempts: number };
   rows: BatchRowDTO[];
   summary: BatchSummaryDTO;
+  /** Questions asked of several products, ranked; the device shows `CARDS_SHOWN` (D7). */
+  questionCards: BatchQuestionCardDTO[];
+  valueCards: BatchValueCardDTO[];
+  lastApply: BatchLastApplyDTO | null;
   /** Every group's product is on sale or removed. Reported, never written by the read (D1). */
   finished: boolean;
   closeRequested: boolean;

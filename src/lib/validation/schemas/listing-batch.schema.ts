@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { BATCH_PHOTO_MAX, PHOTO_STATE } from "@server/listing/bulk/batch.types";
+import { BATCH_PHOTO_MAX, PHOTO_STATE, SELECTION_MAX, VALUE_FIELD } from "@server/listing/bulk/batch.types";
 import { BULK_LABEL_MAX } from "@server/content/writing/reply";
+import { rupeeAmount } from "./common.schemas";
+import { STOCK_MAX } from "./product.schema";
 
 /** The device's count of seconds spent, sent with every batch command (D11); capped like a draft save's. */
 const activeSeconds = z.number().int().min(0).max(900).optional();
@@ -71,3 +73,49 @@ export const batchMakeSchema = z.object({ activeSeconds }).strict();
 export const batchSuggestRetrySchema = z
   .object({ askId: z.string().uuid("Ask id must be a uuid"), notes: z.string().trim().max(2_000, "Keep the notes shorter").default("") })
   .strict();
+
+/** One product of a selection with the version the device read it at: every write to it is compared against that (D7, D8, D9). */
+const selected = z.object({ productId: z.string().trim().min(1).max(64), seenVersion: z.number().int().min(1) }).strict();
+const selection = z
+  .array(selected)
+  .min(1, "Tick at least one product.")
+  .max(SELECTION_MAX, "Choose up to 20 products.")
+  .refine((rows) => new Set(rows.map((row) => row.productId)).size === rows.length, { message: "A product can be chosen once." });
+const factKey = z.string().trim().min(1).max(40);
+
+/**
+ * `POST …/answers`: "Apply to these" writes one answer to each ticked product; "Not sure" writes nothing and records a skip
+ * (D7). The answer is the card's own: a permitted choice's key, a typed text, a number or a yes or no; the service checks it
+ * against the question each product is asked, so what the body says it is never decides what is stored.
+ */
+export const batchAnswersSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("apply"), factKey, answer: z.union([z.string().trim().min(1).max(200), z.number().finite(), z.boolean()]), products: selection, activeSeconds }).strict(),
+  z.object({ mode: z.literal("skip"), factKey, productIds: z.array(z.string().trim().min(1).max(64)).min(1).max(SELECTION_MAX).refine((ids) => new Set(ids).size === ids.length, { message: "A product can be chosen once." }), activeSeconds }).strict(),
+]);
+
+/** `POST …/answers/read`: a typed "Other", read as one of the fact's permitted answers (D7). */
+export const batchAnswerReadSchema = z.object({ factKey, text: z.string().trim().min(1, "Type an answer first.").max(200, "Keep it shorter."), activeSeconds }).strict();
+
+/** `POST …/answers/[answerId]/undo`. */
+export const batchUndoSchema = z.object({ activeSeconds }).strict();
+
+/**
+ * `POST …/values`: one number for a ticked selection, sent only after the read-back is confirmed (D8). Price and MRP are
+ * rupees as typed (the server makes paise), weight is kilograms, stock a whole count at one location. `confirmUnusual` is
+ * set when the shop typed an amount again after being told it is unusual for the category.
+ */
+export const batchValuesSchema = z.discriminatedUnion("field", [
+  z.object({ field: z.literal(VALUE_FIELD.PRICE), amount: rupeeAmount("Price"), confirmUnusual: z.boolean().optional(), products: selection, activeSeconds }).strict(),
+  z.object({ field: z.literal(VALUE_FIELD.MRP), amount: rupeeAmount("MRP"), products: selection, activeSeconds }).strict(),
+  z.object({ field: z.literal(VALUE_FIELD.WEIGHT), amount: z.number().positive("Weight must be greater than 0").max(1000, "Check the weight").finite(), products: selection, activeSeconds }).strict(),
+  z.object({
+    field: z.literal(VALUE_FIELD.STOCK),
+    amount: z.number().int("Stock must be a whole number").min(0, "Stock cannot be negative").max(STOCK_MAX, "That is more stock than one location can hold — check the number"),
+    locationId: z.string().trim().min(1).max(64).optional(),
+    products: selection,
+    activeSeconds,
+  }).strict(),
+]);
+
+/** `POST …/put-on-sale`: the ticked products, each with the version the queue showed (D9). */
+export const batchPutOnSaleSchema = z.object({ products: selection, activeSeconds }).strict();

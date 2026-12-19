@@ -12,7 +12,7 @@ import { categoryRepository } from "@server/catalog/category.read.repository";
 import { collectSubtreeIds } from "@server/catalog/category.tree";
 import type { ProductFilter, ProductSuggestion } from "@server/catalog/product.types";
 import { saleMinimum } from "@server/catalog/product.sale-minimum";
-import type { BatchProductSummary } from "@server/catalog/product-batch.types";
+import type { BatchProductBasis, BatchProductSummary, CategoryPriceRange } from "@server/catalog/product-batch.types";
 import { keepOnSale, onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import type { MarketplaceEntry, MarketplaceFill, MarketplaceFilled } from "@server/catalog/admin.product.types";
 import {
@@ -140,6 +140,29 @@ export class ProductService {
         missing: onSale ? [] : saleMinimum(row, row._count.stockLocations),
       }];
     }));
+  }
+
+  /**
+   * The same products as `batchSummaries`, with what the queue's cards and a selection's writes need (bulk-photo-drop D7, D8):
+   * the type, the answers, the money and the stock rows. One read, scoped to the shop; a removed product is absent.
+   */
+  async batchBasis(orgId: string, ids: readonly string[]): Promise<Map<string, BatchProductBasis>> {
+    const rows = await productLookupRepository.batchBasis(orgId, ids);
+    return new Map(rows.map((row) => {
+      const onSale = row.putOnSaleAt !== null;
+      return [row.id, {
+        id: row.id, name: row.name, thumbnail: row.thumbnail, version: row.version, onSale,
+        missing: onSale ? [] : saleMinimum(row, row._count.stockLocations),
+        productType: row.productType, kind: row.kind, categoryId: row.categoryId, price: row.price, mrpPaise: row.mrpPaise, weight: row.weight,
+        facts: row.facts, measurements: row.measurements, stock: row.stockLocations,
+      }];
+    }));
+  }
+
+  /** The on-sale price range of a shop-independent category, for "unusual for {category}" (bulk-photo-drop D8). */
+  async priceRanges(categoryIds: readonly string[]): Promise<Map<string, CategoryPriceRange>> {
+    const rows = await productLookupRepository.priceRanges([...new Set(categoryIds)]);
+    return new Map(rows.map((row) => [row.categoryId, row]));
   }
 
   /**
