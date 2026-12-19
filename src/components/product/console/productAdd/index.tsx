@@ -97,12 +97,30 @@ export function ProductAddContainer({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         help={help}
-        back={{ href: productsBasePath, label: PRODUCT_ADD_HEADER_COPY.back }}
+        breadcrumb={{ href: productsBasePath, label: PRODUCT_ADD_HEADER_COPY.parent }}
         title={team ? PRODUCT_ADD_HEADER_COPY.teamTitle : PRODUCT_ADD_HEADER_COPY.title}
+        actions={
+          copyOptions.length > 0 && (
+            <CopyFromPicker
+              options={copyOptions}
+              selectedId={copySource?.id}
+              newProductPath={`${productsBasePath}/new`}
+            />
+          )
+        }
       />
+
+      {copySource && (
+        <p className="flex items-start gap-2 text-caption text-muted-foreground">
+          <Icon name="copy" className="mt-0.5" />
+          <span>
+            {PRODUCT_CONSOLE_COPY.add.copiedFrom} <strong>{copySource.name}</strong> {PRODUCT_CONSOLE_COPY.add.copiedWhat}
+          </span>
+        </p>
+      )}
 
       <ProductForm
         key={copySource?.id ?? "blank"}
@@ -122,26 +140,6 @@ export function ProductAddContainer({
         uploadEndpoints={uploadEndpoints}
         sellsElsewhere={sellsElsewhere}
         team={team}
-        copyFrom={
-          copyOptions.length > 0 && (
-            <div className="space-y-2 rounded-card border border-border bg-card p-3">
-              <p className="text-sm font-medium text-foreground">{PRODUCT_CONSOLE_COPY.add.startFrom}</p>
-              <CopyFromPicker
-                options={copyOptions}
-                selectedId={copySource?.id}
-                newProductPath={`${productsBasePath}/new`}
-              />
-              {copySource && (
-                <p className="flex items-start gap-2 text-xs text-muted-foreground">
-                  <Icon name="copy" className="mt-0.5" />
-                  <span>
-                    {PRODUCT_CONSOLE_COPY.add.copiedFrom} <strong>{copySource.name}</strong> {PRODUCT_CONSOLE_COPY.add.copiedWhat}
-                  </span>
-                </p>
-              )}
-            </div>
-          )
-        }
       />
     </div>
   );

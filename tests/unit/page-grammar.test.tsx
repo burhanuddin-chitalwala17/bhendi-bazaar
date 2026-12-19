@@ -137,3 +137,25 @@ describe("PageTabs", () => {
     expect(screen.getByRole("link", { name: "Done" }).textContent).toBe("Done");
   });
 });
+
+describe("PageHeader breadcrumb (smooth-listing)", () => {
+  it("is one pinned row — parent link, the page's one h1, the actions — and keeps a single h1", async () => {
+    const { PageHeader } = await import("@/components/shared/page-shell");
+    const { container } = render(
+      <PageHeader title="Add product" breadcrumb={{ href: "/org/1/products", label: "Products" }} actions={<button type="button">Copy</button>} />,
+    );
+    expect(screen.getByRole("link", { name: "Products" }).getAttribute("href")).toBe("/org/1/products");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Add product");
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(container.querySelector("header")!.className).toMatch(/\bsticky\b/);
+    expect(container.querySelector("header")!.className).toMatch(/top-portal/);
+  });
+
+  it("without a breadcrumb it renders the back link and big title as before", async () => {
+    const { PageHeader } = await import("@/components/shared/page-shell");
+    render(<PageHeader title="Orders" back={{ href: "/x", label: "Back to shop" }} />);
+    expect(screen.getByRole("link", { name: /Back to shop/ })).toBeTruthy();
+  });
+});

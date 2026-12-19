@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { FieldErrors } from "react-hook-form";
-import { PRODUCT_STEPS, firstStepWithError, type ProductStepKey } from "./product-steps";
+import { PRODUCT_STEPS, listProblems, type ProductStepKey } from "./product-steps";
 
 /**
  * Which step of a new product is open, and which have been left (product-form D1). "Next" never
  * validates; only the save does, and a failed save opens the first step with a problem (Q5).
  */
 export function useProductSteps() {
+  const [hidden, setHidden] = useState<readonly ProductStepKey[]>([]);
   const [current, setCurrent] = useState<ProductStepKey>("photos");
   const [visited, setVisited] = useState<ReadonlySet<ProductStepKey>>(() => new Set());
 
@@ -20,20 +21,24 @@ export function useProductSteps() {
     if (typeof window !== "undefined") window.scrollTo?.({ top: 0 });
   }, []);
 
-  const index = PRODUCT_STEPS.findIndex((step) => step.key === current);
+  // A step with nothing to ask (Details for a category with no product type) is not in the list at all.
+  const hiddenKey = hidden.join(",");
+  if (hidden.includes(current)) setCurrent("what");
+  const visible = useMemo(() => PRODUCT_STEPS.filter((step) => !hiddenKey.split(",").includes(step.key)), [hiddenKey]);
+  const index = visible.findIndex((step) => step.key === current);
   const next = useCallback(() => {
-    const following = PRODUCT_STEPS[index + 1];
+    const following = visible[index + 1];
     if (following) goTo(following.key);
-  }, [goTo, index]);
+  }, [goTo, index, visible]);
   const back = useCallback(() => {
-    const previous = PRODUCT_STEPS[index - 1];
+    const previous = visible[index - 1];
     if (previous) goTo(previous.key);
-  }, [goTo, index]);
+  }, [goTo, index, visible]);
 
   /** Opens the first step holding an error; returns it, or null when there is none. */
   const showFirstError = useCallback(
     (errors: FieldErrors) => {
-      const step = firstStepWithError(errors);
+      const step = listProblems(errors).find((problem) => visible.some((shown) => shown.key === problem.step))?.step;
       if (!step) return null;
       goTo(step);
       // The field was hidden when the form tried to focus it; focus it once its step shows (Q5).
@@ -44,7 +49,7 @@ export function useProductSteps() {
       }
       return step;
     },
-    [goTo],
+    [goTo, visible],
   );
 
   /** A fresh product: the first step, no ticks. */
@@ -53,5 +58,5 @@ export function useProductSteps() {
     setVisited(new Set());
   }, []);
 
-  return { current, index, visited, goTo, next, back, reset, showFirstError, isFirst: index === 0, isReview: current === "review" };
+  return { current, index, visible, setHidden, visited, goTo, next, back, reset, showFirstError, isFirst: index === 0, isReview: current === "review" };
 }

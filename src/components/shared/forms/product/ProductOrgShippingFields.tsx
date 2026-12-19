@@ -56,13 +56,13 @@ export function ProductOrgShippingFields({
   const rootMessage =
     stockLocationsError?.message ?? stockLocationsError?.root?.message;
   // One sheet for every place an address is created (own-store onboarding Q26); the form stays underneath.
-  const addLocation = (label: string, variant: "outline" | "ghost", className?: string) =>
+  const addLocation = (label: string, variant: "default" | "outline", size: "sm" | "lg", className?: string) =>
     selectedOrgId && onLocationAdded && !readOnly ? (
       <PickupAddressSheet
         orgId={selectedOrgId}
         trigger={
-          <Button type="button" size="sm" variant={variant} className={className}>
-            <Icon name="add" className="mr-1" /> {label}
+          <Button type="button" size={size} variant={variant} className={className}>
+            <Icon name="add" /> {label}
           </Button>
         }
         onAdded={(location: OrgLocation) =>
@@ -78,17 +78,14 @@ export function ProductOrgShippingFields({
     ) : null;
 
   return (
-    <div className="bg-card rounded-lg border border-border p-6">
-      <div className="mb-4">
-        <h2 className="text-lg font-semibold text-foreground">
-          {fixedOrg ? ORG_SHIPPING_FIELDS_COPY.titleFixed : ORG_SHIPPING_FIELDS_COPY.title}
-        </h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          {fixedOrg
-            ? ORG_SHIPPING_FIELDS_COPY.bodyFixed
-            : ORG_SHIPPING_FIELDS_COPY.body}
-        </p>
-      </div>
+    <div className={fixedOrg ? undefined : "bg-card rounded-lg border border-border p-6"}>
+      {/* A shop with one org is just asked for its stock; the card and heading are for the admin's org choice. */}
+      {!fixedOrg && (
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold text-foreground">{ORG_SHIPPING_FIELDS_COPY.title}</h2>
+          <p className="text-sm text-muted-foreground mt-1">{ORG_SHIPPING_FIELDS_COPY.body}</p>
+        </div>
+      )}
 
       <div className="space-y-6">
         {fixedOrg ? (
@@ -112,13 +109,12 @@ export function ProductOrgShippingFields({
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm font-medium text-foreground">
-              Stock per pickup location{" "}
-              <span className="text-destructive">*</span>
+            <span className="text-2xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+              {ORG_SHIPPING_FIELDS_COPY.stockPerLocation} <span className="text-destructive">*</span>
             </span>
-            <span className="text-sm text-muted-foreground">
-              Total: {totalStock}
-            </span>
+            {locations.length > 0 && (
+              <span className="text-small text-muted-foreground">{ORG_SHIPPING_FIELDS_COPY.total(totalStock)}</span>
+            )}
           </div>
 
           {rootMessage && (
@@ -128,20 +124,20 @@ export function ProductOrgShippingFields({
           )}
 
           {locations.length === 0 ? (
-            <div className="flex flex-col gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
-              <span>
+            <div className="flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-border bg-card p-4 text-center">
+              <p className="text-small text-muted-foreground">
                 {selectedOrgId
                   ? ORG_SHIPPING_FIELDS_COPY.noLocationFixed
                   : ORG_SHIPPING_FIELDS_COPY.noLocation}
-              </span>
-              {addLocation(ORG_SHIPPING_FIELDS_COPY.add, "outline")}
+              </p>
+              {addLocation(ORG_SHIPPING_FIELDS_COPY.add, "default", "lg")}
             </div>
           ) : (
             <div className="space-y-2">
               {locations.map((location, index) => (
                 <div
                   key={location.id}
-                  className="flex items-center gap-3 rounded-lg border border-border p-3"
+                  className="flex items-center gap-3 rounded-card border border-border bg-card p-3"
                 >
                   <input
                     type="hidden"
@@ -161,7 +157,7 @@ export function ProductOrgShippingFields({
                       (CHANGELOG PR-66). */}
                   <FormInput
                     label=""
-                    aria-label={`Stock at ${location.name}`}
+                    aria-label={ORG_SHIPPING_FIELDS_COPY.stockAt(location.name)}
                     type="number"
                     min="0"
                     placeholder="0"
@@ -177,7 +173,7 @@ export function ProductOrgShippingFields({
               ))}
             </div>
           )}
-          {locations.length > 0 && addLocation(ORG_SHIPPING_FIELDS_COPY.addAnother, "ghost", "mt-2")}
+          {locations.length > 0 && addLocation(ORG_SHIPPING_FIELDS_COPY.addAnother, "outline", "sm", "mt-2")}
         </div>
       </div>
     </div>

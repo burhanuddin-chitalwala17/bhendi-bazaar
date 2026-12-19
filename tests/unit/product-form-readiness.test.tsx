@@ -92,8 +92,8 @@ async function fillValidProduct() {
   fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Velvet Kurta" } });
   fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "A soft velvet kurta." } });
   fireEvent.click(chip("Price & stock"));
-  fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "2499" } });
-  fireEvent.change(screen.getByLabelText(/^Packed weight/), { target: { value: "0.6" } });
+  fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "2499" } });
+  fireEvent.change(screen.getByLabelText(/^Weight after packaging/), { target: { value: "0.6" } });
 }
 
 beforeEach(() => {
@@ -166,7 +166,7 @@ describe("readiness hints while filling (spec R5)", () => {
 
   it("asks nothing before a category with a type is chosen", async () => {
     renderForm();
-    fireEvent.click(chip("Details"));
+    expect(screen.queryByRole("tab", { name: /^Details/ })).toBeNull();
     fireEvent.click(chip("Review"));
     await Promise.resolve();
     expect(readiness).not.toHaveBeenCalled();

@@ -65,7 +65,7 @@ function renderEdit(product: ProductDetails, onSubmit: (data: ProductFormInput) 
 }
 
 const card = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
-const priceInput = () => screen.getByLabelText(/^Price \(₹\)/) as HTMLInputElement;
+const priceInput = () => screen.getByLabelText(/^MRP \(₹\)/) as HTMLInputElement;
 
 beforeEach(() => {
   localStorage.clear();
@@ -93,7 +93,7 @@ describe("rebase (D8)", () => {
   const latest = { price: 2299, name: "New name", stockLocations: [{ orgAddressId: "loc-1", quantity: 8, seenQuantity: 8 }] } as ProductFormInput;
   const mine = { price: 1999, name: "Old name", stockLocations: [{ orgAddressId: "loc-1", quantity: 12, seenQuantity: 10 }] } as ProductFormInput;
 
-  it("lays only the seller's changed fields over the latest, and compares stock against what is stored now", () => {
+  it("lays only the shop's changed fields over the latest, and compares stock against what is stored now", () => {
     const { values, kept } = rebase(latest, mine, ["price", "stockLocations"], EDIT_CONFLICT.VERSION);
     expect(values.price).toBe(1999);
     expect(values.name).toBe("New name");
@@ -101,10 +101,10 @@ describe("rebase (D8)", () => {
     expect(kept).toEqual(["price", "stockLocations"]);
   });
 
-  it("inside facts, re-applies only the answers the seller changed: the team's other answer stands", () => {
+  it("inside facts, re-applies only the answers the shop changed: the team's other answer stands", () => {
     const team = { ...latest, facts: { fabric: "linen", sleeve: "short" } } as ProductFormInput;
-    const seller = { ...mine, facts: { fabric: "cotton", sleeve: "long" } } as ProductFormInput;
-    const { values, kept, applied } = rebase(team, seller, ["facts.sleeve"], EDIT_CONFLICT.VERSION);
+    const shop = { ...mine, facts: { fabric: "cotton", sleeve: "long" } } as ProductFormInput;
+    const { values, kept, applied } = rebase(team, shop, ["facts.sleeve"], EDIT_CONFLICT.VERSION);
     expect(values.facts).toEqual({ fabric: "linen", sleeve: "long" });
     expect(team.facts).toEqual({ fabric: "linen", sleeve: "short" });
     expect(kept).toEqual(["facts"]);
@@ -131,9 +131,9 @@ describe("the edit overview (spec R7)", () => {
     expect(screen.getByLabelText(/^Name/).closest("section")).toHaveAttribute("hidden");
   });
 
-  it("shows five cards, Review last, which opens how buyers see it (ux Edit overview, First use)", () => {
+  it("shows six cards, Review last, which opens how buyers see it (ux Edit overview, First use)", () => {
     renderEdit(aProduct(), vi.fn());
-    expect(screen.getByRole("list", { name: "Sections" }).querySelectorAll("li")).toHaveLength(5);
+    expect(screen.getByRole("list", { name: "Sections" }).querySelectorAll("li")).toHaveLength(6);
     fireEvent.click(card("Review"));
     expect(screen.getByTestId("section-title")).toHaveTextContent("Review");
     expect(screen.getByText("This is how buyers will see it.")).toBeInTheDocument();
@@ -141,7 +141,7 @@ describe("the edit overview (spec R7)", () => {
 
   it("disables nothing anywhere in the edit form (spec A8)", () => {
     const { container } = renderEdit(aProduct(), vi.fn());
-    for (const section of ["Photos and video", "What it is", "Price & stock", "Details", "Review"]) fireEvent.click(card(section));
+    for (const section of ["Photos and video", "What it is", "Price & stock", "Details", "More options", "Review"]) fireEvent.click(card(section));
     expect(container.querySelectorAll("[disabled]")).toHaveLength(0);
   });
 });
@@ -242,7 +242,7 @@ describe("a save over a product someone else changed (spec R9, A6)", () => {
     expect(card("What it is")).toHaveTextContent("Your change kept: Description");
   });
 
-  it("is refused naming who and when, and reopens the latest with the seller's price re-applied and marked", async () => {
+  it("is refused naming who and when, and reopens the latest with the shop's price re-applied and marked", async () => {
     const words = "Bhendi Bazaar team changed this product 2 min ago. We loaded the latest and kept your changes — check and save.";
     const onSubmit = vi
       .fn<(data: ProductFormInput) => Promise<unknown>>()
@@ -260,7 +260,7 @@ describe("a save over a product someone else changed (spec R9, A6)", () => {
     rerender(aProduct({ name: "Emerald Abaya (team)", version: 1, teamEditedAt: new Date(), lastEditedAt: new Date() }));
     expect(await screen.findByText(words)).toBeInTheDocument();
     expect(priceInput().value).toBe("1999");
-    expect(card("Price & stock")).toHaveTextContent("Your change kept: Price");
+    expect(card("Price & stock")).toHaveTextContent("Your change kept: MRP");
     expect(card("What it is")).toHaveTextContent("Emerald Abaya (team)");
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));

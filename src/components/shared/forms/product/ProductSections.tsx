@@ -24,7 +24,7 @@ import { ProductInheritedFields } from "./ProductInheritedFields";
 import { ProductFlagsFields } from "./ProductFlagsFields";
 import { ProductOrgShippingFields, type LocationOption } from "./ProductOrgShippingFields";
 import { alsoAsks, willAlsoAsk, type ChannelHint } from "./readiness-hints";
-import { FIELD_STEP, MORE_OPTIONS_FIELDS, type ProductStepKey } from "./product-steps";
+import type { ProductStepKey } from "./product-steps";
 import { KeyFeaturesField } from "./KeyFeaturesField";
 import { PRODUCT_SECTIONS_COPY } from "./product-copy";
 
@@ -50,8 +50,8 @@ export interface ProductSectionsProps {
   uploadEndpoints?: Parameters<typeof ProductMediaManager>[0]["endpoints"];
   /** Edit: the saved rows, so a video keeps its poster and state in the gallery editor. */
   savedMedia?: ProductMediaDto[];
-  /** "Start from a product you already sell", at the top of Photos and video (Q15). */
-  copyFrom?: ReactNode;
+  /** Photos and video was left with no photograph: its empty tiles go red and say one is needed. */
+  photoRequired?: boolean;
   categoryChange: ReturnType<typeof useCategoryChange>;
   hints: ChannelHint[];
 }
@@ -75,7 +75,7 @@ export function ProductSections({
   onLocationAdded,
   uploadEndpoints,
   savedMedia,
-  copyFrom,
+  photoRequired = false,
   categoryChange,
   hints,
 }: ProductSectionsProps) {
@@ -88,23 +88,10 @@ export function ProductSections({
   } = form;
   const orgId = watch("orgId") || "";
   const categoryId = watch("categoryId") || "";
-  const [moreOpen, setMoreOpen] = useState<ReadonlySet<ProductStepKey>>(() => new Set());
-  // A field under "More options" with an error opens it, or the refusal would sit out of sight.
-  const moreHasError = (step: ProductStepKey) =>
-    MORE_OPTIONS_FIELDS.some((field) => FIELD_STEP[field] === step && !!errors[field]);
-  const isMoreOpen = (step: ProductStepKey) => moreOpen.has(step) || moreHasError(step);
-  const toggleMore = (step: ProductStepKey) =>
-    setMoreOpen((open) => {
-      const next = new Set(open);
-      if (next.has(step)) next.delete(step);
-      else next.add(step);
-      return next;
-    });
 
   return (
     <>
           <section hidden={current !== "photos"} className="space-y-4">
-              {copyFrom}
               {uploadEndpoints ? (
                 <FormController
                   name="media"
@@ -119,6 +106,7 @@ export function ProductSections({
                       identifier={watch("name")}
                       orgCode={orgs?.find((org) => org.id === orgId)?.code}
                       savedMedia={savedMedia}
+                      showRequired={photoRequired}
                     />
                   )}
                 />
@@ -160,18 +148,6 @@ export function ProductSections({
                 error={errors.description?.message}
               />
               <KeyFeaturesField form={form} />
-              <MoreOptions open={isMoreOpen("what")} onToggle={() => toggleMore("what")}>
-                <TagsField form={form} />
-                <ProductFlagsFields control={control} />
-                <ProductFamilyField
-                  register={register}
-                  setValue={setValue}
-                  errors={errors}
-                  orgId={orgId}
-                  categoryId={categoryId}
-                  families={families}
-                />
-              </MoreOptions>
               <CategoryChangeSheet
                 pending={categoryChange.pending}
                 onKeep={categoryChange.keep}
@@ -180,7 +156,8 @@ export function ProductSections({
           </section>
 
           <section hidden={current !== "price"} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {/* MRP and the sale price share a row on every form factor (smooth-listing unit 6). */}
+              <div className="grid grid-cols-2 gap-3">
                 <FormInput
                   label={PRODUCT_SECTIONS_COPY.price}
                   required
@@ -190,6 +167,7 @@ export function ProductSections({
                   placeholder="0"
                   {...register("price", { valueAsNumber: true })}
                   error={errors.price?.message}
+                  hint={PRODUCT_SECTIONS_COPY.thePrintedPriceEveryMarketplace}
                 />
                 <FormInput
                   label={PRODUCT_SECTIONS_COPY.salePrice}
@@ -200,16 +178,6 @@ export function ProductSections({
                   {...register("salePrice", { valueAsNumber: true })}
                   error={errors.salePrice?.message}
                   hint={PRODUCT_SECTIONS_COPY.leaveEmptyIfItIs}
-                />
-                <FormInput
-                  label="MRP (₹)"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  placeholder={PRODUCT_SECTIONS_COPY.optional}
-                  {...register("mrp", { valueAsNumber: true })}
-                  error={errors.mrp?.message}
-                  hint={PRODUCT_SECTIONS_COPY.thePrintedPriceEveryMarketplace}
                 />
               </div>
               <ProductOrgShippingFields
@@ -231,30 +199,10 @@ export function ProductSections({
                 error={errors.weight?.message}
                 hint={PRODUCT_SECTIONS_COPY.withItsPacking06}
               />
-              <MoreOptions open={isMoreOpen("price")} onToggle={() => toggleMore("price")}>
-                <FormInput label={PRODUCT_SECTIONS_COPY.skuYourOwnCode} placeholder={PRODUCT_SECTIONS_COPY.eGVek001} {...register("sku")} error={errors.sku?.message} />
-                <FormInput
-                  label={PRODUCT_SECTIONS_COPY.barcodeEanUpcOrIsbn}
-                  inputMode="numeric"
-                  placeholder={PRODUCT_SECTIONS_COPY.leaveBlankIfTheProduct}
-                  {...register("barcode")}
-                  error={errors.barcode?.message}
-                />
-                <FormInput
-                  label={PRODUCT_SECTIONS_COPY.tellMeWhenStockIs}
-                  type="number"
-                  inputMode="numeric"
-                  placeholder="10"
-                  {...register("lowStockThreshold", { valueAsNumber: true })}
-                  error={errors.lowStockThreshold?.message}
-                />
-              </MoreOptions>
           </section>
 
           <section hidden={current !== "details"} className="space-y-4">
             <AlsoAsks hints={hints} />
-            <ProductBrandField register={register} errors={errors} brands={brands} orgId={orgId} />
-            <ProductInheritedFields control={control} setValue={setValue} brands={brands} shopCountry={shopCountry} errors={errors.facts as never} />
             <ProductFactFields
               control={control}
               register={register}
@@ -268,7 +216,45 @@ export function ProductSections({
               initialValues={listingValues}
               origins={origins}
               withFamily={false}
+              silentWithoutType
             />
+          </section>
+
+          <section hidden={current !== "more"} className="space-y-4">
+            <OptionCard title={PRODUCT_SECTIONS_COPY.moreBrandOrigin}>
+              <ProductBrandField register={register} errors={errors} brands={brands} orgId={orgId} />
+              <ProductInheritedFields control={control} setValue={setValue} brands={brands} shopCountry={shopCountry} errors={errors.facts as never} />
+            </OptionCard>
+            <OptionCard title={PRODUCT_SECTIONS_COPY.moreCodes}>
+              <FormInput label={PRODUCT_SECTIONS_COPY.skuYourOwnCode} placeholder={PRODUCT_SECTIONS_COPY.eGVek001} {...register("sku")} error={errors.sku?.message} />
+              <FormInput
+                label={PRODUCT_SECTIONS_COPY.barcodeEanUpcOrIsbn}
+                inputMode="numeric"
+                placeholder={PRODUCT_SECTIONS_COPY.leaveBlankIfTheProduct}
+                {...register("barcode")}
+                error={errors.barcode?.message}
+              />
+              <FormInput
+                label={PRODUCT_SECTIONS_COPY.tellMeWhenStockIs}
+                type="number"
+                inputMode="numeric"
+                placeholder="10"
+                {...register("lowStockThreshold", { valueAsNumber: true })}
+                error={errors.lowStockThreshold?.message}
+              />
+            </OptionCard>
+            <OptionCard title={PRODUCT_SECTIONS_COPY.moreSearch}>
+              <TagsField form={form} />
+              <ProductFlagsFields control={control} />
+              <ProductFamilyField
+                register={register}
+                setValue={setValue}
+                errors={errors}
+                orgId={orgId}
+                categoryId={categoryId}
+                families={families}
+              />
+            </OptionCard>
           </section>
     </>
   );
@@ -339,21 +325,12 @@ export function ReviewReadiness({
   );
 }
 
-/** A closed disclosure for the seldom-used fields of a step (R2, Q7). */
-export function MoreOptions({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+/** One group of optional fields on the More options step. */
+function OptionCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-card border border-border">
-      <Button
-        type="button"
-        variant="ghost"
-        aria-expanded={open}
-        className="h-auto w-full justify-between whitespace-normal px-4 py-3"
-        onClick={onToggle}
-      >
-        {PRODUCT_SECTIONS_COPY.moreOptions}
-        <Icon name="expand" className={cn("transition-transform", open && "rotate-180")} />
-      </Button>
-      {open && <div className="space-y-4 border-t border-border p-4">{children}</div>}
+    <div className="space-y-4 rounded-card border border-border bg-card p-4">
+      <h3 className="text-body font-semibold text-foreground">{title}</h3>
+      {children}
     </div>
   );
 }

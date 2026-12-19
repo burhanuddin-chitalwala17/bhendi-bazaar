@@ -56,13 +56,13 @@ async function fillValidProduct() {
   fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Emerald Abaya" } });
   fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "A soft emerald abaya." } });
   fireEvent.click(chip("Price & stock"));
-  fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "2499" } });
-  fireEvent.change(screen.getByLabelText(/^Packed weight/), { target: { value: "0.6" } });
+  fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "2499" } });
+  fireEvent.change(screen.getByLabelText(/^Weight after packaging/), { target: { value: "0.6" } });
   fireEvent.click(chip("Review"));
 }
 
 describe("saving a new product", () => {
-  it("opens Price & stock and More options when the server refuses the SKU (spec R4, Q5; ux Refused)", async () => {
+  it("opens More options when the server refuses the SKU (spec R4, Q5; ux Refused)", async () => {
     const refusal = "Your product 'Emerald Abaya' already uses this code.";
     const onSubmit = vi.fn(async () => {
       throw new ApiError(refusal, 409, [{ path: "sku", message: refusal }]);
@@ -72,11 +72,11 @@ describe("saving a new product", () => {
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(stepTitle()).toBe("Price & stock"));
+    await waitFor(() => expect(stepTitle()).toBe("More options"));
     expect(screen.getByLabelText("SKU (your own code)")).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("keeps a pickup location added mid-form when the seller taps Add another (ux Empty, Q16)", async () => {
+  it("keeps a pickup location added mid-form when the shop taps Add another (ux Empty, Q16)", async () => {
     const saved: ProductFormInput[] = [];
     const onSubmit = vi.fn(async (data: ProductFormInput) => {
       saved.push(data);
@@ -84,8 +84,8 @@ describe("saving a new product", () => {
     });
     renderForm(onSubmit, []);
     fireEvent.click(chip("Price & stock"));
-    expect(screen.getByText("Where is this kept? Add your shop address once.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Add location/ }));
+    expect(screen.getByText("You haven't added a warehouse yet. Stock is kept per pickup location.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Add your first warehouse/ }));
     fireEvent.click(await screen.findByRole("button", { name: "stub: save location" }));
     // Saving the location is the dialog's own submit; it must not move the outer form on.
     expect(stepTitle()).toBe("Price & stock");

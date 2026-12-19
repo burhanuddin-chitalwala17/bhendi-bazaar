@@ -108,8 +108,8 @@ async function fillTheRest(name: string) {
   fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: name } });
   fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Plain and well made." } });
   fireEvent.click(chip("Price & stock"));
-  fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "999" } });
-  fireEvent.change(screen.getByLabelText(/^Packed weight/), { target: { value: "0.1" } });
+  fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "999" } });
+  fireEvent.change(screen.getByLabelText(/^Weight after packaging/), { target: { value: "0.1" } });
   fireEvent.click(chip("Review"));
   expect(stepTitle()).toBe("Review");
 }
@@ -233,8 +233,8 @@ describe("the category-change sheet (spec R6)", () => {
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Silver Ring" } });
     fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "A plain silver ring." } });
     fireEvent.click(chip("Price & stock"));
-    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "999" } });
-    fireEvent.change(screen.getByLabelText(/^Packed weight/), { target: { value: "0.1" } });
+    fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "999" } });
+    fireEvent.change(screen.getByLabelText(/^Weight after packaging/), { target: { value: "0.1" } });
     fireEvent.click(chip("Review"));
     expect(stepTitle()).toBe("Review");
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
@@ -308,5 +308,51 @@ describe("a blank number box is not an answer", () => {
     await fillTheRest("Silver Ring");
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("Details only exists for a category with a product type (smooth-listing)", () => {
+  const hasTab = (name: RegExp) => screen.queryByRole("tab", { name }) !== null;
+
+  it("is not a tab until a typed category is chosen, and goes again for an untyped one", async () => {
+    renderForm();
+    expect(hasTab(/^Details/)).toBe(false);
+    await pick("Abaya");
+    expect(hasTab(/^Details/)).toBe(true);
+    await pick("Gift card");
+    expect(hasTab(/^Details/)).toBe(false);
+    expect(screen.queryByText(/has no product type/)).toBeNull();
+  });
+
+  it("Next and Back skip it while hidden, and go through it when shown", async () => {
+    renderForm();
+    fireEvent.click(chip("Price & stock"));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(stepTitle()).toBe("More options");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(stepTitle()).toBe("Price & stock");
+    await pick("Abaya");
+    fireEvent.click(chip("Price & stock"));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(stepTitle()).toBe("Details");
+  });
+
+  it("opens on the Required chip, and Next is never held up by an unanswered one", async () => {
+    renderForm();
+    await pick("Abaya");
+    fireEvent.click(chip("Details"));
+    expect(screen.getByRole("button", { name: /^Required/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(stepTitle()).toBe("More options");
+  });
+
+  it("keeps the brand and origin block off Details", async () => {
+    renderForm();
+    await pick("Abaya");
+    fireEvent.click(chip("Details"));
+    expect(screen.queryByText("Who makes it and where it's from")?.closest("section")).not.toBe(
+      screen.getByTestId("step-title").closest("form")!.querySelector("section:not([hidden])"),
+    );
   });
 });

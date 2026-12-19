@@ -1,6 +1,6 @@
 /**
  * A pickup address is created over the product form, comes back selected, and nothing typed is
- * lost (seller-onboarding U5; R8, A4; D11; Q12, Q26, Q29). The real form and sheet; only the
+ * lost (shop-onboarding U5; R8, A4; D11; Q12, Q26, Q29). The real form and sheet; only the
  * network and the gallery are stubbed.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,8 +42,8 @@ function openSheetWithAProductTyped() {
   fireEvent.click(chip("What it is"));
   fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Emerald Abaya" } });
   fireEvent.click(chip("Price & stock"));
-  fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "2499" } });
-  fireEvent.click(screen.getByRole("button", { name: /Add location/ }));
+  fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "2499" } });
+  fireEvent.click(screen.getByRole("button", { name: /Add your first warehouse/ }));
 }
 
 function fillAddress(name = "Main shop") {
@@ -68,7 +68,7 @@ describe("Add pickup address over the product form (A4)", () => {
     renderForm();
     fireEvent.click(chip("Price & stock"));
     expect(screen.queryByText("Add pickup address")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Add location/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Add your first warehouse/ }));
     expect(screen.getByRole("dialog", { name: "Add pickup address" })).toBeInTheDocument();
     expect(saveButton("Save address")).toBeEnabled();
   });
@@ -83,7 +83,7 @@ describe("Add pickup address over the product form (A4)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(toastSuccess).toHaveBeenCalledWith("Pickup address added");
     expect(screen.getByLabelText("Stock at Main shop")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Price \(₹\)/)).toHaveValue(2499);
+    expect(screen.getByLabelText(/^MRP \(₹\)/)).toHaveValue(2499);
     fireEvent.click(chip("What it is"));
     expect(screen.getByLabelText(/^Name/)).toHaveValue("Emerald Abaya");
   });

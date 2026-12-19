@@ -3,12 +3,13 @@ import { PRODUCT_FORM_FIELDS } from "@/lib/validation/schemas/product.schema";
 import { PRODUCT_STEP_COPY } from "@/components/shared/forms/product/product-copy";
 export { FIELD_LABEL } from "@/components/shared/forms/product/product-copy";
 
-/** The five steps of a new product, in order (product-form Q2, Q20). */
+/** The steps of a new product, in order (product-form Q2, Q20). `more` holds every optional field. */
 export const PRODUCT_STEPS = [
   { key: "photos", label: PRODUCT_STEP_COPY.photos },
   { key: "what", label: PRODUCT_STEP_COPY.what },
   { key: "price", label: PRODUCT_STEP_COPY.price },
   { key: "details", label: PRODUCT_STEP_COPY.details },
+  { key: "more", label: PRODUCT_STEP_COPY.more },
   { key: "review", label: PRODUCT_STEP_COPY.review },
 ] as const;
 
@@ -24,30 +25,30 @@ export const FIELD_STEP: Record<FormField, Exclude<ProductStepKey, "review">> = 
   name: "what",
   description: "what",
   categoryId: "what",
-  tags: "what",
-  flags: "what",
-  familyId: "what",
+  tags: "more",
+  flags: "more",
+  familyId: "more",
   price: "price",
   salePrice: "price",
   currency: "price",
   orgId: "price",
   stockLocations: "price",
   weight: "price",
-  sku: "price",
+  sku: "more",
   mrp: "price",
-  barcode: "price",
+  barcode: "more",
   keyFeatures: "what",
-  lowStockThreshold: "price",
+  lowStockThreshold: "more",
   kind: "details",
-  brandId: "details",
+  brandId: "more",
   facts: "details",
   measurements: "details",
   sizes: "details",
   colors: "details",
 };
 
-/** The seldom-used fields, behind "More options" in their step (Q7). */
-export const MORE_OPTIONS_FIELDS = ["sku", "barcode", "lowStockThreshold", "tags", "flags", "familyId"] as const;
+/** Every optional field, gathered in the one "More options" step. */
+export const MORE_OPTIONS_FIELDS = ["brandId", "sku", "barcode", "lowStockThreshold", "tags", "flags", "familyId"] as const;
 
 const META = new Set(["message", "type", "ref", "types"]);
 
@@ -79,9 +80,10 @@ export function listProblems(errors: FieldErrors): ProductProblem[] {
 }
 
 /** How many problems each step holds, read through the one map. */
-export function errorCountsByStep(errors: FieldErrors): Record<ProductStepKey, number> {
-  const counts: Record<ProductStepKey, number> = { photos: 0, what: 0, price: 0, details: 0, review: 0 };
-  for (const problem of listProblems(errors)) counts[problem.step] += 1;
+export function errorCountsByStep(errors: FieldErrors, shown?: readonly ProductStepKey[]): Record<ProductStepKey, number> {
+  const counts: Record<ProductStepKey, number> = { photos: 0, what: 0, price: 0, details: 0, more: 0, review: 0 };
+  // A step that is not shown (Details for an untyped category) is never a place an error can sit.
+  for (const problem of listProblems(errors)) if (!shown || shown.includes(problem.step)) counts[problem.step] += 1;
   return counts;
 }
 
@@ -136,7 +138,57 @@ export function stepStatuses(
   const status = {} as Record<ProductStepKey, StepStatus>;
   for (const { key } of PRODUCT_STEPS) {
     const opened = visited.has(key) || key === current;
-    status[key] = key === "review" || !opened || (key === current && !visited.has(key)) ? "none" : bad.has(key) ? "todo" : "ok";
+    status[key] = key === "review" || key === "more" || !opened || (key === current && !visited.has(key)) ? "none" : bad.has(key) ? "todo" : "ok";
   }
   return status;
+}
+
+/**
+ * The store-required measurements of the chosen type that still have no answer. Advisory: the schema
+ * does not enforce them, so this only drives the Details mark and never blocks Next or the save.
+ */
+export function unansweredRequired(
+  type: { measures: ReadonlyArray<{ key: string; required: boolean }> } | null,
+  measurements: Record<string, unknown> | undefined,
+): string[] {
+  if (!type) return [];
+  return type.measures
+    .filter((measure) => measure.required)
+    .map((measure) => measure.key)
+    .filter((key) => {
+      const value = measurements?.[key];
+      return value === undefined || value === null || value === "" || (typeof value === "number" && !Number.isFinite(value));
+    });
+}
+
+/** The form's own fields held by one step, for validating it the moment it is left. */
+export function fieldsOfStep(step: ProductStepKey): FormField[] {
+  return PRODUCT_FORM_FIELDS.filter((field) => FIELD_STEP[field] === step);
+}
+
+/**
+ * What the footer says about the step on screen: the one thing left, how many are left, or that it
+ * is fine. Review counts every visible step; More options is never required.
+ */
+export function stepLine(
+  step: ProductStepKey,
+  problems: readonly ProductProblem[],
+  visible: readonly ProductStepKey[],
+): string {
+  if (step === "more") return PRODUCT_STEP_COPY.lineOptional;
+  const mine = step === "review" ? problems.filter((p) => visible.includes(p.step)) : problems.filter((p) => p.step === step);
+  if (mine.length === 0) return step === "review" ? PRODUCT_STEP_COPY.lineAllSet : PRODUCT_STEP_COPY.lineLooksGood;
+  if (step === "review") return PRODUCT_STEP_COPY.thingsToFix(mine.length);
+  return mine.length === 1 ? mine[0].message : PRODUCT_STEP_COPY.thingsLeftHere(mine.length);
+}
+
+/**
+ * An empty gallery breaks three media rules at once (at least one, at least one photograph, one
+ * cover), which the shop reads as one thing. Say it once, in the words the Photos tab uses.
+ */
+export function collapseMedia(problems: ProductProblem[], mediaCount: number): ProductProblem[] {
+  if (mediaCount > 0) return problems;
+  const rest = problems.filter((p) => p.path.split(".")[0] !== "media");
+  const first = problems.find((p) => p.path.split(".")[0] === "media");
+  return first ? [{ ...first, message: PRODUCT_STEP_COPY.photoRequired }, ...rest] : problems;
 }

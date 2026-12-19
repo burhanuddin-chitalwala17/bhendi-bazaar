@@ -92,8 +92,6 @@ interface ProductFormProps {
    * The bytes go browser-to-store, so this route only signs (ADR-0028).
    */
   uploadEndpoints?: UploadEndpoints;
-  /** Create only: the "Copy from" control, shown at the top of Photos and video (product-form Q15). */
-  copyFrom?: React.ReactNode;
   /** The shop sells on another channel, so readiness hints are asked for (R5). */
   sellsElsewhere?: boolean;
   /** The Bhendi Bazaar team acting for this shop: a banner, a required reason, its own words (R10, D11). */
@@ -118,7 +116,6 @@ export function ProductForm({
   families = [],
   brands = [],
   shopCountry = null,
-  copyFrom,
   sellsElsewhere = false,
   team,
   returnTo,
@@ -374,7 +371,6 @@ export function ProductForm({
         locations={locations}
         onLocationAdded={team ? undefined : addLocation}
         uploadEndpoints={uploadEndpoints}
-        copyFrom={copyFrom}
         saveLabel={team ? PRODUCT_FORM_SAVE_COPY.teamPublish : undefined}
         sellsElsewhere={sellsElsewhere}
         created={created}

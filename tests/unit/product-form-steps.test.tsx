@@ -7,13 +7,17 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PRODUCT_FORM_FIELDS } from "@/lib/validation/schemas/product.schema";
+import { DEFAULT_SHOT_LIST } from "@server/catalog/shot-list";
 import {
   FIELD_STEP,
   MORE_OPTIONS_FIELDS,
   PRODUCT_STEPS,
   errorCountsByStep,
   firstStepWithError,
+  fieldsOfStep,
+  stepLine,
   thingsToFix,
+  type ProductStepKey,
 } from "@/components/shared/forms/product/product-steps";
 
 vi.mock("next/navigation", () => ({
@@ -49,32 +53,97 @@ const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }))
 const stepHeading = () => screen.getByTestId("step-title").textContent;
 
 describe("the step map (spec R1, R2)", () => {
-  it("puts every schema field in a step, so no error can sit where the seller cannot go", () => {
+  it("puts every schema field in a step, so no error can sit where the shop cannot go", () => {
     for (const field of PRODUCT_FORM_FIELDS) expect(FIELD_STEP[field], field).toBeDefined();
   });
 
-  it("keeps the five steps in the decided order", () => {
+  it("keeps the six steps in the decided order", () => {
     expect(PRODUCT_STEPS.map((step) => step.label)).toEqual([
-      "Photos and video", "What it is", "Price & stock", "Details", "Review",
+      "Photos and video", "What it is", "Price & stock", "Details", "More options", "Review",
     ]);
   });
 
-  it("hides only the seldom-used fields under More options (Q7)", () => {
-    expect([...MORE_OPTIONS_FIELDS].sort()).toEqual(["barcode", "familyId", "flags", "lowStockThreshold", "sku", "tags"]);
+  it("gathers every optional field in the one More options step, and in no other", () => {
+    expect([...MORE_OPTIONS_FIELDS].sort()).toEqual(["barcode", "brandId", "familyId", "flags", "lowStockThreshold", "sku", "tags"]);
+    for (const field of MORE_OPTIONS_FIELDS) expect(FIELD_STEP[field], field).toBe("more");
+    const elsewhere = PRODUCT_FORM_FIELDS.filter((field) => FIELD_STEP[field] === "more");
+    expect([...elsewhere].sort()).toEqual([...MORE_OPTIONS_FIELDS].sort());
   });
 
   it("counts nested errors on their step and finds the first one in step order (spec R4)", () => {
     const errors = {
-      price: { type: "x", message: "Add the price buyers pay" },
+      price: { type: "x", message: "Add the MRP printed on the pack" },
       stockLocations: { 0: { quantity: { type: "x", message: "Stock cannot be negative" } } },
       name: { type: "x", message: "Name needs 2 or more letters" },
     } as never;
     expect(errorCountsByStep(errors)).toMatchObject({ photos: 0, what: 1, price: 2 });
     expect(firstStepWithError(errors)).toBe("what");
     // With only the price missing, the save lands on Price & stock (spec A2).
-    expect(firstStepWithError({ price: { type: "x", message: "Add the price buyers pay" } } as never)).toBe("price");
+    expect(firstStepWithError({ price: { type: "x", message: "Add the MRP printed on the pack" } } as never)).toBe("price");
     expect(thingsToFix(1)).toBe("1 thing to fix");
     expect(thingsToFix(2)).toBe("2 things to fix");
+  });
+});
+
+describe("what is left, said where the shop is (smooth-listing)", () => {
+  const footer = () => document.querySelector('[data-slot="action-bar"] [aria-live="polite"]')?.textContent;
+
+  it("names the one thing left on the step on screen, then clears it", () => {
+    renderCreate();
+    expect(footer()).toBe("At least one photo is required");
+    fireEvent.click(screen.getByRole("tab", { name: /^More options/ }));
+    expect(footer()).toBe("Optional");
+  });
+
+  it("counts several things on a step and says so", () => {
+    renderCreate();
+    fireEvent.click(screen.getByRole("tab", { name: /^Price & stock/ }));
+    expect(footer()).toMatch(/things left here$/);
+  });
+
+  it("does not paint a step red until the shop has left it", () => {
+    renderCreate();
+    fireEvent.click(screen.getByRole("tab", { name: /^Price & stock/ }));
+    expect(screen.getByLabelText(/^MRP \(₹\)/)).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("paints the step's own fields red once it is left, and a typed fix clears it", async () => {
+    renderCreate();
+    fireEvent.click(screen.getByRole("tab", { name: /^Price & stock/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^What it is/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Price & stock/ }));
+    const mrp = screen.getByLabelText(/^MRP \(₹\)/);
+    await waitFor(() => expect(mrp).toHaveAttribute("aria-invalid", "true"));
+    fireEvent.change(mrp, { target: { value: "499" } });
+    await waitFor(() => expect(mrp).not.toHaveAttribute("aria-invalid", "true"));
+  });
+
+  it("never blocks Next, whatever is missing", () => {
+    renderCreate();
+    next();
+    expect(stepHeading()).toBe("What it is");
+  });
+});
+
+describe("stepLine and fieldsOfStep (smooth-listing)", () => {
+  const problem = (step: ProductStepKey, message: string) => ({ path: message, message, step });
+
+  it("says the single problem in its own words, a count for several, and looks good for none", () => {
+    expect(stepLine("what", [problem("what", "Pick a category")], ["what", "review"])).toBe("Pick a category");
+    expect(stepLine("what", [problem("what", "a"), problem("what", "b")], ["what", "review"])).toBe("2 things left here");
+    expect(stepLine("what", [problem("price", "x")], ["what", "review"])).toBe("Looks good");
+  });
+
+  it("More options is always optional, and Review counts only the steps that are shown", () => {
+    expect(stepLine("more", [problem("more", "x")], ["more"])).toBe("Optional");
+    const all = [problem("what", "a"), problem("details", "hidden step")];
+    expect(stepLine("review", all, ["what", "review"])).toBe("1 thing to fix");
+    expect(stepLine("review", [], ["what", "review"])).toBe("All set");
+  });
+
+  it("fieldsOfStep returns exactly the fields the step map gives that step", () => {
+    expect(fieldsOfStep("price")).toEqual(expect.arrayContaining(["price", "salePrice", "weight", "stockLocations"]));
+    for (const field of fieldsOfStep("what")) expect(FIELD_STEP[field]).toBe("what");
   });
 });
 
@@ -97,27 +166,106 @@ describe("section marks (smooth-listing)", () => {
   });
 });
 
+describe("Price & stock (smooth-listing unit 6)", () => {
+  const openPrice = () => {
+    next();
+    next();
+    expect(stepHeading()).toBe("Price & stock");
+  };
+
+  it("puts MRP and Sale price in one row, with no separate MRP box", () => {
+    renderCreate();
+    openPrice();
+    const mrp = screen.getByLabelText(/^MRP \(₹\)/);
+    const sale = screen.getByLabelText(/^Sale price \(₹\)/);
+    expect(mrp.closest(".grid")).toBe(sale.closest(".grid"));
+    expect(mrp.closest(".grid")).toHaveClass("grid-cols-2");
+    expect(screen.getAllByLabelText(/MRP/)).toHaveLength(1);
+    expect(screen.getByText("The printed price. Same on every channel.")).toBeInTheDocument();
+    expect(screen.getByText("Leave empty if not on sale.")).toBeInTheDocument();
+  });
+
+  it("asks for the weight after packaging, not the packed weight", () => {
+    renderCreate();
+    openPrice();
+    expect(screen.getByLabelText(/^Weight after packaging \(kg\)/)).toBeInTheDocument();
+    expect(screen.getByText("Include the box or wrapping.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Packed weight/)).toBeNull();
+  });
+
+  it("does not ask which shop it is for when there is only one", () => {
+    renderCreate();
+    openPrice();
+    expect(screen.queryByLabelText(/Organisation/)).toBeNull();
+    expect(screen.queryByText("Selling from")).toBeNull();
+  });
+
+  it("keeps stock per pickup location, with a stock box on each row and Add another", () => {
+    renderCreate();
+    openPrice();
+    expect(screen.getByText("Shop")).toBeInTheDocument();
+    expect(screen.getByLabelText("Stock at Shop")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add your first warehouse/ })).toBeNull();
+  });
+
+  it("shows the dashed empty state with 'Add your first warehouse' before any exists", () => {
+    render(
+      <ProductForm
+        categories={[{ id: "cat-1", name: "Abaya" }]}
+        orgs={[org]}
+        locations={[]}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        uploadEndpoints={endpoints}
+      />,
+    );
+    openPrice();
+    expect(screen.getByText("You haven't added a warehouse yet. Stock is kept per pickup location.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Add your first warehouse/ })).toBeInTheDocument();
+    expect(screen.queryByText(/^Total:/)).toBeNull();
+  });
+});
+
 describe("stepped create", () => {
   it("opens on Photos and video with the first tab selected, and Next moves without validating (spec R1)", () => {
     renderCreate();
     expect(stepHeading()).toBe("Photos and video");
     expect(screen.getByRole("tab", { name: /^Photos and video/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("Start with photos. Tap 'Cover' on the one buyers see first.")).toBeInTheDocument();
+    expect(screen.getByText("First photo is the cover. Tap 'Make cover' on another to change it.")).toBeInTheDocument();
     next();
     expect(stepHeading()).toBe("What it is");
     expect(screen.getByRole("tab", { name: /^What it is/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps the seldom-used fields closed under More options (spec R2)", () => {
+  it("holds every optional field on the More options tab and none on the other steps (spec R2)", () => {
+    renderCreate();
+    const inStep = (title: string, label: string | RegExp) => screen.getByLabelText(label).closest("section")!.hasAttribute("hidden") === false && stepHeading() === title;
+    const optional = ["SKU (your own code)", "Tell me when stock is below", /^Barcode/, /^Tags/];
+    for (const step of ["What it is", "Price & stock"]) {
+      fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${step.replace("&", "\\&")}`) }));
+      for (const label of optional) expect(screen.getByLabelText(label).closest("section")).toHaveAttribute("hidden");
+    }
+    fireEvent.click(screen.getByRole("tab", { name: /^More options/ }));
+    expect(stepHeading()).toBe("More options");
+    for (const label of optional) expect(inStep("More options", label)).toBe(true);
+    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
+  });
+
+  it("shows no pending or done mark on More options, but opens it for a refused field", () => {
     renderCreate();
     next();
-    next();
-    expect(stepHeading()).toBe("Price & stock");
-    expect(screen.queryByLabelText("SKU (your own code)")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "More options" }));
-    expect(screen.getByLabelText("SKU (your own code)")).toBeInTheDocument();
-    expect(screen.getByLabelText("Tell me when stock is below")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /^More options/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Review/ }));
+    expect(screen.getByRole("tab", { name: /^More options/ })).toHaveTextContent(/^More options$/);
+  });
+
+  it("puts the brand and origin block on More options, not Details", () => {
+    renderCreate();
+    const block = screen.getByText("Who makes it and where it's from");
+    expect(block.closest("section")).toHaveAttribute("hidden");
+    fireEvent.click(screen.getByRole("tab", { name: /^More options/ }));
+    expect(block.closest("section")).not.toHaveAttribute("hidden");
   });
 
   it("Put on sale with no price lands on Price & stock with the error under Price (spec A2)", async () => {
@@ -130,10 +278,10 @@ describe("stepped create", () => {
     // The first step with a problem opens first (Q5); the price error waits on its own step.
     fireEvent.click(screen.getByRole("tab", { name: /^Price & stock/ }));
     expect(stepHeading()).toBe("Price & stock");
-    const price = screen.getByLabelText(/Price \(₹\)/);
+    const price = screen.getByLabelText(/MRP \(₹\)/);
     expect(price).toHaveAttribute("aria-invalid", "true");
     const describedBy = price.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(describedBy)).toHaveTextContent("Add the price buyers pay");
+    expect(document.getElementById(describedBy)).toHaveTextContent("Add the MRP printed on the pack");
     expect(screen.getByRole("button", { name: /things? to fix · Show/ })).toBeInTheDocument();
     // No banner at the top or bottom of the form (spec R4).
     expect(screen.queryByText("Please fix the highlighted fields and try again.")).toBeNull();
@@ -143,16 +291,18 @@ describe("stepped create", () => {
     renderCreate();
     fireEvent.click(screen.getByRole("tab", { name: /^Review/ }));
     expect(screen.getByText("This is how buyers will see it.")).toBeInTheDocument();
-    const line = await screen.findByRole("button", { name: /Add the price buyers pay/ });
+    const line = await screen.findByRole("button", { name: /Add the MRP printed on the pack/ });
     fireEvent.click(line);
     expect(stepHeading()).toBe("Price & stock");
   });
 
   it("disables nothing on any step (spec A8, R13)", async () => {
     renderCreate();
-    for (let step = 0; step < PRODUCT_STEPS.length; step += 1) {
+    // No category is chosen, so Details is not a step: five of the six.
+    const shown = PRODUCT_STEPS.length - 1;
+    for (let step = 0; step < shown; step += 1) {
       expect(document.body.querySelectorAll("[disabled]"), stepHeading() ?? "").toHaveLength(0);
-      if (step < PRODUCT_STEPS.length - 1) next();
+      if (step < shown - 1) next();
     }
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
     await waitFor(() => expect(stepHeading()).toBe("Photos and video"));
@@ -173,21 +323,95 @@ describe("Photos and video keeps the gallery editor's rules (spec R14–R16)", (
     return onChange;
   }
 
-  it("offers Take photo, Choose photos or video and Add YouTube link from one Add (Q32)", async () => {
-    renderManager([]);
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(await screen.findByRole("button", { name: "Take photo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Choose photos or video" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add YouTube link" })).toBeInTheDocument();
+  it("offers Take a photo, Choose from device and From media library on the Add more tile", async () => {
+    render(
+      <ProductMediaManager value={[]} onChange={vi.fn()} endpoints={endpoints} shotList={[]} orgCode="NOOR" orgId="org-1" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add more" }));
+    expect(await screen.findByRole("button", { name: "Take a photo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose from device" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "From media library" })).toBeInTheDocument();
   });
 
-  it("refuses an eleventh item by saying so, and Add stays tappable (spec A10, Q36)", () => {
+  it("starts with the category's first three slots as tiles, then Add more", () => {
+    render(
+      <ProductMediaManager value={[]} onChange={vi.fn()} endpoints={endpoints} shotList={DEFAULT_SHOT_LIST} orgCode="NOOR" />,
+    );
+    const tiles = screen.getAllByRole("listitem");
+    expect(tiles.map((tile) => within(tile).getByRole("button").textContent)).toEqual([
+      expect.stringContaining("Front"), expect.stringContaining("Back"), expect.stringContaining("Detail"), expect.stringContaining("Add more"),
+    ]);
+    // The label and scale slots stay reachable through "Move to a slot", not as starter tiles.
+    expect(screen.queryByRole("button", { name: /Add label/ })).toBeNull();
+  });
+
+  it("opens the same menu on a slot tile, and the library row is absent without a shop", async () => {
+    render(
+      <ProductMediaManager value={[]} onChange={vi.fn()} endpoints={endpoints} shotList={DEFAULT_SHOT_LIST} orgCode="NOOR" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add front" }));
+    expect(await screen.findByRole("button", { name: "Take a photo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose from device" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "From media library" })).toBeNull();
+  });
+
+  it("badges the first photo as the cover, and Make cover moves it", () => {
+    function Harness() {
+      const [media, setMedia] = useState([item(0), { ...item(1), isThumbnail: false }]);
+      return <ProductMediaManager value={media} onChange={setMedia as never} endpoints={endpoints} shotList={[]} orgCode="NOOR" />;
+    }
+    render(<Harness />);
+    const [first, second] = screen.getAllByRole("group");
+    expect(within(first).getByText("Cover")).toBeInTheDocument();
+    expect(within(first).queryByRole("button", { name: "Make cover" })).toBeNull();
+    fireEvent.click(within(second).getByRole("button", { name: "Make cover" }));
+    const [afterFirst, afterSecond] = screen.getAllByRole("group");
+    expect(within(afterSecond).getByText("Cover")).toBeInTheDocument();
+    expect(within(afterFirst).getByRole("button", { name: "Make cover" })).toBeInTheDocument();
+  });
+
+  it("makes the first photo the cover on its own when none is chosen, and again after the cover is removed", async () => {
+    function Harness() {
+      const [media, setMedia] = useState([{ ...item(0), isThumbnail: false }, { ...item(1), isThumbnail: false }]);
+      return (
+        <>
+          <ProductMediaManager value={media} onChange={setMedia as never} endpoints={endpoints} shotList={[]} orgCode="NOOR" />
+          <output data-testid="covers">{media.filter((row) => row.isThumbnail).map((row) => row.ref).join(" ")}</output>
+        </>
+      );
+    }
+    render(<Harness />);
+    // Nothing commits until the gallery changes, so a change is what settles the cover.
+    fireEvent.click(within(screen.getAllByRole("group")[1]).getByRole("button", { name: "More for extra photo 2" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Description for extra photo 2" }), { target: { value: "side" } });
+    expect(screen.getByTestId("covers").textContent).toBe(item(0).ref);
+    fireEvent.click(within(screen.getAllByRole("group")[0]).getByRole("button", { name: "More for extra photo 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove extra photo 1" }));
+    expect(screen.getByTestId("covers").textContent).toBe(item(1).ref);
+  });
+
+  it("turns the empty tiles red and says a photo is needed once the section was left", () => {
+    const { rerender } = render(
+      <ProductMediaManager value={[]} onChange={vi.fn()} endpoints={endpoints} shotList={DEFAULT_SHOT_LIST} orgCode="NOOR" />,
+    );
+    expect(screen.queryByText("At least one photo is required")).toBeNull();
+    const isRed = (name: string) => screen.getByRole("button", { name }).className.split(/\s+/).includes("border-destructive");
+    expect(isRed("Add front")).toBe(false);
+    rerender(
+      <ProductMediaManager value={[]} onChange={vi.fn()} endpoints={endpoints} shotList={DEFAULT_SHOT_LIST} orgCode="NOOR" showRequired />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("At least one photo is required");
+    expect(isRed("Add front")).toBe(true);
+    expect(isRed("Add more")).toBe(false);
+  });
+
+  it("refuses an eleventh item by saying so, and Add more stays tappable (spec A10, Q36)", () => {
     renderManager(Array.from({ length: 10 }, (_, n) => item(n)));
-    const add = screen.getByRole("button", { name: "Add" });
+    const add = screen.getByRole("button", { name: "Add more" });
     expect(add).not.toBeDisabled();
     fireEvent.click(add);
     expect(screen.getByRole("alert")).toHaveTextContent("A product can have at most 10 gallery items");
-    expect(screen.queryByRole("button", { name: "Take photo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Take a photo" })).toBeNull();
   });
 
   it("disables nothing at the cap: every add path says why instead (spec A8, R13)", () => {
@@ -228,7 +452,7 @@ describe("Photos and video keeps the gallery editor's rules (spec R14–R16)", (
 
     fireEvent.change(input, { target: { files: [clip("a.mp4")] } });
     expect(await screen.findByText("1 video still uploading")).toBeInTheDocument();
-    // A second Add mid-upload waits, by saying so, rather than racing the first.
+    // A second tap on Add more mid-upload waits, by saying so, rather than racing the first.
     fireEvent.click(screen.getByRole("button", { name: /Uploading/ }));
     expect(screen.getByRole("alert")).toHaveTextContent("Wait for the upload to finish");
     // A pick that still reaches the input (a slot's own picker) must not overwrite the first.
@@ -257,10 +481,11 @@ describe("Photos and video keeps the gallery editor's rules (spec R14–R16)", (
 
   it("gives a video row no Cover button (spec A10, R15)", () => {
     renderManager([item(0), item(1, "VIDEO")]);
-    const rows = screen.getAllByRole("listitem");
-    const videoRow = rows.find((row) => within(row).queryByText("Video"));
-    expect(videoRow).toBeDefined();
-    expect(within(videoRow as HTMLElement).queryByRole("button", { name: /Cover/ })).toBeNull();
+    const tiles = screen.getAllByRole("group");
+    const videoTile = tiles.find((tile) => within(tile).queryByText("Video"));
+    expect(videoTile).toBeDefined();
+    expect(within(videoTile as HTMLElement).queryByRole("button", { name: /cover/i })).toBeNull();
+    expect(within(videoTile as HTMLElement).queryByText("Cover")).toBeNull();
   });
 
   it("marks a fresh video Processing with the code's copy (spec A9, R16)", () => {

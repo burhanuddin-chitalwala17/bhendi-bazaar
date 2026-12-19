@@ -92,7 +92,7 @@ describe("the team edits for a shop (R10)", () => {
 
   it("keeps no device draft: one admin's device serves many shops", async () => {
     renderTeamEdit(vi.fn());
-    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "2299" } });
+    fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "2299" } });
     // Past the draft's one-second debounce, which is when a shop's form would have written it.
     await new Promise((resolve) => setTimeout(resolve, 1300));
     expect(localStorage.getItem("product-edit-draft:p-1")).toBeNull();

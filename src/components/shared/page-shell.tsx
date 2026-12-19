@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { PageHelp } from "@/components/layout/page-help";
 import type { PortalNavKey } from "@/components/layout/portal-nav";
 import { cn } from "@/lib/utils";
+import { PAGE_HEADER_COPY } from "./shared-copy";
 
 /** Named for the page's job, not its pixel width, so the widths can move together (ADR-0022). */
 const WIDTHS = {
@@ -42,11 +43,40 @@ export interface PageHeaderProps {
   actions?: ReactNode;
   /** A portal navigation key: renders "?", which says what the page is for (onboarding D9). */
   help?: PortalNavKey;
+  /**
+   * The parent page. Turns the header into one pinned row, `Parent › Title`, with `actions` at the
+   * right: for a working screen that has to keep its place while the page scrolls under it.
+   */
+  breadcrumb?: { href: string; label: string };
   className?: string;
 }
 
 /** The one page title: every screen has exactly one, so the outline and the look agree. */
-export function PageHeader({ title, description, eyebrow, back, actions, help, className }: PageHeaderProps) {
+export function PageHeader({ title, description, eyebrow, back, actions, help, breadcrumb, className }: PageHeaderProps) {
+  if (breadcrumb) {
+    return (
+      <header
+        className={cn(
+          "sticky top-portal z-20 -mx-4 flex h-pagebar items-center gap-2 bg-background px-4 md:-mx-8 md:px-8",
+          className,
+        )}
+      >
+        <nav aria-label={PAGE_HEADER_COPY.breadcrumb} className="flex min-w-0 flex-1 items-center gap-1 text-small">
+          <Link
+            href={breadcrumb.href}
+            prefetch={false}
+            className="shrink-0 rounded-field text-muted-foreground hover:text-foreground"
+          >
+            {breadcrumb.label}
+          </Link>
+          <Icon name="next" size="sm" tone="muted" />
+          <h1 className="truncate font-semibold text-foreground">{title}</h1>
+          {help && <PageHelp help={help} />}
+        </nav>
+        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      </header>
+    );
+  }
   return (
     <header className={cn("flex flex-col gap-2", className)}>
       {back && (
