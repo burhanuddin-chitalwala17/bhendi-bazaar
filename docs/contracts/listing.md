@@ -146,3 +146,17 @@ Groups are written by sorting (U2) and, once drafts are made (U3), carry their `
 
 `AssistAsk` (`server/listing/assist-ask.repository.ts`, no HTTP surface) holds one row per ask: the device's `askId`, the shop, `product:<id>`,
 the attempt number, whether it counted as a new product, the `Writing` row it reserved (no foreign key), `refusedFor`, how it ended and the fields it filled.
+
+**Making and suggesting (bulk-photo-drop U3, D5, D10).**
+- `POST [id]/make` is `{ core: FREE }` (a shop without AI listing still gets its drafts): 202 `BatchVersionDTO` with the batch `MAKING` and `listing.bulk-make`
+  queued in the same transaction; only from `GROUPED` (409 otherwise; 409 "no products to make" when every group is Not sure). Under the batch's lock the
+  groups still without a product become the products to make, once: Not sure groups are dropped (their photos stay in the library) and a family of two
+  or more colours becomes a group per colour, all sharing one `familyKey`. A second tap on a `MAKING` batch answers success. `ListingBatchGroup.familyId`
+  (migration `20261222090000_batch_group_family`) is the `ProductFamily` the colours share, written with the first colour's draft.
+- The make job takes each group without a `productId` in its own transaction: the draft, its family, the group's `productId` and the `listing.bulk-suggest`
+  job commit together, so a redelivery skips it. When none is left the batch is `QUEUE`; a close asked meanwhile (`closeRequestedAt`) then closes it. The last
+  attempt failing returns it to `GROUPED`, the groups already made keeping their drafts. Bulk jobs run at priority -10, grouped by shop.
+- `POST [id]/groups/[groupId]/suggest` is `{ feature: AI_LISTING }`, body `{ askId (uuid), notes? }`, strict: "Try again" on a row, the form's ask on that
+  product. Only a `FAILED` or `NONE` row (or a `WRITING` one older than 5 minutes) may be asked again, else 409; the answer is `{ suggestion, reason }`.
+- A row's `suggestion` ends `DONE`, `FAILED` (we could not write it) or `NONE` with a `suggestionReason`: an `ASSIST_REFUSAL` code for a limit or the switch,
+  `NO_PHOTO` or `REMOVED`. A limit ends the row and never stops the drafts being made.

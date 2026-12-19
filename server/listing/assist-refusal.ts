@@ -14,3 +14,9 @@ export function assistRefused(reason: AssistRefusal, until: Date | null): Domain
 export function assistProblem(code: keyof typeof ASSIST_PROBLEM, message: string, status = 400): DomainError {
   return new DomainError(message, { status, details: [{ path: ASSIST_REASON_PATH, message: ASSIST_PROBLEM[code] }] });
 }
+
+/** The reason code a refused ask carries under `details`, or null when the error is not a refusal of an ask (bulk-photo-drop D5). */
+export function refusalReasonOf(error: unknown): string | null {
+  if (!(error instanceof DomainError) || error.status !== 429) return null;
+  return error.details?.find((d) => d.path === ASSIST_REASON_PATH)?.message ?? null;
+}

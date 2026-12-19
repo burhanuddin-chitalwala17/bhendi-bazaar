@@ -5,7 +5,7 @@ import type { SuggestionField, SuggestionFill } from "@server/catalog/suggestion
 import { writingService } from "@server/content/writing.service";
 import { idempotencyKeyFor, writingPort, type PreparedWriting } from "@server/content/writing/port";
 import { SPEND_REFUSAL, SpendRefused, spendGuard, type SpendRefusalReason } from "@server/content/writing/spend-guard";
-import { WRITING_FAILURE, WRITING_PURPOSE, WritingFailure, type ListingSuggestion, type WritingPurpose } from "@server/content/writing/writing.types";
+import { WRITING_FAILURE, WRITING_PURPOSE, WRITING_TIER, WritingFailure, type ListingSuggestion, type WritingPurpose } from "@server/content/writing/writing.types";
 import { featureAccessService } from "@server/subscriptions/feature-access.service";
 import { FEATURE } from "@server/subscriptions/feature-access.types";
 import { NotFoundError } from "@server/shared/domain-error";
@@ -43,6 +43,8 @@ export interface SuggestInput {
   /** The instant the request arrived, from which the apply deadline runs (D8). */
   arrivedAt: number;
   signal: AbortSignal;
+  /** A worker's ask, with no request waiting: no signal to honour and no 11-second apply deadline (bulk-photo-drop D5). */
+  background?: boolean;
 }
 
 const subjectOf = (productId: string) => `product:${productId}`;
@@ -165,8 +167,18 @@ function refusalOf(error: unknown): { reason: AssistRefusal; until: Date | null 
 
 const isRepeatedAskId = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
+/**
+ * A Flex call that failed for any reason but a safety refusal is tried once more at the standard tier, as a second `Writing`
+ * row under the same ask (bulk-photo-drop D3, D5). The guard may refuse it; then the first failure stands.
+ */
+async function standardFallback(keyed: PreparedWriting, signal: AbortSignal) {
+  const second = await writingPort.prepare({ ...keyed.request, tier: WRITING_TIER.STANDARD });
+  const reserved = await prisma.$transaction((tx) => spendGuard.reserve(tx, second));
+  return await writingPort.run(second, reserved, signal);
+}
+
 /** The ask end to end for `purpose`: replay, refuse, reserve, call, apply to a draft, record, answer. */
-async function suggestFor(purpose: WritingPurpose, input: SuggestInput): Promise<SuggestionResultDTO> {
+async function suggestFor(purpose: WritingPurpose, input: SuggestInput, options: { fallback?: boolean } = {}): Promise<SuggestionResultDTO> {
   const seen = await assistAskRepository.byAskId(input.askId);
   if (seen) return await replay(input, seen);
 
@@ -223,7 +235,20 @@ async function suggestFor(purpose: WritingPurpose, input: SuggestInput): Promise
   let dropped: SuggestionField[] = [];
   let contactStripped = false;
   try {
-    const written = await writingPort.run(admitted.keyed, admitted.reserved, input.signal);
+    let written;
+    try {
+      written = await writingPort.run(admitted.keyed, admitted.reserved, input.signal);
+    } catch (error) {
+      if (!options.fallback || !(error instanceof WritingFailure) || (error.kind !== WRITING_FAILURE.UNAVAILABLE && error.kind !== WRITING_FAILURE.UNCERTAIN)) throw error;
+      try {
+        written = await standardFallback(admitted.keyed, input.signal);
+      } catch (second) {
+        // A guard refusal of the fallback leaves the first failure as the ask's end.
+        if (second instanceof SpendRefused) throw error;
+        throw second;
+      }
+      await assistAskRepository.pointAt(input.askId, written.writingId);
+    }
     ({ reply, writingId, contactStripped } = written);
     dropped = written.droppedFields;
     status = Object.keys(reply).length > 0 ? SUGGESTION_STATUS.WRITTEN : SUGGESTION_STATUS.NOTHING_USABLE;
@@ -247,7 +272,7 @@ async function suggestFor(purpose: WritingPurpose, input: SuggestInput): Promise
       if (!photosKept) {
         status = SUGGESTION_STATUS.PHOTOS_CHANGED;
         reply = {};
-      } else if (!onSale && !input.signal.aborted && Date.now() - input.arrivedAt <= APPLY_DEADLINE_MS && writingId) {
+      } else if (!onSale && (input.background || (!input.signal.aborted && Date.now() - input.arrivedAt <= APPLY_DEADLINE_MS)) && writingId) {
         applied = await productService.applySuggestion(input.orgId, input.productId, writingId, reply as SuggestionFill);
       }
     }
@@ -262,6 +287,9 @@ async function suggestFor(purpose: WritingPurpose, input: SuggestInput): Promise
 export const assistService = {
   /** The form's ask (`LISTING_SUGGEST`). */
   suggest: (input: SuggestInput) => suggestFor(WRITING_PURPOSE.LISTING_SUGGEST, input),
+  /** A batch's background ask (`BULK_SUGGEST`): the half-price tier, then the standard one once (bulk-photo-drop D5). */
+  suggestInBatch: (input: Omit<SuggestInput, "background" | "signal" | "arrivedAt">) =>
+    suggestFor(WRITING_PURPOSE.BULK_SUGGEST, { ...input, background: true, signal: new AbortController().signal, arrivedAt: Date.now() }, { fallback: true }),
   /** What is left of a shop's limits; no model is called. */
   usage,
 };

@@ -77,5 +77,6 @@ export function bulkGroupPrompt(input: ListingSuggestInput, photos: number): Wri
 
 /** The prompt for a request's purpose. */
 export function promptFor(request: WritingRequest): WritingPrompt {
+  // BULK_SUGGEST asks what LISTING_SUGGEST asks, in the same words (bulk-photo-drop D5).
   return request.purpose === WRITING_PURPOSE.BULK_GROUP ? bulkGroupPrompt(request.input, request.imageAssetIds.length) : listingSuggestPrompt(request.input);
 }

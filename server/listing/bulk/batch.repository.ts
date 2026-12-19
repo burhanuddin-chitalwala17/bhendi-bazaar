@@ -3,10 +3,13 @@ import { prisma } from "@server/shared/prisma";
 import { uniqueViolationFields } from "@server/shared/constraint";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { bulkSortSpec } from "@server/shared/jobs/bulk-sort.job";
+import { bulkMakeSpec } from "@server/shared/jobs/bulk-make.job";
+import { bulkSuggestSpec } from "@server/shared/jobs/bulk-suggest.job";
 import {
-  BATCH_PHOTO_MAX, BATCH_STATE, GROUP_SUGGESTION, PHOTO_STATE, SORT_ATTEMPTS_MAX, SORT_FAILURE, canMove,
-  type BatchPhotoInput, type BatchState, type GroupWrite, type PhotoState,
+  BATCH_GROUP_MAX, BATCH_PHOTO_MAX, BATCH_STATE, GROUP_SUGGESTION, PHOTO_STATE, SORT_ATTEMPTS_MAX, SORT_FAILURE, canMove,
+  type BatchPhotoInput, type BatchState, type GroupSuggestionState, type GroupWrite, type PhotoState,
 } from "./batch.types";
+import { planProducts } from "./make";
 
 /**
  * The one way to reach `ListingBatch` and its three children (Invariant 5; bulk-photo-drop D1). Every write to the batch
@@ -22,6 +25,9 @@ const OPEN_READ = {
 
 export type OpenBatch = Prisma.ListingBatchGetPayload<{ include: typeof OPEN_READ }>;
 
+/** Longer than a Flex call is waited for (3 minutes) and its standard fallback (1 minute) together. */
+const STALE_WRITING_MS = 5 * 60_000;
+
 /** The "open" rule, once: not closed and not finished. The partial unique index holds the same predicate (D1). */
 const OPEN = { closedAt: null, state: { not: BATCH_STATE.FINISHED } } satisfies Prisma.ListingBatchWhereInput;
 
@@ -32,10 +38,11 @@ interface Locked {
   version: number;
   sortAttempts: number;
   sortFailedReason: string | null;
+  closeRequestedAt: Date | null;
 }
 
 async function lock(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<Locked | null> {
-  const rows = await tx.$queryRaw<Locked[]>`SELECT "id", "state"::text AS "state", "closedAt", "version", "sortAttempts", "sortFailedReason" FROM "ListingBatch" WHERE "id" = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
+  const rows = await tx.$queryRaw<Locked[]>`SELECT "id", "state"::text AS "state", "closedAt", "version", "sortAttempts", "sortFailedReason", "closeRequestedAt" FROM "ListingBatch" WHERE "id" = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
   return rows[0] ?? null;
 }
 
@@ -60,6 +67,19 @@ export interface SortClaim {
   attempt: number;
   assetIds: string[];
 }
+export type MakeRequestResult =
+  | { kind: "ok"; state: BatchState; version: number }
+  | { kind: "notFound" } | { kind: "notOpen" } | { kind: "notGrouped" } | { kind: "nothingToMake" } | { kind: "tooMany" };
+/** What the make job takes from its claim: the unmade groups in order, and whether a close waits on it. */
+export interface MakeClaim {
+  groupIds: string[];
+}
+/** What a draft made for a group hands back to be recorded with it. */
+export interface MadeDraft {
+  productId: string;
+  familyId: string | null;
+}
+export type RetryClaim = { kind: "ok"; productId: string; attempt: number } | { kind: "notFound" } | { kind: "cannotRetry" };
 export type CloseResult = { kind: "notFound" } | { kind: "closed"; state: BatchState; changed: boolean } | { kind: "requested" };
 
 /** The batch's uploaded photos in the order they were picked, one asset once even when two files were the same picture (D2). */
@@ -282,6 +302,145 @@ export const batchRepository = {
       const moved = await tx.listingBatch.update({ where: { id }, data: { sortFailedReason: null, ...bump(activeSeconds) }, select: { version: true } });
       const rows = await tx.listingBatchGroup.findMany({ where: { batchId: id }, orderBy: { position: "asc" } });
       return { kind: "ok", state: batch.state, version: moved.version, groups: rows };
+    });
+  },
+
+  /**
+   * D5: moves a checked batch to `MAKING` and queues the make in the same transaction. The groups become the products
+   * to make, once, here: Not sure photos stay in the library, and each colour of a family is a group of its own, all
+   * naming one family. A second tap on a batch already being made answers success; "Try again" after a failed make runs
+   * this again and changes nothing already shaped (members keep their shared key).
+   */
+  async requestMake(orgId: string, id: string, activeSeconds?: number): Promise<MakeRequestResult> {
+    return await prisma.$transaction(async (tx) => {
+      const batch = await lock(tx, orgId, id);
+      if (!batch) return { kind: "notFound" };
+      if (!isOpen(batch)) return { kind: "notOpen" };
+      if (batch.state === BATCH_STATE.MAKING) return { kind: "ok", state: batch.state, version: batch.version };
+      if (batch.state !== BATCH_STATE.GROUPED) return { kind: "notGrouped" };
+      const rows = await tx.listingBatchGroup.findMany({ where: { batchId: id }, orderBy: { position: "asc" } });
+      const made = rows.filter((g) => g.productId !== null);
+      const planned = planProducts(rows.filter((g) => g.productId === null).map((g) => ({ id: g.id, label: g.label, notSure: g.notSure, familyKey: g.familyKey, colours: (g.colours ?? {}) as Record<string, string>, photoAssetIds: g.photoAssetIds })), made.map((g) => g.familyKey));
+      if (planned.length === 0 && made.length === 0) return { kind: "nothingToMake" };
+      if (planned.length + made.length > BATCH_GROUP_MAX) return { kind: "tooMany" };
+      await tx.listingBatchGroup.deleteMany({ where: { batchId: id, productId: null } });
+      const first = made.reduce((top, g) => Math.max(top, g.position + 1), 0);
+      await tx.listingBatchGroup.createMany({
+        data: planned.map((g, i) => ({ batchId: id, position: first + i, label: g.label, notSure: false, familyKey: g.familyKey, colours: g.colours, photoAssetIds: g.photoAssetIds, suggestion: GROUP_SUGGESTION.WAITING })),
+      });
+      const moved = await tx.listingBatch.update({ where: { id }, data: { state: BATCH_STATE.MAKING, ...bump(activeSeconds) }, select: { version: true } });
+      await enqueue(tx, bulkMakeSpec, { orgId, batchId: id });
+      return { kind: "ok", state: BATCH_STATE.MAKING, version: moved.version };
+    });
+  },
+
+  /** The make job's claim: the groups still to make, in order, only while the batch is `MAKING` and open; null ends the job as a no-op. */
+  async claimMake(orgId: string, id: string): Promise<MakeClaim | null> {
+    const batch = await prisma.listingBatch.findFirst({ where: { id, orgId, closedAt: null, state: BATCH_STATE.MAKING }, select: { id: true } });
+    if (!batch) return null;
+    const rows = await prisma.listingBatchGroup.findMany({ where: { batchId: id, productId: null }, orderBy: { position: "asc" }, select: { id: true } });
+    return { groupIds: rows.map((r) => r.id) };
+  },
+
+  /** The group still to make, as it is under the batch's lock: null when it was made, dropped, or the batch moved on. */
+  async groupToMake(orgId: string, id: string, groupId: string) {
+    const batch = await prisma.listingBatch.findFirst({ where: { id, orgId, closedAt: null, state: BATCH_STATE.MAKING }, select: { id: true } });
+    if (!batch) return null;
+    return await prisma.listingBatchGroup.findFirst({ where: { id: groupId, batchId: id, productId: null } });
+  },
+
+  /**
+   * One group's draft, in a transaction of its own that carries the batch's lock: the draft (and its family) is made by
+   * `make` in the same transaction that records its product id and queues its suggestion, so a redelivered job finds the
+   * group made and skips it (D5, H2). A colour's family is the one its siblings already made.
+   */
+  async makeGroup(
+    orgId: string, id: string, groupId: string, now: Date,
+    make: (tx: Prisma.TransactionClient, group: GroupRow, familyId: string | null) => Promise<MadeDraft>,
+  ): Promise<string | null> {
+    return await prisma.$transaction(async (tx) => {
+      const batch = await lock(tx, orgId, id);
+      if (!batch || !isOpen(batch) || batch.state !== BATCH_STATE.MAKING) return null;
+      const group = await tx.listingBatchGroup.findFirst({ where: { id: groupId, batchId: id, productId: null } });
+      if (!group) return null;
+      const sibling = group.familyKey ? await tx.listingBatchGroup.findFirst({ where: { batchId: id, familyKey: group.familyKey, familyId: { not: null } }, select: { familyId: true } }) : null;
+      const made = await make(tx, group, sibling?.familyId ?? null);
+      await tx.listingBatchGroup.update({
+        where: { id: groupId },
+        data: { productId: made.productId, familyId: made.familyId, suggestion: GROUP_SUGGESTION.WAITING, suggestAttempts: 1, suggestionQueuedAt: now },
+      });
+      await tx.listingBatch.update({ where: { id }, data: bump() });
+      await enqueue(tx, bulkSuggestSpec, { orgId, batchId: id, groupId });
+      return made.productId;
+    });
+  },
+
+  /**
+   * The make job's end: every group made means `QUEUE`, and a close asked for meanwhile closes it (D10); a job that gives up
+   * (`failed`) returns the batch to `GROUPED` for "Try again", and still honours a close. Only while `MAKING` and open.
+   */
+  async endMake(orgId: string, id: string, now: Date, failed: boolean): Promise<BatchState | null> {
+    return await prisma.$transaction(async (tx) => {
+      const batch = await lock(tx, orgId, id);
+      if (!batch || !isOpen(batch) || batch.state !== BATCH_STATE.MAKING) return null;
+      const left = await tx.listingBatchGroup.count({ where: { batchId: id, productId: null } });
+      if (left > 0 && !failed) throw new Error(`Batch ${id} still has ${left} groups to make`);
+      const to = left > 0 ? BATCH_STATE.GROUPED : BATCH_STATE.QUEUE;
+      const closes = batch.closeRequestedAt !== null;
+      // The machine refuses MAKING to CLOSED, so a close request goes by way of the state the make ended in.
+      if (!canMove(BATCH_STATE.MAKING, to) || (closes && !canMove(to, BATCH_STATE.CLOSED))) throw new Error(`A batch does not move from MAKING to ${to}`);
+      const final = closes ? BATCH_STATE.CLOSED : to;
+      await tx.listingBatch.update({ where: { id }, data: { state: final, ...(closes ? { closedAt: now } : {}), ...bump() } });
+      return final;
+    });
+  },
+
+  /** The suggestion job's claim: the group's draft and ask number, only while the suggestion has not settled. */
+  async claimSuggest(orgId: string, id: string, groupId: string, now: Date): Promise<{ productId: string; attempt: number } | null> {
+    return await prisma.$transaction(async (tx) => {
+      const batch = await lock(tx, orgId, id);
+      if (!batch) return null;
+      const group = await tx.listingBatchGroup.findFirst({ where: { id: groupId, batchId: id, productId: { not: null }, suggestion: { in: [GROUP_SUGGESTION.WAITING, GROUP_SUGGESTION.WRITING] } } });
+      if (!group?.productId) return null;
+      // A row a retry took is being written by that request, not by a late delivery of the job.
+      if (group.suggestion === GROUP_SUGGESTION.WRITING && !(group.suggestionStartedAt && now.getTime() - group.suggestionStartedAt.getTime() > STALE_WRITING_MS) && group.suggestAttempts > 1) return null;
+      await tx.listingBatchGroup.update({ where: { id: groupId }, data: { suggestion: GROUP_SUGGESTION.WRITING, suggestionStartedAt: now } });
+      await tx.listingBatch.update({ where: { id }, data: bump() });
+      return { productId: group.productId, attempt: group.suggestAttempts };
+    });
+  },
+
+  /** How a suggestion ended, written only while it was still being written (a settled row is never overwritten). */
+  async settleSuggest(orgId: string, id: string, groupId: string, suggestion: GroupSuggestionState, reason: string | null): Promise<boolean> {
+    return await prisma.$transaction(async (tx) => {
+      const batch = await lock(tx, orgId, id);
+      if (!batch) return false;
+      const moved = await tx.listingBatchGroup.updateMany({
+        where: { id: groupId, batchId: id, suggestion: { in: [GROUP_SUGGESTION.WAITING, GROUP_SUGGESTION.WRITING] } },
+        data: { suggestion, suggestionReason: reason },
+      });
+      if (moved.count === 0) return false;
+      await tx.listingBatch.update({ where: { id }, data: bump() });
+      return true;
+    });
+  },
+
+  /** "Try again" on a row (D5): only a suggestion that failed or was never made, with a fresh ask number. */
+  async requestSuggestRetry(orgId: string, id: string, groupId: string, now: Date): Promise<RetryClaim> {
+    return await prisma.$transaction(async (tx) => {
+      const batch = await lock(tx, orgId, id);
+      if (!batch) return { kind: "notFound" };
+      const group = await tx.listingBatchGroup.findFirst({ where: { id: groupId, batchId: id, productId: { not: null } } });
+      if (!group?.productId) return { kind: "notFound" };
+      // A "Writing" row older than the longest call is one whose request died: it may be asked for again (H6).
+      const stale = group.suggestion === GROUP_SUGGESTION.WRITING && group.suggestionStartedAt !== null && now.getTime() - group.suggestionStartedAt.getTime() > STALE_WRITING_MS;
+      if (group.suggestion !== GROUP_SUGGESTION.FAILED && group.suggestion !== GROUP_SUGGESTION.NONE && !stale) return { kind: "cannotRetry" };
+      await tx.listingBatchGroup.update({
+        where: { id: groupId },
+        data: { suggestion: GROUP_SUGGESTION.WRITING, suggestionReason: null, suggestionStartedAt: now, suggestAttempts: { increment: 1 } },
+      });
+      await tx.listingBatch.update({ where: { id }, data: bump() });
+      return { kind: "ok", productId: group.productId, attempt: group.suggestAttempts + 1 };
     });
   },
 

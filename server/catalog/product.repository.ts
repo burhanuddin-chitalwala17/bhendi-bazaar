@@ -298,25 +298,6 @@ export class AdminProductsRepository {
         }));
     }
 
-    /** What the Settle page shows of a product being matched (product-merge R4). */
-    async settleFacts(orgId: string, id: string) {
-        return await prisma.product.findFirst({
-            where: { id, orgId, ...NOT_DRAFT },
-            select: {
-                id: true,
-                name: true,
-                sku: true,
-                description: true,
-                price: true,
-                thumbnail: true,
-                archivedAt: true,
-                categoryId: true,
-                media: { where: { kind: "IMAGE" }, select: { ref: true }, orderBy: { position: "asc" } },
-                stockLocations: { select: { orgAddressId: true, quantity: true } },
-            },
-        });
-    }
-
     /** The draft's row under lock, or null: gone, another shop's, or already on sale (listing-drafts D11). */
     private async lockDraft(tx: Prisma.TransactionClient, id: string, orgId: string) {
         const [row] = await tx.$queryRaw<Array<{ version: number; draftStep: string | null; weight: number | null; suggestionMarks: unknown }>>`
@@ -331,9 +312,10 @@ export class AdminProductsRepository {
     }
 
     /** The gallery, the stock and the answers of a draft write, each only when it names them; the caller holds the lock. */
-    private async writeDraftChildren(tx: Prisma.TransactionClient, id: string, orgId: string, w: DraftWrite, media: ReturnType<typeof draftMediaWrite> | null, weight: number | null) {
+    private async writeDraftChildren(tx: Prisma.TransactionClient, id: string, orgId: string, w: DraftWrite, media: ReturnType<typeof draftMediaWrite> | null, weight: number | null, fresh = false) {
         if (media) {
-            await tx.productMedia.deleteMany({ where: { productId: id } });
+            // A product made a moment ago has no gallery to replace.
+            if (!fresh) await tx.productMedia.deleteMany({ where: { productId: id } });
             const rows = await withAssetIds(media.rows, orgId, tx, false);
             if (rows.length) await tx.productMedia.createMany({ data: rows.map((row) => ({ ...row, productId: id })) });
         }
@@ -359,27 +341,30 @@ export class AdminProductsRepository {
      * Inside the quiet scope, so making one clears no cached read.
      */
     async createDraft(orgId: string, w: DraftWrite, editor: ProductEditor): Promise<DraftSavedDTO> {
-        return await this.asSku(orgId, w.sku, () => quietDraftWrites("new-draft", () => prisma.$transaction(async (tx) => {
-            const now = new Date();
-            const media = w.media ? draftMediaWrite(w.media) : null;
-            const product = await tx.product.create({
-                data: {
-                    ...draftColumns(w),
-                    orgId,
-                    putOnSaleAt: null,
-                    madeAsDraft: true,
-                    weight: w.weight ?? null,
-                    tags: w.tags ?? [],
-                    thumbnail: media?.thumbnail ?? null,
-                    lastEditedById: editor.userId,
-                    lastEditedAt: now,
-                    teamEditedAt: editor.team ? now : null,
-                },
-                select: { id: true, version: true, draftStep: true },
-            });
-            await this.writeDraftChildren(tx, product.id, orgId, w, media, w.weight ?? null);
-            return { id: product.id, version: product.version, lastEditedAt: now, draftStep: asDraftStep(product.draftStep), putOnSaleAt: null };
-        })));
+        return await this.asSku(orgId, w.sku, () => quietDraftWrites("new-draft", () => prisma.$transaction((tx) => this.createDraftIn(tx, orgId, w, editor))));
+    }
+
+    /** The draft's write in the caller's transaction; no editor is a worker's (a batch's), which names no one (bulk-photo-drop D5). */
+    async createDraftIn(tx: Prisma.TransactionClient, orgId: string, w: DraftWrite, editor: ProductEditor | null): Promise<DraftSavedDTO> {
+        const now = new Date();
+        const media = w.media ? draftMediaWrite(w.media) : null;
+        const product = await tx.product.create({
+            data: {
+                ...draftColumns(w),
+                orgId,
+                putOnSaleAt: null,
+                madeAsDraft: true,
+                weight: w.weight ?? null,
+                tags: w.tags ?? [],
+                thumbnail: media?.thumbnail ?? null,
+                lastEditedById: editor?.userId ?? null,
+                lastEditedAt: now,
+                teamEditedAt: editor?.team ? now : null,
+            },
+            select: { id: true, version: true, draftStep: true },
+        });
+        await this.writeDraftChildren(tx, product.id, orgId, w, media, w.weight ?? null, true);
+        return { id: product.id, version: product.version, lastEditedAt: now, draftStep: asDraftStep(product.draftStep), putOnSaleAt: null };
     }
 
     /**

@@ -3449,6 +3449,8 @@ model ListingBatchGroup {
   colours              Json            @default("{}")
   photoAssetIds        String[]
   productId            String?
+  /// The family its colours share, set with the first colour's draft; no foreign key, like `productId` (D5).
+  familyId             String?
   suggestion           GroupSuggestion @default(WAITING)
   suggestionReason     String?
   suggestAttempts      Int             @default(0)

@@ -66,6 +66,11 @@ export class ProductFamilyService {
     return productFamilyRepository.createIn(tx, { ...input, name });
   }
 
+  /** The family a batch's colours share, inside the make transaction (bulk-photo-drop D5): named for the group, varying by colour. */
+  async createForBatchIn(tx: Prisma.TransactionClient, orgId: string, name: string): Promise<FamilyRow> {
+    return productFamilyRepository.createIn(tx, { orgId, name: name.trim() || "Product", variantAxis: ["colour"] });
+  }
+
   /** New members that differ on more widen the family's axes (family-merge Q16). */
   async addAxesIn(tx: Prisma.TransactionClient, orgId: string, id: string, axes: readonly string[]): Promise<void> {
     const next = await productFamilyRepository.addAxesIn(tx, orgId, id, axes);

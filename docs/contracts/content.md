@@ -72,6 +72,11 @@ may name another (`tier`) to fall back, and the tier is part of the call's idemp
 A model's Flex price is its `flexPrice` rows (`priceFor(model, tier)`); a model without them is never chosen for Flex. The
 `Writing.tier` column records which. The model order for the purpose is `WRITING_MODEL_BULK_GROUP`.
 
+**`BULK_SUGGEST` (bulk-photo-drop U3).** A third purpose, `bulk_suggest`, is the form's `LISTING_SUGGEST` ask run by a worker: the same codec, prompt version
+and reply, at the **Flex** tier, with `WRITING_MODEL_BULK_SUGGEST` (default as the form's). A Flex call that fails for any reason but a provider refusal
+is retried once at the standard tier (on UNAVAILABLE or UNCERTAIN) as a second `Writing` row under the same `AssistAsk`, which is pointed at the row that answered; a guard refusal of
+that retry leaves the first failure as the ask's end. The form's own ask does not fall back.
+
 **The spend guard** (`writing/spend-guard.ts`, trd D9): `reserve(tx, prepared)` takes the shop's lock
 (`lockShop`), asks `assertWithin` and inserts the RESERVED row in the caller's transaction. A refusal throws
 **`SpendRefused`** with `reason` (`SPEND_REFUSAL`: `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `IMAGE_MONTH`,

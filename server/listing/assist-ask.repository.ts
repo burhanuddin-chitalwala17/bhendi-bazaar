@@ -58,6 +58,11 @@ export const assistAskRepository = {
     await prisma.assistAsk.update({ where: { askId }, data: { status, appliedFields: [...appliedFields] } });
   },
 
+  /** A fallback call at the standard tier is the ask's answer, so a replay reads its reply and not the failed first row's. */
+  async pointAt(askId: string, writingId: string): Promise<void> {
+    await prisma.assistAsk.update({ where: { askId }, data: { writingId } });
+  },
+
   /** The fields each of a product's asks filled, for the outcome at Put on sale (D17). */
   async appliedOn(subjectKey: string): Promise<Array<{ writingId: string | null; appliedFields: string[] }>> {
     return await prisma.assistAsk.findMany({ where: { subjectKey, refusedFor: null }, select: { writingId: true, appliedFields: true }, orderBy: { askedAt: "asc" } });

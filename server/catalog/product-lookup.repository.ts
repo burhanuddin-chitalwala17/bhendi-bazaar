@@ -116,6 +116,25 @@ export class ProductLookupRepository {
     return rows.flatMap((row) => (row.category ? [row.category] : []));
   }
 
+  /** What the Settle page shows of a product being matched (product-merge R4). */
+  async settleFacts(orgId: string, id: string) {
+    return await prisma.product.findFirst({
+      where: { id, orgId, ...NOT_DRAFT },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        description: true,
+        price: true,
+        thumbnail: true,
+        archivedAt: true,
+        categoryId: true,
+        media: { where: { kind: "IMAGE" }, select: { ref: true }, orderBy: { position: "asc" } },
+        stockLocations: { select: { orgAddressId: true, quantity: true } },
+      },
+    });
+  }
+
   /** What a batch's queue row shows of each product it made (bulk-photo-drop D6): one read for all of them, scoped to the shop. */
   async batchRows(orgId: string, ids: readonly string[]) {
     if (ids.length === 0) return [];

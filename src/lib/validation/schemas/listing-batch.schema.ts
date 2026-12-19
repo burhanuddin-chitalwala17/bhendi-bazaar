@@ -63,3 +63,11 @@ export const batchGroupsSchema = z
     activeSeconds,
   })
   .strict();
+
+/** `POST …/make`: nothing but the count. */
+export const batchMakeSchema = z.object({ activeSeconds }).strict();
+
+/** `POST …/groups/[groupId]/suggest`: "Try again" on a row is the form's ask on that product, with the device's id for the tap. */
+export const batchSuggestRetrySchema = z
+  .object({ askId: z.string().uuid("Ask id must be a uuid"), notes: z.string().trim().max(2_000, "Keep the notes shorter").default("") })
+  .strict();

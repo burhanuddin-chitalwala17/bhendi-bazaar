@@ -58,6 +58,9 @@ export interface GroupWrite {
   photoAssetIds: string[];
 }
 
+/** Why a draft has no suggestion beyond the limits' own codes (`ASSIST_REFUSAL`), kept on the group for the queue to word (D5). */
+export const NONE_REASON = { NO_PHOTO: "NO_PHOTO", REMOVED: "REMOVED" } as const;
+
 /** What a sort-related command answers: where the batch is now. */
 export interface BatchVersionDTO {
   state: BatchState;
@@ -83,6 +86,10 @@ export const BATCH_MESSAGE = {
   PHOTO_NOT_IN_BATCH: "One of those photos is not in this batch.",
   PHOTO_TWICE: "A photo can be in only one group.",
   ONE_NOT_SURE: "There is only one Not sure group.",
+  NOTHING_TO_MAKE: "There are no products to make. Put a photo in a group first.",
+  CANNOT_MAKE: "Drafts can be made only from groups you have checked.",
+  NO_SUCH_GROUP: "That product is not in this batch.",
+  CANNOT_RETRY: "That suggestion cannot be asked for again now.",
 } as const;
 
 /** What a create answers: the open batch, new or already there (A11). */
