@@ -1,7 +1,12 @@
 /**
- * The product gallery editor: the category's named slots as a list, each filled by a
- * photograph, then the extras — more photographs and any video — in an order the org sets,
- * with one photograph designated the cover (media-library R4, D4).
+ * The product gallery editor: the category's named slots as photo tiles (Front, Back, Detail by
+ * default), then the extras — more photographs and any video — as tiles in an order the shop
+ * sets, with one photograph the cover (media-library R4, D4). The first photograph is the cover
+ * until another is chosen (owner, 2026-12-19, smooth-listing).
+ *
+ * Tapping an empty tile, or "Add more", opens a small menu of three sources — take a photo,
+ * choose from the device, pick from the media library — and what is chosen lands on that tile.
+ * The YouTube link sits closed under the tiles.
  *
  * Photographs go browser-to-store against a presigned PUT, never through a function
  * (ADR-0028): a function request body is capped at 4.5MB, which one phone photograph
@@ -9,37 +14,32 @@
  * FUNCTION_PAYLOAD_TOO_LARGE before any of our code ran. Downscaling therefore happens in
  * the browser (`uploadBatch`), since the server's sharp normalisation never sees these bytes
  * (ADR-0026). Every uploaded photograph is also judged on a small canvas — dark, blurred,
- * small — and the verdict is a banner, never a refusal (spec R8, trd D6).
+ * small — and the verdict is a banner, never a refusal (spec R8).
  *
  * A picked photo is framed before it is spent (spec R8a, trd D6a): the crop sheet offers a turn
  * and a rectangle, or the photo as it is. A crop is two uploads — the untouched source, then the
- * crop registered as derived from it — and the crop's URL is what the row carries. Library
+ * crop registered as derived from it — and the crop's URL is what the tile carries. Library
  * picks and videos never pass through the sheet.
  *
  * A video is uploaded as picked (video-hosting trd D2): nothing here downscales, crops or judges
- * it, because the worker transcodes it into what a buyer gets. The saved gallery tells a row its
- * state; a row not saved yet, or saved while processing, is asked after until the worker is done.
+ * it, because the worker transcodes it into what a buyer gets. The saved gallery tells a tile
+ * its state; one not saved yet, or saved while processing, is asked after until the worker is done.
  * Video is hosted and transcoded ([ADR-0039](../../docs/adr/0039-video-is-stored-in-our-object-store-and-transcoded-by-the-worker.md));
  * a YouTube link stays an embed (its decision 5).
- * Why the cover is chosen rather than derived, and why nothing here pre-selects one:
- * 431ed6e7:docs/specs/product-video/trd.md D17/D17a.
  *
- * Mobile-first (ADR-0015): one row per item at base, every control a visible button
- * rather than a hover reveal, and reordering by move-up/move-down because drag-and-drop
+ * Mobile-first (ADR-0015): two tiles across at base, four from md; every control a visible
+ * button rather than a hover reveal, and reordering by move-up/move-down because drag-and-drop
  * alone is not an answer on a phone.
  */
 
 "use client";
 
-import { StyledShotDialog } from "@/components/content/styled-shot-dialog";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import { Spinner } from "@/components/ui/spinner";
 import { useLocalPreviews } from "@/hooks/core/useLocalPreviews";
 import { useGalleryVideos } from "@/hooks/product/useVideoStatuses";
 import { LazyMediaViewer } from "@/components/shared/LazyMediaViewer";
 import { productViewerItem } from "@/components/shared/media-viewer";
-import { Button } from "@/components/ui/button";
 import {
   MAX_MEDIA_PER_PRODUCT,
   parseYoutubeRef,
@@ -54,31 +54,32 @@ import { downscaleImage } from "@/lib/image/downscale";
 import { renderCrop } from "@/lib/image/render-crop";
 import type { CropTransform } from "@/lib/image/crop-transform";
 import type { UploadEndpoints } from "@/lib/image/upload-endpoints";
-import { SHOT_ROLE, unknownSlots, type ShotList, type ShotRole } from "@server/catalog/shot-list";
+import { SHOT_ROLE, unknownSlots, type ShotList, type ShotRole, type ShotSlot } from "@server/catalog/shot-list";
 import { judgeCapture, warningsForRole, type CaptureWarning } from "@server/catalog/capture-checks";
 import { analyseCapture } from "@/lib/image/capture-checks";
 import { MediaLibraryPicker } from "@/components/product/media-library-picker";
-import { ResponsivePicker } from "@/components/shared/overlays/responsive-picker";
 import type { MediaAssetDto } from "@server/catalog/media-library.types";
 import {
   assignSlotTo,
   clearSlot,
+  ensureCover,
   moveExtra,
   orderGallery,
   splitGallery,
+  starterSlots,
 } from "@/components/product/gallery-order";
-import { ExtraRow, SlotRow } from "@/components/product/gallery-rows";
+import { CaptureBanner } from "@/components/product/capture-banner";
+import { useGalleryImprove } from "@/components/product/gallery-improve";
+import { FilledTile, SourceTile, type PhotoSource } from "@/components/product/photo-tiles";
+import { TileDetails, type TileActions } from "@/components/product/tile-details";
+import { CAPACITY_NOTICE, EXTRA_TILE, WAIT_NOTICE, releasePreviews, stillUploading, type QueuedPhoto } from "@/components/product/gallery-queue";
 import { MediaThumb } from "@/components/product/media-thumb";
 import { YouTubeLinkField } from "@/components/product/youtube-link-field";
 import { useYouTubeLinkField } from "@/hooks/product/useYouTubeLinkField";
 import { CropDialog } from "@/components/product/crop-dialog";
-import { ImproveDialog, type ImproveTarget } from "@/components/product/improve-dialog";
-import { LockedSheet } from "@/components/subscriptions/locked-sheet";
-import { useShopPlan } from "@/components/subscriptions/plan-context";
-import type { AvailableTool, EnhancementDto } from "@server/content/enhancement.types";
 import { MEDIA_COPY, PRODUCT_VIEWER_COPY } from "./media-copy";
+import { SlotSilhouette } from "@/components/product/slot-silhouette";
 import { MEDIA_MANAGER_NOTICE_COPY } from "@/components/product/media-copy";
-import { FEATURE } from "@/components/subscriptions/features";
 
 interface ProductMediaManagerProps {
   value: ProductMediaInput[];
@@ -102,34 +103,8 @@ interface ProductMediaManagerProps {
    * here was uploaded in this session and is processing.
    */
   savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state" | "renditions" | "durationMs">>;
-}
-
-/** A photo waiting in the crop sheet: what was picked, what will be stored, and where it goes. */
-interface QueuedPhoto {
-  id: string;
-  picked: File;
-  /** Reduced already, so the crop rectangle is measured on the picture that becomes the source (trd D6a). */
-  ready: File;
-  /**
-   * What the frame shows. Made here, where the photo joins the queue, and released where it
-   * leaves — an object URL made during a render and released by an effect's cleanup does not
-   * survive a development remount, and the frame then has nothing to show.
-   */
-  previewUrl: string;
-  slot: string | null;
-}
-
-/** Everything a queued photo holds that the browser will not collect on its own. */
-function releasePreviews(photos: readonly QueuedPhoto[]): void {
-  photos.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
-}
-
-const CAPACITY_NOTICE = `A product can have at most ${MAX_MEDIA_PER_PRODUCT} gallery items`;
-const WAIT_NOTICE = MEDIA_MANAGER_NOTICE_COPY.wait;
-
-/** "2 photos still uploading" (product-form ux "Slow"); a video batch says videos. */
-function stillUploading(left: number, kind: "photo" | "video"): string {
-  return `${left} ${kind}${left === 1 ? "" : "s"} still uploading`;
+  /** The section was left with no photograph: the empty tiles go red and say one is needed. */
+  showRequired?: boolean;
 }
 
 export function ProductMediaManager({
@@ -141,6 +116,7 @@ export function ProductMediaManager({
   shotList,
   orgId,
   savedMedia = [],
+  showRequired = false,
 }: ProductMediaManagerProps) {
   const media = value ?? [];
   /**
@@ -161,10 +137,6 @@ export function ProductMediaManager({
   /** Photos picked and not yet decided on; the sheet shows the first (spec R8a). */
   const [queue, setQueue] = useState<QueuedPhoto[]>([]);
   const queuedIds = useRef(0);
-  /** The photo the improve sheet is open on (image-enhancement spec R2); null when it is closed. */
-  const [improving, setImproving] = useState<ImproveTarget | null>(null);
-  /** The tool the sheet starts on, when a capture warning already named it (spec R6); else null. */
-  const [preselect, setPreselect] = useState<AvailableTool | null>(null);
   // Every uploaded photograph's full judgement, keyed by ref; narrowed to its slot's role at
   // render, so a photo moved from a lifestyle slot to a product one shows what it now owes
   // without a second look at the pixels. A dismissal is also by ref, and is for good.
@@ -172,14 +144,18 @@ export function ProductMediaManager({
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const slotInputRef = useRef<HTMLInputElement>(null);
   const youTube = useYouTubeLinkField();
-  const [isAddOpen, setIsAddOpen] = useState(false);
-  const extrasHeadingId = useId();
+  /** The one tile whose source menu is open: a slot's key, "extra", or null. */
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  /** Where the next camera or device pick lands; read by the shared file inputs' change handlers. */
+  const pickTarget = useRef<string | null>(null);
   const { remember, localPreview } = useLocalPreviews();
 
   const atCapacity = media.length >= MAX_MEDIA_PER_PRODUCT;
   const photographCount = media.filter((item) => item.kind === "IMAGE").length;
   const { filled, extras } = splitGallery(media, shotList);
+  const tileSlots: ShotSlot[] = starterSlots(shotList, filled);
   const current = queue[0] ?? null;
 
   // A hosted video's state, poster and files: the saved gallery's, or the server's while it is not final.
@@ -199,8 +175,10 @@ export function ProductMediaManager({
    * Every write goes through here as a function of the latest gallery, never a captured one. The
    * ref moves at once, so two writes in one tick compose; the cap is re-checked on the result.
    */
-  const commit = (update: (current: ProductMediaInput[]) => ProductMediaInput[]) => {
-    const next = orderGallery(update(latest.current), shotList);
+  const commit = (update: (current: ProductMediaInput[]) => ProductMediaInput[], chosenCover?: string) => {
+    // The first photograph is the cover until another is chosen, so the payload is always valid and the
+    // shop is never asked for something they did not know was a choice.
+    const next = ensureCover(orderGallery(update(latest.current), shotList), chosenCover);
     latest.current = next;
     onChange(next);
   };
@@ -270,8 +248,7 @@ export function ProductMediaManager({
   const place = (urls: string[], previews: File[], judged: File[], targetSlot: string | null) => {
     remember(previews, urls);
     // A repeat upload is answered with the org's existing image (D11), which may already sit
-    // in this gallery; commitAdded keeps one item per ref. No cover is designated, even for the
-    // very first upload: a default that stands in for a missing choice hides its absence (D17a).
+    // in this gallery; commitAdded keeps one item per ref.
     const first = urls.find((url) => !latest.current.some((item) => item.ref === url));
     commitAdded(
       urls.map((url) => ({ kind: "IMAGE" as const, ref: url, isThumbnail: false, slot: null })),
@@ -523,13 +500,9 @@ export function ProductMediaManager({
 
   const unpickFromLibrary = (asset: MediaAssetDto) => remove(asset.ref);
 
+  // The cover can be removed: the first photograph left takes over (ensureCover), so the old
+  // "choose another cover first" refusal is gone with the field it protected.
   const remove = (ref: string) => {
-    // R15/A12: the cover cannot simply be dropped. Refusing here, where the org member is
-    // looking, beats letting the payload fail validation on submit.
-    if (media.some((item) => item.ref === ref && item.isThumbnail)) {
-      setNotice(MEDIA_MANAGER_NOTICE_COPY.coverFirst);
-      return;
-    }
     setNotice(null);
     commit((current) => current.filter((item) => item.ref !== ref));
   };
@@ -545,7 +518,7 @@ export function ProductMediaManager({
 
   const setCover = (ref: string) => {
     setNotice(null);
-    commit((current) => current.map((item) => ({ ...item, isThumbnail: item.ref === ref })));
+    commit((current) => current.map((item) => ({ ...item, isThumbnail: item.ref === ref })), ref);
   };
 
   const assignSlot = (ref: string, slot: string) => {
@@ -564,214 +537,192 @@ export function ProductMediaManager({
 
   const keep = (ref: string) => setKept((current) => new Set(current).add(ref));
 
-  // Image enhancement is paid: every Improve, while photos go in, opens the plan sheet instead (feature-access Q29).
-  const plan = useShopPlan();
-  const [planSheet, setPlanSheet] = useState(false);
+  const { openImprove, openStyled, dialogs } = useGalleryImprove((sourceRef, resultRef) =>
+    commit((current) => current.map((item) => (item.ref === sourceRef ? { ...item, ref: resultRef } : item))),
+  );
 
-  /** Open the sheet on a photo, on the tool a capture warning named where it named one (spec R6). */
-  const openImprove = (target: ImproveTarget, tool?: AvailableTool) => {
-    if (!plan.features.imageEnhancement) return setPlanSheet(true);
-    setImproving(target);
-    setPreselect(tool ?? null);
-  };
-
-  /** Improve with AI on a photo (ai-images Q24, Q33): the same lock as the six tools. */
-  const [styling, setStyling] = useState<ImproveTarget | null>(null);
-  const openStyled = (target: ImproveTarget) => {
-    if (!plan.features.imageEnhancement) return setPlanSheet(true);
-    setStyling(target);
-  };
-
-  const closeImprove = () => {
-    setImproving(null);
-    setPreselect(null);
+  // A tile is never disabled (product-form Q36, ADR-0053): at the cap, or while an upload runs, a
+  // tap says why instead of opening its menu.
+  const openMenu = (key: string, open: boolean) => {
+    if (!open) return setMenuFor((now) => (now === key ? null : now));
+    if (isUploading) return setNotice(WAIT_NOTICE);
+    if (atCapacity) return setNotice(CAPACITY_NOTICE);
+    setMenuFor(key);
   };
 
   /**
-   * An accepted improvement takes its row over — same slot, same cover, same description — so the
-   * slot shows the improved photo and the library holds both, the new pointing at the old (spec A1).
-   * The old ref's capture verdict does not follow: the new photo is judged as itself, if at all.
+   * Each choice drives a control the editor already had, aimed at the tile it was chosen on: the
+   * camera and device inputs are shared, so the target is remembered for their change handlers.
    */
-  const replaceRef = (sourceRef: string, result: EnhancementDto) => {
-    closeImprove();
-    if (!result.resultRef) return;
-    const resultRef = result.resultRef;
-    commit((current) => current.map((item) => (item.ref === sourceRef ? { ...item, ref: resultRef } : item)));
-  };
-
-  // "Add" is never disabled (product-form Q36, ADR-0053): at the cap, or while an upload runs, a
-  // tap says why instead of opening — the rule SlotRow follows.
-  const openAdd = (open: boolean) => {
-    if (open && isUploading) {
-      setNotice(WAIT_NOTICE);
-      return;
-    }
-    if (open && atCapacity) {
-      setNotice(CAPACITY_NOTICE);
-      return;
-    }
-    setIsAddOpen(open);
-  };
-
-  /** Each row of the Add sheet drives a control the editor already had (Q32); no new upload path. */
-  const addFrom = (source: "camera" | "files" | "link") => {
-    setIsAddOpen(false);
+  const chooseSource = (key: string, source: PhotoSource) => {
+    setMenuFor(null);
+    const slot = key === EXTRA_TILE ? null : key;
+    pickTarget.current = slot;
     if (source === "camera") cameraInputRef.current?.click();
-    else if (source === "files") fileInputRef.current?.click();
-    else youTube.openFromSheet();
+    else if (source === "device") (slot ? slotInputRef : fileInputRef).current?.click();
+    else openPicker(slot);
   };
+
+  // The "Add more" tile shows every extras upload, a video's included; a slot only its own photograph.
+  const uploadingText = (target: string | null) =>
+    isUploading && uploadingSlot === target
+      ? progress.total > 1
+        ? MEDIA_COPY.manager.uploadingCount(progress.done, progress.total)
+        : MEDIA_COPY.manager.uploading
+      : null;
+
+  const handleSlotFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    // A slot holds one photograph, so only the first pick is used.
+    if (files.length > 0 && !isVideoContentType(files[0].type)) void queueForCrop([files[0]], pickTarget.current);
+  };
+
+  const handleCameraSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (files.length > 0) void queueForCrop(files.slice(0, 1), pickTarget.current);
+  };
+
+  const actionsFor = (item: ProductMediaInput, slot: ShotSlot | null): TileActions => ({
+    onDescribe: (description) => describe(item.ref, description),
+    onRemove: () => remove(item.ref),
+    onMoveToExtra: slot ? () => moveToExtra(item.ref) : undefined,
+    onAssignSlot: slot ? undefined : (key) => assignSlot(item.ref, key),
+    onMove: slot ? undefined : (delta) => move(item.ref, delta),
+    onImprove:
+      orgId && item.kind === "IMAGE" && slot?.role !== SHOT_ROLE.LABEL
+        ? (tool) => openImprove({ ref: item.ref, slot: slot?.key ?? null, slotRole: slot?.role ?? null }, tool)
+        : undefined,
+    onImproveAi:
+      orgId && item.kind === "IMAGE" && slot?.role !== SHOT_ROLE.LABEL
+        ? () => openStyled({ ref: item.ref, slot: slot?.key ?? null, slotRole: slot?.role ?? null })
+        : undefined,
+  });
+
+  const thumbFor = (item: ProductMediaInput) => (
+    <MediaThumb item={item} tile preview={localPreview(item.ref)} poster={videoStatus(item)?.poster ?? null} onView={() => view(item.ref)} />
+  );
+
+  const banners = [
+    ...tileSlots.flatMap((slot) => {
+      const item = filled.get(slot.key);
+      return item && warningsFor(item).length > 0 ? [{ item, slot }] : [];
+    }),
+    ...extras.flatMap((item) => (warningsFor(item).length > 0 ? [{ item, slot: null }] : [])),
+  ];
 
   return (
     <div className="space-y-6">
-      <ul className="space-y-3" aria-label={MEDIA_COPY.manager.slots}>
-        {shotList.map((slot) => {
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4" role="list" aria-label={MEDIA_COPY.manager.slots}>
+        {tileSlots.map((slot) => {
           const item = filled.get(slot.key) ?? null;
           return (
-            <SlotRow
-              key={slot.key}
-              slot={slot}
-              item={item}
-              thumb={item ? <MediaThumb item={item} preview={localPreview(item.ref)} onView={() => view(item.ref)} /> : null}
-              warnings={item ? warningsFor(item) : []}
-              uploading={isUploading && uploadingSlot === slot.key}
-              busy={isUploading}
-              onBusy={() => setNotice(WAIT_NOTICE)}
-              canPickFromLibrary={!!orgId}
-              onFiles={(files) => void queueForCrop(files, slot.key)}
-              onPickFromLibrary={() => (atCapacity ? setNotice(CAPACITY_NOTICE) : openPicker(slot.key))}
-              onDescribe={(description) => item && describe(item.ref, description)}
-              onCover={() => item && setCover(item.ref)}
-              onMoveToExtra={() => item && moveToExtra(item.ref)}
-              onRemove={() => item && remove(item.ref)}
-              onKeepAnyway={() => item && keep(item.ref)}
+            <div key={slot.key} role="listitem">
+              {item ? (
+                <FilledTile
+                  item={item}
+                  name={slot.label}
+                  label={slot.label.toLowerCase()}
+                  thumb={thumbFor(item)}
+                  onMakeCover={() => setCover(item.ref)}
+                  details={<TileDetails item={item} label={slot.label.toLowerCase()} slotLabel={slot.label} shotList={shotList} actions={actionsFor(item, slot)} />}
+                />
+              ) : (
+                <SourceTile
+                  name={slot.label}
+                  label={MEDIA_COPY.tiles.addTitle(slot.label.toLowerCase())}
+                  hint={slot.hint ?? MEDIA_COPY.tiles.tapToAdd}
+                  description={slot.hint}
+                  visual={<SlotSilhouette role={slot.role} className="size-10" />}
+                  open={menuFor === slot.key}
+                  onOpenChange={(open) => openMenu(slot.key, open)}
+                  onChoose={(source) => chooseSource(slot.key, source)}
+                  canUseLibrary={!!orgId}
+                  busyText={uploadingText(slot.key)}
+                  required={showRequired && photographCount === 0}
+                />
+              )}
+            </div>
+          );
+        })}
+        {extras.map((item, index) => {
+          const isVideo = item.kind !== "IMAGE";
+          const label = `${isVideo ? "video" : "extra photo"} ${index + 1}`;
+          return (
+            <div key={`${item.kind}-${item.ref}`} role="listitem">
+              <FilledTile
+                item={item}
+                name={isVideo ? MEDIA_COPY.rows.video : MEDIA_COPY.rows.extraPhoto}
+                label={label}
+                thumb={thumbFor(item)}
+                status={videoStatus(item)?.state ?? null}
+                onMakeCover={() => setCover(item.ref)}
+                details={<TileDetails item={item} label={label} slotLabel={null} shotList={shotList} actions={actionsFor(item, null)} />}
+              />
+            </div>
+          );
+        })}
+        <div role="listitem">
+          <SourceTile
+            name={MEDIA_COPY.tiles.addMore}
+            label={MEDIA_COPY.tiles.addMore}
+            hint={MEDIA_COPY.tiles.addMoreHint}
+            visual={<Icon name="add" size="lg" />}
+            open={menuFor === EXTRA_TILE}
+            onOpenChange={(open) => openMenu(EXTRA_TILE, open)}
+            onChoose={(source) => chooseSource(EXTRA_TILE, source)}
+            canUseLibrary={!!orgId}
+            busyText={uploadingText(null)}
+            accent
+          />
+        </div>
+      </div>
+
+      {showRequired && photographCount === 0 && (
+        <p role="alert" className="text-small text-destructive">
+          {MEDIA_COPY.tiles.requiredPhoto}
+        </p>
+      )}
+      {notice && (
+        <p role="alert" className="text-small text-destructive">
+          {notice}
+        </p>
+      )}
+      {/* Uploads run in the background and "Next" still works (product-form ux "Slow"). */}
+      {isUploading && progress.total - progress.done > 0 && (
+        <p role="status" className="text-small text-muted-foreground">
+          {stillUploading(progress.total - progress.done, uploadingKind)}
+        </p>
+      )}
+
+      {/* What a processing or failed hosted video means, once, where a tile has no room to say it. */}
+      {extras.some((item) => videoStatus(item)?.state === "processing") && (
+        <p className="text-caption text-muted-foreground">{MEDIA_COPY.rows.processingHint}</p>
+      )}
+      {extras.some((item) => videoStatus(item)?.state === "failed") && (
+        <p className="text-caption text-muted-foreground">{MEDIA_COPY.rows.failedHint}</p>
+      )}
+
+      {banners.length > 0 && (
+        <div className="space-y-3">
+          {banners.map(({ item, slot }) => (
+            <CaptureBanner
+              key={item.ref}
+              warnings={warningsFor(item)}
+              onRemove={() => remove(item.ref)}
+              onKeep={() => keep(item.ref)}
               onImprove={
-                item && orgId && slot.role !== SHOT_ROLE.LABEL
-                  ? (tool) => openImprove({ ref: item.ref, slot: slot.key, slotRole: slot.role }, tool)
-                  : undefined
-              }
-              onImproveAi={
-                item && orgId && slot.role !== SHOT_ROLE.LABEL
-                  ? () => openStyled({ ref: item.ref, slot: slot.key, slotRole: slot.role })
+                orgId && slot?.role !== SHOT_ROLE.LABEL
+                  ? (tool) => openImprove({ ref: item.ref, slot: slot?.key ?? null, slotRole: slot?.role ?? null }, tool)
                   : undefined
               }
             />
-          );
-        })}
-      </ul>
-
-      <section className="space-y-3" aria-labelledby={extrasHeadingId}>
-        <div>
-          <h3 id={extrasHeadingId} className="text-sm font-medium text-foreground">
-            {MEDIA_COPY.manager.extras}
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            {MEDIA_COPY.manager.extrasHint}
-          </p>
+          ))}
         </div>
+      )}
 
-        {extras.length > 0 && (
-          <ul className="space-y-3">
-            {extras.map((item, index) => (
-              <ExtraRow
-                key={`${item.kind}-${item.ref}`}
-                item={item}
-                index={index}
-                thumb={
-                  <MediaThumb
-                    item={item}
-                    preview={localPreview(item.ref)}
-                    poster={videoStatus(item)?.poster ?? null}
-                    onView={() => view(item.ref)}
-                  />
-                }
-                status={videoStatus(item)?.state ?? null}
-                shotList={shotList}
-                warnings={warningsFor(item)}
-                onDescribe={(description) => describe(item.ref, description)}
-                onCover={() => setCover(item.ref)}
-                onMove={(delta) => move(item.ref, delta)}
-                onAssignSlot={(slot) => assignSlot(item.ref, slot)}
-                onRemove={() => remove(item.ref)}
-                onKeepAnyway={() => keep(item.ref)}
-                onImprove={
-                  orgId && item.kind === "IMAGE"
-                    ? (tool) => openImprove({ ref: item.ref, slot: null, slotRole: null }, tool)
-                    : undefined
-                }
-                onImproveAi={orgId && item.kind === "IMAGE" ? () => openStyled({ ref: item.ref, slot: null, slotRole: null }) : undefined}
-              />
-            ))}
-          </ul>
-        )}
-
-        {notice && (
-          <p role="alert" className="text-sm text-destructive">
-            {notice}
-          </p>
-        )}
-
-        {/* Uploads run in the background and "Next" still works (product-form ux "Slow"). */}
-        {isUploading && progress.total - progress.done > 0 && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {stillUploading(progress.total - progress.done, uploadingKind)}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <ResponsivePicker
-            open={isAddOpen}
-            onOpenChange={openAdd}
-            title={MEDIA_COPY.manager.add}
-            className="w-64"
-            onCloseAutoFocus={youTube.onSheetCloseAutoFocus}
-            trigger={
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                // Spinner while uploading; a tap then says to wait rather than opening (openAdd), which
-                // `pending` would swallow, so the spinner is drawn here.
-                aria-busy={isUploading && uploadingSlot === null}
-                className="sm:w-auto"
-              >
-                {isUploading && uploadingSlot === null ? (
-                  <Spinner />
-                ) : (
-                  <Icon name="add" />
-                )}
-                {isUploading && uploadingSlot === null
-                  ? progress.total > 1
-                    ? MEDIA_COPY.manager.uploadingCount(progress.done, progress.total)
-                    : MEDIA_COPY.manager.uploading
-                  : MEDIA_COPY.manager.add}
-              </Button>
-            }
-          >
-            <div className="flex flex-col gap-1">
-              <Button type="button" variant="ghost" size="lg" className="h-auto justify-start whitespace-normal py-3" onClick={() => addFrom("camera")}>
-                <Icon name="camera" /> {MEDIA_COPY.manager.takePhoto}
-              </Button>
-              <Button type="button" variant="ghost" size="lg" className="h-auto justify-start whitespace-normal py-3" onClick={() => addFrom("files")}>
-                <Icon name="upload" /> {MEDIA_COPY.manager.choosePhotosOrVideo}
-              </Button>
-              <Button type="button" variant="ghost" size="lg" className="h-auto justify-start whitespace-normal py-3" onClick={() => addFrom("link")}>
-                <Icon name="youtube" /> {MEDIA_COPY.manager.addYouTube}
-              </Button>
-            </div>
-          </ResponsivePicker>
-          {orgId && (
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              onClick={() => (atCapacity ? setNotice(CAPACITY_NOTICE) : openPicker(null))}
-              className="sm:w-auto"
-            >
-              <Icon name="photos" /> {MEDIA_COPY.manager.fromLibrary}
-            </Button>
-          )}
-        </div>
-
+      <section aria-label={MEDIA_COPY.manager.youtubeToggle}>
         <YouTubeLinkField {...youTube.field} onAdd={addVideo} />
 
         <input
@@ -782,13 +733,15 @@ export function ProductMediaManager({
           onChange={handleExtrasFileSelect}
           className="hidden"
         />
+        {/* A slot's own picker: one photograph, never a video. */}
+        <input ref={slotInputRef} type="file" accept="image/*" onChange={handleSlotFileSelect} className="hidden" data-testid="slot-input" />
         {/* The phone's camera, straight into the same path a picked photo takes. */}
         <input
           ref={cameraInputRef}
           type="file"
           accept="image/*"
           capture="environment"
-          onChange={handleExtrasFileSelect}
+          onChange={handleCameraSelect}
           className="hidden"
           data-testid="camera-input"
         />
@@ -805,29 +758,7 @@ export function ProductMediaManager({
         />
       )}
 
-      {orgId && (
-        <ImproveDialog
-          orgId={orgId}
-          target={improving}
-          preselect={preselect}
-          onAccepted={replaceRef}
-          onClose={closeImprove}
-        />
-      )}
-      {orgId && (
-        <StyledShotDialog
-          orgId={orgId}
-          orgCode={orgCode}
-          target={styling}
-          inForm
-          onUse={(sourceRef, result) => {
-            setStyling(null);
-            replaceRef(sourceRef, result);
-          }}
-          onClose={() => setStyling(null)}
-        />
-      )}
-      <LockedSheet feature={FEATURE.IMAGE_ENHANCEMENT} shop={plan.shop} open={planSheet} onOpenChange={setPlanSheet} />
+      {dialogs({ orgId, orgCode })}
 
       <LazyMediaViewer
         items={media.map((item) => productViewerItem({ kind: item.kind, ref: item.ref, ...videoStatus(item) }))}
@@ -854,10 +785,10 @@ export function ProductMediaManager({
         }
       />
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-caption text-muted-foreground">
         {photographCount === 0
           ? MEDIA_MANAGER_NOTICE_COPY.needPhoto
-          : MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT, filled.size, shotList.length)}{" "}
+          : MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT)}{" "}
         {MEDIA_MANAGER_NOTICE_COPY.resizeNote}
       </p>
     </div>

@@ -74,3 +74,29 @@ export function moveExtra<T extends GalleryItem>(
   });
   return [...slotted, ...next];
 }
+
+/**
+ * Exactly one photograph is the cover: the one the shop chose, else the one already flagged, else the first photograph in
+ * gallery order (owner, 2026-12-19; supersedes product-video D17a). A video is never the cover.
+ * Returns the same array when nothing changes, so a caller can tell by identity.
+ */
+export function ensureCover<T extends Pick<ProductMediaInput, "kind" | "ref" | "isThumbnail">>(
+  media: readonly T[],
+  chosenRef?: string | null,
+): T[] {
+  const photos = media.filter((item) => item.kind === "IMAGE");
+  const cover = photos.find((item) => item.ref === chosenRef) ?? photos.find((item) => item.isThumbnail) ?? photos[0];
+  const next = media.map((item) => (item.isThumbnail === (item === cover) ? item : { ...item, isThumbnail: item === cover }));
+  return next.some((item, index) => item !== media[index]) ? next : (media as T[]);
+}
+
+/** How many named slots show as tiles before the shop asks for more. */
+export const STARTER_TILES = 3;
+
+/**
+ * The slots shown as tiles: the category's first few, plus any later slot that already holds a
+ * photograph, so nothing stored is ever hidden. The rest stay reachable through "Move to slot".
+ */
+export function starterSlots<T extends { key: string }>(shotList: readonly T[], filled: ReadonlyMap<string, unknown>): T[] {
+  return shotList.filter((slot, index) => index < STARTER_TILES || filled.has(slot.key));
+}

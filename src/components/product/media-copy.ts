@@ -1,24 +1,30 @@
 /** A product's photos and video, as the shop and the team edit them (ADR-0067). */
 export const MEDIA_COPY = {
   manager: {
-    slots: "Photo slots",
-    extras: "Extras",
-    extrasHint: "More photos and any video, shown after the slots in this order.",
-    add: "Add",
+    slots: "Photos and video",
     uploading: "Uploading…",
     uploadingCount: (done: number, total: number) => `Uploading ${done}/${total}…`,
     youtubePlaceholder: "Paste a YouTube link",
     youtubeLabel: "YouTube link",
     youtubeToggle: "YouTube video",
     youtubeToggleHint: "Add a YouTube video link here",
-    takePhoto: "Take photo",
-    choosePhotosOrVideo: "Choose photos or video",
-    addYouTube: "Add YouTube link",
-    fromLibrary: "From library",
     addVideo: "Add video",
     viewFullImage: "View full image",
     viewFullVideo: "Play video full screen",
     fullViewAlt: "Product photo",
+  },
+  tiles: {
+    addMore: "Add more",
+    addMoreHint: "Photos or a video",
+    addTitle: (name: string) => `Add ${name}`,
+    takePhoto: "Take a photo",
+    chooseDevice: "Choose from device",
+    fromLibrary: "From media library",
+    makeCover: "Make cover",
+    moreFor: (name: string) => `More for ${name}`,
+    requiredPhoto: "At least one photo is required",
+    tapToAdd: "Tap to add",
+    describeSheetTitle: (name: string) => `More for ${name}`,
   },
   rows: {
     worthALook: "Worth another look",
@@ -37,10 +43,6 @@ export const MEDIA_COPY = {
     improve: "Improve",
     improveMore: "Improve…",
     remove: "Remove",
-    fromLibrary: "From library",
-    uploading: "Uploading…",
-    takeOrChoose: "Take or choose a photo",
-    photoFor: (slot: string) => `Photo for ${slot}`,
     describePhoto: "Describe this photo",
     moveToExtra: "Move to extra",
     removeSlotPhoto: (slot: string) => `Remove the ${slot} photo`,
@@ -108,11 +110,10 @@ export const MEDIA_MANAGER_NOTICE_COPY = {
   failed: "Upload failed",
   notYouTube: "That does not look like a YouTube link",
   duplicateVideo: "That video is already in this gallery",
-  coverFirst: "Choose another cover before removing this photograph",
   needPhoto: "At least one photograph is required. Video is optional.",
   reusedMany: (count: number) => `${count} photos were already in your library and were added from there.`,
-  progress: (items: number, max: number, filled: number, slots: number) =>
-    `${items} of ${max} items · ${filled} of ${slots} slots filled. Tap "Cover" on the photograph that should represent this product in listings.`,
+  progress: (items: number, max: number) =>
+    `${items} of ${max} items. The first photo is the cover; tap "Make cover" on another to change it.`,
   resizeNote: "Photos are resized in your browser before upload, so large files are fine. A video is sent as it is and made playable in the background.",
 } as const;
 
