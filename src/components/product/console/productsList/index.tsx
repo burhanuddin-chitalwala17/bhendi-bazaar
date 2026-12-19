@@ -21,7 +21,10 @@ import type { ProductListScope } from "@/lib/validation/schemas/product-list.sch
 import { ChannelFilterNote, ChannelPills } from "./components/ChannelFilter";
 import { CHANNEL_FILTER } from "./channel-filter-copy";
 import { PRODUCT_CONSOLE_COPY } from "../console-copy";
-import { PRODUCTS_LIST_EMPTY_COPY } from "@/components/product/console/console-copy";
+import { DRAFTS_LIST_COPY, PRODUCTS_LIST_EMPTY_COPY } from "@/components/product/console/console-copy";
+import { RemoveDraftSheet } from "@/components/shared/forms/product/RemoveDraftSheet";
+import { useRemoveDraft } from "@/components/shared/forms/product/useRemoveDraft";
+import { CarryOnNotice } from "@/components/shared/forms/product/CarryOnNotice";
 import { FEATURE } from "@/components/subscriptions/features";
 
 interface ProductsContainerProps {
@@ -92,10 +95,21 @@ export function ProductsContainer({
       setAllMatching(false);
     }
   }
-  const { deleteProduct, setProductArchived } = useProducts({
+  const { api, deleteProduct, setProductArchived } = useProducts({
     onSuccess: () => {
       router.refresh();
     },
+  });
+  // Remove draft (ux.md S5): one sheet for the shelf; the row it names is dropped on success and the counts follow.
+  const [removing, setRemoving] = useState<string | null>(null);
+  const removal = useRemoveDraft(api, () => {
+    const id = removing;
+    if (id) {
+      setData((prev) => ({ ...prev, products: prev.products.filter((p) => p.id !== id) }));
+      setStats((prev) => ({ ...prev, draftProducts: Math.max(0, prev.draftProducts - 1) }));
+    }
+    setRemoving(null);
+    router.refresh();
   });
   // Filters live in the URL, so the server renders the page.
   const updateFilters = (newFilters: Partial<ProductFilters>) => {
@@ -166,11 +180,14 @@ export function ProductsContainer({
   const tabs = productTabs(pathname, searchParams, stats);
   const current: ProductTabKey = initialFilters.shelf === "archived"
     ? "archived"
-    : initialFilters.lowStock
-      ? "low"
-      : initialFilters.outOfStock
-        ? "out"
-        : "all";
+    : initialFilters.shelf === "drafts"
+      ? "drafts"
+      : initialFilters.lowStock
+        ? "low"
+        : initialFilters.outOfStock
+          ? "out"
+          : "on_sale";
+  const onDrafts = current === "drafts";
   const picked = data.products.filter((p) => selected.has(p.id));
   const total = data.pagination.total;
   const pageAllPicked = picked.length > 0 && picked.length === data.products.length;
@@ -210,6 +227,7 @@ export function ProductsContainer({
 
   return (
     <div className="space-y-4">
+      {!readOnly && <CarryOnNotice />}
       <PageTabs tabs={tabs} current={current} label={PRODUCT_CONSOLE_COPY.list.tabs} />
       <ChannelPills rows={channelRows} current={initialFilters.notReadyOn} hrefFor={channelHref} />
       <ProductsFilters filters={initialFilters} categories={categories} onFilterChange={updateFilters} />
@@ -229,13 +247,33 @@ export function ProductsContainer({
         onDelete={handleDelete}
         readOnly={readOnly}
         isPending={isPending}
-        selection={readOnly ? undefined : { selected, onChange: (next) => { setSelected(next); setAllMatching(false); } }}
+        // Bulk price, stock, archive and send are for what is on sale; a draft has none of those to change (R9).
+        selection={readOnly || onDrafts ? undefined : { selected, onChange: (next) => { setSelected(next); setAllMatching(false); } }}
+        drafts={onDrafts}
+        onRemoveDraft={(id) => {
+          setRemoving(id);
+          removal.show();
+        }}
         notReadyChannel={filteredRow ? CHANNEL_LABELS[filteredRow.channel] : undefined}
         empty={
-          current === "all" && !initialFilters.search && addHref
-            ? { title: PRODUCTS_LIST_EMPTY_COPY.noneTitle, description: PRODUCTS_LIST_EMPTY_COPY.noneBody, action: { label: PRODUCTS_LIST_EMPTY_COPY.add, href: addHref } }
-            : { title: PRODUCTS_LIST_EMPTY_COPY.filteredTitle, description: PRODUCTS_LIST_EMPTY_COPY.filteredBody }
+          onDrafts && !initialFilters.search
+            ? { title: DRAFTS_LIST_COPY.emptyTitle, description: DRAFTS_LIST_COPY.emptyBody, ...(addHref && { action: { label: PRODUCTS_LIST_EMPTY_COPY.add, href: addHref } }) }
+            : current === "on_sale" && !initialFilters.search && addHref && stats.draftProducts === 0
+              ? { title: PRODUCTS_LIST_EMPTY_COPY.noneTitle, description: PRODUCTS_LIST_EMPTY_COPY.noneBody, action: { label: PRODUCTS_LIST_EMPTY_COPY.add, href: addHref } }
+              : { title: PRODUCTS_LIST_EMPTY_COPY.filteredTitle, description: PRODUCTS_LIST_EMPTY_COPY.filteredBody }
         }
+      />
+      {onDrafts && <p className="text-caption text-muted-foreground">{DRAFTS_LIST_COPY.footer}</p>}
+      <RemoveDraftSheet
+        open={removal.open}
+        onOpenChange={(open) => {
+          removal.setOpen(open);
+          if (!open) setRemoving(null);
+        }}
+        onRemove={() => removing && removal.remove(removing)}
+        busy={removal.busy}
+        error={removal.error}
+        refused={removal.refused}
       />
       {!readOnly && (
         <SelectionBar

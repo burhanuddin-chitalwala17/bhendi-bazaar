@@ -79,7 +79,7 @@ export const PRODUCT_ACTIONS_COPY = {
 
 export const PRODUCTS_LIST_EMPTY_COPY = {
   noneTitle: "No products yet",
-  noneBody: "Add your first product and it goes on sale in your shop.",
+  noneBody: "Add your first product. It stays a draft until you put it on sale.",
   add: "Add a product",
   filteredTitle: "Nothing here",
   filteredBody: "No product matches this view. Try another tab or search.",
@@ -109,9 +109,42 @@ export const REVIEWS_TABLE_TOAST_COPY = {
 } as const;
 
 export const PRODUCT_SHELF_COPY = {
-  all: "All",
+  onSale: "On sale",
   lowStock: "Low stock",
   soldOut: "Sold out",
+  drafts: "Drafts",
   archived: "Archived",
-  live: "Live",
+} as const;
+
+/** The Drafts shelf and a draft's own page (listing-drafts ux.md S1, S6 copy deck). */
+export const DRAFTS_LIST_COPY = {
+  untitled: "Untitled",
+  emptyTitle: "No drafts",
+  emptyBody: "A product you start is kept here until you put it on sale.",
+  badge: "Draft",
+  ready: "Ready to put on sale",
+  thingsLeft: (n: number) => (n === 1 ? "1 thing left" : `${n} things left`),
+  /** "2 things left · Packed weight, Description", then "+{n} more" past two (ux.md Long content). */
+  thingsLeftNamed: (n: number, firstTwo: string[]) =>
+    `${n === 1 ? "1 thing left" : `${n} things left`} · ${firstTwo.join(", ")}${n > firstTwo.length ? ` +${n - firstTwo.length} more` : ""}`,
+  madeByTeam: "Made by the Bhendi-Bazaar.Com team",
+  changed: (when: string) => `Changed ${when}`,
+  continue: "Continue",
+  removeDraft: "Remove draft…",
+  footer: "Drafts are saved as you go and open on any phone or computer you sign in on. Continue picks up where you left off. Buyers see nothing until you tap Put on sale.",
+  ago: {
+    justNow: "just now",
+    minutes: (n: number) => (n === 1 ? "1 minute ago" : `${n} minutes ago`),
+    hours: (n: number) => (n === 1 ? "1 hour ago" : `${n} hours ago`),
+    days: (n: number) => (n === 1 ? "1 day ago" : `${n} days ago`),
+  },
+} as const;
+
+/** A draft's own page (ux.md S6). */
+export const DRAFT_PAGE_COPY = {
+  thingsLeftBefore: (n: number) => `${n === 1 ? "1 thing" : `${n} things`} left before Put on sale`,
+  notAdded: "Not added yet",
+  gone: "This product no longer exists.",
+  goneAction: "Back to products",
+  summary: "What this draft holds",
 } as const;

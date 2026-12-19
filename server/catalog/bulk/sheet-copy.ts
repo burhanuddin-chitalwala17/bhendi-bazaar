@@ -32,7 +32,7 @@ export interface SheetAge {
 
 /** The team uploading for a shop (ux.md, Admin bulk for shop). */
 export const TEAM_BULK_COPY = {
-  banner: (shop: string) => `Uploading for ${shop}. The shop will see 'Edited by Bhendi Bazaar team'.`,
+  banner: (shop: string) => `Uploading for ${shop}. The shop will see 'Edited by Bhendi-Bazaar.Com team'.`,
   reasonLabel: "Why are you uploading for this shop?",
   done: (shop: string, created: number, updated: number) =>
     `Created ${created} and updated ${updated} for ${shop}. Recorded in the activity log.`,

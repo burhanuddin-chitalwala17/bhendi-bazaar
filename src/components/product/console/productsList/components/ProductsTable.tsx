@@ -15,7 +15,9 @@ import { ProductRowMenu } from "./ProductRowMenu";
 import { useProductsBasePath } from "@/components/product/console/useProductsBasePath";
 import { productStatus } from "./product-status";
 import { CHANNEL_FILTER } from "../channel-filter-copy";
-import { PRODUCT_CONSOLE_COPY } from "../../console-copy";
+import { DRAFTS_LIST_COPY, PRODUCT_CONSOLE_COPY } from "../../console-copy";
+import { agoWords, thingsLeftLine } from "../../draft-row";
+import { DraftRowMenu } from "./DraftRowMenu";
 
 interface ProductsTableProps {
   products: ProductForTable[];
@@ -34,6 +36,10 @@ interface ProductsTableProps {
   empty: { title: string; description: string; action?: { label: string; href: string } };
   /** The channel the list is filtered to, by name: each row then says what keeps it off (Q35). */
   notReadyChannel?: string;
+  /** The Drafts shelf: its rows say what is left and open with Continue (listing-drafts ux.md S1). */
+  drafts?: boolean;
+  /** "Remove draft…" on a row: the container owns the sheet, so one sheet serves every row. */
+  onRemoveDraft?: (id: string) => void;
 }
 
 /** The products list: a row per product on a phone, a dense table from a tablet (one component). */
@@ -49,8 +55,59 @@ export function ProductsTable({
   selection,
   empty,
   notReadyChannel,
+  drafts = false,
+  onRemoveDraft,
 }: ProductsTableProps) {
   const basePath = useProductsBasePath();
+
+  const draftColumns: ResourceColumn<ProductForTable>[] = [
+    {
+      key: "name",
+      label: "Product",
+      sortable: true,
+      phone: "title",
+      cell: (p) => (
+        <span className="flex flex-col items-start gap-1">
+          <span className="line-clamp-2 whitespace-normal break-words">{p.name.trim() || DRAFTS_LIST_COPY.untitled}</span>
+          {p.draft?.madeByTeam && <span className="text-caption font-normal text-muted-foreground">{DRAFTS_LIST_COPY.madeByTeam}</span>}
+        </span>
+      ),
+    },
+    {
+      key: "left",
+      label: "Left to do",
+      phone: "meta",
+      cell: (p) => <span>{thingsLeftLine(p.draft?.missing ?? [])}</span>,
+    },
+    {
+      key: "changed",
+      label: "Changed",
+      phone: "hidden",
+      cell: (p) => (p.draft?.lastEditedAt ? DRAFTS_LIST_COPY.changed(agoWords(p.draft.lastEditedAt)) : "—"),
+    },
+    {
+      key: "status",
+      label: "Status",
+      // The shelf already says Drafts; on a phone the room goes to the name and Continue.
+      phone: "hidden",
+      cell: (p) => <StatusBadge tone={productStatus(p).tone}>{productStatus(p).label}</StatusBadge>,
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      phone: "trailing",
+      cell: (p) =>
+        readOnly ? (
+          <Button asChild variant="ghost" shape="icon">
+            <Link prefetch={false} href={`${basePath}/${p.id}`} aria-label={`View ${p.name.trim() || DRAFTS_LIST_COPY.untitled}`}>
+              <Icon name="show" size="sm" />
+            </Link>
+          </Button>
+        ) : (
+          <DraftRowMenu draft={p} productsBasePath={basePath} onRemove={() => onRemoveDraft?.(p.id)} />
+        ),
+    },
+  ];
 
   const columns: ResourceColumn<ProductForTable>[] = [
     {
@@ -81,8 +138,8 @@ export function ProductsTable({
       phone: "meta",
       cell: (p) => (
         <span>
-          {formatCurrency(p.salePrice ?? p.price)}
-          {p.salePrice != null && p.salePrice < p.price && (
+          {p.price !== null && formatCurrency(p.salePrice ?? p.price)}
+          {p.price !== null && p.salePrice != null && p.salePrice < p.price && (
             <span className="ml-1 text-muted-foreground line-through">{formatCurrency(p.price)}</span>
           )}
         </span>
@@ -155,8 +212,8 @@ export function ProductsTable({
       label={PRODUCT_CONSOLE_COPY.list.table}
       rows={products}
       rowKey={(p) => p.id}
-      rowLabel={(p) => p.name}
-      columns={columns}
+      rowLabel={(p) => p.name.trim() || DRAFTS_LIST_COPY.untitled}
+      columns={drafts ? draftColumns : columns}
       rowHref={(p) => `${basePath}/${p.id}`}
       selection={readOnly ? undefined : selection}
       state={isPending ? "loading" : "ready"}

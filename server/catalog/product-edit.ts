@@ -4,7 +4,7 @@
  */
 
 /** The team as a shop reads it: never the admin's own name (own-store Q17). */
-export const TEAM_EDITOR = "Bhendi Bazaar team";
+export const TEAM_EDITOR = "Bhendi-Bazaar.Com team";
 
 /** The path a version refusal is attributed to, so the form can tell it from every other 409. */
 export const VERSION_FIELD = "seenVersion";

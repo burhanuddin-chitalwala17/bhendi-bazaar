@@ -43,10 +43,7 @@ export const ARCHIVED = { archivedAt: { not: null } } satisfies Prisma.ProductWh
 export const PRODUCT_SHELVES = ["on_sale", "drafts", "archived", "all"] as const;
 export type ProductShelf = (typeof PRODUCT_SHELVES)[number];
 
-/** N−1's name for `on_sale`, accepted for release N only so a page open across the switch gets no 400 (H7). */
-export const LEGACY_ON_SALE_SHELF = "available";
-
-/** A shelf from a query string, matched against the closed set, never cast (Invariant 4); N−1's alias falls to the default. */
+/** A shelf from a query string, matched against the closed set, never cast (Invariant 4); anything else is the default. */
 export function shelfFromQuery(value: string | undefined): ProductShelf {
   return PRODUCT_SHELVES.find((shelf) => shelf === value) ?? "on_sale";
 }

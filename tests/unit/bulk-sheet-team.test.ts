@@ -43,7 +43,7 @@ describe("D11 — the team's create needs a reason", () => {
 describe("ux.md — Admin bulk for shop copy", () => {
   it("says each state exactly", () => {
     expect(TEAM_BULK_COPY.banner("Noor Attar House")).toBe(
-      "Uploading for Noor Attar House. The shop will see 'Edited by Bhendi Bazaar team'.",
+      "Uploading for Noor Attar House. The shop will see 'Edited by Bhendi-Bazaar.Com team'.",
     );
     expect(TEAM_BULK_COPY.reasonLabel).toBe("Why are you uploading for this shop?");
     expect(TEAM_BULK_COPY.done("Noor Attar House", 32, 8)).toBe(

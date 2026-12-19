@@ -96,6 +96,11 @@ export class ProductsService {
     return await productLookupRepository.getStats(orgId);
   }
 
+  /** Home's shelves: on sale, drafts, and the newest draft (listing-drafts D16). */
+  async shelfCounts(orgId: string) {
+    return await productLookupRepository.shelfCounts(orgId);
+  }
+
   /**
    * Delete, and only for a product no record depends on (ADR-0029 decision 2).
    *

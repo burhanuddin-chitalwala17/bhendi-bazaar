@@ -41,6 +41,8 @@ export const ROUTES = {
     new: "/org/new",
     home: (orgId: Id) => `/org/${orgId}`,
     products: (orgId: Id) => `/org/${orgId}/products`,
+    /** The Drafts shelf of the products list (listing-drafts D4). */
+    draftProducts: (orgId: Id) => `/org/${orgId}/products?shelf=drafts`,
     newProduct: (orgId: Id) => `/org/${orgId}/products/new`,
     bulkProducts: (orgId: Id) => `/org/${orgId}/products/bulk`,
     fixProducts: (orgId: Id) => `/org/${orgId}/products/fix`,

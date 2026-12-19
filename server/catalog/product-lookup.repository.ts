@@ -23,6 +23,10 @@ const PRODUCT_LIST_SELECT = {
     thumbnail: true,
     weight: true,
     createdAt: true,
+    // The Drafts shelf: what is left before Put on sale reads the row's own text, and the list is newest change first (D16).
+    description: true,
+    putOnSaleAt: true,
+    lastEditedAt: true,
     // The org sees its own archived products and can restore them, so this travels
     // on the org-facing shape (ADR-0029). The buyer-facing DTO never carries it —
     // a buyer is never handed an archived product at all.
@@ -58,7 +62,6 @@ export async function oneWithAnswers<T extends { id: string }>(row: T | null, db
 export const PRODUCT_DETAILS_SELECT = {
     ...PRODUCT_LIST_SELECT,
     slug: true,
-    description: true,
     tags: true,
     // The listing vocabulary, including **which level answered each fact**: a value filled in
     // from a brand is convenient until it is wrong on one product and nothing on screen says
@@ -66,7 +69,6 @@ export const PRODUCT_DETAILS_SELECT = {
     productType: true,
     kind: true,
     // Null is a draft (ADR-0088): the console reads both, and the draft commands tell them apart.
-    putOnSaleAt: true,
     draftStep: true,
     familyId: true,
     brandId: true,
@@ -76,7 +78,6 @@ export const PRODUCT_DETAILS_SELECT = {
     media: MEDIA_SELECT,
     // Who saved last, so the form can say so and refuse a save over it (product-form D6, D7).
     version: true,
-    lastEditedAt: true,
     teamEditedAt: true,
     lastEditedBy: { select: { name: true } },
     stockLocations: {
@@ -266,8 +267,11 @@ export class ProductLookupRepository {
             ...(productIds !== undefined && { id: { in: productIds } }),
         };
 
+        // Drafts: the one touched last is the one being worked on (Q15); a photo-only save moves it, which updatedAt misses.
         const orderBy: Prisma.ProductOrderByWithRelationInput =
-            sortBy === "name"
+            shelf === "drafts" && !sortBy
+                ? { lastEditedAt: { sort: "desc", nulls: "last" } }
+                : sortBy === "name"
                 ? { name: sortOrder || "asc" }
                 : sortBy === "price"
                     ? { price: sortOrder || "desc" }
@@ -391,8 +395,18 @@ export class ProductLookupRepository {
     }
 
     /**
-     * Get product statistics
+     * What Home reads of a shop's shelves: how many on sale, how many drafts, and the draft touched last, which the setup
+     * list's Continue opens (D16, R18). Three light statements, not the stats' whole load of products.
      */
+    async shelfCounts(orgId: string): Promise<{ onSale: number; drafts: number; newestDraftId: string | null }> {
+        const [onSale, drafts, newest] = await Promise.all([
+            prisma.product.count({ where: { orgId, ...ON_SALE } }),
+            prisma.product.count({ where: { orgId, ...DRAFTS } }),
+            prisma.product.findFirst({ where: { orgId, ...DRAFTS }, orderBy: { lastEditedAt: { sort: "desc", nulls: "last" } }, select: { id: true } }),
+        ]);
+        return { onSale, drafts, newestDraftId: newest?.id ?? null };
+    }
+
     /**
      * Catalogue statistics, for one org or for the whole platform.
      *
@@ -414,9 +428,11 @@ export class ProductLookupRepository {
         // abayas in five colours is twenty families and a hundred sellable things, and a figure
         // that does not say which it counts is the ambiguous one. The family count is reported
         // beside the sellable one rather than instead of it.
-        const [totalProducts, archivedProducts, familyCount, scopedProducts] = await Promise.all([
+        const [totalProducts, archivedProducts, draftProducts, familyCount, scopedProducts] = await Promise.all([
             prisma.product.count({ where: { ...scope, ...ON_SALE } }),
             prisma.product.count({ where: { ...scope, ...ARCHIVED } }),
+            // Drafts are the shop's own shelf: shown apart, never folded into a figure a buyer or the platform reads (R8, D16).
+            prisma.product.count({ where: { ...scope, ...DRAFTS } }),
             prisma.productFamily.count({
                 where: { retiredAt: null, products: { some: { ...scope, ...ON_SALE } } },
             }),
@@ -448,6 +464,7 @@ export class ProductLookupRepository {
         return {
             totalProducts,
             archivedProducts,
+            draftProducts,
             familyCount,
             lowStockProducts,
             outOfStockProducts,

@@ -1,5 +1,5 @@
 /**
- * The Bhendi Bazaar team's form for a shop (product-form R10; ux.md "Admin edit / add for shop"):
+ * The Bhendi-Bazaar.Com team's form for a shop (product-form R10; ux.md "Admin edit / add for shop"):
  * the banner naming the shop, a reason the save cannot go without, the team's own words on the
  * save, and the reason carried to the server. Nothing is disabled (R13).
  */
@@ -64,7 +64,7 @@ beforeEach(() => localStorage.clear());
 describe("the team edits for a shop (R10)", () => {
   it("names the shop, asks why, and says 'Save for shop' — nothing disabled", () => {
     const { container } = renderTeamEdit(vi.fn());
-    expect(screen.getByText("Editing for Noor Attar House. The shop will see ‘Edited by Bhendi Bazaar team’.")).toBeTruthy();
+    expect(screen.getByText("Editing for Noor Attar House. The shop will see ‘Edited by Bhendi-Bazaar.Com team’.")).toBeTruthy();
     expect(screen.getByLabelText(/Why are you changing this\?/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save for shop" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();

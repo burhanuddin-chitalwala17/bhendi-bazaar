@@ -83,3 +83,16 @@ export const REMOVE_DRAFT_COPY = {
   putOnSale: "This was put on sale, so it can't be removed. Archive it instead to take it off sale.",
   close: "Close",
 } as const;
+
+/** "Carry on?" (ux.md S8): a product kept on this device from before drafts. */
+export const CARRY_ON_COPY = {
+  notice: "We kept a product you were making on this device — carry on?",
+  carryOn: "Carry on",
+  discard: "Discard",
+  photosLost: "Its photos weren't uploaded — add them again.",
+  addPhotos: "Add photos",
+  failed: "Couldn't make the draft just now. Try again.",
+  tryAgain: "Try again",
+  unreadable: "We couldn't read what was kept on this device.",
+  close: "Close",
+} as const;

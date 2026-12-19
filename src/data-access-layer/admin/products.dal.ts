@@ -56,6 +56,9 @@ function catalogPart(filters: ProductFilters) {
 }
 
 import { productDetails } from "./product-details";
+import { draftRow, type DraftListRead } from "./product-rows";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 
 class ProductsDAL {
   // ✅ React cache - deduplicates requests in same render
@@ -75,8 +78,12 @@ class ProductsDAL {
     // through its service (ADR-0012). Only the ids on this page, so the query is
     // bounded by the page size however large the catalogue grows.
     const saves = await wishlistService.countSavesByProduct(products.map((p) => p.id));
+    // The Drafts shelf is the one list that meets rows with no price or name: they take their own shape, never the buyer's.
+    if (filters.shelf === "drafts") {
+      const made = await productMeasureService.madeAs(products.map((p) => p.id));
+      return { products: products.map((draft) => draftRow(draft as unknown as DraftListRead, made.get(draft.id) === MADE_AS.TEAM)), pagination };
+    }
     return {
-      // Drafts join the console with their own tab (listing-drafts U11); until then a list shows only what was on sale.
       products: onlyOnSale(products).map((product) => ({
         id: product.id,
         name: product.name,
@@ -120,6 +127,7 @@ class ProductsDAL {
       totalProducts: stats.totalProducts,
       familyCount: stats.familyCount,
       archivedProducts: stats.archivedProducts,
+      draftProducts: stats.draftProducts,
       lowStockProducts: stats.lowStockProducts,
       outOfStockProducts: stats.outOfStockProducts,
       featuredProducts: stats.featuredProducts,

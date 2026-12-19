@@ -38,7 +38,7 @@ const edit = (id: string, over: Partial<ProductTeamEditDto> = {}): ProductTeamEd
 
 describe("the team's history as the shop reads it", () => {
   it("words a save as the ux's line (Success)", () => {
-    expect(historyLine(edit("e1"))).toBe("Bhendi Bazaar team · 30 Oct, 4:12 pm · Price ₹2,499 → ₹2,299 · 'Shop asked to fix the price'");
+    expect(historyLine(edit("e1"))).toBe("Bhendi-Bazaar.Com team · 30 Oct, 4:12 pm · Price ₹2,499 → ₹2,299 · 'Shop asked to fix the price'");
   });
 
   it("names a stock row by its location, and an id only as changed", () => {
@@ -48,7 +48,7 @@ describe("the team's history as the shop reads it", () => {
   });
 
   it("says a team create as added, not as every field", () => {
-    expect(historyLine(edit("e1", { created: true }))).toBe("Bhendi Bazaar team · 30 Oct, 4:12 pm · Added this product · 'Shop asked to fix the price'");
+    expect(historyLine(edit("e1", { created: true }))).toBe("Bhendi-Bazaar.Com team · 30 Oct, 4:12 pm · Added this product · 'Shop asked to fix the price'");
   });
 
   it("carries no admin identity, and leaves out what does not parse or is another shop's", () => {
@@ -68,9 +68,9 @@ describe("the team's history as the shop reads it", () => {
 });
 
 describe("the badge (First use)", () => {
-  it("reads 'Edited by Bhendi Bazaar team · 30 Oct' and opens the history", () => {
+  it("reads 'Edited by Bhendi-Bazaar.Com team · 30 Oct' and opens the history", () => {
     render(<TeamEditBadge at={at} historyHref="#team-history" />);
-    expect(screen.getByText("Edited by Bhendi Bazaar team · 30 Oct")).toBeTruthy();
+    expect(screen.getByText("Edited by Bhendi-Bazaar.Com team · 30 Oct")).toBeTruthy();
     expect(screen.getByRole("link", { name: "See what changed" }).getAttribute("href")).toBe("#team-history");
   });
 });

@@ -100,7 +100,7 @@ describe.skipIf(!isDisposableDb)("product edit version (local db)", () => {
 
     await expect(
       productsService.updateProduct(id, edit(id, 0, { price: 1999 }), { userId: memberId, team: false }),
-    ).rejects.toMatchObject({ message: expect.stringMatching(/^Bhendi Bazaar team changed this product just now\./) });
+    ).rejects.toMatchObject({ message: expect.stringMatching(/^Bhendi-Bazaar.Com team changed this product just now\./) });
 
     await productsService.updateProduct(id, edit(id, 1, { price: 1999 }), { userId: memberId, team: false });
     expect(await row(id)).toMatchObject({ price: 199_900, version: 2, lastEditedById: memberId, teamEditedAt: null });
