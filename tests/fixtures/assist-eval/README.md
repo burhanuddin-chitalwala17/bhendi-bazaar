@@ -25,8 +25,9 @@ The owner's 20 real products, kept here so the check can be run again after any 
 - Pick products that tempt a model to invent: sparse notes, a photo that shows more than the notes say, a size chart in the photo.
 
 ## Running it
+The writing provider's key must be in your environment, as for the app (`docs/OPERATIONS.md`).
 ```
-WRITING_GEMINI_API_KEY=... npm run assist:eval -- --paise-per-usd 8500
+npm run assist:eval -- --paise-per-usd 8500
 npm run assist:eval -- --dry-run      # how many calls, nothing sent
 npm run assist:eval -- --languages en # the A1 set alone: 60 calls
 ```

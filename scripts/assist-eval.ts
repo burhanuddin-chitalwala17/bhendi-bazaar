@@ -6,7 +6,7 @@
 //   npm run assist:eval -- [--dir tests/fixtures/assist-eval] [--out assist-eval-report.md] [--runs 3] [--limit 20]
 //                          [--languages en,hi,gu,ur,hinglish] [--paise-per-usd 8500] [--dry-run]
 //
-// Needs WRITING_GEMINI_API_KEY (or IMAGE_GEN_GEMINI_API_KEY). Reads DATABASE_URL only when the folder has no categories.json.
+// Needs the writing provider's key, as the app does. Reads DATABASE_URL only when the folder has no categories.json.
 import "dotenv/config";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { extname, join } from "node:path";
@@ -196,7 +196,7 @@ async function main() {
 
   const purpose = WRITING_PURPOSE.LISTING_SUGGEST;
   const model = aiSettings().writingModels[purpose].map(writingModelById).find((m) => m && WRITING_ADAPTERS[m.adapter].isConfigured());
-  if (!model) throw new Error("No writing model is configured: set WRITING_GEMINI_API_KEY.");
+  if (!model) throw new Error("No writing model is configured: set the writing provider's key (docs/OPERATIONS.md).");
   const categories: Array<{ id: string; path: string }> = existsSync(join(dir, "categories.json"))
     ? (JSON.parse(readFileSync(join(dir, "categories.json"), "utf8")) as Array<{ id: string; path: string }>)
     : await (await import("@server/catalog/category.service")).categoryService.leafPaths();
