@@ -27,7 +27,7 @@ export function useSuggestionMarks(form: Pick<ProductForm, "getValues" | "watch"
   /** "Use this" waits for the field to take the value (the category goes through its sheet) before it marks. */
   const expected = useRef<Partial<Record<SuggestionField, Mark>>>({});
 
-  // Any change to one of the four fields while an ask is out is the seller's, even a cleared box (Q31).
+  // Any change to one of the four fields while an ask is out is the org's, even a cleared box (Q31).
   useEffect(() => {
     const subscription = form.watch((_values, { name }) => {
       const field = name?.split(".")[0];
@@ -53,7 +53,7 @@ export function useSuggestionMarks(form: Pick<ProductForm, "getValues" | "watch"
     tracking.current = false;
     touchedSince.current = new Set();
   }, []);
-  /** Our own writes into the form are not the seller's touches. */
+  /** Our own writes into the form are not the org's touches. */
   const writing = useCallback((write: () => void) => {
     applying.current = true;
     try {

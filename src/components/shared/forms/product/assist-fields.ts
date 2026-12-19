@@ -26,7 +26,7 @@ export function isEmptyField(field: SuggestionField, values: SuggestableValues):
 }
 
 export interface ApplyPlan {
-  /** Everything the server wrote, touched or not: what the autosave now measures against, so a seller's own value over it is still sent. */
+  /** Everything the server wrote, touched or not: what the autosave now measures against, so the org's own value over it is still sent. */
   held: SuggestionFill;
   /** The server wrote these on a draft: the form takes them clean, measured against and never sent back. */
   adopt: SuggestionFill;
@@ -37,7 +37,7 @@ export interface ApplyPlan {
 }
 
 /**
- * What a reply does to the form (ai-listing-assist ux.md W3). A field touched since the ask is the seller's even if it
+ * What a reply does to the form (ai-listing-assist ux.md W3). A field touched since the ask is the org's even if it
  * is still empty (a keystroke and a cleared box both count, Q31); one that already holds the suggestion needs no offer.
  */
 export function planApply(
@@ -73,7 +73,7 @@ export function valueOfProduct(product: { name: string; description: string; key
   }
 }
 
-/** Takes the seller to a field: after the step shows, focus the control that carries `data-assist-field`. */
+/** Takes the person to a field: after the step shows, focus the control that carries `data-assist-field`. */
 export function focusAssistField(field: string): void {
   if (typeof window === "undefined") return;
   requestAnimationFrame(() => {

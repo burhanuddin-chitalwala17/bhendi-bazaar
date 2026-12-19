@@ -21,17 +21,17 @@ describe("what a reply does to the form (spec A3, A5)", () => {
     expect(plan.local).toEqual({});
   });
 
-  it("offers, never replaces, a field the seller filled before the ask (spec A3)", () => {
+  it("offers, never replaces, a field the person filled before the ask (spec A3)", () => {
     const plan = planApply(reply({ applied: ["description", "keyFeatures", "categoryId"] }), { ...empty, name: "Emerald Abaya" }, new Set(), false);
     expect(plan.offer).toEqual({ name: "Blue Kurta" });
     expect(plan.adopt).not.toHaveProperty("name");
   });
 
-  it("treats a field touched during the wait as the seller's, even if it is still empty (spec A3, Q31)", () => {
+  it("treats a field touched during the wait as the person's, even if it is still empty (spec A3, Q31)", () => {
     const plan = planApply(reply(), empty, new Set(["description"]), false);
     expect(plan.offer).toEqual({ description: "Soft cotton." });
     expect(plan.adopt).not.toHaveProperty("description");
-    // The server wrote it, so the autosave measures against it and the seller's own value is still sent.
+    // The server wrote it, so the autosave measures against it and the person's own value is still sent.
     expect(plan.held).toHaveProperty("description", "Soft cotton.");
   });
 

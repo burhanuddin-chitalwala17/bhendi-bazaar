@@ -12,7 +12,7 @@ import type { AssistFlow } from "./useAssistFlow";
 export const assistAside = (assist: AssistFlow | undefined, field: SuggestionField): ReactNode =>
   assist?.marked.includes(field) ? <WrittenMark /> : undefined;
 
-/** "Suggested: …" under a field the seller filled or touched: Use this / Keep mine (Q8, Q31). */
+/** "Suggested: …" under a field the person filled or touched: Use this / Keep mine (Q8, Q31). */
 export function AssistOffer({ assist, field, onUse, display }: { assist: AssistFlow | undefined; field: SuggestionField; onUse?: () => void; display?: string }) {
   const offer = assist?.offers[field];
   if (!assist || !offer) return null;

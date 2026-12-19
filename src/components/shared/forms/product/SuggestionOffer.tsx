@@ -17,7 +17,7 @@ export function WrittenMark() {
 }
 
 /**
- * "Suggested: {text}" under a field the seller already filled or touched (ux.md W3 Refused, Q8, Q31): the suggestion is
+ * "Suggested: {text}" under a field the person already filled or touched (ux.md W3 Refused, Q8, Q31): the suggestion is
  * never put over their own words. Two lines, with "Show all" past that.
  */
 export function SuggestionOffer({ text, onUse, onKeep }: { text: string; onUse: () => void; onKeep: () => void }) {

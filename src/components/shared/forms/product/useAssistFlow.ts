@@ -116,7 +116,7 @@ export function useAssistFlow(args: AssistFlowArgs) {
       });
       for (const [field, value] of Object.entries({ ...plan.adopt, ...plan.local })) marks.mark(field as SuggestionField, reply.writingId, value);
       setOffers(Object.fromEntries(Object.entries(plan.offer).map(([field, text]) => [field, { text, writingId: reply.writingId as string }])));
-      // Partial (programme Q45): the rest filled, the category not, and the seller has none chosen.
+      // Partial (programme Q45): the rest filled, the category not, and the person has none chosen.
       const partial = reply.offers.categoryId === undefined && !valuesOf(form).categoryId && Object.keys({ ...plan.adopt, ...plan.local, ...plan.offer }).length > 0;
       setAskCategory(partial);
       setOpenCategory(partial);
@@ -125,7 +125,7 @@ export function useAssistFlow(args: AssistFlowArgs) {
     [form, marks, autosave, usage.adopt],
   );
 
-  // Read at the moment the ask ends: the seller may have moved on while it ran.
+  // Read at the moment the ask ends: the person may have moved on while it ran.
   const stepNow = useRef(args);
   stepNow.current = args;
   const toastAway = useCallback((kind: PanelKind) => {

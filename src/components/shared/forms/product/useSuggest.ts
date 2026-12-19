@@ -20,7 +20,7 @@ interface Options {
   uploading: number;
   /** Saves what was typed and names the product, so the server reads its own photos. */
   prepare: () => Promise<Prepared>;
-  /** An ask is out: touches from here on are the seller's (Q31). */
+  /** An ask is out: touches from here on are the org's (Q31). */
   onBegin: () => void;
   onEnd: () => void;
   onResult: (result: SuggestionResultDTO) => void;

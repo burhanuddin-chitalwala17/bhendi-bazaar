@@ -10,7 +10,7 @@ import { missingNow, saleItemStep } from "./draft-payload";
 import { ITEM_FIELD } from "./useDraftForm";
 import { PRODUCT_STEPS, type ProductStepKey } from "./product-steps";
 
-/** One line: what is still open, the step it lives on, and how to take the seller to its field. */
+/** One line: what is still open, the step it lives on, and how to take the person to its field. */
 export interface OpenItem {
   key: string;
   label: string;

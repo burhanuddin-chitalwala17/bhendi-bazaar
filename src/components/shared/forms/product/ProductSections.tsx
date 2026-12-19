@@ -64,7 +64,7 @@ export interface ProductSectionsProps {
   hints: ChannelHint[];
   /** "Write it for me" and what it marks and offers (ai-listing-assist); absent where there is no form to write into. */
   assist?: AssistFlow;
-  /** Takes the seller to a step (a question, the photos). */
+  /** Takes the person to a step (a question, the photos). */
   onStep?: (step: ProductStepKey) => void;
   /** An upload started or ended in the gallery, so "Write it for me" can wait for it (A13). */
   onUploading?: (busy: boolean) => void;

@@ -234,7 +234,7 @@ describe("a suggestion on a draft (spec A3, A4)", () => {
     expect(api.of("save").filter((call) => "name" in call.body || "description" in call.body || "keyFeatures" in call.body)).toEqual([]);
   });
 
-  it("a name the seller already typed is not replaced: 'Suggested: …' with Use this and Keep mine (spec A3)", async () => {
+  it("a name the person already typed is not replaced: 'Suggested: …' with Use this and Keep mine (spec A3)", async () => {
     suggestReply = () => reply({ applied: ["description", "keyFeatures", "categoryId"] });
     renderForm(draftProduct({ name: "Emerald Abaya" }));
     await tap();
@@ -245,7 +245,7 @@ describe("a suggestion on a draft (spec A3, A4)", () => {
     expect(nameBox()).toHaveValue("Emerald Abaya");
   });
 
-  it("a field typed into during the wait is the seller's: the suggestion is offered, their text stays (spec A3, Q31)", async () => {
+  it("a field typed into during the wait is the person's: the suggestion is offered, their text stays (spec A3, Q31)", async () => {
     let finish: (value: unknown) => void = () => undefined;
     suggestReply = () => new Promise((resolve) => void (finish = resolve));
     renderForm();
@@ -311,7 +311,7 @@ describe("a suggestion on a draft (spec A3, A4)", () => {
     expect(toast.success).toHaveBeenCalledWith(ASSIST_COPY.toastIn, expect.objectContaining({ action: expect.objectContaining({ label: ASSIST_COPY.see }) }));
   });
 
-  it("on What it is the suggestion needs no toast: it is in front of the seller (W2 Success)", async () => {
+  it("on What it is the suggestion needs no toast: it is in front of the person (W2 Success)", async () => {
     renderForm();
     await tap();
     await waitFor(() => expect(nameBox()).toHaveValue("Blue Cotton Kurta"));
@@ -325,7 +325,7 @@ describe("a suggestion on a draft (spec A3, A4)", () => {
     expect(await screen.findByText(ASSIST_COPY.stripped)).toBeInTheDocument();
   });
 
-  it("a reply with no category picks it up for the seller: the picker opens with its line (W3 Partial, Q45)", async () => {
+  it("a reply with no category picks it up for the person: the picker opens with its line (W3 Partial, Q45)", async () => {
     suggestReply = () => reply({ offers: { name: "Blue Cotton Kurta", description: "A soft cotton kurta." }, applied: ["name", "description"], dropped: ["categoryId"] });
     renderForm();
     await tap();
@@ -456,7 +456,7 @@ describe("a product on sale (spec A5)", () => {
     expect(sent[0]).toMatchObject({ description: "A soft cotton kurta.", suggestionMarks: { description: "w-1" } });
   });
 
-  it("a mark whose field the seller then changed is not sent (spec A4, A5)", async () => {
+  it("a mark whose field the person then changed is not sent (spec A4, A5)", async () => {
     suggestReply = () => reply({ onSale: true, applied: [], offers: { description: "A soft cotton kurta." } });
     const onSubmit = vi.fn(async () => ({ version: 4 }));
     renderForm(onSaleProduct(), { onSubmit });
@@ -483,7 +483,7 @@ describe("what buyers will want to know (spec A6, A8)", () => {
     expect(screen.getByText("+1 more on Review")).toBeInTheDocument();
   });
 
-  it("still shows after a failed ask, so the seller can finish by hand (spec A6)", async () => {
+  it("still shows after a failed ask, so the person can finish by hand (spec A6)", async () => {
     questionsReply = { questions: four.slice(0, 3), noType: false };
     suggestReply = () => new ApiError("boom", 500);
     renderForm(draftProduct({ category: { id: "cat-1", name: "Kurta" } }));
