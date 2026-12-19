@@ -561,7 +561,7 @@ export class AdminProductsRepository {
     async marketplaceFacts(orgId: string, id: string) {
         return await oneWithAnswers(await prisma.product.findFirst({
             where: { id, orgId },
-            select: { id: true, categoryId: true, productType: true, kind: true, brandId: true, weight: true, mrpPaise: true },
+            select: { id: true, categoryId: true, productType: true, kind: true, brandId: true, weight: true, mrpPaise: true, price: true },
         }));
     }
 
@@ -981,7 +981,7 @@ export class AdminProductsRepository {
   async listLiveSkus(orgId: string, skus: string[]) {
     return await prisma.product.findMany({
       where: { orgId, sku: { in: skus }, archivedAt: null },
-      select: { id: true, sku: true },
+      select: { id: true, sku: true, price: true, mrpPaise: true },
     });
   }
 
@@ -1077,7 +1077,10 @@ export class AdminProductsRepository {
         SELECT id, "orgId", price AS before, ${after} AS after, "archivedAt" IS NOT NULL AS archived
         FROM "Product" WHERE id = ANY(${[...ids]}::text[]) ${orgClause(scope)} FOR UPDATE
       ), upd AS (
-        UPDATE "Product" p SET price = c.after::int, version = p.version + 1, "updatedAt" = ${now},
+        UPDATE "Product" p SET price = c.after::int,
+          -- mrpAfterPriceChange in SQL: moves with a price that is its MRP, keeps a gap, never none -> some.
+          "mrpPaise" = CASE WHEN p."mrpPaise" IS NULL THEN NULL WHEN p."mrpPaise" = p.price THEN c.after::int ELSE GREATEST(p."mrpPaise", c.after::int) END,
+          version = p.version + 1, "updatedAt" = ${now},
           "lastEditedById" = ${editor.userId}, "lastEditedAt" = ${now}, "teamEditedAt" = ${editor.team ? now : null}
         FROM cand c
         WHERE p.id = c.id AND c.after BETWEEN 1 AND ${MAX_PRICE_PAISE} AND c.after <> c.before

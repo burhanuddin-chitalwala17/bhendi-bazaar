@@ -18,6 +18,7 @@ import { CONNECTION_STATE, type MarketplaceChannel } from "./channel-connection.
 import { channelConnectionRepository, type OrdersCheckRow } from "./channel-connection.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelListingRepository } from "./channel-listing.repository";
+import { storedChannelMrp } from "@server/catalog/product-pricing.types";
 import { complainedFields, computeListing, masterValues, parseOverrides, parseSent, snapshot, toWholeRupees } from "./listing-plan";
 import { complaintIssues, handOverComplaints } from "./listing-complaints";
 import { checkListingsSpec, enqueueListingCheck, LISTING_CHECK_AFTER_SECONDS, LISTING_CHECK_EVERY_SECONDS, publishListingSpec } from "./listing-publish.job";
@@ -87,7 +88,8 @@ async function changesFor(orgId: string, pending: ListingOverrides, product: Pro
     ...(pending.features !== undefined ? { features: pending.features } : {}),
     ...(pending.description !== undefined ? { description: pending.description } : {}),
     ...(pending.listed !== undefined ? { listed: pending.listed } : {}),
-    mrpPaise: product.mrpPaise,
+    // Never below the price; none stored lets the marketplace keep its own (a linked listing fills it).
+    mrpPaise: storedChannelMrp(product),
   };
 }
 

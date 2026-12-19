@@ -1,5 +1,6 @@
 // lib/data-access/products.dal.ts
 
+import { pricingForForm } from "@server/catalog/product-pricing.types";
 import { cache } from "react";
 import { productsService } from "@server/catalog/admin.product.service";
 import type { ProductDetails, ProductFilters, ProductForTable, ProductStats } from "@/components/product/console/types";
@@ -131,14 +132,16 @@ class ProductsDAL {
     if (!product) {
       throw new Error("Product not found");
     }
+    // The form's two figures: MRP, and the sale price below it (never a campaign's resolved price,
+    // offers-hardening R3). A product stored with an MRP above its price opens as MRP and sale.
+    const shown = pricingForForm({ price: product.price, mrpPaise: product.mrpPaise, markdownPaise: markdown });
     return {
       id: product.id,
       slug: product.slug,
       name: product.name,
       description: product.description,
-      price: product.price,
-      // The shop's own markdown, never the resolved price (offers-hardening R3).
-      salePrice: markdown ?? undefined,
+      price: shown.mrp,
+      salePrice: shown.sale ?? undefined,
       currency: product.currency,
       category: product.category,
       tags: product.tags,

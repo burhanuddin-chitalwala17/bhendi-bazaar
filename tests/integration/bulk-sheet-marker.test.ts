@@ -82,7 +82,7 @@ describe.skipIf(!isDisposableDb)("bulk sheet marker (local db)", () => {
     await marked.xlsx.load(await response.arrayBuffer());
     const tab = marked.getWorksheet(typeLabel)!;
     const problems = String(tab.getCell(7, 1).value);
-    expect(problems.startsWith("Price missing · ")).toBe(true);
+    expect(problems.startsWith("MRP missing · ")).toBe(true);
     expect(problems).toContain("isn't in the list — pick from the dropdown");
     expect(problems).toContain(`Did you mean '${colour}'?`);
     const red = (cell: ExcelJS.Cell) => (cell.fill?.type === "pattern" ? cell.fill.fgColor?.argb : undefined);

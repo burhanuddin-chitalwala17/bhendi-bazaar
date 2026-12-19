@@ -1,6 +1,7 @@
 import { CHANNEL_LABELS } from "@server/shared/channels";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
 import { productService } from "@server/catalog/product.service";
+import { newListingMrp } from "@server/catalog/product-pricing.types";
 import { channelMapRepository } from "@server/listing/channel-map.repository";
 import { orgListingDefaultsService } from "@server/listing/org-listing-defaults.service";
 import { FACT_DECLARATIONS, type FactKey } from "@server/listing/listing-facts";
@@ -219,7 +220,7 @@ export const platformListingService = {
       rules,
       photos: photosOf(product, rules),
       locked: {
-        mrpPaise: product.mrpPaise,
+        mrpPaise: newListingMrp(product),
         barcode: product.barcode,
         brand: product.brand?.name ?? null,
         stock: product.stockLocations.reduce((sum, s) => sum + s.quantity, 0),
@@ -229,7 +230,7 @@ export const platformListingService = {
       waitingFields: waiting,
       issues,
       // Listing as Generic, the brand's own name is not asked: its maker and packer still are (Q35).
-      ...fixesOf(generic ? issues.filter((i) => i.need !== ISSUE_NEED.BRAND_NAME) : issues, product.mrpPaise !== null, await factsFor(channel, product, row.marketplaceType, issues)),
+      ...fixesOf(generic ? issues.filter((i) => i.need !== ISSUE_NEED.BRAND_NAME) : issues, true, await factsFor(channel, product, row.marketplaceType, issues)),
       marketplaceProblems: issuesOf(row.issues).length === 0 && daily ? { suppressed: mirror!.suppressed } : null,
       showing: (row.showing as ListingScreenDTO["showing"]) ?? null,
       draft: row.channelListingId === null && row.createMode ? await listingCreateService.draftInfo(orgId, row, product, channel) : null,

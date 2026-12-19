@@ -1,10 +1,14 @@
 # Contracts — catalog
 
-- **Verified:** 2026-11-25
+- **Verified:** 2026-12-19
 - **Covers:** `server/catalog/*.types.ts`
 
 The catalog shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
 [CONTRACTS.md](../CONTRACTS.md); read those first.
+
+## Price and MRP
+
+The product form sends two rupee figures: **`price` is the MRP** (the printed price, the same on every channel) and **`salePrice`** an optional markdown below it, stored as the product's own offer. No DTO changed shape. Stored, `price` stays the base every offer works from and `mrpPaise` the MRP a channel is told (never below `price`). A product saved without touching either figure keeps its price, MRP and offers exactly; one stored with an MRP above its price opens as MRP and sale. The one mapping is `server/catalog/product-pricing.types.ts`; the decision and its proof are in [smooth-listing decisions](../specs/smooth-listing/decisions.md). A request still carrying a separate `mrp` beside `price` is read as the same thing.
 
 ## Media uploads
 

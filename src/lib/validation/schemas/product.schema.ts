@@ -59,7 +59,7 @@ const productMediaListSchema = z
   );
 
 /** An untouched price box is 0 or NaN; both mean the same thing to the shop. */
-const PRICE_MISSING = "Add the price buyers pay";
+const PRICE_MISSING = "Add the MRP printed on the pack";
 
 export const ANSWER_UNREADABLE = "This answer could not be read — choose it again, or leave it blank";
 export const MEASURE_NOT_A_NUMBER = "Enter a number, or leave it blank";
@@ -97,7 +97,7 @@ const productFields = z
     description: z.string().trim().min(1, "Description is required").max(5000),
 
     // Rupees as typed; the service converts to paise at its boundary (server/shared/money).
-    price: z.number({ message: PRICE_MISSING }).positive(PRICE_MISSING).pipe(rupeeAmount("Price")),
+    price: z.number({ message: PRICE_MISSING }).positive(PRICE_MISSING).pipe(rupeeAmount("MRP")),
     salePrice: optionalNumber(rupeeAmount("Sale price")),
     currency: z.string().length(3).optional(),
 
@@ -111,7 +111,7 @@ const productFields = z
     // owned by the server, so accepting it would be accepting a value we overwrite.
     media: productMediaListSchema,
 
-    weight: z.number({ message: "Weight is required" }).positive("Weight must be greater than 0"),
+    weight: z.number({ message: "Add the weight after packaging" }).positive("Weight after packaging must be greater than 0"),
 
     sizes: z.array(z.string()).optional(),
     colors: z.array(z.string()).optional(),
@@ -170,7 +170,7 @@ const productFields = z
 // user would correct.
 const salePriceBelowPrice: [(d: { salePrice?: number; price: number }) => boolean, { message: string; path: string[] }] = [
   (d) => d.salePrice === undefined || d.salePrice < d.price,
-  { message: "Sale price must be below the price", path: ["salePrice"] },
+  { message: "Sale price must be below the MRP", path: ["salePrice"] },
 ];
 
 export const productFormSchema = productFields.refine(...salePriceBelowPrice);

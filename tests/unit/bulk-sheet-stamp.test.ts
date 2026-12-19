@@ -160,7 +160,7 @@ describe("R7, R8 — problems by tab and column, counts", () => {
   });
 
   it("names a .csv's columns in today's sheet's words", () => {
-    expect(nameColumns([{ row: 2, field: "price", message: "x" }], {}).map((e) => e.column)).toEqual(["Price (₹)"]);
+    expect(nameColumns([{ row: 2, field: "price", message: "x" }], {}).map((e) => e.column)).toEqual(["MRP (₹)"]);
   });
 
   it("names a product-type problem by the Category column it is read from, never the field", () => {
