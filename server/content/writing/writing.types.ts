@@ -8,11 +8,13 @@
 export const WRITING_PURPOSE = {
   /** One product's name, description, key features and category, from its photos and notes. */
   LISTING_SUGGEST: "listing_suggest",
+  /** Every photo of a batch, sorted into products in one call (bulk-photo-drop D3). */
+  BULK_GROUP: "bulk_group",
 } as const;
 export type WritingPurpose = (typeof WRITING_PURPOSE)[keyof typeof WRITING_PURPOSE];
 
-/** The provider's service tier, which sets the price and the latency (Flex arrives with bulk). */
-export const WRITING_TIER = { STANDARD: "standard" } as const;
+/** The provider's service tier, which sets the price and the latency. Flex is half price and best effort (bulk-photo-drop Q4). */
+export const WRITING_TIER = { STANDARD: "standard", FLEX: "flex" } as const;
 export type WritingTier = (typeof WRITING_TIER)[keyof typeof WRITING_TIER];
 
 /** How finely a photo is read; billing follows this, not the pixels (programme Q32). */
@@ -79,6 +81,8 @@ export interface WritingRequest {
   input: ListingSuggestInput;
   /** Library images the server chose for this subject; never named by a request (Q35). */
   imageAssetIds: string[];
+  /** The purpose's own tier unless a caller falls back to another tier (bulk-photo-drop D3). */
+  tier?: WritingTier;
 }
 
 /** The parsed, stripped `LISTING_SUGGEST` reply; a field absent here was dropped (trd D6). */
@@ -92,10 +96,28 @@ export interface ListingSuggestion {
 export const LISTING_SUGGEST_FIELDS = ["name", "description", "keyFeatures", "categoryId"] as const;
 export type ListingSuggestField = (typeof LISTING_SUGGEST_FIELDS)[number];
 
+/** One proposed product in a `BULK_GROUP` reply: photo numbers are 1-based, in the order the photos were sent. */
+export interface BulkGroupReplyGroup {
+  photos: number[];
+  label: string;
+  /** Set only when the photos show one design in two or more colours. */
+  familyKey: string | null;
+  colours: Record<number, string>;
+}
+
+/** The parsed `BULK_GROUP` reply: every photo number from 1 to N is in exactly one place (bulk-photo-drop D3). */
+export interface BulkGroupReply {
+  groups: BulkGroupReplyGroup[];
+  notSure: number[];
+}
+
+/** Any purpose's parsed reply, as the ledger stores it. */
+export type WritingReply = ListingSuggestion | BulkGroupReply;
+
 /** What a settled call gives back. */
-export interface WritingResult {
+export interface WritingResult<R = ListingSuggestion> {
   writingId: string;
-  reply: ListingSuggestion;
+  reply: R;
   droppedFields: ListingSuggestField[];
   contactStripped: boolean;
   costPaise: number;

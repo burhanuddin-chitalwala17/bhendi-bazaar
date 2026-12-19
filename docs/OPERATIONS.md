@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-12-18
+- **Verified:** 2026-12-19
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `infra/web/**`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -49,6 +49,7 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `WRITING_GEMINI_API_KEY` | ○ | A Gemini API key for AI-written text (the writing port, ai-listing-assist). Unset, the writing port uses `IMAGE_GEN_GEMINI_API_KEY`; set it in production to a **paid** key, so text spend is its own project and free-tier terms (which allow training on what is sent) never apply to shops' data |
 | `IMAGE_GEN_MODELS_SCENE` / `IMAGE_GEN_MODELS_LISTING` | ○ | The ordered model list for a purpose, comma-separated registry ids (`cf/flux-2-klein-4b,fal/bria-product-shot`). Unset is the default in the registry. The first configured model that can take a request runs; the next is tried only when one is unavailable or out of credit, never after a refusal. Changing it needs no code change, only a redeploy for the variable |
 | `AI_LISTING_ENABLED` | ○ | The platform's off switch for every AI-written listing part (`on`/`off`, default on). Off refuses each new call; one already reserved finishes (ai-listing-assist D9, D10) |
+| `WRITING_MODEL_BULK_GROUP` | ○ | The same for sorting a batch of photos into products (bulk-photo-drop); default `gemini-3.8-flash`, which must offer the Flex tier |
 | `WRITING_MODEL_LISTING_SUGGEST` | ○ | The text models for a listing suggestion, comma-separated `server/content/writing/registry.ts` ids, first tried first; a later one only when the first is unavailable. Default `gemini-3.8-flash`; `gemini-3.5-flash-lite` is accepted. An id not in the registry stops the server at start |
 | `SHOP_MONTHLY_PAISE` / `LISTING_MONTHLY_PAISE` | ○ | One shop's AI writing per month (default 75000, ₹750) and every shop's together (default 500000, ₹5,000), in paise, counted in Indian time. Out of bounds stops the server at start |
 | `IMAGE_MONTHLY_PAISE` / `AI_CEILING_PAISE` | ○ | Every shop's image enhancement per month (default 500000, ₹5,000) and the ceiling over all AI, images and writing together (default 1000000, ₹10,000), in paise, Indian time. **Image limits have two sources until the platform configuration (programme Q8) joins them:** these two here, and the daily cap and shop allowance in admin (below) |

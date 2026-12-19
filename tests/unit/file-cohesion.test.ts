@@ -74,6 +74,14 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "Split, a second cancel path could run some give-backs and not others. Narrowed from a " +
       "five-domain `parcel-moved.ts` at review; the owner accepted this entry 2026-11-01 (decisions Q37).",
   },
+  "server/listing/bulk/sort.service.ts": {
+    domains: ["catalog", "content", "subscriptions"],
+    why:
+      "The sort is one orchestration across three answers (bulk-photo-drop D3, as assist.service.ts is for a single ask): catalog's " +
+      "top-level categories as the model's hint, content's writing port and spend guard for the call, and subscriptions' one check " +
+      "that AI listing is still on when a queued job runs. Each is one call to that domain's public surface; the batch's own " +
+      "tables stay behind batch.repository.ts.",
+  },
   "server/payouts/ledger.service.ts": {
     domains: ["catalog", "checkout", "promotions"],
     why:

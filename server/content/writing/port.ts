@@ -4,17 +4,21 @@ import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { writingRepository, type WritingRow } from "@server/content/writing.repository";
 import { rateFor } from "@server/content/generation/exchange-rate";
 import { WRITING_ADAPTERS } from "@server/content/writing/adapters";
-import { LISTING_SUGGEST_PLATFORM_MAX_CHARS, listingSuggestPrompt, type WritingPrompt } from "@server/content/writing/prompts";
-import { parseListingSuggestReply, listingSuggestReplySchema, replyJsonSchema, REPLY_OUTCOME } from "@server/content/writing/reply";
-import { PURPOSES, writingModelById, type WritingModel } from "@server/content/writing/registry";
+import { LISTING_SUGGEST_PLATFORM_MAX_CHARS, promptFor, type WritingPrompt } from "@server/content/writing/prompts";
+import { CODECS } from "@server/content/writing/codecs";
+import { replyJsonSchema, REPLY_OUTCOME } from "@server/content/writing/reply";
+import { PURPOSES, priceFor, writingModelById, type WritingModel } from "@server/content/writing/registry";
 import { aiSettings } from "@server/content/ai-settings";
 import { tokenPriceMicroUsd, writingPaise } from "@server/content/writing/pricing";
 import {
   WRITING_FAILURE,
   WritingFailure,
+  type BulkGroupReply,
   type WritingImage,
+  type WritingReply,
   type WritingRequest,
   type WritingResult,
+  type WritingTier,
   type WritingUsage,
 } from "@server/content/writing/writing.types";
 
@@ -36,6 +40,8 @@ const CHARS_PER_PROMPT_TOKEN = 3;
 
 export interface PreparedWriting {
   request: WritingRequest;
+  /** The tier this call is billed at: the request's own, else the purpose's (bulk-photo-drop D3). */
+  tier: WritingTier;
   idempotencyKey: string;
   prompt: WritingPrompt;
   images: WritingImage[];
@@ -51,7 +57,8 @@ export interface PreparedWriting {
 /** Subject, purpose, attempt and a hash of what is sent: the same ask replays, a new one is new (trd D2). */
 export function idempotencyKeyFor(request: WritingRequest): string {
   const inputs = createHash("sha256")
-    .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds]))
+    // The tier is an input: a fallback at the standard tier is its own call under its own key (bulk-photo-drop D3).
+    .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds, request.tier ?? PURPOSES[request.purpose].tier]))
     .digest("hex")
     .slice(0, 32);
   return `${request.subjectKey}:${request.purpose}:${request.attempt}:${inputs}`;
@@ -63,31 +70,32 @@ export function worstInputTokens(prompt: WritingPrompt, photos: number, tokensPe
   return Math.ceil(prompt.platform.length / CHARS_PER_PROMPT_TOKEN) + prompt.shopData.length + photos * tokensPerPhoto;
 }
 
-function configuredModels(request: WritingRequest): WritingModel[] {
+function configuredModels(request: WritingRequest, tier: WritingTier): WritingModel[] {
   return aiSettings().writingModels[request.purpose]
     .map((id) => writingModelById(id))
-    .filter((model): model is WritingModel => !!model && WRITING_ADAPTERS[model.adapter].isConfigured());
+    .filter((model): model is WritingModel => !!model && model.tiers.includes(tier) && WRITING_ADAPTERS[model.adapter].isConfigured());
 }
 
 async function prepare(request: WritingRequest, at: Date = new Date()): Promise<PreparedWriting> {
   const spec = PURPOSES[request.purpose];
   if (request.imageAssetIds.length > spec.maxPhotos) throw new Error(`At most ${spec.maxPhotos} photos per call`);
-  const prompt = listingSuggestPrompt(request.input);
+  const tier = request.tier ?? spec.tier;
+  const prompt = promptFor(request);
   if (prompt.platform.length > LISTING_SUGGEST_PLATFORM_MAX_CHARS) throw new Error("Prompt passes its budget");
-  const models = configuredModels(request);
+  const models = configuredModels(request, tier);
   if (models.length === 0) throw new WritingFailure(WRITING_FAILURE.UNAVAILABLE, "no model configured");
   const rate = await rateFor(at);
   if (!rate) throw new WritingFailure(WRITING_FAILURE.UNAVAILABLE, NO_RATE);
 
   const worst = { inputTokens: worstInputTokens(prompt, request.imageAssetIds.length, spec.tokensPerPhoto), outputTokens: spec.maxOutputTokens, thinkingTokens: 0 };
-  const reservedPaise = Math.max(...models.map((model) => writingPaise(tokenPriceMicroUsd(model.price, worst, at), rate.paisePerUsd)));
+  const reservedPaise = Math.max(...models.map((model) => writingPaise(tokenPriceMicroUsd(priceFor(model, tier), worst, at), rate.paisePerUsd)));
   const images = await Promise.all(
     request.imageAssetIds.map(async (id) => {
       const read = await mediaAssetService.readImageForModel(id);
       return { bytes: read.bytes, mimeType: read.mimeType ?? "image/jpeg" };
     }),
   );
-  return { request, idempotencyKey: idempotencyKeyFor(request), prompt, images, models, reservedPaise, paisePerUsd: rate.paisePerUsd, rateDay: rate.day, at };
+  return { request, tier, idempotencyKey: idempotencyKeyFor(request), prompt, images, models, reservedPaise, paisePerUsd: rate.paisePerUsd, rateDay: rate.day, at };
 }
 
 /** The RESERVED row, inside the caller's transaction when it holds the guard's lock. */
@@ -101,7 +109,7 @@ async function reserve(prepared: PreparedWriting, tx?: Prisma.TransactionClient)
       subjectKey: request.subjectKey,
       attempt: request.attempt,
       modelId: prepared.models[0]!.id,
-      tier: PURPOSES[request.purpose].tier,
+      tier: prepared.tier,
       promptVersion: prepared.prompt.version,
       reservedPaise: prepared.reservedPaise,
       rateDay: prepared.rateDay,
@@ -131,7 +139,7 @@ export interface Reserved {
 
 export type { WritingRow };
 
-function replayOf(row: WritingRow): WritingResult {
+function replayOf(row: WritingRow): WritingResult<WritingReply> {
   return {
     writingId: row.id,
     reply: row.reply ?? {},
@@ -146,17 +154,19 @@ function replayOf(row: WritingRow): WritingResult {
  * Call the purpose's models in order, falling through only on UNAVAILABLE, and settle the row. A
  * settled row replays without a call. Throws a `WritingFailure` once the row records it.
  */
-async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult> {
+async function execute(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<WritingReply>> {
   const { row } = reserved;
   if (SETTLED.includes(row.state)) return replayOf(row);
   // Only the call that made the row calls the model: a double tap finds it RESERVED and waits for nothing.
   if (!reserved.created || row.state !== WritingState.RESERVED) throw new WritingFailure(ENDED_AS[row.state], `row is ${row.state}`);
 
   const spec = PURPOSES[prepared.request.purpose];
+  const codec = CODECS[prepared.request.purpose];
   const started = Date.now();
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(WRITING_CALL_TIMEOUT_MS)]);
+  const deadlineMs = spec.timeoutMs?.[prepared.tier] ?? WRITING_CALL_TIMEOUT_MS;
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]);
   const cost = (usage: WritingUsage, model: WritingModel) => {
-    const costMicroUsd = tokenPriceMicroUsd(model.price, usage, prepared.at);
+    const costMicroUsd = tokenPriceMicroUsd(priceFor(model, prepared.tier), usage, prepared.at);
     return { costMicroUsd, costPaise: writingPaise(costMicroUsd, prepared.paisePerUsd) };
   };
 
@@ -170,13 +180,16 @@ async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortS
           instructions: prepared.prompt.platform,
           data: prepared.prompt.shopData,
           images: prepared.images,
-          responseSchema: replyJsonSchema(listingSuggestReplySchema),
+          responseSchema: replyJsonSchema(codec.schema),
           maxOutputTokens: spec.maxOutputTokens,
           mediaResolution: spec.mediaResolution,
+          tier: prepared.tier,
+          numberImages: spec.numberedPhotos,
+          deadlineMs: spec.timeoutMs?.[prepared.tier],
         },
         deadline,
       );
-      const parsed = parseListingSuggestReply(answer.json, new Set(prepared.request.input.categories.map((c) => c.id)));
+      const parsed = codec.parse(answer.json, prepared.request);
       const priced = cost(answer.usage, model);
       if (priced.costPaise > row.reservedPaise) {
         console.error(`[writing] ${row.id} cost ${priced.costPaise} paise, above its reservation of ${row.reservedPaise}`);
@@ -210,4 +223,14 @@ async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortS
   throw failure;
 }
 
-export const writingPort = { prepare, reserve, run };
+/** A purpose's settled reply, typed by the purpose; `run` is for `LISTING_SUGGEST` as it always was. */
+async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult> {
+  return (await execute(prepared, reserved, signal)) as WritingResult;
+}
+
+/** `BULK_GROUP` (bulk-photo-drop D3): the same ledger, a reply of groups. */
+async function runBulkGroup(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<BulkGroupReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<BulkGroupReply>;
+}
+
+export const writingPort = { prepare, reserve, run, runBulkGroup };

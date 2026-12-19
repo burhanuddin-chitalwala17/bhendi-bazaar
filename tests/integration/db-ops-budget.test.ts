@@ -62,10 +62,12 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
   let assetId: string | null = null;
   let orgRestore: { id: string; updatedAt: Date } | null = null;
   let draftId: string | null = null;
+  const batchDraftIds: string[] = [];
 
   afterAll(async () => {
     const { prisma } = await import("@server/shared/prisma");
     if (draftId) await prisma.product.deleteMany({ where: { id: draftId } });
+    if (batchDraftIds.length) await prisma.product.deleteMany({ where: { id: { in: batchDraftIds } } });
     if (assetId) await prisma.mediaAsset.deleteMany({ where: { id: assetId } });
     if (orgRestore) await prisma.org.update({ where: { id: orgRestore.id }, data: { updatedAt: orgRestore.updatedAt } });
     spy?.mockRestore();
@@ -151,6 +153,29 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
     expect(heavy).toBeLessThanOrEqual(11);
     await prisma.product.deleteMany({ where: { id: made.id } });
     draftId = null;
+  });
+
+  // bulk-photo-drop D6: the device checks every 5 seconds, so the check is one statement and a full read of 20 rows is a handful.
+  it("an unchanged batch check is one statement, and a full read of 20 rows stays within 8 (bulk-photo-drop D6, H5)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { batchService } = await import("@server/listing/bulk/batch.service");
+    const { makeDraft } = await import("../helpers/draft-fixture");
+    const { orgId } = await ensureFixtures();
+    await prisma.listingBatch.deleteMany({ where: { orgId } });
+    const { id } = await batchService.start(orgId);
+    const made = await Promise.all(Array.from({ length: 20 }, (_, i) => makeDraft(orgId, { name: `dob-batch-${i}-${Date.now()}` })));
+    batchDraftIds.push(...made.map((m) => m.id));
+    await prisma.listingBatchGroup.createMany({ data: made.map((m, i) => ({ batchId: id, position: i, label: `g${i}`, productId: m.id, suggestion: "DONE" as const })) });
+    await prisma.listingBatch.update({ where: { id }, data: { state: "QUEUE", version: { increment: 1 } } });
+    const full = await batchService.current(orgId);
+    if (!("batch" in full) || full.batch === null) throw new Error("no batch");
+    expect(full.batch.rows).toHaveLength(20);
+
+    const unchanged = await countQueries(() => batchService.current(orgId, full.batch!.version));
+    expect(unchanged).toBe(1);
+    const read = await countQueries(() => batchService.current(orgId));
+    expect(read).toBeLessThanOrEqual(8);
+    await prisma.listingBatch.deleteMany({ where: { orgId } });
   });
 
   // The query event fires only once a statement has run, so a refusal that counts zero statements never reached the database.

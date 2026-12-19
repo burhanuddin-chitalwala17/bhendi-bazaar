@@ -1,6 +1,6 @@
 import { Prisma, WritingState } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import type { ListingSuggestField, ListingSuggestion, WritingUsage } from "@server/content/writing/writing.types";
+import type { ListingSuggestField, WritingReply, WritingUsage } from "@server/content/writing/writing.types";
 
 /**
  * The one reader and writer of `Writing` (ADR-0003; ai-listing-assist trd D2). A row is reserved at
@@ -16,7 +16,7 @@ export interface WritingRow {
   state: WritingState;
   reservedPaise: number;
   costPaise: number | null;
-  reply: ListingSuggestion | null;
+  reply: WritingReply | null;
   droppedFields: ListingSuggestField[];
   contactStripped: boolean;
   createdAt: Date;
@@ -41,7 +41,7 @@ type Selected = Prisma.WritingGetPayload<{ select: typeof SELECT }>;
 
 const toRow = (row: Selected): WritingRow => ({
   ...row,
-  reply: (row.reply as ListingSuggestion | null) ?? null,
+  reply: (row.reply as WritingReply | null) ?? null,
   droppedFields: row.droppedFields as ListingSuggestField[],
 });
 
@@ -66,7 +66,7 @@ export interface SettleInput {
   usage: WritingUsage;
   costMicroUsd: number;
   costPaise: number;
-  reply: ListingSuggestion;
+  reply: WritingReply;
   droppedFields: ListingSuggestField[];
   contactStripped: boolean;
   latencyMs: number;
