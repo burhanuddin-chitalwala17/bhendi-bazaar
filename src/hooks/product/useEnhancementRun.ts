@@ -27,10 +27,26 @@ export type EnhancementRun =
  * proposed or failed, then keep or discard. Which tool is offered and what the compare view shows
  * are the sheet's concern. Polling stops on a decision, a failure, the time limit, or unmount.
  */
-export function useEnhancementRun(orgId: string) {
+export function useEnhancementRun(orgId: string, open: boolean = true) {
   const [run, setRun] = useState<EnhancementRun>({ phase: "idle" });
   const [usage, setUsage] = useState<EnhancementUsage | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const answered = useRef(false);
+
+  // Where the shop stands is read on opening, so a paused platform limit is said before a tap (ai-listing-assist W7).
+  // A run's own answer is newer than this read, so it is never replaced by it.
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    answered.current = false;
+    enhancementRunApiClient
+      .usage(orgId, controller.signal)
+      .then((body) => {
+        if (!answered.current) setUsage(body.usage);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [orgId, open]);
 
   const stop = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -72,6 +88,7 @@ export function useEnhancementRun(orgId: string) {
       setRun({ phase: "requesting" });
       try {
         const body = await enhancementRunApiClient.request(orgId, input);
+        answered.current = true;
         setUsage(body.usage);
         setRun({ phase: "running", enhancement: body.enhancement });
         poll(body.enhancement.id, Date.now());
