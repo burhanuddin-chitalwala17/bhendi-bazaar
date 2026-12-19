@@ -1,10 +1,32 @@
-# smooth-listing — decisions
+# Decisions — smooth-listing
 
 - **Verified:** 2026-12-19
 
-## Price = MRP
+> Owner decides money, policy, irreversible data, external commitments, taste.
+> Claude decides the rest, marked `Claude · reversible`. Other documents cite Q ids.
 
-**Decided by the owner (2026-12-19):** the product form asks for one rate, the **MRP** (the printed price, the same on every channel), and an optional **sale price** below it. The separate optional MRP box is gone. One MRP everywhere; a per-channel *selling price* override is parked in `docs/BACKLOG.md`. Existing products keep what buyers pay.
+| Q | Question | Answer | Decided by | Date | Why | State |
+|---|---|---|---|---|---|---|
+| Q1 | Do the section tabs tick when the seller leaves them? | No. A tick means the schema finds nothing wrong in that section; a dot means something is missing; nothing until it has been left | Owner | 2026-12-19 | A tick for having been left told the seller a section was fine when it was not | implemented |
+| Q2 | Where do the header and the Back/Next bar sit? | Both stay pinned on every form factor, and the Back/Next bar rests at the bottom of the screen even on a short step | Owner | 2026-12-19 | The seller never loses the shop bar, the tabs or the way forward | implemented |
+| Q3 | Is "Copy from product" part of the form? | No. It sits at the top right of the page bar, beside a `Products › Add product` breadcrumb that replaces the big title and the progress bar | Owner (header) · Claude (breadcrumb) | 2026-12-19 | Frees the space the title and the copy card took; the tabs already show the step | implemented |
+| Q4 | How is the photos step laid out? | Front, Back and Detail tiles, then "Add more"; the YouTube link closed beneath. Each empty tile offers camera, device or media library | Owner | 2026-12-19 | One glance shows what is wanted and each tile takes a photo from any source | implemented |
+| Q5 | Which photo is the cover? | The first photograph, until the seller makes another the cover; a chosen cover survives later edits. Supersedes product-video R15 (a cover must be chosen) | Owner | 2026-12-19 | The seller should not have to pick a cover to save | implemented |
+| Q6 | Where do the seldom-used fields go? | One "More options" tab before Review, holding brand and origin, SKU, barcode, stock alert, tags, flags and family. It never blocks | Owner | 2026-12-19 | The same disclosure on three steps confused sellers | implemented |
+| Q7 | Does Details always show? | Only for a category with a product type; it opens on the Required filter; brand and origin moved to More options | Owner | 2026-12-19 | A card saying "nothing to ask" is noise, and the brand block confused sellers | implemented |
+| Q8 | How many rates does a seller type? | Two: the MRP and an optional sale price below it, side by side. The separate MRP box is gone | Owner | 2026-12-19 | Three rates for one product was the confusion | implemented |
+| Q9 | What does the stock field look like? | Per pickup location. With none yet, the seller is asked to add a first warehouse (the existing sheet) | Owner | 2026-12-19 | Stock already lives per location; the empty state made that visible | implemented |
+| Q10 | What is "packed weight" called? | "Weight after packaging (kg)", hint "Include the box or wrapping" | Owner | 2026-12-19 | Plainer for a shopkeeper | implemented |
+| Q11 | What does Review show, and what is left per step? | A buyer preview, then a list of what is still to fix (each line opens its tab). The footer says what is left on the step on screen; a left step's fields go red | Owner | 2026-12-19 | The seller sees what is left where they are | implemented |
+| Q12 | Which fields are required, field by field? | Required to put on sale: one photograph, category, name, description, MRP, weight after packaging, and stock at a location. Facts a product type marks required are shown as required and never block | Owner (approved) · Claude (proposed) | 2026-12-19 | The rules the prototype showed, kept as the schema already enforces them | implemented |
+| Q13 | Is a data migration needed for price = MRP? | No. See "No data migration" below | Claude · reversible | 2026-12-19 | A backfill would overwrite a marketplace's MRP on the next price push | implemented |
+
+## Parked (Later)
+- Q14 — A per-channel selling price override. One MRP everywhere; a shop may later want a different selling price on a channel. Lives in `docs/BACKLOG.md` (Parked ideas).
+- Q15 — Video in the bulk upload sheet (a YouTube-link column, or uploaded files). Deferred by the owner; lives in `docs/BACKLOG.md` (Parked ideas).
+- Q16 — A custom dropdown to replace the browser's own picker on desktop. `ui/select.tsx` is a native select on purpose (a phone opens its own picker) and 24 screens use it, so changing it is a design-system task.
+
+## Price = MRP — how it is stored
 
 ### The design: expand only, nothing converted
 

@@ -8,7 +8,7 @@ describe("whatsappSupportUrl", () => {
     const url = new URL(whatsappSupportUrl());
 
     expect(url.origin).toBe("https://wa.me");
-    expect(url.pathname).toBe("/918452959340");
+    expect(url.pathname).toBe("/918452805732");
     expect(url.searchParams.get("text")).toBe(SUPPORT_WHATSAPP_MESSAGE);
   });
 
@@ -24,6 +24,6 @@ describe("whatsappSupportUrl", () => {
   });
 
   it("drops the query entirely for a blank message", () => {
-    expect(whatsappSupportUrl("   ")).toBe("https://wa.me/918452959340");
+    expect(whatsappSupportUrl("   ")).toBe("https://wa.me/918452805732");
   });
 });
