@@ -118,7 +118,8 @@ async function replay(input: SuggestInput, seen: AssistAskRow): Promise<Suggesti
   return await result(input, {
     status: (seen.status as SuggestionStatus | null) ?? SUGGESTION_STATUS.UNAVAILABLE,
     writingId: settled ? row.id : null,
-    reply: settled ? row.reply! : {},
+    // An ask is always a LISTING_SUGGEST, so its stored reply is a suggestion, never a bulk grouping.
+    reply: settled ? (row.reply as ListingSuggestion) : {},
     applied: seen.appliedFields as SuggestionField[],
     dropped: row?.droppedFields ?? [],
     contactStripped: row?.contactStripped ?? false,

@@ -13,7 +13,6 @@ type Classification = { readonly feature: Feature } | { readonly core: string };
 const CH = { feature: FEATURE.CHANNELS } as const;
 const AI = { feature: FEATURE.AI_LISTING } as const;
 const ENH = { feature: FEATURE.IMAGE_ENHANCEMENT } as const;
-const AI = { feature: FEATURE.AI_LISTING } as const;
 
 const FREE = "Part of running a shop on Bhendi Bazaar, which stays free (feature-access Q2).";
 const STOREFRONT_BUILD = "Building the storefront stays free so it is ready when switched on (Q18); only showing it is locked.";

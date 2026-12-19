@@ -1,6 +1,6 @@
 import { Prisma, WritingState } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import type { ListingSuggestField, WritingReply, WritingUsage } from "@server/content/writing/writing.types";
+import type { ListingSuggestField, ListingSuggestion, WritingReply, WritingUsage } from "@server/content/writing/writing.types";
 
 /**
  * The one reader and writer of `Writing` (ADR-0003; ai-listing-assist trd D2). A row is reserved at
