@@ -1,6 +1,6 @@
 # Handoff — ai-listing-assist U6 (the form: W1-W5, hooks, copy)
 
-- **Written:** 2026-12-19, by the lane 2 build session on `ai-listing-lane2`. Local build mode: committed, never pushed. Three `wip:` commits (9e43fa81, 5e1a3579, faac79c2 and a small follow-up) precede the unit commit; they were made as the work went, then reviewed in a fresh context.
+- **Written:** 2026-12-19, by the lane 2 build session on `ai-listing-lane2`. Local build mode: committed, never pushed. Five `wip:` commits (9e43fa81 on) precede the unit commit; they were made as the work went, then reviewed in a fresh context.
 - **State:** done, reviewed, findings fixed. U7 not started. Decisions: Q44 (new, implemented unit 6); Q7, Q8, Q9, Q17, Q20-Q25, Q30, Q31, Q34, Q36 now `implemented (unit 6)`. Closes A3-A6, A8, A10, A11, A12 (photo refused), A13 on screen.
 - **Lane note:** expect conflicts in `docs/ARCHITECTURE.md` counts, Verified dates and `docs/contracts/catalog.md` (one sentence on `ProductDetails.suggestionMarks`).
 
@@ -21,4 +21,9 @@
 - The edit overview shows the panel in its "What it is" section, so W1 is reachable on a product on sale.
 
 ## Verify
-`npx vitest run tests/unit/assist-form.test.tsx tests/unit/assist-form-logic.test.ts` (53 tests). Phone width: not viewed in a browser (no `.env.local` or auth in this worktree); jsdom tests only.
+`npx vitest run tests/unit/assist-form.test.tsx tests/unit/assist-form-logic.test.ts` (about 58 tests). Phone width: not viewed in a browser (no `.env.local` or auth in this worktree); jsdom tests only.
+
+## Review (fresh context) and what it changed
+Fixed: marks now clear after a Save on a product on sale (a second Save sent them again and would double-count R12); the "Written from {n} of your photos." line counts failed photos; tests added for the 15 s remaining-deadline and for leaving mid-ask.
+Left (nits): a failed upload inside the gallery itself reads as "no photo" (only the offline queue's failed tiles are counted); `focusAssistField` finds nothing under a collapsed "More options"; the progress bar is a hand-rolled div (no primitive exists).
+Mutation lines: planApply touched/on-sale/held guards, marks-only-if-unchanged, photoGate, limit mapping, askId reuse, marksFor, toast-on-other-step, questions cap, marks clear after Save: each turned the tests red and was restored.
