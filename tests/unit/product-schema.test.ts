@@ -134,7 +134,7 @@ describe("stock is per pickup location (stock-locations R2/A1)", () => {
 describe("fields the form marks required are required in the schema", () => {
   it("rejects a zero weight, which shipping rates depend on", () => {
     expect(issuesFor(filledForm({ weight: 0 }))).toEqual([
-      { path: "weight", message: "Weight must be greater than 0" },
+      { path: "weight", message: "Weight after packaging must be greater than 0" },
     ]);
   });
 
@@ -146,7 +146,7 @@ describe("fields the form marks required are required in the schema", () => {
 
   it("attributes a sale price above the regular price to the sale price field", () => {
     expect(issuesFor(filledForm({ salePrice: 2000 }))).toEqual([
-      { path: "salePrice", message: "Sale price must be below the price" },
+      { path: "salePrice", message: "Sale price must be below the MRP" },
     ]);
   });
 });

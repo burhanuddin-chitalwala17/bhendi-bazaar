@@ -1,5 +1,10 @@
 /** Words for shared/ (ADR-0067): one object per component file, kept byte-identical to what it showed. */
 
+/** page-shell.tsx */
+export const PAGE_HEADER_COPY = {
+  breadcrumb: "Breadcrumb",
+} as const;
+
 /** PageError.tsx */
 export const PAGE_ERROR_COPY = {
   somethingWentWrongOnOur: "Something went wrong on our side",

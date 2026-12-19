@@ -65,7 +65,7 @@ export function draftApi() {
     /** Each field as the last call that named it sent it: what the server holds when the seller is done. */
     merged: () => Object.assign({}, ...calls.filter((call) => call.kind === "create" || call.kind === "save").map((call) => call.body)) as Record<string, unknown>,
     /** A 422 the way the route answers it, as the client throws it. */
-    missing: (items: string[], reason?: string) => new ApiError("Missing", 422, [], { status: "missing", missing: items, ...(reason ? { reason } : {}) }),
+    missing: (items: string[], reason?: string) => new ApiError("Missing", 422, [], false, { status: "missing", missing: items, ...(reason ? { reason } : {}) }),
   };
 }
 

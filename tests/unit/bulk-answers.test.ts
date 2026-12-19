@@ -22,7 +22,7 @@ import {
 } from "@/lib/validation/schemas/listing-batch.schema";
 
 const q = (key: string, over: Partial<ListingQuestion> = {}): ListingQuestion => ({
-  key: key as never, label: key, answer: "choice", unit: null, options: [{ key: "cotton", label: "Cotton" }, { key: "silk", label: "Silk" }], askedBy: ["store"], step: "details", ...over,
+  key: key as never, label: key, answer: "choice", unit: null, options: [{ key: "cotton", label: "Cotton" }, { key: "silk", label: "Silk" }], askedBy: ["store"], step: "details", section: "TYPE", ...over,
 });
 const p = (id: string, questions: ListingQuestion[], over: Partial<CardProduct> = {}): CardProduct => ({ productId: id, name: id, version: 1, familyKey: null, questions, missing: [], ...over });
 const none = new Map<string, Set<string>>();

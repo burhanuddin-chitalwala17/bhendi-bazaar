@@ -75,6 +75,8 @@ export const PRODUCT_DETAILS_SELECT = {
     mrpPaise: true,
     barcode: true,
     keyFeatures: true,
+    // Read for a draft's form, which shows the fields still holding a suggestion as marked (ai-listing-assist D15).
+    suggestionMarks: true,
     media: MEDIA_SELECT,
     // Who saved last, so the form can say so and refuse a save over it (product-form D6, D7).
     version: true,
@@ -239,7 +241,7 @@ export class ProductLookupRepository {
   async listLiveSkus(orgId: string, skus: string[]) {
     return await prisma.product.findMany({
       where: { orgId, sku: { in: skus }, archivedAt: null },
-      select: { id: true, sku: true },
+      select: { id: true, sku: true, price: true, mrpPaise: true },
     });
   }
 

@@ -37,7 +37,10 @@ const { AUTOSAVE_QUIET_MS } = await import("@/components/shared/forms/product/us
 const org = { id: "org-1", name: "Noor Attar House", code: "NOOR", handle: "noor" };
 const location = { id: "loc-1", name: "Shop", city: "Mumbai", pincode: "400003", isActive: true };
 const stepTitle = () => screen.getByTestId("step-title").textContent;
-const chip = (label: string) => screen.getAllByRole("button", { name: new RegExp(`^${label.replace("&", "\\&")}`) })[0];
+const chip = (label: string) => {
+  const name = new RegExp(`^${label.replace("&", "\\&")}`);
+  return screen.queryAllByRole("tab", { name })[0] ?? screen.getAllByRole("button", { name })[0];
+};
 
 let online = true;
 let store = createDraftStore(memoryBackend());
@@ -139,9 +142,9 @@ describe("Put on sale (spec A3, A5)", () => {
     expect(stepTitle()).toBe("Price & stock");
     fireEvent.click(screen.getByRole("button", { name: "Go to Packed weight" }));
     await waitFor(() => expect(screen.queryByText("Almost there")).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/^Packed weight/)));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/^Weight after packaging/)));
     // Filling it does not reopen the sheet; Put on sale again re-checks (S3 Success).
-    fireEvent.change(screen.getByLabelText(/^Packed weight/), { target: { value: "0.3" } });
+    fireEvent.change(screen.getByLabelText(/^Weight after packaging/), { target: { value: "0.3" } });
     expect(screen.queryByText("Almost there")).toBeNull();
     expect(screen.queryByText("On sale now")).toBeNull();
   });
@@ -327,9 +330,9 @@ describe("a refused field (spec R15)", () => {
     const refusal = 'KUR-014 is already used by "Rayon dupatta" in your shop. Pick another, or leave it empty.';
     api.refuseWhen((call) => call.body.sku === "KUR-014", new ApiError(refusal, 409, [{ path: "sku", message: refusal }]));
     renderNew({ product: draftProduct({ draftStep: "price" }) });
-    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    fireEvent.click(chip("More options"));
     fireEvent.change(screen.getByLabelText("SKU (your own code)"), { target: { value: "KUR-014" } });
-    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "899" } });
+    fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "899" } });
     await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
     expect(await screen.findByText(refusal)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Not saved — 1 to fix · Show" })).toBeInTheDocument();
@@ -350,7 +353,7 @@ describe("two phones (spec A15)", () => {
     api.next("save", new ApiError(words, 409, [{ path: "seenVersion", message: words }]));
     const product = draftProduct({ draftStep: "price", price: 100_000 });
     const view = renderNew({ product });
-    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "899" } });
+    fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "899" } });
     await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
     expect(await screen.findByText(words)).toBeInTheDocument();
     expect(router.refresh).toHaveBeenCalled();
@@ -360,7 +363,7 @@ describe("two phones (spec A15)", () => {
       <ProductForm categories={[{ id: "cat-1", name: "Abaya" }]} orgs={[org]} locations={[location]} onSubmit={vi.fn() as never} onCancel={vi.fn()} uploadEndpoints={{ token: "/t", confirm: "/c" }}
         product={{ ...product, version: 5, price: 120_000 }} />,
     );
-    await waitFor(() => expect(screen.getByLabelText(/^Price \(₹\)/)).toHaveValue(899));
+    await waitFor(() => expect(screen.getByLabelText(/^MRP \(₹\)/)).toHaveValue(899));
     expect(screen.getByText("Your change")).toBeInTheDocument();
     // Carrying on: the next save goes through on the newest version.
     await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
@@ -408,7 +411,7 @@ describe("a draft keeps its server copy only (ux S2: not on a draft)", () => {
 describe("review fixes", () => {
   it("editing a product on sale makes no draft call and queues nothing on the device (spec A8)", async () => {
     renderNew({ product: draftProduct({ isDraft: false, draftStep: null, price: 100_000 }) });
-    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "899" } });
+    fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "899" } });
     await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
     window.dispatchEvent(new Event("pagehide"));
     expect(api.calls).toEqual([]);
@@ -433,7 +436,7 @@ describe("review fixes", () => {
     const message = "Stock cannot be negative";
     api.next("save", new ApiError(message, 400, [{ path: "stockLocations.0.quantity", message }]));
     renderNew({ product: draftProduct({ draftStep: "price" }) });
-    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "899" } });
+    fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "899" } });
     await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
     await waitFor(() => expect(screen.queryByText("Not saved yet — we'll keep trying.")).toBeNull());
     expect(screen.getByRole("button", { name: "Not saved — 1 to fix · Show" })).toBeInTheDocument();
@@ -446,7 +449,7 @@ describe("review fixes", () => {
     fireEvent.blur(box);
     // The hidden location field is registered as stockLocations.0.orgAddressId and is not a quantity.
     fireEvent.input(document.querySelector('input[name="stockLocations.0.orgAddressId"]') as HTMLInputElement, { target: { value: "loc-1" } });
-    fireEvent.change(screen.getByLabelText(/^Price \(₹\)/), { target: { value: "899" } });
+    fireEvent.change(screen.getByLabelText(/^MRP \(₹\)/), { target: { value: "899" } });
     await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
     await waitFor(() => expect(api.of("save")).toHaveLength(1));
     expect(api.of("save")[0].body).not.toHaveProperty("stockLocations");

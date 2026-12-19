@@ -467,6 +467,8 @@ model Product {
   wishlistItems    WishlistItem[]
   stockLocations   ProductStock[]
   media            ProductMedia[]
+  /// The product's conversation (listing-chat D1); removed with a draft.
+  chat             ProductChat?
   promotionTargets PromotionTarget[]
   biddingEvents    BiddingEvent[]
   priceHistory     ProductPriceHistory[]
@@ -3358,6 +3360,10 @@ model ProductMeasure {
   answeredByShop      Int?
   answeredByCopy      Int?
   answeredByAssistant Int?
+  /// Switches between the chat and the form, and the fact key open at each (listing-chat D11, M8); the list stops at 50.
+  switchesToForm      Int           @default(0)
+  switchesToChat      Int           @default(0)
+  switchQuestions     Json          @default("[]")
 
   @@index([orgId, startedAt])
 }
@@ -3475,4 +3481,87 @@ model ListingBatchAnswer {
   createdAt DateTime        @default(now()) @db.Timestamptz(3)
 
   @@index([batchId, createdAt])
+}
+
+/// The language of a chat's own sentences: the latest read message's (listing-chat D1, Q15).
+enum ChatLanguage {
+  EN
+  HI
+  GU
+  UR
+  HINGLISH
+}
+
+/// Who a message is from: a member of the shop, the Bhendi-Bazaar.Com team, or the chat itself.
+enum ChatAuthorKind {
+  SHOP
+  TEAM
+  CHAT
+}
+
+enum ChatMessageKind {
+  SHOP_TEXT
+  CHAT_SENTENCE
+  SAVED_SET
+  UNDONE_SET
+  SUGGESTION
+  PUT_ON_SALE
+}
+
+enum ChatSetKind {
+  ANSWERS
+  NUMBERS
+  COPY
+}
+
+/// One product's conversation (listing-chat D1). Removed with a draft, so it carries no money; written only by
+/// `chat.repository.ts`. It is made after the draft's command commits, never inside it.
+model ProductChat {
+  id            String       @id @default(cuid())
+  productId     String       @unique
+  product       Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orgId         String
+  language      ChatLanguage @default(EN)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  lastMessageAt DateTime     @default(now()) @db.Timestamptz(3)
+
+  messages ChatMessage[]
+  undo     ChatUndo?
+
+  @@index([orgId])
+}
+
+/// One line of a chat: the shop's own words, one of the chat's fixed sentences, or a saved set naming the fact keys it
+/// changed. Never an answer value (D1): what a set changed is read from the product as it stands now.
+model ChatMessage {
+  id         String          @id @default(cuid())
+  chatId     String
+  chat       ProductChat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  authorKind ChatAuthorKind
+  authorId   String?
+  kind       ChatMessageKind
+  /// Only the shop's own words, up to 2,000 characters.
+  text       String?
+  /// A key from the closed set of chat sentences.
+  sentence   String?
+  /// Fact and field keys a saved set changed.
+  facts      String[]        @default([])
+  setKind    ChatSetKind?
+  /// The device's id for a set, unique so a resent set is a replay (D3).
+  setId      String?         @unique
+
+  @@index([chatId, createdAt(sort: Desc)])
+}
+
+/// The last saved set of a chat: its message, the values it replaced and the version its save returned, so Undo can write
+/// them back (D1, Q3). Replaced by the next set, emptied by Undo, never shown.
+model ChatUndo {
+  chatId    String      @id
+  chat      ProductChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  messageId String
+  previous  Json
+  stock     Json?
+  version   Int
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
 }

@@ -50,10 +50,10 @@ const numberCell = (raw: string | undefined): number | undefined => {
 const rowShape = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(255),
   description: z.string().trim().min(1, "Description is required").max(5000),
-  // "Price missing" is the returned file's own words (own-store/bulk-sheet A4); the rest are the form's.
+  // "MRP missing" is the returned file's own words (own-store/bulk-sheet A4); the rest are the form's.
   price: z
-    .number({ error: (issue) => (issue.input === undefined ? "Price missing" : "Price must be a number") })
-    .pipe(rupeeAmount("Price")),
+    .number({ error: (issue) => (issue.input === undefined ? "MRP missing" : "MRP must be a number") })
+    .pipe(rupeeAmount("MRP")),
   categorySlug: z.string().trim().min(1, "Category is required"),
   sku: z.string().trim().max(64).optional(),
   weight: z

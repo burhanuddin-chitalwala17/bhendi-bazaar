@@ -41,7 +41,9 @@ const twMerge = extendTailwindMerge({
       // not recognised either and could not override anything.
       "max-h": [{ "max-h": ["overlay", "none"] }],
       // `@utility` sizing and spacing helpers for the phone app shell (ADR-0016)
-      h: [{ h: ["tabbar"] }],
+      h: [{ h: ["tabbar", "portal", "pagebar"] }],
+      top: [{ top: ["portal", "pagebar"] }],
+      "min-h": [{ "min-h": ["stepform"] }],
       "pb": [{ pb: ["safe", "tabbar"] }],
       // storefront rhythm: section air, page gutter, grid gap
       p: [{ p: ["section", "gutter", "grid"] }],

@@ -1,0 +1,161 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Spinner } from "@/components/ui/spinner";
+import { ASSIST_COPY } from "./assist-copy";
+import { NOTES_COUNTER_FROM, NOTES_MAX_CHARS, PANEL, type PanelState } from "./assist-panel";
+import type { AssistFlow } from "./useAssistFlow";
+
+/** The count line shows only at five or fewer left of whichever limit is closer (Q23). */
+function countLine(usage: AssistFlow["usage"]): string | null {
+  if (!usage?.showCount) return null;
+  return usage.limitedBy === "day" ? ASSIST_COPY.countDay(usage.left, usage.dailyLimit) : ASSIST_COPY.countMonth(usage.left, usage.monthlyLimit);
+}
+
+/** A message with what to do about it (ux.md W1 Empty/Terminal/Refused, W2 errors). */
+function Message({ text, action, onAction, second, onSecond, children }: { text: string; action?: string; onAction?: () => void; second?: string; onSecond?: () => void; children?: React.ReactNode }) {
+  return (
+    <div role="status" className="space-y-3 rounded-field border border-border bg-muted/40 p-3">
+      <p className="text-small text-foreground">{text}</p>
+      {children}
+      {(action || second) && (
+        <div className="flex flex-wrap gap-2">
+          {action && (
+            <Button type="button" size="sm" variant="outline" onClick={onAction}>
+              {action}
+            </Button>
+          )}
+          {second && (
+            <Button type="button" size="sm" variant="ghost" onClick={onSecond}>
+              {second}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the panel says for a state that is not the idle panel itself. */
+function Notice({ panel, flow, onPhotos, onFillMyself }: { panel: PanelState; flow: AssistFlow; onPhotos: () => void; onFillMyself: () => void }) {
+  switch (panel.kind) {
+    case PANEL.NO_PHOTO:
+      return <Message text={ASSIST_COPY.noPhoto} action={ASSIST_COPY.addPhotos} onAction={onPhotos} />;
+    case PANEL.PHOTOS_FAILED:
+      return <Message text={ASSIST_COPY.photosFailed} action={ASSIST_COPY.goToPhotos} onAction={onPhotos} />;
+    case PANEL.WAITING_UPLOAD:
+      return <Message text={ASSIST_COPY.waitingUpload} />;
+    case PANEL.OFFLINE:
+      return <Message text={ASSIST_COPY.offline} action={ASSIST_COPY.close} onAction={flow.close} />;
+    case PANEL.REFUSED:
+      return (
+        <Message text={panel.message ?? ""} action={ASSIST_COPY.close} onAction={flow.close}>
+          <p className="text-small text-muted-foreground">{ASSIST_COPY.fillYourself}</p>
+        </Message>
+      );
+    case PANEL.UNAVAILABLE_NOW:
+      return (
+        <Message text={ASSIST_COPY.unavailable} action={ASSIST_COPY.close} onAction={flow.close}>
+          <p className="text-small text-muted-foreground">{ASSIST_COPY.fillYourself}</p>
+        </Message>
+      );
+    case PANEL.FAILED:
+      return <Message text={ASSIST_COPY.failed} action={ASSIST_COPY.tryAgain} onAction={() => void flow.ask()} second={ASSIST_COPY.fillMyself} onSecond={onFillMyself} />;
+    case PANEL.PHOTO_REFUSED:
+      return <Message text={ASSIST_COPY.photoRefused} action={ASSIST_COPY.replacePhoto} onAction={onPhotos} />;
+    case PANEL.NOTHING_USABLE:
+      return <Message text={ASSIST_COPY.nothingUsable} action={ASSIST_COPY.tryAgain} onAction={() => void flow.ask()} />;
+    case PANEL.PHOTOS_CHANGED:
+      return <Message text={ASSIST_COPY.photosChanged} action={ASSIST_COPY.again} onAction={() => void flow.ask()} />;
+    default:
+      return null;
+  }
+}
+
+/** Writing (ux.md W2): one status line, never per-field progress (Q24). */
+function Writing({ photos, slow }: { photos: number; slow: boolean }) {
+  return (
+    <div role="status" className="space-y-2 rounded-field border border-border bg-muted/40 p-3">
+      <div className="flex items-center gap-2">
+        <Spinner />
+        <p className="text-small font-medium text-foreground">{ASSIST_COPY.writing}</p>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={ASSIST_COPY.writing}>
+        <div className="h-full w-1/2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+      </div>
+      <p className="text-small text-muted-foreground">{ASSIST_COPY.looking(photos)}</p>
+      <p className="text-caption text-muted-foreground">{slow ? ASSIST_COPY.slow : ASSIST_COPY.usually}</p>
+    </div>
+  );
+}
+
+/**
+ * "Write it for me" at the top of What it is (ux.md W1, W2): the notes, the button, the provider line and what the
+ * last tap came to. The button keeps its look in every state and answers by explaining (R1); its tap is a busy
+ * button while writing, never disabled. After a suggestion it folds to one line.
+ */
+export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: AssistFlow; onGoToPhotos: () => void; onFillMyself: () => void }) {
+  const [reopened, setReopened] = useState(false);
+  const { panel } = flow;
+  const written = panel.kind === PANEL.DONE || (flow.result?.status === "written" && panel.kind === PANEL.IDLE);
+  const folded = written && !reopened;
+  const length = flow.notes.length;
+  const line = countLine(flow.usage);
+
+  return (
+    <section aria-label={ASSIST_COPY.panel} className="space-y-3 rounded-card border border-border bg-card p-4" data-testid="assist-panel">
+      {folded ? (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <span className="text-small font-medium text-foreground">{ASSIST_COPY.written}</span>
+          <span aria-hidden className="text-muted-foreground">·</span>
+          <Button type="button" variant="link" size="sm" className="h-auto min-h-10 p-0" onClick={() => setReopened(true)}>
+            {ASSIST_COPY.again}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <h3 className="text-label font-semibold text-foreground">{ASSIST_COPY.title}</h3>
+          <p className="text-small text-muted-foreground">{ASSIST_COPY.lead}</p>
+          <div className="space-y-1">
+            <Textarea
+              aria-label={ASSIST_COPY.lead}
+              rows={2}
+              maxLength={NOTES_MAX_CHARS}
+              className="max-h-32 overflow-y-auto"
+              placeholder={ASSIST_COPY.notesPlaceholder}
+              value={flow.notes}
+              onChange={(event) => flow.setNotes(event.target.value)}
+            />
+            <p className="text-caption text-muted-foreground">{ASSIST_COPY.notesHint}</p>
+            {length >= NOTES_COUNTER_FROM && <p className="text-caption text-muted-foreground">{ASSIST_COPY.counter(length, NOTES_MAX_CHARS)}</p>}
+          </div>
+          <Button
+            type="button"
+            className="w-full sm:w-auto"
+            pending={flow.running}
+            onClick={() => {
+              setReopened(false);
+              void flow.ask();
+            }}
+          >
+            {ASSIST_COPY.button}
+          </Button>
+          {line && <p className="text-small text-muted-foreground">{line}</p>}
+          {flow.countsAsAnother && <p className="text-small text-muted-foreground">{ASSIST_COPY.askingAgain}</p>}
+          <p className="text-caption text-muted-foreground">{ASSIST_COPY.provider}</p>
+        </>
+      )}
+      {panel.kind === PANEL.WRITING && <Writing photos={flow.photos().landed} slow={flow.slow} />}
+      <Notice panel={panel} flow={flow} onPhotos={onGoToPhotos} onFillMyself={onFillMyself} />
+      {flow.result?.status === "written" && panel.kind !== PANEL.WRITING && (
+        <div className="space-y-1">
+          {flow.onSale && <p className="text-small text-muted-foreground">{ASSIST_COPY.onSale}</p>}
+          {flow.photosWritten !== null && <p className="text-small text-muted-foreground">{ASSIST_COPY.writtenFrom(flow.photosWritten)}</p>}
+          {flow.result.contactStripped && <p className="text-small text-muted-foreground">{ASSIST_COPY.stripped}</p>}
+        </div>
+      )}
+    </section>
+  );
+}

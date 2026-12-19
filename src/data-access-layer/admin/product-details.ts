@@ -1,3 +1,4 @@
+import { pricingForForm } from "@server/catalog/product-pricing.types";
 import { toOnSale } from "@server/catalog/product.visibility";
 import type { productsService } from "@server/catalog/admin.product.service";
 import type { ProductDetails } from "@/components/product/console/types";
@@ -5,6 +6,7 @@ import type { ProductFlag } from "@/types/shared";
 import { isRenderableImageUrl, renderableMedia } from "@server/catalog/image-paths";
 import { toProductMediaDto } from "@server/catalog/media";
 import { parseStoredFacts, parseStoredMeasurements } from "@server/listing/listing-facts";
+import { asMarks } from "@server/catalog/suggestion-marks";
 import { LOGO } from "@/lib/config";
 
 /**
@@ -19,14 +21,15 @@ markdown: number | null,
   // A draft's unentered price, weight, description and category read as the form's empty values, never as defaults the shop chose.
   const product = isDraft ? found : toOnSale(found);
   if (!product) throw new Error("Product not found");
+  const shown = pricingForForm({ price: product.price ?? 0, mrpPaise: product.mrpPaise, markdownPaise: markdown });
   return {
     id: product.id,
     slug: product.slug ?? "",
     name: product.name ?? "",
     description: product.description ?? "",
-    price: product.price ?? 0,
-    // The shop's own markdown, never the resolved price (offers-hardening R3).
-    salePrice: markdown ?? undefined,
+    // The form's two figures: MRP, and the sale price below it (never a campaign's resolved price, offers-hardening R3).
+    price: shown.mrp,
+    salePrice: shown.sale ?? undefined,
     currency: product.currency,
     category: product.category ?? { id: "", name: "" },
     tags: product.tags,
@@ -35,6 +38,8 @@ markdown: number | null,
     mrpPaise: product.mrpPaise,
     barcode: product.barcode,
     keyFeatures: product.keyFeatures,
+    // Only a draft holds marks: a product on sale had them emptied at Put on sale (D15).
+    ...(isDraft ? { suggestionMarks: asMarks(found.suggestionMarks) } : {}),
     // The total across every location, active or not — admin truth (R9/D3).
     stock: product.stockLocations.reduce(
       (sum: number, row: { quantity: number }) => sum + row.quantity,

@@ -46,14 +46,17 @@ import { LeaveSheet } from "./LeaveSheet";
 import { useLeaveGuard } from "./useLeaveGuard";
 import { useEditRebase, type RebaseListener } from "./useEditRebase";
 import { useDraftForm } from "./useDraftForm";
+import { assistArgsOf, marksOfProduct, useAssistFlow } from "./useAssistFlow";
+import { useSuggestionMarks } from "./useSuggestionMarks";
+import { SUGGESTION_FIELDS } from "@server/catalog/suggestion-marks.types";
 import type { SoldProduct } from "./usePutOnSale";
 import { useProducts } from "@/components/product/console/useProducts";
 import { useProductsBasePath } from "@/components/product/console/useProductsBasePath";
 import { FieldMarksContext } from "@/components/shared/FieldMarks";
 import { DRAFT_NOTICE_COPY_V2 } from "./draft-copy";
+import { FormNotices } from "./FormNotices";
 import { AlmostThereSheet, OfflineSaleSheet } from "./AlmostThereSheet";
 import { PhotoTiles } from "./PhotoTiles";
-import { DRAFT_GONE } from "./useDraftAutosave";
 import { SALE_FAILURE } from "./usePutOnSale";
 import { openingStep, missingNow } from "./draft-payload";
 import type { ProductFormProps } from "./product-form-props";
@@ -77,7 +80,6 @@ export function ProductForm({
   families = [],
   brands = [],
   shopCountry = null,
-  copyFrom,
   sellsElsewhere = false,
   team,
   returnTo,
@@ -146,6 +148,7 @@ export function ProductForm({
 
   // Client validation and server error routing both come from this one call:
   // field-attributed server errors land on their fields with no code here.
+  const marksRef = useRef<ReturnType<typeof useSuggestionMarks> | null>(null);
   const form = useServerForm<ProductFormInput>({
     // The team's save requires a reason the shop will read (Q22); the shop's never asks for one.
     schema: team ? teamProductFormSchema : productFormSchema,
@@ -162,7 +165,9 @@ export function ProductForm({
       // A new product and a draft save as they go (useDraftForm); only a product on sale is submitted.
       if (!isEdit) return undefined;
       try {
-        return await onSubmit({ ...data, seenVersion: versionRef.current });
+        // A save of a product on sale carries the marks still held: the server checks them, counts the outcome and clears them (D15, D17).
+        const held = marksRef.current?.forSave(SUGGESTION_FIELDS) ?? {};
+        return await onSubmit({ ...data, seenVersion: versionRef.current, ...(Object.keys(held).length > 0 ? { suggestionMarks: held } : {}) });
       } catch (error) {
         rebaser.refused(error, data, Object.keys(dirtyValues(form.formState.dirtyFields as Record<string, unknown>, data as unknown as Record<string, unknown>)));
         throw error;
@@ -173,6 +178,8 @@ export function ProductForm({
     onSuccess: (result) => {
       if (persistDraft) clearSaved();
       if (overview) {
+        // The server emptied the marks with this save (D15): the labels go, and a second Save sends none.
+        marksRef.current?.clear();
         rebaser.saved(result);
         toast.success(team ? `Saved. ${team.shopName} will see what changed.` : "Saved. Live on your store now.");
         if (returnTo) guard.leaveTo(returnTo);
@@ -301,6 +308,8 @@ export function ProductForm({
   const { api } = useProducts();
   const productsHome = base;
   const orgId = orgs?.[0]?.id ?? "";
+  const marks = useSuggestionMarks(form, marksOfProduct(product));
+  marksRef.current = marks;
   const drafting = useDraftForm({
     form: form as never,
     api,
@@ -318,12 +327,16 @@ export function ProductForm({
     copyFromId: copy?.id,
     team,
     uploadEndpoints,
+    marksFor: marks.forSave,
     base: productsHome,
     onSold: (sold) => {
       setCreated(sold);
       onSold?.(sold);
     },
   });
+
+  // "Write it for me" fills this form: a draft saves as it goes, a product on sale is filled here and Save sends it (Q9).
+  const assist = useAssistFlow({ ...assistArgsOf(drafting, product), form: form as never, marks, orgId, team: !!team, onSale: isEdit, enabled: !readOnly, step: steps.current, goToStep: steps.goTo });
 
   if (overview) {
     return (
@@ -346,6 +359,7 @@ export function ProductForm({
           draft={draftNotice}
           conflict={rebaser.notice}
           kept={rebaser.kept}
+          assist={assist}
           saveLabel={team ? PRODUCT_FORM_SAVE_COPY.teamSave : undefined}
         />
         {leaveSheet}
@@ -356,23 +370,7 @@ export function ProductForm({
   if (stepped) {
     const gone = drafting.gone;
     const sold = created;
-    const notices = (
-      <>
-        {rebaser.notice && (
-          <p role="status" className="rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
-            {rebaser.notice}
-          </p>
-        )}
-        {gone && (
-          <div role="alert" className="flex flex-col gap-2 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between">
-            <span>{gone.message}</span>
-            <Button type="button" size="sm" variant="outline" onClick={gone.why === DRAFT_GONE.ON_SALE ? drafting.openProduct : drafting.backToDrafts}>
-              {gone.why === DRAFT_GONE.ON_SALE ? DRAFT_NOTICE_COPY_V2.openProduct : DRAFT_NOTICE_COPY_V2.backToDrafts}
-            </Button>
-          </div>
-        )}
-      </>
-    );
+    const notices = <FormNotices notice={rebaser.notice} gone={gone} onOpenProduct={drafting.openProduct} onBackToDrafts={drafting.backToDrafts} />;
     return (
       <FieldMarksContext.Provider value={{ fields: rebaser.kept, label: DRAFT_NOTICE_COPY_V2.conflictMark }}>
         <ProductStepsForm
@@ -389,7 +387,6 @@ export function ProductForm({
           locations={locations}
           onLocationAdded={team ? undefined : addLocation}
           uploadEndpoints={uploadEndpoints}
-          copyFrom={copyFrom}
           saveLabel={team ? PRODUCT_FORM_SAVE_COPY.teamPublish : undefined}
           sellsElsewhere={sellsElsewhere}
           created={sold}
@@ -402,6 +399,8 @@ export function ProductForm({
             drafting.restart(defaultsOf(undefined));
           }}
           draft={draftNotice}
+          assist={assist}
+          onUploading={assist.setManagerBusy}
           notices={notices}
           onPutOnSale={drafting.sale.tap}
           putting={drafting.sale.busy}

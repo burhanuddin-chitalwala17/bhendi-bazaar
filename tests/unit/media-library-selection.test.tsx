@@ -199,7 +199,7 @@ describe("the bar's actions", () => {
   });
 
   it("a timed-out retire never says nothing was changed: it may still land, and the grid re-reads", async () => {
-    h.retireMany.mockRejectedValue(new ApiError(TIMEOUT_UNSURE_MESSAGE, 0));
+    h.retireMany.mockRejectedValue(new ApiError(TIMEOUT_UNSURE_MESSAGE, 0, [], true));
     grid([item("a")]);
     selectAll(1);
     fireEvent.click(within(bar()).getByRole("button", { name: C.retire }));
@@ -214,7 +214,7 @@ describe("the bar's actions", () => {
     const assets = Array.from({ length: 101 }, (_, i) => item(`r${i}`));
     h.retireMany
       .mockResolvedValueOnce({ retired: assets.slice(0, 100).map((a) => a.id), inUse: [], alreadyRetired: [], notFound: [] })
-      .mockRejectedValueOnce(new ApiError(TIMEOUT_UNSURE_MESSAGE, 0));
+      .mockRejectedValueOnce(new ApiError(TIMEOUT_UNSURE_MESSAGE, 0, [], true));
     grid(assets);
     selectAll(101);
     fireEvent.click(within(bar()).getByRole("button", { name: C.retire }));
@@ -224,7 +224,7 @@ describe("the bar's actions", () => {
   });
 
   it("a timed-out tag change says it may still land, offers no blind Try again, and re-reads the grid", async () => {
-    h.setTagMany.mockRejectedValue(new ApiError(TIMEOUT_UNSURE_MESSAGE, 0));
+    h.setTagMany.mockRejectedValue(new ApiError(TIMEOUT_UNSURE_MESSAGE, 0, [], true));
     grid([item("a")]);
     selectAll(1);
     fireEvent.click(within(bar()).getByRole("button", { name: C.tag }));

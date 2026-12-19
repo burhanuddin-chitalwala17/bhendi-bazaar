@@ -39,7 +39,7 @@ The order matters as much as the presence. A video is not an appendix to the pho
 - **R12** — The selling organisation chooses which photograph represents the product on cards, listings, search results, and link previews. The choice is made from that product's own photographs, and can never land on a video.
 - **R13** — A video that has become unavailable, because its owner deleted it, made it private, or disallowed embedding, shows as unavailable in place. It does not appear as a broken frame, and it does not stop the photographs around it rendering.
 - **R14** — A product carries at most ten media items.
-- **R15** — Exactly one photograph is the cover, at all times. It is chosen when the product is created and a product cannot be saved without one; it can be changed at any time; and it cannot be left unset by any later edit. The cover photograph cannot be removed while it is the cover — another must be chosen first. This subsumes R11's mandatory photograph: a product that must always have a cover cannot exist without a picture.
+- **R15** — Exactly one photograph is the cover, at all times. The first photograph is the cover until the shop chooses another; it can be changed at any time, a chosen cover stays through later edits, and no edit can leave it unset. A video is never the cover. This subsumes R11's mandatory photograph: a product that must always have a cover cannot exist without a picture. *(Since 2026-12-19 the cover is no longer chosen before saving: [smooth-listing](../smooth-listing/decisions.md) Q5.)*
 - **R16** — Gallery order carries no meaning beyond gallery order. Reordering media changes what a buyer sees on the product page and nothing else — not the cover, not the card, not a listing, not a link preview. Nothing outside the gallery reads position.
 - **R17** — An order shows the product as it looked when it was bought. Changing a product's cover, reordering its gallery, or deleting the photograph that was on the card does not change what a past order looks like. A cart is not history and follows the product as it is now.
 
@@ -56,8 +56,8 @@ The order matters as much as the presence. A video is not an appendix to the pho
 - **A9** — Choosing the third photograph as the cover changes that product's card in a listing. Reordering the gallery afterwards changes nothing outside the gallery.
 - **A10** — A gallery containing a video that has since been deleted on YouTube still renders every photograph, and the video's slot says it is unavailable.
 - **A11** — Adding an eleventh media item is refused with a message saying the limit is ten.
-- **A12** — Deleting the cover photograph is refused, with a message saying another cover must be chosen first. Choosing a different cover then deleting the old one succeeds.
-- **A13** — Saving a product with no cover chosen is refused. A video offers no option to become the cover.
+- **A12** — Removing the cover photograph hands the cover to the first photograph left, so the product is never without one. Removing the last photograph of a published product is refused (A8).
+- **A13** — Saving a product with no photograph is refused. A video offers no option to become the cover.
 - **A14** — Buy a product, then change its cover to a different photograph. The order in the buyer's order history still shows the picture from when they bought it, while the product page and its card show the new one.
 
 ## Out of scope (this feature)

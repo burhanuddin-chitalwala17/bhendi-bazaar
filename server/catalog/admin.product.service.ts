@@ -26,6 +26,7 @@ import { SALE_ITEM } from "@server/catalog/product-draft.types";
 import { orgAddressRepository } from "@server/catalog/org.address.repository";
 import { DomainError } from "@server/shared/domain-error";
 import { promotionService } from "@server/promotions/promotion.service";
+import { formPricing, resolvePricing, type PricingWrite } from "@server/catalog/product-pricing.types";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { askCompleteness } from "@server/listing/completeness.queue";
 import { DRAFT_MESSAGE, type DraftSavedDTO, type ProductDraftCreate, type ProductDraftSave, type PutOnSaleInput, type PutOnSaleResult, PUT_ON_SALE_REASON } from "@server/catalog/product-draft.types";
@@ -169,7 +170,9 @@ export class ProductsService {
     await this.checkLocations(data);
     await this.checkSlots(data);
     await this.checkKind(data);
-    const priced = { ...this.moneyToPaise(data), ...(await this.fill(data)) };
+    const money = this.moneyToPaise(data);
+    const pricing = resolvePricing(null, formPricing(money));
+    const priced = { ...this.withPricing(money, pricing), ...(await this.fill(data)) };
     await this.checkMarkdown(priced);
     const product = await adminProductsRepository.createProduct(priced, editor);
     await this.syncMarkdown(product.id, priced);
@@ -239,13 +242,20 @@ export class ProductsService {
     if (before && before.putOnSaleAt === null) throw new ConflictError(DRAFT_MESSAGE.USE_THE_DRAFT_SAVE);
     await marks.checked(data.orgId, id, data.suggestionMarks);
     const stored = before ? { facts: before.facts as never, measurements: before.measurements as never } : undefined;
-    const priced = { ...this.moneyToPaise(data), ...(await this.fill(data, stored)) };
-    await this.checkMarkdown(priced, id);
+    const money = this.moneyToPaise(data);
+    // What is stored decides what a save writes: a product whose pricing the form left as shown keeps its
+    // price, MRP and offers exactly (product-pricing.types.ts).
+    const pricing = resolvePricing(
+      before?.price != null ? { price: before.price, mrpPaise: before.mrpPaise, markdownPaise: await promotionService.productMarkdownPaise(id) } : null,
+      formPricing(money),
+    );
+    const priced = { ...this.withPricing(money, pricing), ...(await this.fill(data, stored)) };
+    if (pricing.markdownPaise !== undefined) await this.checkMarkdown(priced, id);
     const product = await adminProductsRepository.updateProduct(id, { ...priced, seenVersion: data.seenVersion }, editor);
     if (!product) {
       throw new NotFoundError("Product not found");
     }
-    await this.syncMarkdown(id, priced);
+    if (pricing.markdownPaise !== undefined) await this.syncMarkdown(id, priced);
     // From before drafts: its record starts at its first save (D14).
     if (before?.putOnSaleAt) await productMeasureService.madeOnSale(data.orgId, MADE_AS.BEFORE_DRAFTS, [{ productId: id, putOnSaleAt: before.putOnSaleAt }]);
     // The marks the form held at this save are what it suggested and kept; counted once (D17).
@@ -424,17 +434,6 @@ export class ProductsService {
   }
 
   /**
-   * A sale price on the product form is an offer, not a column (promotions D9).
-   *
-   * An organisation still types a sale price beside the price, which is the common action
-   * and the one worth keeping cheap; what changed is that it lands as an org-funded,
-   * product-targeted offer at a fixed selling price. That is what lets it be weighed
-   * against a platform campaign, and charged to whoever actually paid for it.
-   *
-   * Clearing the field deactivates the offer rather than deleting it, since it may
-   * already be named by an order's discount record.
-   */
-  /**
    * A sale price is refused below the shop's discount ceiling before the product is saved
    * (offers-hardening Q7). One the save leaves as it was is not re-judged: `setProductMarkdown`
    * writes nothing for it, and the engine clamps it, so an old markdown cannot block an edit.
@@ -447,7 +446,7 @@ export class ProductsService {
     await promotionService.assertSalePriceWithinCeiling(data.orgId, data.price, data.salePrice, productId);
   }
 
-  // Takes only what it reads, so it serves both the submitted shape and the persisted one.
+  // A sale price is an org-funded offer, not a column (promotions D9); clearing it deactivates the offer, which an order may name.
   private async syncMarkdown(
     productId: string,
     data: Pick<ProductFormInput, "salePrice" | "price" | "name" | "orgId">,
@@ -466,6 +465,11 @@ export class ProductsService {
    * than in a Zod transform because the same schema validates on both client and
    * server (ADR-0013) — a transform would run twice and multiply by 100 twice.
    */
+  /** The form's two figures as the stored ones: `price` is the MRP unless a legacy gap says otherwise. */
+  private withPricing(data: ProductFormInput, pricing: PricingWrite): ProductFormInput {
+    return { ...data, price: pricing.price, salePrice: pricing.markdownPaise ?? undefined, mrp: pricing.mrpPaise };
+  }
+
   private moneyToPaise(data: ProductFormInput): ProductFormInput {
     return {
       ...data,

@@ -42,6 +42,8 @@ export const STORE_POLICIES_COPY = {
   orderCodeItemReason: " with your order code, the item and the reason. We will tell you where to send it, or arrange a pickup where the courier offers one.",
   weCollectOnlyWhat: "We collect only what it takes to sell to you and deliver your order:",
   weShareDataOnly: "We share data only with the services that run the store, and only what each one needs:",
+  // The no-training sentence stands only once the provider's terms are confirmed (ai-listing-assist R15, Q28).
+  writingNotice: "To write product suggestions for you, the photos and notes you add to a product are sent to our AI provider. The provider uses them only to write the suggestion, does not use them to train its models, and does not show them to anyone else. You can always write a listing yourself instead.",
   weDoNotSell: "We do not sell your personal data. We set no advertising cookies; the only cookie keeps you signed in. Checkout remembers what you typed in your browser's own storage so a refresh does not lose it.",
   seeCorrectCloseAccount: "To see, correct or close your account, ",
   ifWeHaveNot: "If we have not resolved a complaint, write to our Grievance Officer, as provided by the Consumer Protection (E-Commerce) Rules, 2020:",

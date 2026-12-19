@@ -11,8 +11,8 @@ export const APP_SUPPORT_EMAIL = "bharmalits@gmail.com";
  * concatenating a wa.me string at a call site.
  */
 export const SUPPORT_WHATSAPP = {
-  digits: "918452959340",
-  display: "+91 84529 59340",
+  digits: "918452805732",
+  display: "+91 84528 05732",
 } as const;
 
 /** The opening line a buyer arrives in WhatsApp with, theirs to edit before sending. */

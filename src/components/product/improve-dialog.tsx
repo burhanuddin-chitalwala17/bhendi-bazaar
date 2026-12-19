@@ -12,6 +12,7 @@ import {
   TOOL_COPY,
   type AvailableTool,
   type EnhancementDto,
+  enhancementPausedMessage,
   type EnhancementUsage,
   type RequestEnhancementInput,
 } from "@server/content/enhancement.types";
@@ -95,7 +96,7 @@ export function ImproveDialog({
   onClose,
 }: ImproveDialogProps) {
   const { run, usage, request, accept, discard, reset } =
-    useEnhancementRun(orgId);
+    useEnhancementRun(orgId, target !== null);
   const [picked, setPicked] = useState<AvailableTool | null>(null);
   /** What is running: the tool chosen from the list, else the one the warning already named. */
   const tool = picked ?? preselect;
@@ -380,6 +381,10 @@ function UsageLine({ usage, beforeRunning = false }: { usage: EnhancementUsage; 
         Enhancement is paused for your shop{usage.pauseReason ? `: ${usage.pauseReason}` : ""}.
       </p>
     );
+  }
+  // The platform's own monthly limit or the ceiling, said before the tap; the same words a refused run carries (W7, A17).
+  if (usage.pausedUntil) {
+    return <p className="text-xs text-muted-foreground">{enhancementPausedMessage(new Date(usage.pausedUntil))}</p>;
   }
   return (
     <p className="text-xs text-muted-foreground">
