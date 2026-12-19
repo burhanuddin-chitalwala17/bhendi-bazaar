@@ -49,6 +49,7 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `WRITING_GEMINI_API_KEY` | ○ | A Gemini API key for AI-written text (the writing port, ai-listing-assist). Unset, the writing port uses `IMAGE_GEN_GEMINI_API_KEY`; set it in production to a **paid** key, so text spend is its own project and free-tier terms (which allow training on what is sent) never apply to shops' data |
 | `IMAGE_GEN_MODELS_SCENE` / `IMAGE_GEN_MODELS_LISTING` | ○ | The ordered model list for a purpose, comma-separated registry ids (`cf/flux-2-klein-4b,fal/bria-product-shot`). Unset is the default in the registry. The first configured model that can take a request runs; the next is tried only when one is unavailable or out of credit, never after a refusal. Changing it needs no code change, only a redeploy for the variable |
 | `AI_LISTING_ENABLED` | ○ | The platform's off switch for every AI-written listing part (`on`/`off`, default on). Off refuses each new call; one already reserved finishes (ai-listing-assist D9, D10) |
+| `VOICE_R2_BUCKET` / `VOICE_R2_ACCESS_KEY_ID` / `VOICE_R2_SECRET_ACCESS_KEY` | ○ | The **private** bucket spoken notes are uploaded to (voice-input D1), on `R2_ENDPOINT`'s account, with its own token (read, write and delete on that one bucket). Unset, the microphone's create answers 500 and nothing is reserved. See [The voice bucket](#the-voice-bucket) |
 | `WRITING_MODEL_BULK_GROUP` | ○ | The same for sorting a batch of photos into products (bulk-photo-drop); default `gemini-3.8-flash`, which must offer the Flex tier |
 | `WRITING_MODEL_LISTING_SUGGEST` | ○ | The text models for a listing suggestion, comma-separated `server/content/writing/registry.ts` ids, first tried first; a later one only when the first is unavailable. Default `gemini-3.8-flash`; `gemini-3.5-flash-lite` is accepted. An id not in the registry stops the server at start |
 | `SHOP_MONTHLY_PAISE` / `LISTING_MONTHLY_PAISE` | ○ | One shop's AI writing per month (default 75000, ₹750) and every shop's together (default 500000, ₹5,000), in paise, counted in Indian time. Out of bounds stops the server at start |
@@ -341,6 +342,15 @@ improvements keep working.
 
 ### Env hygiene
 `.env*` is gitignored and has never been committed — keep it that way. Set `NODE_ENV` to a valid Node value (`development` / `production` / `test`); anything else silently changes behaviour in code that branches on it. Avoid keeping more than one live connection string in the file at a time — see [Seeding](#seeding) for why.
+
+### The voice bucket
+
+A spoken note is personal data, so it never shares the media bucket (voice-input D1; hld.md D12).
+1. Dashboard, R2, *Create bucket*, e.g. `bhendi-bazaar-voice`, the same location hint as the media bucket. **Leave it private: no custom domain, no `r2.dev` access.** That is what keeps a recording out of every public URL.
+2. *Manage R2 API tokens*, a token of its own with *Object Read & Write* on **this bucket only** (not the account). Its key and secret are `VOICE_R2_ACCESS_KEY_ID` and `VOICE_R2_SECRET_ACCESS_KEY`; the bucket name is `VOICE_R2_BUCKET`. `R2_ENDPOINT` is the media bucket's, unchanged: it is the account's.
+3. CORS on the bucket: allow `PUT` from the site's origin with the `content-type` header, or the phone's upload fails `Failed to fetch`.
+4. **Lifecycle rule:** delete objects under the prefix `voice/` after 1 day. The job deletes a recording as soon as it is written out; this rule is the backstop for a note whose job never ran (video-input adds its own prefixes). Check it is on after any bucket change.
+5. Set the three variables locally and in `/opt/web/.env`, and as `WORKER_ENV_` secrets for the worker, which reads the recording.
 
 ## Local PostgreSQL via Docker
 

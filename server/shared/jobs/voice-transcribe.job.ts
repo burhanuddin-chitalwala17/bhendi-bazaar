@@ -4,7 +4,7 @@ import type { JobSpec } from "./jobs.types";
 export const voiceTranscribePayload = z.object({ orgId: z.string(), productId: z.string(), noteId: z.string() });
 export type VoiceTranscribePayload = z.infer<typeof voiceTranscribePayload>;
 
-/** Above bulk's batches (-10) and below payments' (the queue's default, 0): a seller is waiting at the box, but not ahead of money (voice-input D4). */
+/** Above bulk's batches (-10) and below payments' (the queue's default, 0): someone is waiting at the box, but not ahead of money (voice-input D4). */
 export const VOICE_JOB_PRIORITY = -5;
 
 /**

@@ -82,3 +82,32 @@ that retry leaves the first failure as the ask's end. The form's own ask does no
 **`SpendRefused`** with `reason` (`SPEND_REFUSAL`: `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `IMAGE_MONTH`,
 `CEILING`) and `pausedUntil` (the first instant of next IST month, null for `PLATFORM_OFF`), and rolls the
 transaction back.
+
+## Spoken notes (voice-input U1)
+
+`server/content/voice/voice.types.ts`. A note is **never a media asset**: its recording lives in a private store
+(`VOICE_R2_*`, no public domain) under the random key `voice/{noteId}`, and the words are held in the `VoiceNote` row only until
+delivered. The routes are under `/api/org/[orgId]/products/[id]/voice-notes` and, for the team, `/api/admin/products/[id]/voice-notes`
+(counted against the product's own shop); a note of another shop or product reads as `404`.
+
+- **`POST …/voice-notes`** (feature `AI_LISTING`) takes **`voiceNoteCreateSchema`**: `{ box: "NOTES" | "CHAT" | "ANSWER", factKey?
+  (only with `ANSWER`, and required there), mime: "audio/webm" | "audio/mp4" | "audio/ogg", durationMs (1 to 120,000), bytes (1 to
+  3 MB) }`, strict. It reserves the note at its worst case through the spend guard and answers `201` **`VoiceUploadDTO`**:
+  `{ noteId, uploadUrl, contentType, expiresInSeconds: 600, maxBytes }`; PUT the bytes with exactly that `content-type`. A refusal is
+  `429` with `details[0] = { path: "reason", message: "FEATURE_OFF" | "PAUSED" | "UNAVAILABLE" }` before any link is made; a box
+  whose last note may still answer is `409` "Your last note is still being written out." (Try again is offered only after
+  `FAILED_PASSING`).
+- **`POST …/voice-notes/[noteId]/uploaded`** reads the object's HEAD: past 3 MB, another type than declared, or empty, it is deleted
+  and the note ends `FAILED_FINAL` (`TOO_LARGE`, or `NOTHING_HEARD`), its reservation released; otherwise the note is `QUEUED` and
+  one job `content.voice-transcribe` is enqueued in the same transaction (the handler is the next unit's). `409` before the bytes
+  arrive. Answers a **`VoiceNoteDTO`**: `{ id, box, factKey, state, failure }`, `state` one of `WAITING_UPLOAD`, `QUEUED`, `WRITING`, `DONE`,
+  `FAILED_PASSING`, `FAILED_FINAL`, `REFUSED`; `failure` one of `NOTHING_HEARD`, `TOO_NOISY`, `UNAVAILABLE`, `LIMIT`, `TOO_LARGE`.
+- **`GET …/voice-notes/[noteId]`** answers the `VoiceNoteDTO` only, never the words. **`GET …/voice-notes?box=&factKey=`** lists the
+  box's `DONE`, undelivered notes (any device of anyone who may edit the product).
+- **`POST …/voice-notes/[noteId]/delivered`** answers **`VoiceDeliveryDTO`** `{ delivered, text, numbers, partial, contactHeard }`: a
+  compare-and-set on `deliveredAt IS NULL`, so of two devices one gets the words (`delivered: true`) and the other `delivered: false`
+  with nothing; the words and the ledger row's stored reply are cleared with it. `409` for a note not written out.
+- `uploaded`, the state read, the list and `delivered` are core ("Finishing a note already paid for"): a feature switched off after create
+  still lets the note through.
+- The ledger purpose is `voice_transcribe`, one `Writing` row per note (subject `voice:{noteId}`, attempt 1, standard tier, key from the
+  note id and object key, never the audio); the writing port's purpose, `stripContacts: false` and the job arrive with the next unit.

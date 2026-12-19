@@ -10,7 +10,7 @@ What is made from an image: the six exact improvements and their ledger (`Enhanc
 
 ## Boundaries
 
-**Owns:** `server/content/**`, the `Enhancement`, `EnhancementSettings`, `OrgEnhancementPolicy`, `Generation`, `Writing` and `ExchangeRate` tables, and the loose objects under `proposals/` and `generations/`.
+**Owns:** `server/content/**`, the `Enhancement`, `EnhancementSettings`, `OrgEnhancementPolicy`, `Generation`, `Writing`, `VoiceNote` and `ExchangeRate` tables, and the loose objects under `proposals/` and `generations/`, and the private voice bucket.
 
 **Does not own:** the images themselves. Bytes are read and written only through `mediaAssetService` (catalog's public surface), never `object-store` or a catalog repository ([ADR-0033](../../docs/adr/0033-a-domain-is-reached-through-its-public-surface.md)).
 
@@ -27,6 +27,8 @@ What is made from an image: the six exact improvements and their ledger (`Enhanc
 - **A `Writing` row is reserved at the call's worst case before the call** (`writingPort.prepare` → `reserve` → `run`) and settled once from the reported usage; a call we stopped waiting for is `UNKNOWN` and its reservation is its cost.
 - **A reply is stripped of contact details, then parsed field by field, never repaired** (`contact-stripper.ts`, `reply.ts`), against the product save's limits in `catalog/product-text-limits.ts`. A shop's words go only in the prompt's labelled data part.
 - **Every AI call asks the one spend guard** (`writing/spend-guard.ts`, trd D9, D13): inside the transaction that records the call, `lockShop` then `assertWithin` — writing through `spendGuard.reserve`, image enhancement through `enhancementService.assertPlatformSpend`. Limits are read from `ai-settings.ts` (environment, bounded, coded defaults) and count in Indian time (`shared/ist-windows.ts`); writing counts `COALESCE(costPaise, reservedPaise)`, an enhancement its recorded cost.
+
+- **A voice note is never a media asset** (voice-input D1, hld.md D12). `voice/voice-object-store.ts` is a second, private bucket with its own credentials: only `voice/` imports it (`tests/unit/module-boundaries.test.ts`), keys are random, and the recording is deleted once written out. A note is reserved through the spend guard at `create`, before anything is uploaded, and the words are given once (`deliveredAt IS NULL`) and cleared, with the ledger row's stored reply.
 
 ## Known drift
 - `TOOL_COST_PAISE` in `enhancement.types.ts` still prices the paid cut-out model in paise typed from a dollar price (`MODEL_SEGMENT_PAISE`). That is the hard-coded rate ai-images Q13 forbids; it stays until segmentation moves onto the generation registry's pricing (generation-foundation TRD, prior art).

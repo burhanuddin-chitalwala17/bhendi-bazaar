@@ -78,7 +78,7 @@ export interface VoiceNoteDTO {
   failure: VoiceFailure | null;
 }
 
-/** A number heard in a note, as digits (listing-chat D4's shape): a set when the seller said "for 3". */
+/** A number heard in a note, as digits (listing-chat D4's shape): a set when the shop said "for 3". */
 export interface HeardNumber {
   kind: "price" | "mrp" | "stock" | "weight";
   amount: string;

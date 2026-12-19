@@ -240,6 +240,21 @@ describe("a domain is reached through its declared public surface", () => {
   });
 });
 
+describe("a voice recording is reachable only through content/voice (voice-input D1)", () => {
+  it("nothing outside server/content/voice imports the private voice store", () => {
+    // A second import path is how a media-library helper could one day list or link a recording.
+    const offenders = [...sourceFiles(SERVER), ...sourceFiles(join(ROOT, "src"))]
+      .filter((f) => !relative(ROOT, f).startsWith("server/content/voice/"))
+      .filter((f) => /voice-object-store/.test(readFileSync(f, "utf8")))
+      .map((f) => relative(ROOT, f));
+    expect(offenders).toEqual([]);
+  });
+
+  it("the store is not a public surface of content, and the voice service is (a service always is)", () => {
+    expect(PUBLIC_SURFACE.content.some((entry) => entry.includes("voice-object-store"))).toBe(false);
+  });
+});
+
 describe("layers do not reach past each other", () => {
   const appFiles = sourceFiles(join(ROOT, "src/app"));
   const componentFiles = sourceFiles(join(ROOT, "src/components"));
