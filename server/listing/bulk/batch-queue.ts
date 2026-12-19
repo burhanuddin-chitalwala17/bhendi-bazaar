@@ -1,8 +1,16 @@
 import type { BatchProductSummary } from "@server/catalog/product-batch.types";
+import type { OpenBatch } from "./batch.read.repository";
 import {
   BATCH_STATE, GROUP_SUGGESTION, ROW_STATE,
   type BatchGroupDTO, type BatchRowDTO, type BatchState, type BatchSummaryDTO, type RowState,
 } from "./batch.types";
+
+export const toGroupDTO = (g: OpenBatch["groups"][number]): BatchGroupDTO => ({
+  id: g.id, position: g.position, label: g.label, notSure: g.notSure, familyKey: g.familyKey,
+  colours: (g.colours ?? {}) as Record<string, string>, photoAssetIds: g.photoAssetIds, productId: g.productId,
+  suggestion: g.suggestion, suggestionReason: g.suggestionReason,
+  suggestionQueuedAt: g.suggestionQueuedAt, suggestionStartedAt: g.suggestionStartedAt,
+});
 
 /**
  * What a queue row says (ux.md B4), from its group and its product. Pure: the read, the summary and the finished rule all

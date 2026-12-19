@@ -3,7 +3,7 @@
  * named, the message that never fails a command, the question walk, and the switch counts that outlive a draft.
  */
 import "dotenv/config";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ensureFixtures, grantAllFeatures, isDisposableDb } from "../helpers/test-db";
 
 const PREFIX = "chat-";
@@ -118,7 +118,11 @@ describe.skipIf(!isDisposableDb)("the conversation (local db)", () => {
     const setId = crypto.randomUUID();
     const first = await say(made.id, { kind: "SAVED_SET", sentence: undefined, setKind: "ANSWERS", facts: ["colour"], setId });
     expect(first).not.toBeNull();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(say(made.id, { kind: "SAVED_SET", sentence: undefined, setKind: "ANSWERS", facts: ["colour"], setId })).resolves.toBeNull();
+    // A replay is a quiet no-op, not a swallowed unique-key failure.
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
     expect(await prisma.chatMessage.count({ where: { chatId, setId } })).toBe(1);
 
     const quiet = (await prisma.productChat.findUniqueOrThrow({ where: { id: chatId } })).lastMessageAt;

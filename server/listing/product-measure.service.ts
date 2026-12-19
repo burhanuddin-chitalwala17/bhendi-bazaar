@@ -55,7 +55,7 @@ export const productMeasureService = {
       await productMeasureRepository.suggestionOutcome(productId, orgId, counts, new Date());
     }),
 
-  /** The seller moved between the chat and the form, at this question (listing-chat D11). */
+  /** The shop moved between the chat and the form, at this question (listing-chat D11). */
   switched: (productId: string, orgId: string, to: SwitchedTo, question: string | null) =>
     softly("switch", productId, () => productMeasureRepository.switched(productId, orgId, to, question)),
 

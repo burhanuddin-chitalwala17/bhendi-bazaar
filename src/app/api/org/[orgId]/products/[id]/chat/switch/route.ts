@@ -1,4 +1,4 @@
-/** POST /api/org/[orgId]/products/[id]/chat/switch — the seller moved between the chat and the form; counted for M8 (listing-chat D11, R17). */
+/** POST /api/org/[orgId]/products/[id]/chat/switch — the shop moved between the chat and the form; counted for M8 (listing-chat D11, R17). */
 import { NextResponse } from "next/server";
 import { withOrg } from "@/lib/org-auth";
 import { chatSwitchSchema } from "@/lib/validation/schemas/chat.schema";

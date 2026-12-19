@@ -13,10 +13,6 @@ const LIMIT_KB = 25;
 
 /** path → ceiling in KB (its size when pinned, rounded up: room for a one-line fix, not a feature) and the split. */
 const PINNED: Record<string, { kb: number; split: string }> = {
-  "server/listing/bulk/batch.repository.ts": {
-    kb: 28,
-    split: "The one writer of ListingBatch and its children (Invariant 5): the upload, sort, make and suggestion commands each hold the batch lock, so they share its helpers; the next cut is the suggestion-row commands into a module taking the lock as an argument (bulk-photo-drop U3).",
-  },
   "server/catalog/product.repository.ts": {
     kb: 45,
     split: "Admin writes in one file; the lookups and the console's reads went to product-lookup.repository.ts and the pure write shapes to product-write-shapes.ts (listing-drafts D1, U1 and U8). The draft commands (createDraft, patchDraft, removeDraft, putOnSale) are the next cut, into their own writer of Product only if Invariant 5's count allows it.",

@@ -33,7 +33,7 @@ describe("AI settings (trd D10; programme Q46)", () => {
   it("falls back to the coded defaults with nothing set", () => {
     expect(aiSettings({})).toEqual({
       aiListingEnabled: true,
-      writingModels: { listing_suggest: ["gemini-3.8-flash"], bulk_group: ["gemini-3.8-flash"], bulk_suggest: ["gemini-3.8-flash"] },
+      writingModels: { listing_suggest: ["gemini-3.8-flash"], bulk_group: ["gemini-3.8-flash"], bulk_suggest: ["gemini-3.8-flash"], answer_read: ["gemini-3.8-flash"] },
       listingMonthlyPaise: 500_000,
       imageMonthlyPaise: 500_000,
       ceilingPaise: 1_000_000,

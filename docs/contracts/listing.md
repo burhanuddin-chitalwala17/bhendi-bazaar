@@ -69,6 +69,28 @@ three. With no type yet the list is empty and `noType` is true; the sale minimum
 once listing-drafts ships `saleMinimum` (ai-listing-assist decisions Q40). Every fact takes one answer, so
 there is no `many` flag (Q41).
 
+Since listing-chat U1 each `ListingQuestion` also carries `section` (`MINIMUM`, `REQUIRED`, `TYPE`, `MARKETPLACE`;
+`QUESTION_SECTION`). The form's list holds `REQUIRED` and `MARKETPLACE` only; the chat's walk
+(`listingQuestionsService.forChat`, `ChatQuestion = ListingQuestion | MinimumQuestion`) adds the sale minimum's open
+items first, "What is it?" before the numbers, then the type's other facts.
+
+## The conversation (listing-chat U1)
+
+`server/listing/chat/` owns `ProductChat` (one per product, `productId` unique, deleted with the product),
+`ChatMessage` (`authorKind` `SHOP`/`TEAM`/`CHAT`; `kind` `SHOP_TEXT`, `CHAT_SENTENCE`, `SAVED_SET`, `UNDONE_SET`,
+`SUGGESTION`, `PUT_ON_SALE`; the shop's own `text` up to 2,000 characters, a `sentence` key, `facts` keys, `setKind`,
+and a unique `setId`) and `ChatUndo` (one row per chat; written by a later unit). A message never stores an answer's value.
+Migration `20261224090000_listing_chat` also adds `ProductMeasure.switchesToForm`, `switchesToChat`, `switchQuestions`.
+
+- `GET /api/org/[orgId]/products/[id]/chat` is `{ core: FREE }` and answers `ChatDTO` (`chatId`, `language`, `product`,
+  `messages` oldest first, `hasMore`, `questions`, `noType`, `ready`, `reading`); `?before=<id>` / `?after=<id>` answer
+  `ChatPageDTO`. The chat is made on first opening (R11); another shop's product is a 404. `language` is `EN` while reading is paused.
+- `POST …/chat/switch` is `{ core: FREE }`, strict body `{ to: "FORM" | "CHAT", question? }`: one atomic statement counts the
+  switch and appends the open question key (at most 50 kept).
+- `GET /api/admin/products/[id]/chat` is the team's twin, guarded as the admin product routes.
+- `chatService.ensure` is the chat's upsert; `chatService.recordMessage` is called by other commands after they commit,
+  is a no-op without a chat or for a seen `setId`, and never throws.
+
 ## Asking for a suggestion
 
 Since ai-listing-assist U5 (`server/listing/assist.types.ts`; the request is `suggestRequestSchema`, `src/lib/validation/schemas/assist.schema.ts`):
@@ -125,8 +147,8 @@ fact. Every route is under `/api/org/[orgId]/listing-batches/`, `{ core: FREE }`
   composed in the data-access layer (U4); `batchService.line(orgId)` is B9's projection: `{ batchId, state, startedAt,
   toFinish, sortFailed }`. Catalog reads nothing of listing for either.
 
-`ListingBatch`, `ListingBatchPhoto`, `ListingBatchGroup` and `ListingBatchAnswer` are written only by `batch.repository.ts`.
-Groups are written by sorting (U2) and, once drafts are made (U3), carry their `productId`; answers have no writer yet (U4).
+`ListingBatch`, `ListingBatchPhoto` and `ListingBatchGroup` are written only by `batch.repository.ts`, `ListingBatchAnswer` by `batch-answer.repository.ts`; reads are `batch.read.repository.ts`'s.
+Groups are written by sorting (U2) and, once drafts are made (U3), carry their `productId`; answers are written only by `batch-answer.repository.ts` (U4).
 
 **Sorting (bulk-photo-drop U2, D3, D4, D12).** Three routes join the batch's, bodies strict and carrying `activeSeconds`:
 - `POST [id]/sort` is `{ feature: AI_LISTING }`: 202 `BatchVersionDTO` `{ state, version }` with the batch `SORTING` and the sort queued in the
@@ -160,3 +182,19 @@ the attempt number, whether it counted as a new product, the `Writing` row it re
   product. Only a `FAILED` or `NONE` row (or a `WRITING` one older than 5 minutes) may be asked again, else 409; the answer is `{ suggestion, reason }`.
 - A row's `suggestion` ends `DONE`, `FAILED` (we could not write it) or `NONE` with a `suggestionReason`: an `ASSIST_REFUSAL` code for a limit or the switch,
   `NO_PHOTO` or `REMOVED`. A limit ends the row and never stops the drafts being made.
+
+**Cross-product answers (bulk-photo-drop U4, D7 to D9, D11).** `GET current` also carries `questionCards` (a question two or more products ask with the
+same permitted answers; the device shows 3), `valueCards` (price, stock, weight two or more still lack) and `lastApply`; each row's `questions` are its own.
+Every body is strict, a selection is at most 20 products each with the `seenVersion` the device read, and every product is its own draft save: one changed
+elsewhere is refused (`changed`) and the rest still change. A product on sale is never written. A product id not in the batch refuses the request (400); another shop's batch is a 404.
+- `POST [id]/answers` `{ mode: "apply", factKey, answer, products }` answers `{ answerId|null, applied, products: ProductOutcomeDTO[], version }`;
+  `{ mode: "skip", factKey, productIds }` writes nothing to a product and answers `{ version }`. Free.
+- `POST [id]/answers/[answerId]/undo` puts the batch's **last** apply back, once, per product against the version the apply returned (409 for an older or
+  already undone one). Answers `{ answerId, undone, products, version }`.
+- `POST [id]/answers/read` `{ factKey, text }` (AI_LISTING; `ANSWER_READ`, standard tier) answers `{ match: {key,label}|null }`; 429 when the shop's spend is
+  paused, 503 when the read failed. Chips never call it.
+- `POST [id]/values` `{ field: price|mrp|weight|stock, amount, products, confirmUnusual?, locationId? }`: price and MRP are rupees as typed. A price far outside the
+  category's usual answers `{ status: "unusual", field, category }` and writes nothing until sent again with `confirmUnusual`. Stock needs a `locationId` when the
+  shop has several. Never puts anything on sale.
+- `POST [id]/put-on-sale` `{ products }` answers `{ onSale, missing, failed, products: SaleOutcomeDTO[], finished, state, version }`; Bhendi-Bazaar.Com only.
+- `batchService.batchOf` marks the Drafts list (R14); `queries/ai-listing-measures.sql` M4 reads the batch's active minutes, products made and on sale, and spend.

@@ -6,7 +6,7 @@ import type { AssistRefusal } from "../assist.types";
 export const CHAT_LANGUAGE = { EN: "EN", HI: "HI", GU: "GU", UR: "UR", HINGLISH: "HINGLISH" } as const;
 export type ChatLanguage = (typeof CHAT_LANGUAGE)[keyof typeof CHAT_LANGUAGE];
 
-/** Who a message is from. The TRD's `SELLER` is `SHOP`: the vocabulary guard retires the old word (Q19). */
+/** Who a message is from. The TRD names this kind SHOP, matching the vocabulary (Q19). */
 export const CHAT_AUTHOR = { SHOP: "SHOP", TEAM: "TEAM", CHAT: "CHAT" } as const;
 export type ChatAuthorKind = (typeof CHAT_AUTHOR)[keyof typeof CHAT_AUTHOR];
 
@@ -117,6 +117,6 @@ export interface RecordMessageInput {
   setId?: string;
 }
 
-/** `POST …/chat/switch`: the seller moved between the chat and the form (R17, D11). */
+/** `POST …/chat/switch`: the shop moved between the chat and the form (R17, D11). */
 export const CHAT_SWITCH = { TO_FORM: "FORM", TO_CHAT: "CHAT" } as const;
 export type ChatSwitchTo = (typeof CHAT_SWITCH)[keyof typeof CHAT_SWITCH];

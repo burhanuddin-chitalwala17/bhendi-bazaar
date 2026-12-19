@@ -1,4 +1,4 @@
--- The AI listing's success measures M1, M2, M3, M5, M6, M8 and M9 (ai-listing spec.md; programme Q23, Q25; listing-drafts D14).
+-- The AI listing's success measures M1, M2, M3, M4, M5, M6, M8 and M9 (ai-listing spec.md; programme Q23, Q25; listing-drafts D14).
 -- The other measures join later parts' tables and are added by them. Read-only; how to run it: docs/OPERATIONS.md.
 --
 --   psql "$DATABASE_URL" -v window_start="'2027-01-01'" -v window_end="'2027-03-02'" -f queries/ai-listing-measures.sql
@@ -58,6 +58,64 @@ JOIN "Product" p ON p."id" = m."productId"
 WHERE m."questionsAsked" > 0 AND m."madeAs" NOT IN ('BEFORE_DRAFTS', 'MARKETPLACE', 'SPREADSHEET')
   AND m."putOnSaleAt" >= :window_start::timestamptz AND m."putOnSaleAt" < :window_end::timestamptz
 GROUP BY p."productType" ORDER BY p."productType";
+
+-- M4 (the photo batch, D11, R15, A13): per batch started in the window, its active minutes (the batch screen's own seconds plus the
+-- seconds spent in its products' forms), the products it made and put on sale, and its writing spend; then the total minutes over the
+-- total products put on sale, batches with none included in the minutes. A batch's spend is its sort (subject `batch:<id>`) and the
+-- calls on its products (subject `product:<id>`), as the ledger counts them: the cost when settled, the reservation while it is not.
+WITH per_batch AS (
+  SELECT b."id", b."state", b."startedAt", b."activeSeconds" AS batch_seconds,
+         count(g."productId") AS made,
+         count(m."putOnSaleAt") AS put_on_sale,
+         coalesce(sum(m."activeSeconds"), 0) AS form_seconds
+  FROM "ListingBatch" b
+  LEFT JOIN "ListingBatchGroup" g ON g."batchId" = b."id" AND g."productId" IS NOT NULL
+  LEFT JOIN "ProductMeasure" m ON m."productId" = g."productId"
+  WHERE b."startedAt" >= :window_start::timestamptz AND b."startedAt" < :window_end::timestamptz
+  GROUP BY b."id"
+), spend AS (
+  SELECT p."id", coalesce(sum(coalesce(w."costPaise", w."reservedPaise")), 0) AS paise
+  FROM per_batch p
+  LEFT JOIN "Writing" w ON w."subjectKey" = 'batch:' || p."id"
+    OR w."subjectKey" IN (SELECT 'product:' || g."productId" FROM "ListingBatchGroup" g WHERE g."batchId" = p."id" AND g."productId" IS NOT NULL)
+  GROUP BY p."id"
+)
+SELECT 'M4 batch' AS measure, p."id" AS batch, p."state", p."startedAt"::date AS started,
+       round(((p.batch_seconds + p.form_seconds) / 60.0)::numeric, 2) AS active_minutes,
+       p.made, p.put_on_sale, s.paise AS spend_paise
+FROM per_batch p JOIN spend s ON s."id" = p."id" ORDER BY p."startedAt";
+WITH per_batch AS (
+  SELECT b."id", b."activeSeconds" AS batch_seconds, count(m."putOnSaleAt") AS put_on_sale, coalesce(sum(m."activeSeconds"), 0) AS form_seconds,
+         count(g."productId") AS made
+  FROM "ListingBatch" b
+  LEFT JOIN "ListingBatchGroup" g ON g."batchId" = b."id" AND g."productId" IS NOT NULL
+  LEFT JOIN "ProductMeasure" m ON m."productId" = g."productId"
+  WHERE b."startedAt" >= :window_start::timestamptz AND b."startedAt" < :window_end::timestamptz
+  GROUP BY b."id"
+)
+SELECT 'M4' AS measure, count(*) AS batches, sum(made) AS products_made, sum(put_on_sale) AS products_put_on_sale,
+       round((sum(batch_seconds + form_seconds) / 60.0)::numeric, 2) AS total_minutes,
+       round((sum(batch_seconds + form_seconds) / 60.0 / nullif(sum(put_on_sale), 0))::numeric, 2) AS minutes_per_product_on_sale
+FROM per_batch;
+
+-- M6 for batches: a batch's spend over its products put on sale, in paise (the form's M6 above leaves bulk out).
+WITH per_batch AS (
+  SELECT b."id", count(m."putOnSaleAt") AS put_on_sale
+  FROM "ListingBatch" b
+  LEFT JOIN "ListingBatchGroup" g ON g."batchId" = b."id" AND g."productId" IS NOT NULL
+  LEFT JOIN "ProductMeasure" m ON m."productId" = g."productId"
+  WHERE b."startedAt" >= :window_start::timestamptz AND b."startedAt" < :window_end::timestamptz
+  GROUP BY b."id"
+), spend AS (
+  SELECT p."id", p.put_on_sale, coalesce(sum(coalesce(w."costPaise", w."reservedPaise")), 0) AS paise
+  FROM per_batch p
+  LEFT JOIN "Writing" w ON w."subjectKey" = 'batch:' || p."id"
+    OR w."subjectKey" IN (SELECT 'product:' || g."productId" FROM "ListingBatchGroup" g WHERE g."batchId" = p."id" AND g."productId" IS NOT NULL)
+  GROUP BY p."id", p.put_on_sale
+)
+SELECT 'M6 bulk' AS measure, count(*) AS batches, sum(put_on_sale) AS products_put_on_sale, sum(paise) AS spend_paise,
+       round(sum(paise)::numeric / nullif(sum(put_on_sale), 0), 1) AS paise_per_product_on_sale
+FROM spend;
 
 -- M5 (diagnostic, no aim): suggested fields kept, edited or cleared.
 SELECT 'M5' AS measure, sum("suggestedKept") AS kept, sum("suggestedEdited") AS edited, sum("suggestedCleared") AS cleared

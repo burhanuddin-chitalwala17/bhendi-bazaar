@@ -147,6 +147,34 @@ export class ProductLookupRepository {
     });
   }
 
+  /**
+   * What the queue's cards and a selection's writes read of the products a batch made (bulk-photo-drop D7, D8): the row, its
+   * stock rows and its answers, for the shop's own products only.
+   */
+  async batchBasis(orgId: string, ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    const rows = await prisma.product.findMany({
+      where: { orgId, id: { in: [...ids] } },
+      select: {
+        id: true, name: true, thumbnail: true, version: true, putOnSaleAt: true, categoryId: true, price: true, weight: true, description: true,
+        productType: true, kind: true, mrpPaise: true, _count: { select: { stockLocations: true } }, stockLocations: { select: { orgAddressId: true, quantity: true } },
+      },
+    });
+    return await withAnswers(rows);
+  }
+
+  /** The on-sale price range of each of these categories, in paise (bulk-photo-drop D8). A category with no product on sale is absent. */
+  async priceRanges(categoryIds: readonly string[]) {
+    if (categoryIds.length === 0) return [];
+    return await prisma.$queryRaw<Array<{ categoryId: string; name: string; products: number; low: number; high: number }>>`
+      SELECT p."categoryId", c."name", count(*)::int AS "products",
+             percentile_cont(0.05) WITHIN GROUP (ORDER BY p."price")::float8 AS "low",
+             percentile_cont(0.95) WITHIN GROUP (ORDER BY p."price")::float8 AS "high"
+      FROM "Product" p JOIN "Category" c ON c."id" = p."categoryId"
+      WHERE p."categoryId" = ANY(${[...categoryIds]}::text[]) AND p."putOnSaleAt" IS NOT NULL AND p."archivedAt" IS NULL AND p."price" IS NOT NULL
+      GROUP BY p."categoryId", c."name"`;
+  }
+
   /** Which of these SKUs this org already holds. Archived and drafts included: each keeps its SKU (ADR-0029, ADR-0088). */
   async listSkusTaken(orgId: string, skus: string[]) {
     return await prisma.product.findMany({

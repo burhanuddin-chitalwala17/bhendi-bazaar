@@ -18,4 +18,9 @@ export const writingService = {
     const row = await writingRepository.findById(id);
     return row && row.orgId === orgId ? row : null;
   },
+
+  /** The attempt number the next call of this purpose on this subject takes (bulk-photo-drop D7). */
+  async nextAttempt(orgId: string, subjectKey: string, purpose: string): Promise<number> {
+    return (await writingRepository.countFor(orgId, subjectKey, purpose)) + 1;
+  },
 };

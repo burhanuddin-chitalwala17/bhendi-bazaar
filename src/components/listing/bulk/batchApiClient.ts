@@ -1,5 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
 import type {
+  BatchAnswerResult, BatchReadResult, BatchSkipResult, BatchUndoResult, SelectionSaleResult, ValueField, ValuesResult,
   BatchCloseDTO, BatchCurrentDTO, BatchGroupDTO, BatchPhotoInput, BatchPhotoReport, BatchStartDTO, BatchVersionDTO, GroupSuggestionState, GroupWrite,
 } from "@server/listing/bulk/batch.types";
 
@@ -55,5 +56,37 @@ export const batchApiClient = {
   /** "Try again" on a row whose suggestion failed or was never made: the form's ask on that product. */
   retrySuggestion(orgId: string, batchId: string, groupId: string, askId: string): Promise<{ suggestion: GroupSuggestionState; reason: string | null }> {
     return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/groups/${encodeURIComponent(groupId)}/suggest`, { method: "POST", body: { askId } });
+  },
+
+  /** "Apply to these": one answer to each ticked product, each with the version the queue showed (D7). */
+  applyAnswer(orgId: string, batchId: string, factKey: string, answer: string | number | boolean, products: Array<{ productId: string; seenVersion: number }>, activeSeconds?: number): Promise<BatchAnswerResult> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/answers`, { method: "POST", body: { mode: "apply", factKey, answer, products, activeSeconds } });
+  },
+
+  /** "Not sure": the card leaves the queue for these products; nothing is written to them. */
+  skipAnswer(orgId: string, batchId: string, factKey: string, productIds: string[], activeSeconds?: number): Promise<BatchSkipResult> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/answers`, { method: "POST", body: { mode: "skip", factKey, productIds, activeSeconds } });
+  },
+
+  /** A typed "Other", read as one of the fact's permitted answers (AI listing). */
+  readAnswer(orgId: string, batchId: string, factKey: string, text: string, activeSeconds?: number, signal?: AbortSignal): Promise<BatchReadResult> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/answers/read`, { method: "POST", body: { factKey, text, activeSeconds }, signal });
+  },
+
+  undoAnswer(orgId: string, batchId: string, answerId: string, activeSeconds?: number): Promise<BatchUndoResult> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/answers/${encodeURIComponent(answerId)}/undo`, { method: "POST", body: { activeSeconds } });
+  },
+
+  /** One price, MRP, weight or stock for a selection, after the read-back was confirmed (D8). */
+  setValues(
+    orgId: string, batchId: string,
+    body: { field: ValueField; amount: number; confirmUnusual?: boolean; locationId?: string; products: Array<{ productId: string; seenVersion: number }>; activeSeconds?: number },
+  ): Promise<ValuesResult> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/values`, { method: "POST", body });
+  },
+
+  /** Put on sale for each ticked product on its own (D9). */
+  putOnSale(orgId: string, batchId: string, products: Array<{ productId: string; seenVersion: number }>, activeSeconds?: number): Promise<SelectionSaleResult> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/put-on-sale`, { method: "POST", body: { products, activeSeconds } });
   },
 };

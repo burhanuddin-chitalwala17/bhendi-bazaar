@@ -7,7 +7,7 @@ import {
   PRODUCT_NAME_MIN,
 } from "@server/catalog/product-text-limits";
 import { stripContacts } from "@server/content/writing/contact-stripper";
-import type { BulkGroupReply, ListingSuggestField, ListingSuggestion } from "@server/content/writing/writing.types";
+import type { AnswerReadReply, BulkGroupReply, ListingSuggestField, ListingSuggestion } from "@server/content/writing/writing.types";
 
 /**
  * A reply is stripped, then parsed, field by field, and never repaired (ai-listing-assist trd D6;
@@ -157,4 +157,20 @@ export function parseBulkGroupReply(raw: unknown, photos: number): ParsedBulkRep
     contactStripped,
     outcome: placedByUs.length > 0 ? REPLY_OUTCOME.PARTLY_DROPPED : REPLY_OUTCOME.DONE,
   };
+}
+
+// ---- ANSWER_READ (bulk-photo-drop D7) --------------------------------------------------------------------------
+
+/** What the model is asked to return: the keys of the permitted answers the text names, or an empty list. */
+export const answerReadReplySchema = z.object({ answers: z.array(z.string()) }).strict();
+
+/**
+ * Only a key the caller offered survives, once. A reply of the wrong shape is `DROPPED`; a key we do not offer is dropped
+ * (`PARTLY_DROPPED`); an empty list is a real answer, "fits none", and the caller says so (it is not a failure).
+ */
+export function parseAnswerReadReply(raw: unknown, allowed: ReadonlySet<string>): { reply: AnswerReadReply; outcome: ReplyOutcome } {
+  const shape = answerReadReplySchema.safeParse(raw);
+  if (!shape.success) return { reply: { keys: [] }, outcome: REPLY_OUTCOME.DROPPED };
+  const keys = [...new Set(shape.data.answers.map((key) => key.trim()).filter((key) => allowed.has(key)))];
+  return { reply: { keys }, outcome: keys.length < new Set(shape.data.answers).size ? REPLY_OUTCOME.PARTLY_DROPPED : REPLY_OUTCOME.DONE };
 }
