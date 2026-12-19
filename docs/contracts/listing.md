@@ -164,7 +164,7 @@ the attempt number, whether it counted as a new product, the `Writing` row it re
 **Cross-product answers (bulk-photo-drop U4, D7 to D9, D11).** `GET current` also carries `questionCards` (a question two or more products ask with the
 same permitted answers; the device shows 3), `valueCards` (price, stock, weight two or more still lack) and `lastApply`; each row's `questions` are its own.
 Every body is strict, a selection is at most 20 products each with the `seenVersion` the device read, and every product is its own draft save: one changed
-elsewhere is refused (`changed`) and the rest still change. A product on sale is never written. Another batch's or shop's product id refuses the request (400).
+elsewhere is refused (`changed`) and the rest still change. A product on sale is never written. A product id not in the batch refuses the request (400); another shop's batch is a 404.
 - `POST [id]/answers` `{ mode: "apply", factKey, answer, products }` answers `{ answerId|null, applied, products: ProductOutcomeDTO[], version }`;
   `{ mode: "skip", factKey, productIds }` writes nothing to a product and answers `{ version }`. Free.
 - `POST [id]/answers/[answerId]/undo` puts the batch's **last** apply back, once, per product against the version the apply returned (409 for an older or
@@ -172,7 +172,7 @@ elsewhere is refused (`changed`) and the rest still change. A product on sale is
 - `POST [id]/answers/read` `{ factKey, text }` (AI_LISTING; `ANSWER_READ`, standard tier) answers `{ match: {key,label}|null }`; 429 when the shop's spend is
   paused, 503 when the read failed. Chips never call it.
 - `POST [id]/values` `{ field: price|mrp|weight|stock, amount, products, confirmUnusual?, locationId? }`: price and MRP are rupees as typed. A price far outside the
-  category's usual answers `{ status: "unusual", category }` and writes nothing until sent again with `confirmUnusual`. Stock needs a `locationId` when the
+  category's usual answers `{ status: "unusual", field, category }` and writes nothing until sent again with `confirmUnusual`. Stock needs a `locationId` when the
   shop has several. Never puts anything on sale.
 - `POST [id]/put-on-sale` `{ products }` answers `{ onSale, missing, failed, products: SaleOutcomeDTO[], finished, state, version }`; Bhendi-Bazaar.Com only.
 - `batchService.batchOf` marks the Drafts list (R14); `queries/ai-listing-measures.sql` M4 reads the batch's active minutes, products made and on sale, and spend.

@@ -90,7 +90,7 @@ const factKey = z.string().trim().min(1).max(40);
  */
 export const batchAnswersSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("apply"), factKey, answer: z.union([z.string().trim().min(1).max(200), z.number().finite(), z.boolean()]), products: selection, activeSeconds }).strict(),
-  z.object({ mode: z.literal("skip"), factKey, productIds: z.array(z.string().trim().min(1).max(64)).min(1).max(SELECTION_MAX), activeSeconds }).strict(),
+  z.object({ mode: z.literal("skip"), factKey, productIds: z.array(z.string().trim().min(1).max(64)).min(1).max(SELECTION_MAX).refine((ids) => new Set(ids).size === ids.length, { message: "A product can be chosen once." }), activeSeconds }).strict(),
 ]);
 
 /** `POST …/answers/read`: a typed "Other", read as one of the fact's permitted answers (D7). */

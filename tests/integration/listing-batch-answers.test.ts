@@ -29,7 +29,7 @@ describe.skipIf(!isDisposableDb)("answering and selling across a batch's product
   const stamp = Date.now().toString(36);
   const typeKey = `bulk-u4-${stamp}`;
   const savedKey = process.env.WRITING_GEMINI_API_KEY;
-  let previousType: string | null = null;
+  let categoryId = "";
   let wasEnabled: boolean | null = null;
   const orgs: string[] = [];
   const productIds: string[] = [];
@@ -46,8 +46,8 @@ describe.skipIf(!isDisposableDb)("answering and selling across a batch's product
     orgs.push(fixtures.orgId, fixtures.otherOrgId);
     // A type that asks Material and Pattern, on the fixture category, so every draft of this suite is asked the same two.
     await prisma.productType.create({ data: { key: typeKey, label: "Bulk U4 (test)", facts: ["material", "pattern"], measures: [], variantAxis: [], kinds: [], factLabels: {}, labelFrom: [] } });
-    previousType = (await prisma.category.findUniqueOrThrow({ where: { id: fixtures.categoryId }, select: { productType: true } })).productType;
-    await prisma.category.update({ where: { id: fixtures.categoryId }, data: { productType: typeKey } });
+    // Its own category, so a suite running beside this one never meets the type.
+    categoryId = (await prisma.category.create({ data: { slug: `bulk-u4-${stamp}`, name: `Bulk U4 ${stamp}`, description: "test", heroImage: "/images/test.jpg", productType: typeKey } })).id;
     // Facts are asked only where a channel requires them: Flipkart, enabled for the shop, calls both compulsory.
     const { channelMapRepository: maps } = await import("@server/listing/channel-map.repository");
     const { orgChannelRepository: channels } = await import("@server/listing/org-channel.repository");
@@ -76,11 +76,11 @@ describe.skipIf(!isDisposableDb)("answering and selling across a batch's product
     else process.env.WRITING_GEMINI_API_KEY = savedKey;
     if (!prisma) return;
     await wipe();
-    await prisma.category.update({ where: { id: fixtures.categoryId }, data: { productType: previousType } });
     await prisma.channelAttributeMap.deleteMany({ where: { theirCategory: `${typeKey}/node` } });
     await prisma.channelCategoryMap.deleteMany({ where: { productType: typeKey } });
     if (wasEnabled === null) await prisma.orgChannel.deleteMany({ where: { orgId: fixtures.orgId, channel: "flipkart" } });
     else await prisma.orgChannel.updateMany({ where: { orgId: fixtures.orgId, channel: "flipkart" }, data: { enabled: wasEnabled } });
+    await prisma.category.deleteMany({ where: { id: categoryId } });
     await prisma.productType.deleteMany({ where: { key: typeKey } });
   });
 
@@ -102,7 +102,7 @@ describe.skipIf(!isDisposableDb)("answering and selling across a batch's product
     const made: string[] = [];
     for (const [i, d] of drafts.entries()) {
       const product = await makeDraft(orgId, {
-        categoryId: fixtures.categoryId, thumbnail: PHOTO, name: d.name ?? `u4 ${stamp} ${i}`,
+        categoryId, thumbnail: PHOTO, name: d.name ?? `u4 ${stamp} ${i}`,
         ...(d.complete ? { description: "Soft cotton", price: 89_900, weight: 0.4 } : {}),
       });
       productIds.push(product.id);
@@ -155,6 +155,14 @@ describe.skipIf(!isDisposableDb)("answering and selling across a batch's product
     for (const id of ticked) expect((await factsOf(id)).material).toBeUndefined();
     expect((await current(b)).lastApply).toBeNull();
     await expect(answers.undo(b.orgId, me(), b.id, result.answerId!)).rejects.toThrow(/nothing to undo/i);
+  });
+
+  it("two Undo taps at once restore once: exactly one wins (spec Q10)", async () => {
+    const b = await queue([{}, {}]);
+    const result = await answers.apply(b.orgId, me(), b.id, "material", "cotton", await sel(b.productIds));
+    const both = await Promise.allSettled([answers.undo(b.orgId, me(), b.id, result.answerId!), answers.undo(b.orgId, me(), b.id, result.answerId!)]);
+    expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const id of b.productIds) expect((await factsOf(id)).material).toBeUndefined();
   });
 
   it("Undo leaves an answer the shop already gave alone, and reports one changed since without touching it (spec A6, H4)", async () => {
@@ -342,6 +350,7 @@ describe.skipIf(!isDisposableDb)("answering and selling across a batch's product
     expect([Number(mine.active_minutes), Number(mine.made), Number(mine.put_on_sale), Number(mine.spend_paise)]).toEqual([16, 3, 2, 65]);
     const total = await prisma.$queryRawUnsafe<Array<{ batches: bigint; minutes_per_product_on_sale: string }>>(m4[1]!);
     expect(Number(total[0]!.batches)).toBeGreaterThanOrEqual(1);
+    expect(Number(total[0]!.minutes_per_product_on_sale)).toBeGreaterThan(0);
   });
 
   it("a Drafts row says which batch made it, in the shop's own batches only (spec R14)", async () => {

@@ -59,4 +59,9 @@ export const batchAnswerRepository = {
       return { kind: "ok", factKey: last.factKey, products: (last.products ?? []) as unknown as AppliedProduct[] };
     });
   },
+
+  /** Gives the undo back when nothing was restored because the batch could not be read after the claim. */
+  async releaseUndo(answerId: string): Promise<void> {
+    await prisma.listingBatchAnswer.update({ where: { id: answerId }, data: { undoneAt: null } });
+  },
 };

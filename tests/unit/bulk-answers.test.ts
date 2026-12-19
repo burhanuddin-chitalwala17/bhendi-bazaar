@@ -181,6 +181,9 @@ describe("the new bodies parse strictly (Invariant 4)", () => {
     expect(batchAnswersSchema.safeParse({ mode: "skip", factKey: "material", productIds: ["p1"] }).success).toBe(true);
     expect(batchAnswersSchema.safeParse({ mode: "skip", factKey: "material", productIds: ["p1"], answer: "x" }).success).toBe(false);
   });
+  it("a skip names each product once", () => {
+    expect(batchAnswersSchema.safeParse({ mode: "skip", factKey: "material", productIds: ["a", "a"] }).success).toBe(false);
+  });
   it("a selection is at most 20 products", () => {
     const many = Array.from({ length: SELECTION_MAX + 1 }, (_, i) => ({ productId: `p${i}`, seenVersion: 1 }));
     expect(batchPutOnSaleSchema.safeParse({ products: many }).success).toBe(false);

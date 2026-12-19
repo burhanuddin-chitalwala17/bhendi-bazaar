@@ -89,8 +89,16 @@ export const answerService = {
     if (claim.kind === "notFound") throw new NotFoundError(BATCH_MESSAGE.NOT_FOUND);
     if (claim.kind === "notLast") throw new ConflictError(BATCH_MESSAGE.NO_UNDO);
     if (claim.kind === "already") throw new ConflictError(BATCH_MESSAGE.NO_UNDO);
-    const basis = await selectedFrom(orgId, batchId, claim.products.map((p) => p.productId));
-    const asked = await listingQuestionsService.forProducts(orgId, [...basis.values()].filter((p) => !p.onSale).map((p) => ({ id: p.id, productType: p.productType, kind: p.kind, facts: p.facts, measurements: p.measurements })));
+    let basis: Map<string, BatchProductBasis>;
+    let asked: Awaited<ReturnType<typeof listingQuestionsService.forProducts>>;
+    try {
+      basis = await selectedFrom(orgId, batchId, claim.products.map((p) => p.productId));
+      asked = await listingQuestionsService.forProducts(orgId, [...basis.values()].filter((p) => !p.onSale).map((p) => ({ id: p.id, productType: p.productType, kind: p.kind, facts: p.facts, measurements: p.measurements })));
+    } catch (error) {
+      // Nothing was written yet, so the shop keeps its one Undo.
+      await batchAnswerRepository.releaseUndo(answerId);
+      throw error;
+    }
     const outcomes: ProductOutcomeDTO[] = [];
     let undone = 0;
     for (const recorded of claim.products) {
