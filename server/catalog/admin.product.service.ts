@@ -19,6 +19,7 @@ import { rupeesToPaise } from "@server/shared/money";
 import { orgAddressRepository } from "@server/catalog/org.address.repository";
 import { DomainError } from "@server/shared/domain-error";
 import { promotionService } from "@server/promotions/promotion.service";
+import { formPricing, resolvePricing, type PricingWrite } from "@server/catalog/product-pricing.types";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { askCompleteness } from "@server/listing/completeness.queue";
 
@@ -190,7 +191,9 @@ export class ProductsService {
     await this.checkLocations(data);
     await this.checkSlots(data);
     await this.checkKind(data);
-    const priced = { ...this.moneyToPaise(data), ...(await this.fill(data)) };
+    const money = this.moneyToPaise(data);
+    const pricing = resolvePricing(null, formPricing(money));
+    const priced = { ...this.withPricing(money, pricing), ...(await this.fill(data)) };
     await this.checkMarkdown(priced);
     const product = await adminProductsRepository.createProduct(priced, editor);
     await this.syncMarkdown(product.id, priced);
@@ -254,13 +257,20 @@ export class ProductsService {
     // What it stored before, so a marketplace's answers keep their mark on this save (marketplace-facts Q31).
     const before = await adminProductsRepository.marketplaceFacts(data.orgId, id);
     const stored = before ? { facts: before.facts as never, measurements: before.measurements as never } : undefined;
-    const priced = { ...this.moneyToPaise(data), ...(await this.fill(data, stored)) };
-    await this.checkMarkdown(priced, id);
+    const money = this.moneyToPaise(data);
+    // What is stored decides what a save writes: a product whose pricing the form left as shown keeps its
+    // price, MRP and offers exactly (product-pricing.types.ts).
+    const pricing = resolvePricing(
+      before ? { price: before.price, mrpPaise: before.mrpPaise, markdownPaise: await promotionService.productMarkdownPaise(id) } : null,
+      formPricing(money),
+    );
+    const priced = { ...this.withPricing(money, pricing), ...(await this.fill(data, stored)) };
+    if (pricing.markdownPaise !== undefined) await this.checkMarkdown(priced, id);
     const product = await adminProductsRepository.updateProduct(id, { ...priced, seenVersion: data.seenVersion }, editor);
     if (!product) {
       throw new NotFoundError("Product not found");
     }
-    await this.syncMarkdown(id, priced);
+    if (pricing.markdownPaise !== undefined) await this.syncMarkdown(id, priced);
     // What each channel still needs from it is recomputed off the request (dynamic-form D3).
     await askCompleteness([data.orgId], [id]);
     return product;
@@ -363,6 +373,11 @@ export class ProductsService {
    * than in a Zod transform because the same schema validates on both client and
    * server (ADR-0013) — a transform would run twice and multiply by 100 twice.
    */
+  /** The form's two figures as the stored ones: `price` is the MRP unless a legacy gap says otherwise. */
+  private withPricing(data: ProductFormInput, pricing: PricingWrite): ProductFormInput {
+    return { ...data, price: pricing.price, salePrice: pricing.markdownPaise ?? undefined, mrp: pricing.mrpPaise };
+  }
+
   private moneyToPaise(data: ProductFormInput): ProductFormInput {
     return {
       ...data,

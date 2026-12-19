@@ -50,7 +50,7 @@ async function sheetWithRows() {
 }
 
 const A4_ERRORS: RowError[] = [
-  { row: 7, tab: TAB, field: "price", message: "Price missing" },
+  { row: 7, tab: TAB, field: "price", message: "MRP missing" },
   { row: 7, tab: TAB, field: "colour", message: "Colour 'Emrald' isn't in the list — pick from the dropdown" },
 ];
 
@@ -83,11 +83,11 @@ describe("A4 — problems come back in the shop's own file", () => {
     const { buffer, col } = await sheetWithRows();
     const tab = (await load(await markProblems(buffer, "my sheet.xlsx", A4_ERRORS))).getWorksheet(TAB)!;
     expect(tab.getCell(7, 1).value).toBe(
-      "Price missing · Colour 'Emrald' isn't in the list — pick from the dropdown",
+      "MRP missing · Colour 'Emrald' isn't in the list — pick from the dropdown",
     );
     expect(argb(tab.getCell(7, 1))).toBe(MARK_ARGB);
     expect(argb(tab.getCell(7, col("price")))).toBe(MARK_ARGB);
-    expect(noteOf(tab.getCell(7, col("price")))).toBe("Price missing");
+    expect(noteOf(tab.getCell(7, col("price")))).toBe("MRP missing");
     expect(argb(tab.getCell(7, col("colour")))).toBe(MARK_ARGB);
     expect(argb(tab.getCell(7, col("name")))).toBeUndefined();
   });
@@ -158,10 +158,10 @@ describe("Q30 — a .csv comes back as an .xlsx of its own cells", () => {
   const csv = Buffer.from("name,price,category\nRida,,abayas\nShawl,500,abayas\n");
 
   it("puts Problems first and marks the bad cell, and reads back as the same rows", async () => {
-    const marked = await markProblems(csv, "list.csv", [{ row: 2, field: "price", message: "Price missing" }]);
+    const marked = await markProblems(csv, "list.csv", [{ row: 2, field: "price", message: "MRP missing" }]);
     const sheet = (await load(marked)).worksheets[0];
     expect(sheet.getCell("A1").value).toBe("Problems");
-    expect(sheet.getCell("A2").value).toBe("Price missing");
+    expect(sheet.getCell("A2").value).toBe("MRP missing");
     expect(argb(sheet.getCell("C2"))).toBe(MARK_ARGB);
     expect(sheet.getCell("B3").value).toBe("Shawl");
     const before = (await parseSheet(csv, "list.csv")).rows.map((row) => row.cells);
@@ -171,13 +171,13 @@ describe("Q30 — a .csv comes back as an .xlsx of its own cells", () => {
 });
 
 describe("the row schema names a blank price the way the returned file does (A4)", () => {
-  it("says 'Price missing' and still hands back the row's draft to check its words", () => {
+  it("says 'MRP missing' and still hands back the row's draft to check its words", () => {
     const parsed = parseBulkProductRow({
       rowNumber: 7,
       cells: { name: "Emerald Abaya", description: "d", category: "abayas", weight: "1", images: "a.jpg", colour: "Emrald" },
     });
     if (!("errors" in parsed)) throw new Error("a blank price must not parse");
-    expect(parsed.errors).toEqual([{ row: 7, field: "price", message: "Price missing" }]);
+    expect(parsed.errors).toEqual([{ row: 7, field: "price", message: "MRP missing" }]);
     expect(parsed.draft.factLabels).toEqual({ colour: "Emrald" });
   });
 });

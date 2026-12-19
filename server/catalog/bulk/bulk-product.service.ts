@@ -27,6 +27,7 @@ import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
 import { commercialTermsService } from "@server/catalog/commercial-terms.service";
 import { promotionService } from "@server/promotions/promotion.service";
+import { sheetPricing } from "@server/catalog/product-pricing.types";
 import {
   BULK_MAX_ROWS,
   type BulkProductRow,
@@ -204,21 +205,33 @@ export function onTab(errors: readonly RowError[], tab: string | undefined): Row
 export async function planProductRows(
   orgId: string,
   rows: RowWithNumber<BulkProductRow>[]
-): Promise<{ updates: Map<number, string>; creates: number }> {
+): Promise<{ updates: Map<number, string>; creates: number; stored: Map<string, { price: number; mrpPaise: number | null }> }> {
   const skus = rows.map(({ row }) => row.sku).filter((sku): sku is string => !!sku);
   const updates = new Map<number, string>();
-  if (skus.length === 0) return { updates, creates: rows.length };
+  const stored = new Map<string, { price: number; mrpPaise: number | null }>();
+  if (skus.length === 0) return { updates, creates: rows.length, stored };
 
   // Archived products are excluded: they hold their SKU but an import must not restore one,
   // which validation refuses separately with a message naming the product.
   const existing = await adminProductsRepository.listLiveSkus(orgId, skus);
   const bySku = new Map(existing.map((product) => [product.sku as string, product.id]));
+  for (const product of existing) stored.set(product.id, { price: product.price, mrpPaise: product.mrpPaise });
 
   rows.forEach(({ row }, index) => {
     const id = row.sku ? bySku.get(row.sku) : undefined;
     if (id) updates.set(index, id);
   });
-  return { updates, creates: rows.length - updates.size };
+  return { updates, creates: rows.length - updates.size, stored };
+}
+
+/**
+ * The sheet's price column is the MRP. A new product stores it as price and MRP; an updating row that
+ * repeats what the product already shows keeps its price, so a legacy product (MRP above price) is not
+ * re-priced by an unrelated edit, and a different figure is a deliberate re-pricing.
+ */
+function bulkPricing(row: BulkProductCreateRow, stored: { price: number; mrpPaise: number | null } | null) {
+  const { price, mrpPaise } = sheetPricing(stored, rupeesToPaise(row.price));
+  return { price, mrpPaise };
 }
 
 /** One row's resolved vocabulary, as the columns the product row carries. */
@@ -386,7 +399,7 @@ export async function createProducts(
       slug: slugs[index],
       name: row.name,
       description: row.description,
-      price: rupeesToPaise(row.price),
+      ...bulkPricing(row, existingId ? plan.stored.get(existingId) ?? null : null),
       currency: "INR",
       orgId,
       categoryId: categoryBySlug.get(row.categorySlug) as string,
@@ -428,7 +441,7 @@ export async function createProducts(
     }
   });
 
-  const markdowns = await markdownsFor(orgId, rows, plan.updates, productIds);
+  const markdowns = await markdownsFor(orgId, rows, plan.updates, productIds, plan.stored);
 
   // Link each image row to the asset its upload registered (media-library trd D1).
   const assetIds = await mediaAssetRepository.idsByRefs(
@@ -483,6 +496,7 @@ async function markdownsFor(
   rows: RowWithNumber<BulkProductCreateRow>[],
   updates: Map<number, string>,
   productIds: string[],
+  stored: Map<string, { price: number; mrpPaise: number | null }>,
 ) {
   const terms = await commercialTermsService.find(orgId);
   const markdowns: Parameters<typeof promotionService.setProductMarkdown>[0][] = [];
@@ -490,7 +504,8 @@ async function markdownsFor(
     const isUpdate = updates.has(index);
     const productId = productIds[index];
     if (row.salePrice === undefined) continue;
-    const price = rupeesToPaise(row.price);
+    // The base the offer works from: what the row stores as the price, not the MRP it typed.
+    const price = bulkPricing(row, isUpdate ? stored.get(productId) ?? null : null).price;
     const sale = rupeesToPaise(row.salePrice);
     const isMarkdown = sale > 0 && sale < price;
     if (!isMarkdown && !isUpdate) continue; // a new product has no markdown to clear

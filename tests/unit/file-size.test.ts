@@ -18,8 +18,8 @@ const PINNED: Record<string, { kb: number; split: string }> = {
     split: "Admin writes in one file; split by command family — bulk import and bulk price/archive, facts (list/replace/compare), media linking, SKU and slug lookups.",
   },
   "src/components/product/product-media-manager.tsx": {
-    kb: 36,
-    split: "One component holding the grid, upload progress, previews and thumbnails; lift the upload-progress state into its own hook (MediaThumb is out) (ADR-0048).",
+    kb: 34,
+    split: "One component holding the tile grid, upload and crop-queue state and the library picker; lift the upload-progress and crop-queue state into their own hook (tiles, banner, improve and thumbnails are out) (ADR-0048).",
   },
   "server/channels/channel-listing.repository.ts": {
     kb: 31,

@@ -12,7 +12,7 @@ export const APP_SUPPORT_EMAIL = "bharmalits@gmail.com";
  */
 export const SUPPORT_WHATSAPP = {
   digits: "918452805732",
-  display: "+91 84528 05730",
+  display: "+91 84528 05732",
 } as const;
 
 /** The opening line a buyer arrives in WhatsApp with, theirs to edit before sending. */

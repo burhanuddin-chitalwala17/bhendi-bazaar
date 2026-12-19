@@ -44,6 +44,8 @@ interface ProductFactFieldsProps {
   readOnly?: boolean;
   /** False where the family is asked elsewhere — the stepped create keeps it in "What it is" (product-form Q7). */
   withFamily?: boolean;
+  /** The stepped create shows Details only for a typed category, so it asks for nothing instead of the "no type" card. */
+  silentWithoutType?: boolean;
 }
 
 /** A blank number box is "not answered", never NaN — valueAsNumber's NaN failed the schema and blocked the save. */
@@ -84,6 +86,7 @@ export function ProductFactFields({
   origins = {},
   readOnly = false,
   withFamily = true,
+  silentWithoutType = false,
 }: ProductFactFieldsProps) {
   const plan = useShopPlan();
   const typeKey = useMemo(
@@ -114,6 +117,8 @@ export function ProductFactFields({
     return filterQuestions(type.facts, type.measures, use, FILTER_CHANNELS);
   }, [type, kind]);
   const { active, pick } = useFieldFilter(filter?.chips ?? []);
+
+  if (!type && silentWithoutType) return null;
 
   if (!type) {
     return (

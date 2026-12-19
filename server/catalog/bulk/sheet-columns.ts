@@ -58,11 +58,11 @@ const SPINE: Record<SpineKey, Omit<SheetColumn, "key">> = {
   name: { heading: "Product name", required: true, help: "2 or more characters." },
   kind: { heading: "Kind", required: false, help: LIST_HELP, list: SHEET_LIST.KIND },
   description: { heading: "Description", required: true, help: "What a buyer should know." },
-  price: { heading: "Price (₹)", required: true, help: "Rupees, e.g. 2499 or 499.50." },
+  price: { heading: "MRP (₹)", required: true, help: "The printed price, same on every channel. Rupees, e.g. 2499 or 499.50." },
   salePrice: {
     heading: "Sale price (₹)",
     required: false,
-    help: "Optional, below the price. On an update, empty keeps the current sale and 0 ends it.",
+    help: "Optional, below the MRP. On an update, empty keeps the current sale and 0 ends it.",
   },
   category: { heading: "Category", required: true, help: LIST_HELP, list: SHEET_LIST.CATEGORY },
   family: {

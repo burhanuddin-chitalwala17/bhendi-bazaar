@@ -1,7 +1,7 @@
 "use client";
 
 import type { BrandDto } from "@server/catalog/brand.types";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/icon";
 import { ActionBar } from "@/components/shared/action-bar";
@@ -23,10 +23,14 @@ import { ProductSections, ReviewReadiness } from "./ProductSections";
 import { useProductSections } from "./useProductSections";
 import {
   FIELD_STEP,
-  MORE_OPTIONS_FIELDS,
   PRODUCT_STEPS,
   errorCountsByStep,
   listProblems,
+  stepStatuses,
+  stepLine,
+  fieldsOfStep,
+  collapseMedia,
+  unansweredRequired,
   thingsToFix,
   type ProductProblem,
   type ProductStepKey,
@@ -54,8 +58,6 @@ interface ProductStepsFormProps {
   /** Absent for the team: adding a shop's address is the shop's own screen. */
   onLocationAdded?: (location: LocationOption) => void;
   uploadEndpoints?: Parameters<typeof ProductMediaManager>[0]["endpoints"];
-  /** "Start from a product you already sell", rendered at the top of Photos and video (Q15). */
-  copyFrom?: ReactNode;
   /** False for a shop selling nowhere else: no hint is asked for and none shows (R5). */
   sellsElsewhere: boolean;
   /** The product just put on sale; set, the success screen replaces the steps (Q16). */
@@ -66,8 +68,6 @@ interface ProductStepsFormProps {
   /** The save's words; the team's reads "Put on sale for shop" (ux.md copy deck, Admin). */
   saveLabel?: string;
 }
-
-const isMoreOptionsField = (path: string) => (MORE_OPTIONS_FIELDS as readonly string[]).includes(path.split(".")[0]);
 
 const STEP_INTRO: Partial<Record<ProductStepKey, string>> = {
   photos: PRODUCT_STEPS_FORM_COPY.introPhotos,
@@ -81,19 +81,24 @@ function useProblems(
   active: boolean,
   productType: ProductTypeRecord | null,
 ): ProductProblem[] {
-  // Parsed only while Review shows: a full parse per keystroke is felt on a low-end phone.
+  // The footer names what is left on the step on screen, so this parses as values change (memoised on them).
   // Parsed as the save parses it: an answer the chosen type does not ask is no problem (D5).
-  const values = active ? keepAsked(form.getValues(), productType) : null;
+  const live = active ? keepAsked(form.getValues(), productType) : null;
+  // Deferred: the parse may lag a keystroke, but typing never waits on it (low-end phones).
+  const values = useDeferredValue(live);
   return useMemo(() => {
     if (!values) return [];
     const parsed = productFormSchema.safeParse(values);
     const fromValues: ProductProblem[] = parsed.success
       ? []
-      : parsed.error.issues.map((issue) => ({
-          path: issue.path.join("."),
-          message: issue.message,
-          step: FIELD_STEP[String(issue.path[0]) as keyof typeof FIELD_STEP] ?? "review",
-        }));
+      : collapseMedia(
+          parsed.error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+            step: FIELD_STEP[String(issue.path[0]) as keyof typeof FIELD_STEP] ?? "review",
+          })),
+          values.media?.length ?? 0,
+        );
     // A server refusal (a SKU already used) is not in the schema; it arrives as a field error.
     const seen = new Set(fromValues.map((problem) => `${problem.path}|${problem.message}`));
     const fromSave = listProblems(errors).filter((problem) => !seen.has(`${problem.path}|${problem.message}`));
@@ -121,7 +126,6 @@ export function ProductStepsForm({
   locations,
   onLocationAdded,
   uploadEndpoints,
-  copyFrom,
   sellsElsewhere,
   created,
   onStartAnother,
@@ -132,9 +136,9 @@ export function ProductStepsForm({
     watch,
     formError,
     clearFormError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = form;
-  const counts = errorCountsByStep(errors);
+  const counts = errorCountsByStep(errors, steps.visible.map((step) => step.key));
   const errorTotal = Object.values(counts).reduce((sum, n) => sum + n, 0);
   // Readiness hints (D4) and the category-change sheet (D5), shared with the edit overview.
   const { productType, readiness, hints, categoryChange } = useProductSections(
@@ -144,7 +148,42 @@ export function ProductStepsForm({
     sellsElsewhere,
     steps.current,
   );
-  const problems = useProblems(form, errors, steps.isReview, productType);
+  // A tab's mark and the footer line come from the schema, never from having been visited.
+  // Details has nothing to ask of a category with no product type, so it is not a tab at all.
+  const hasDetails = productType !== null;
+  const { setHidden } = steps;
+  useEffect(() => setHidden(hasDetails ? [] : ["details"]), [hasDetails, setHidden]);
+  // Leaving a step validates its own fields, so what is missing shows red on that step (never blocks Next).
+  const validated = useRef<ReadonlySet<ProductStepKey>>(new Set());
+  const { trigger } = form;
+  useEffect(() => {
+    for (const key of steps.visited) {
+      if (validated.current.has(key) || key === "review") continue;
+      validated.current = new Set(validated.current).add(key);
+      const fields = fieldsOfStep(key);
+      if (fields.length) void trigger(fields as never);
+    }
+  }, [steps.visited, trigger]);
+  // Changing a field of a step already left re-checks that step, so fixing it clears the red at once
+  // instead of waiting for the next save attempt. A nested change reports "facts.colour"; the step
+  // is found through its top-level field.
+  useEffect(() => {
+    const subscription = form.watch((_values, { name }) => {
+      if (!name) return;
+      const top = name.split(".")[0] as keyof typeof FIELD_STEP;
+      const step = FIELD_STEP[top];
+      if (!step || !validated.current.has(step)) return;
+      void trigger(fieldsOfStep(step) as never);
+    });
+    return () => subscription.unsubscribe();
+  }, [form, trigger]);
+  const problems = useProblems(form, errors, true, productType);
+  const required = unansweredRequired(productType, watch("measurements") as Record<string, unknown> | undefined);
+  const status = stepStatuses(
+    [...problems, ...required.map((key) => ({ path: `measurements.${key}`, step: "details" as const }))],
+    steps.visited,
+    steps.current,
+  );
 
   // A ref, not isSubmitting: two taps inside one render would both read the old state.
   const saving = useRef(false);
@@ -164,7 +203,6 @@ export function ProductStepsForm({
   // After each save attempt, open the step holding the first problem (Q5) — client rules and a
   // server refusal on a field (a SKU already used) alike. Keyed on the attempt, so typing a fix
   // on one step never pulls the shop to another.
-  const { submitCount } = form.formState;
   const handled = useRef(0);
   const { showFirstError } = steps;
   useEffect(() => {
@@ -177,7 +215,7 @@ export function ProductStepsForm({
   if (created) return <SuccessScreen product={created} onStartAnother={onStartAnother} />;
 
   const current = steps.current;
-  const stepLabel = PRODUCT_STEPS[steps.index].label;
+  const stepLabel = steps.visible[steps.index]?.label ?? "";
   const preview = (
     <BuyerPreview
       name={watch("name") ?? ""}
@@ -197,47 +235,39 @@ export function ProductStepsForm({
         if (steps.isReview) void putOnSale();
         else steps.next();
       }}
-      className="space-y-4"
+      className="flex min-h-stepform flex-col gap-4"
       noValidate
     >
       {draft}
-      <div className="space-y-2">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            Step {steps.index + 1} of {PRODUCT_STEPS.length}
-          </p>
-        </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-          <div
-            className="h-full rounded-full bg-primary transition-all"
-            style={{ width: `${((steps.index + 1) / PRODUCT_STEPS.length) * 100}%` }}
-          />
-        </div>
-      </div>
+      {/* Pinned under the portal header on every form factor; only the section below scrolls. */}
+      <nav
+        aria-label={PRODUCT_STEPS_FORM_COPY.steps}
+        role="tablist"
+        className="no-scrollbar sticky top-pagebar z-20 -mx-4 flex overflow-x-auto border-b border-border bg-background px-4 md:-mx-8 md:px-8"
+      >
+        {steps.visible.map((step) => {
+          const count = counts[step.key];
+          const mark = count > 0 ? "todo" : status[step.key];
+          const active = step.key === current;
+          return (
+            <Button
+              key={step.key}
+              type="button"
+              role="tab"
+              variant="tab"
+              size="tab"
+              aria-selected={active}
+              onClick={() => steps.goTo(step.key)}
+              className="shrink-0"
+            >              {step.label}
+              {mark === "ok" && <Icon name="success" size="sm" tone="success" label={PRODUCT_STEPS_FORM_COPY.stepDone} />}
+              {mark === "todo" && <span className="size-2 rounded-full bg-warning" role="img" aria-label={PRODUCT_STEPS_FORM_COPY.stepPending} />}
+            </Button>
+          );
+        })}
+      </nav>
 
       <div className="md:grid md:grid-cols-4 md:gap-6 lg:grid-cols-12">
-        {/* Chips on a phone, a left rail from md (Q19). */}
-        <nav aria-label={PRODUCT_STEPS_FORM_COPY.steps} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-2 md:col-span-1 md:mx-0 md:flex-col md:overflow-visible md:px-0 lg:col-span-3">
-          {PRODUCT_STEPS.map((step) => {
-            const count = counts[step.key];
-            const done = steps.visited.has(step.key) && count === 0 && step.key !== "review";
-            return (
-              <Button
-                key={step.key}
-                type="button"
-                size="sm"
-                variant={step.key === current ? "default" : "outline"}
-                aria-current={step.key === current ? "step" : undefined}
-                className="shrink-0 rounded-full md:justify-start md:rounded-field"
-                onClick={() => steps.goTo(step.key)}
-              >
-                {count > 0 ? `${step.label} · ${count}` : step.label}
-                {done && <Icon name="done" />}
-              </Button>
-            );
-          })}
-        </nav>
-
         <div className="min-w-0 space-y-4 md:col-span-3 lg:col-span-6">
           <div>
             <h2 data-testid="step-title" className="text-lg font-semibold text-foreground">
@@ -261,7 +291,7 @@ export function ProductStepsForm({
             locations={locations}
             onLocationAdded={onLocationAdded}
             uploadEndpoints={uploadEndpoints}
-            copyFrom={copyFrom}
+            photoRequired={status.photos === "todo"}
             categoryChange={categoryChange}
             hints={hints}
           />
@@ -274,7 +304,7 @@ export function ProductStepsForm({
                 storeReady={problems.length === 0}
                 onOpenDetails={() => steps.goTo("details")}
               />
-              {problems.length > 0 && (
+              {steps.isReview && problems.length > 0 && (
                 <ul className="space-y-2" aria-label={PRODUCT_STEPS_FORM_COPY.stillToFix}>
                   {problems.map((problem) => (
                     <li key={`${problem.path}-${problem.message}`}>
@@ -286,7 +316,6 @@ export function ProductStepsForm({
                       >
                         <span className="text-muted-foreground">{PRODUCT_STEPS.find((s) => s.key === problem.step)?.label}:</span>{" "}
                         <span className="text-destructive">{problem.message}</span>
-                        {isMoreOptionsField(problem.path) && <span className="text-muted-foreground"> · Open More options</span>}
                       </Button>
                     </li>
                   ))}
@@ -317,12 +346,13 @@ export function ProductStepsForm({
         </aside>
       </div>
 
-      {/* The org portal has no tab bar, so the bar sits on the screen's own edge. */}
+      {/* Pinned on every form factor, above the phone tab bar; the same bar for every step. */}
       <ActionBar
-        dock="edge"
-        className="-mx-4 md:mx-0"
+        pinned
+        dock="tabbar"
+        className="-mx-4 mt-auto md:-mx-8"
         status={
-          errorTotal > 0 && (
+          errorTotal > 0 && (steps.isReview || submitCount > 0) ? (
             <Button
               type="button"
               variant="ghost"
@@ -332,20 +362,22 @@ export function ProductStepsForm({
             >
               <span>{thingsToFix(errorTotal)} · Show</span>
             </Button>
+          ) : (
+            <span aria-live="polite">{stepLine(steps.current, problems, steps.visible.map((step) => step.key))}</span>
           )
         }
       >
         {!steps.isFirst && (
-          <Button type="button" variant="outline" size="lg" className="flex-1 sm:flex-none" onClick={steps.back}>
+          <Button type="button" variant="outline" onClick={steps.back}>
             {PRODUCT_STEPS_FORM_COPY.back}
           </Button>
         )}
         {steps.isReview ? (
-          <Button type="button" size="lg" className="flex-1" pending={isSubmitting} onClick={() => void putOnSale()}>
+          <Button type="button" pending={isSubmitting} onClick={() => void putOnSale()}>
             {isSubmitting ? "Putting on sale…" : saveLabel}
           </Button>
         ) : (
-          <Button type="button" size="lg" className="flex-1" onClick={steps.next}>
+          <Button type="button" onClick={steps.next}>
             {PRODUCT_STEPS_FORM_COPY.next}
           </Button>
         )}

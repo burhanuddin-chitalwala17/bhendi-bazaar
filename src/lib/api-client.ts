@@ -2,7 +2,13 @@ import { ApiError, readApiError } from "@/lib/api-error";
 import { API_CLIENT_COPY } from "@/lib/lib-copy";
 
 /** `body` takes a plain value (sent as JSON) or a `FormData`/`Blob` (sent as it is). */
-export type ApiRequestInit = Omit<RequestInit, "body"> & { body?: unknown; timeoutMs?: number };
+export type ApiRequestInit = Omit<RequestInit, "body"> & { body?: unknown; timeoutMs?: number } & RetrySafe;
+
+/**
+ * A request that is not a GET may have landed even when no reply came back, so its failure
+ * never invites a blind retry. `retrySafe` marks one that changes nothing, such as a dry run.
+ */
+type RetrySafe = { retrySafe?: boolean };
 
 /** Long enough for a form on slow mobile data, short enough that a hung request ends in words. */
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -10,11 +16,38 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 export const TRANSFER_TIMEOUT_MS = 300_000;
 
 export const OFFLINE_MESSAGE = API_CLIENT_COPY.offline;
+export const OFFLINE_UNSURE_MESSAGE = API_CLIENT_COPY.offlineUnsure;
+/** Online, yet nothing came back: a stopped server or a blocked request, not the connection. */
+export const UNREACHABLE_MESSAGE = API_CLIENT_COPY.unreachable;
+export const UNREACHABLE_UNSURE_MESSAGE = API_CLIENT_COPY.unreachableUnsure;
+/** Chrome refuses, with a bare TypeError, a picked file that was edited on disk afterwards. */
+export const FILE_NOT_SENT_MESSAGE = API_CLIENT_COPY.fileNotSent;
+export const FILE_NOT_SENT_UNSURE_MESSAGE = API_CLIENT_COPY.fileNotSentUnsure;
 export const TIMEOUT_MESSAGE = API_CLIENT_COPY.timeout;
 /** A write that timed out may still have landed; a blind retry could do it twice. */
 export const TIMEOUT_UNSURE_MESSAGE = API_CLIENT_COPY.timeoutUnsure;
 
 const READS = new Set(["GET", "HEAD"]);
+
+/** A body sent as it is (a file or a form), rather than as JSON. */
+function isRawBody(body: unknown): body is FormData | Blob {
+  return body instanceof FormData || body instanceof Blob;
+}
+
+function isUnsureWrite(method: string | undefined, retrySafe: boolean | undefined): boolean {
+  return !retrySafe && !READS.has((method ?? "GET").toUpperCase());
+}
+
+/** The words for a request that got no reply at all, or null when the error is not one of those. */
+function noReplyError(error: unknown, raw: boolean, unsure: boolean): ApiError | null {
+  const noReply = (sure: string, notSure: string) => new ApiError(unsure ? notSure : sure, 0, [], unsure);
+  if (isTimeout(error)) return noReply(TIMEOUT_MESSAGE, TIMEOUT_UNSURE_MESSAGE);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return noReply(OFFLINE_MESSAGE, OFFLINE_UNSURE_MESSAGE);
+  // fetch rejects with a TypeError only when nothing came back at all.
+  if (!(error instanceof TypeError)) return null;
+  if (raw) return noReply(FILE_NOT_SENT_MESSAGE, FILE_NOT_SENT_UNSURE_MESSAGE);
+  return noReply(UNREACHABLE_MESSAGE, UNREACHABLE_UNSURE_MESSAGE);
+}
 
 export function withTimeout(signal: AbortSignal | null | undefined, ms: number): AbortSignal {
   const timeout = AbortSignal.timeout(ms);
@@ -29,9 +62,9 @@ export function withTimeout(signal: AbortSignal | null | undefined, ms: number):
  * empty reply is `undefined` rather than a JSON parse error.
  */
 export async function apiRequest<T = void>(url: string, init: ApiRequestInit = {}): Promise<T> {
-  const { body, headers, timeoutMs = DEFAULT_TIMEOUT_MS, signal, ...rest } = init;
-  const raw = body instanceof FormData || body instanceof Blob;
-  const timedOut = READS.has((rest.method ?? "GET").toUpperCase()) ? TIMEOUT_MESSAGE : TIMEOUT_UNSURE_MESSAGE;
+  const { body, headers, timeoutMs = DEFAULT_TIMEOUT_MS, signal, retrySafe, ...rest } = init;
+  const raw = isRawBody(body);
+  const unsure = isUnsureWrite(rest.method, retrySafe);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -43,11 +76,7 @@ export async function apiRequest<T = void>(url: string, init: ApiRequestInit = {
   } catch (error) {
     // The caller cancelled: theirs to handle, not a failure to show.
     if (signal?.aborted) throw error;
-    if (isTimeout(error)) throw new ApiError(timedOut, 0);
-    if (typeof navigator !== "undefined" && navigator.onLine === false) throw new ApiError(OFFLINE_MESSAGE, 0);
-    // fetch rejects only when nothing came back at all: the network, not the server.
-    if (error instanceof TypeError) throw new ApiError(OFFLINE_MESSAGE, 0);
-    throw error;
+    throw noReplyError(error, raw, unsure) ?? error;
   }
 
   if (!response.ok) throw await readApiError(response);
@@ -56,7 +85,7 @@ export async function apiRequest<T = void>(url: string, init: ApiRequestInit = {
     return (await response.json()) as T;
   } catch (error) {
     // The deadline covers the body too: a reply that stalls halfway is still a timeout.
-    if (!signal?.aborted && isTimeout(error)) throw new ApiError(timedOut, 0);
+    if (!signal?.aborted && isTimeout(error)) throw noReplyError(error, raw, unsure);
     throw error;
   }
 }
@@ -68,15 +97,13 @@ function isTimeout(error: unknown): boolean {
 /** A file our API makes, as bytes — a download whose failure still arrives as an `ApiError`. */
 export async function apiDownload(
   url: string,
-  { timeoutMs = TRANSFER_TIMEOUT_MS, ...init }: Pick<RequestInit, "method" | "body"> & { timeoutMs?: number } = {},
+  { timeoutMs = TRANSFER_TIMEOUT_MS, retrySafe, ...init }: Pick<RequestInit, "method" | "body"> & { timeoutMs?: number } & RetrySafe = {},
 ): Promise<Blob> {
   let response: Response;
   try {
     response = await fetch(url, { ...init, signal: withTimeout(null, timeoutMs) });
   } catch (error) {
-    if (isTimeout(error)) throw new ApiError(TIMEOUT_MESSAGE, 0);
-    if (error instanceof TypeError) throw new ApiError(OFFLINE_MESSAGE, 0);
-    throw error;
+    throw noReplyError(error, isRawBody(init.body), isUnsureWrite(init.method, retrySafe)) ?? error;
   }
   if (!response.ok) throw await readApiError(response);
   return await response.blob();
