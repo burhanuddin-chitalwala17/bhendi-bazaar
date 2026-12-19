@@ -47,7 +47,7 @@ export function productDefaults(
     measurements: Object.fromEntries(
       Object.entries(product?.measurements ?? {}).map(([key, stored]) => [key, stored.value]),
     ),
-    // No cover is pre-selected on create (D17a). On edit the saved flag comes back with the rows.
+    // The first photograph is the cover until the shop picks another (ensureCover); on edit the saved flag comes back with the rows.
     media:
       product?.media?.map((item) => ({
         kind: item.kind,
@@ -59,7 +59,6 @@ export function productDefaults(
     weight: product?.weight || 0,
     stockLocations: stockRows(locationIds, product),
     sku: product?.sku || "",
-    mrp: product?.mrpPaise != null ? paiseToRupees(product.mrpPaise) : null,
     barcode: product?.barcode ?? "",
     keyFeatures: product?.keyFeatures ?? [],
     lowStockThreshold: product?.lowStockThreshold || 10,

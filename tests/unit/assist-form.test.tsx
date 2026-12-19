@@ -96,7 +96,10 @@ function renderForm(product: ProductDetails | undefined = draftProduct(), extra:
   return render(<ProductForm product={product} categories={categories} orgs={[org]} locations={[location]} onSubmit={vi.fn(async () => undefined) as never} onCancel={vi.fn()} uploadEndpoints={{ token: "/t", confirm: "/c" }} {...extra} />);
 }
 
-const chip = (label: string) => screen.getAllByRole("button", { name: new RegExp(`^${label.replace("&", "\\&")}`) })[0];
+const chip = (label: string) => {
+  const name = new RegExp(`^${label.replace("&", "\\&")}`);
+  return screen.queryAllByRole("tab", { name })[0] ?? screen.getAllByRole("button", { name })[0];
+};
 const writeIt = () => screen.getByRole("button", { name: ASSIST_COPY.button });
 const tap = async () => {
   await act(async () => void fireEvent.click(writeIt()));
@@ -433,7 +436,7 @@ describe("a product on sale (spec A5)", () => {
     suggestReply = () => reply({ onSale: true, applied: [], offers: { name: "Blue Cotton Kurta", description: "A soft cotton kurta.", keyFeatures: ["Cotton"] } });
     const onSubmit = vi.fn(async () => undefined);
     renderForm(onSaleProduct(), { onSubmit });
-    fireEvent.click(screen.getByRole("button", { name: /^What it is/ }));
+    fireEvent.click(chip("What it is"));
     await tap();
     await waitFor(() => expect(descBox()).toHaveValue("A soft cotton kurta."));
     expect(screen.getByText(ASSIST_COPY.onSale)).toBeInTheDocument();
@@ -447,7 +450,7 @@ describe("a product on sale (spec A5)", () => {
     suggestReply = () => reply({ onSale: true, applied: [], offers: { description: "A soft cotton kurta." } });
     const onSubmit = vi.fn(async () => ({ version: 4 }));
     renderForm(onSaleProduct(), { onSubmit });
-    fireEvent.click(screen.getByRole("button", { name: /^What it is/ }));
+    fireEvent.click(chip("What it is"));
     await tap();
     await waitFor(() => expect(descBox()).toHaveValue("A soft cotton kurta."));
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Save changes" })));
@@ -460,7 +463,7 @@ describe("a product on sale (spec A5)", () => {
     suggestReply = () => reply({ onSale: true, applied: [], offers: { description: "A soft cotton kurta." } });
     const onSubmit = vi.fn(async () => ({ version: 4 }));
     renderForm(onSaleProduct(), { onSubmit });
-    fireEvent.click(screen.getByRole("button", { name: /^What it is/ }));
+    fireEvent.click(chip("What it is"));
     await tap();
     await waitFor(() => expect(descBox()).toHaveValue("A soft cotton kurta."));
     fireEvent.change(descBox(), { target: { value: "Changed" } });
@@ -475,7 +478,7 @@ describe("after Save, the wait and leaving (spec A4, A5, A6)", () => {
     suggestReply = () => reply({ onSale: true, applied: [], offers: { description: "A soft cotton kurta." } });
     const onSubmit = vi.fn(async () => ({ version: 4 }));
     renderForm(onSaleProduct(), { onSubmit });
-    fireEvent.click(screen.getByRole("button", { name: /^What it is/ }));
+    fireEvent.click(chip("What it is"));
     await tap();
     await waitFor(() => expect(descBox()).toHaveValue("A soft cotton kurta."));
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Save changes" })));
@@ -544,7 +547,9 @@ describe("what buyers will want to know (spec A6, A8)", () => {
 
   it("a question opens Details at its field (W4 First use)", async () => {
     questionsReply = { questions: four.slice(0, 1), noType: false };
-    renderForm(draftProduct({ category: { id: "cat-1", name: "Kurta" } }));
+    // Details is a step only for a category with a product type (smooth-listing), so this one has one.
+    const typed = { key: "kurta", label: "Kurta", facts: ["sleeve_length"], measures: [], variantAxis: [], kinds: [], factLabels: {}, labelFrom: [], labelScale: null };
+    renderForm(draftProduct({ category: { id: "cat-1", name: "Kurta" } }), { categories: [{ id: "cat-1", name: "Kurta", productType: "kurta" }], productTypes: [typed] });
     await tap();
     fireEvent.click(await screen.findByRole("button", { name: "Sleeve length · Details" }));
     expect(screen.getByTestId("step-title").textContent).toBe("Details");

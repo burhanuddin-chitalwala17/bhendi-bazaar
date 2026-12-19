@@ -83,7 +83,7 @@ export function CopyFromPicker({
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline">
+        <Button variant="outline" size="sm">
           <Icon name="copy" />
           {PRODUCT_CONSOLE_COPY.add.copyFrom}
           <Icon name="expand" />

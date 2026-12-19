@@ -16,8 +16,10 @@ const actionBarVariants = cva(
         tabbar: "bottom-tabbar",
         edge: "bottom-0 pb-safe md:pb-0",
       },
+      // A form's step bar stays put from md up too, instead of flowing with the page.
+      pinned: { true: "md:sticky md:bottom-0 md:z-20 md:border-t md:bg-background/95 md:backdrop-blur", false: "" },
     },
-    defaultVariants: { dock: "tabbar" },
+    defaultVariants: { dock: "tabbar", pinned: false },
   },
 );
 
@@ -30,12 +32,12 @@ export interface ActionBarProps extends VariantProps<typeof actionBarVariants> {
   className?: string;
 }
 
-export function ActionBar({ dock, status, children, className }: ActionBarProps) {
+export function ActionBar({ dock, pinned, status, children, className }: ActionBarProps) {
   return (
-    <div data-slot="action-bar" className={cn(actionBarVariants({ dock }), className)}>
-      <div className="flex items-center gap-3 px-4 py-3 md:justify-end md:px-0 md:py-0">
+    <div data-slot="action-bar" className={cn(actionBarVariants({ dock, pinned }), className)}>
+      <div className={cn("flex items-center gap-3 px-4 py-3", pinned ? "md:px-8" : "md:justify-end md:px-0 md:py-0")}>
         {status && <div className="min-w-0 flex-1 text-caption text-muted-foreground">{status}</div>}
-        <div className={cn("flex items-center gap-2", !status && "flex-1 justify-end md:flex-none")}>{children}</div>
+        <div className={cn("flex items-center gap-2", !status && "flex-1 justify-end md:flex-none", pinned && "md:ml-auto")}>{children}</div>
       </div>
     </div>
   );

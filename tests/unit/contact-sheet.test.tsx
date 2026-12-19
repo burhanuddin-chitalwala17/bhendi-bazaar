@@ -36,7 +36,7 @@ describe("ContactSheet", () => {
     render(<ContactSheet open onOpenChange={() => {}} signedIn={false} />);
     const link = screen.getByRole("link", { name: /whatsapp/i });
 
-    expect(link.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/918452959340\?text=/);
+    expect(link.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/918452805732\?text=/);
     expect(link).toHaveAttribute("target", "_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
   });

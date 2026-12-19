@@ -22,8 +22,8 @@ const PINNED: Record<string, { kb: number; split: string }> = {
     split: "Admin writes in one file; the lookups and the console's reads went to product-lookup.repository.ts and the pure write shapes to product-write-shapes.ts (listing-drafts D1, U1 and U8). The draft commands (createDraft, patchDraft, removeDraft, putOnSale) are the next cut, into their own writer of Product only if Invariant 5's count allows it.",
   },
   "src/components/product/product-media-manager.tsx": {
-    kb: 36,
-    split: "One component holding the grid, upload progress, previews and thumbnails; lift the upload-progress state into its own hook (MediaThumb is out) (ADR-0048).",
+    kb: 34,
+    split: "One component holding the tile grid, upload and crop-queue state and the library picker; lift the upload-progress and crop-queue state into their own hook (tiles, banner, improve and thumbnails are out) (ADR-0048).",
   },
   "server/channels/channel-listing.repository.ts": {
     kb: 31,

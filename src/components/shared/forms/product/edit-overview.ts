@@ -110,6 +110,12 @@ export function sectionSummary(
       ).length;
       return answered ? EDIT_OVERVIEW_SUMMARY_COPY.detailsAnswered(plural(answered, "detail")) : EDIT_OVERVIEW_SUMMARY_COPY.noDetails;
     }
+    case "more": {
+      const set = [values.brandId, values.sku, values.barcode, values.familyId, values.lowStockThreshold, values.tags?.length ? values.tags : null, values.flags?.length ? values.flags : null].filter(
+        (value) => value !== null && value !== undefined && value !== "" && !(typeof value === "number" && Number.isNaN(value)),
+      ).length;
+      return set ? EDIT_OVERVIEW_SUMMARY_COPY.optionsSet(set) : EDIT_OVERVIEW_SUMMARY_COPY.noOptions;
+    }
     case "review":
       return EDIT_OVERVIEW_SUMMARY_COPY.review;
   }

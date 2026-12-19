@@ -213,7 +213,7 @@ export class ProductLookupRepository {
   async listLiveSkus(orgId: string, skus: string[]) {
     return await prisma.product.findMany({
       where: { orgId, sku: { in: skus }, archivedAt: null },
-      select: { id: true, sku: true },
+      select: { id: true, sku: true, price: true, mrpPaise: true },
     });
   }
 

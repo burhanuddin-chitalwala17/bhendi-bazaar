@@ -125,7 +125,8 @@ describe.skipIf(!isDisposableDb)("editing a no-type product (local db)", () => {
             onCancel={vi.fn()}
           />,
         );
-        fireEvent.click(screen.getByRole("button", { name: /^Details/ }));
+        // Brand and origin (the maker among them) live under More options since smooth-listing.
+        fireEvent.click(screen.getByRole("button", { name: /^More options/ }));
         act();
         fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));

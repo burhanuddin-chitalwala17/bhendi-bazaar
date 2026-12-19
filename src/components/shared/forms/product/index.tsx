@@ -80,7 +80,6 @@ export function ProductForm({
   families = [],
   brands = [],
   shopCountry = null,
-  copyFrom,
   sellsElsewhere = false,
   team,
   returnTo,
@@ -388,7 +387,6 @@ export function ProductForm({
           locations={locations}
           onLocationAdded={team ? undefined : addLocation}
           uploadEndpoints={uploadEndpoints}
-          copyFrom={copyFrom}
           saveLabel={team ? PRODUCT_FORM_SAVE_COPY.teamPublish : undefined}
           sellsElsewhere={sellsElsewhere}
           created={sold}

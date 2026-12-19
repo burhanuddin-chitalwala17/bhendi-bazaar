@@ -6,6 +6,10 @@
 The catalog shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
 [CONTRACTS.md](../CONTRACTS.md); read those first.
 
+## Price and MRP
+
+The product form sends two rupee figures: **`price` is the MRP** (the printed price, the same on every channel) and **`salePrice`** an optional markdown below it, stored as the product's own offer. No DTO changed shape. Stored, `price` stays the base every offer works from and `mrpPaise` the MRP a channel is told (never below `price`). A product saved without touching either figure keeps its price, MRP and offers exactly; one stored with an MRP above its price opens as MRP and sale. The one mapping is `server/catalog/product-pricing.types.ts`; the decision and its proof are in [smooth-listing decisions](../specs/smooth-listing/decisions.md). A request still carrying a separate `mrp` beside `price` is read as the same thing.
+
 ## Media uploads
 
 A browser-direct upload talks to two routes, named as a pair in `src/lib/image/upload-endpoints.ts` and driven by `uploadDirect` in `src/lib/image/upload-direct.ts` ([media-library](../specs/media-library) trd D2). The token response — `PresignedUpload` in `server/catalog/object-store.ts` plus `assetId` — now carries the id of the asset record registered before signing; a route that registers nothing (review photographs) omits it and the client skips the confirm. The confirm body is `confirmUploadSchema` in `src/lib/validation/schemas/upload.schema.ts`: the asset id and, when the browser could read them, the dimensions; the server reads the object itself otherwise. Additive on the wire, so `[CONTRACT]` marks the change without breaking a client that ignores the new field. Since PR-166 the token request may carry `contentHash` (SHA-256 hex of the bytes) and the response may be the `duplicate` variant instead of a permission; a client that never sends a hash never sees it. Since PR-178 it may also carry `derivedFrom` (`derivedFromSchema` in the same file), and `uploadDirect` hands its callers the asset id beside the URL, which is what a crop names as its source.

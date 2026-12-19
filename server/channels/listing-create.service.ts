@@ -22,6 +22,7 @@ import { defaultBrandOf, genericFor } from "./generic-brand";
 import { marketplacePhotoUrls } from "./listing-photos-out";
 import { enqueueListingCheck, LISTING_CHECK_AFTER_SECONDS, LISTING_CHECK_EVERY_SECONDS } from "./listing-publish.job";
 import { complaintIssues, handOverComplaints } from "./listing-complaints";
+import { newListingMrp } from "@server/catalog/product-pricing.types";
 import { computeListing, listingStatus, masterValues, parseOverrides, parseSent } from "./listing-plan";
 import { platformListingRepository, type PlatformListingRow } from "./platform-listing.repository";
 import { CREATE_MODE, PUBLISH_STATE, type CreateMode, type ListingIssue, type ReviewListingDTO } from "./platform-listing.types";
@@ -122,7 +123,7 @@ async function inputFor(orgId: string, row: CreateRow, product: Product, channel
     family,
     title: values.title,
     price: values.price,
-    mrpPaise: product.mrpPaise,
+    mrpPaise: newListingMrp(product),
     photoUrls: await marketplacePhotoUrls(orgId, product.media, values.photos, rules.photo.formats),
     features: values.features,
     description: values.description,

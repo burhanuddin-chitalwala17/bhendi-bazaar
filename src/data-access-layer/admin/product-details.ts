@@ -1,3 +1,4 @@
+import { pricingForForm } from "@server/catalog/product-pricing.types";
 import { toOnSale } from "@server/catalog/product.visibility";
 import type { productsService } from "@server/catalog/admin.product.service";
 import type { ProductDetails } from "@/components/product/console/types";
@@ -20,14 +21,15 @@ markdown: number | null,
   // A draft's unentered price, weight, description and category read as the form's empty values, never as defaults the shop chose.
   const product = isDraft ? found : toOnSale(found);
   if (!product) throw new Error("Product not found");
+  const shown = pricingForForm({ price: product.price ?? 0, mrpPaise: product.mrpPaise, markdownPaise: markdown });
   return {
     id: product.id,
     slug: product.slug ?? "",
     name: product.name ?? "",
     description: product.description ?? "",
-    price: product.price ?? 0,
-    // The shop's own markdown, never the resolved price (offers-hardening R3).
-    salePrice: markdown ?? undefined,
+    // The form's two figures: MRP, and the sale price below it (never a campaign's resolved price, offers-hardening R3).
+    price: shown.mrp,
+    salePrice: shown.sale ?? undefined,
     currency: product.currency,
     category: product.category ?? { id: "", name: "" },
     tags: product.tags,

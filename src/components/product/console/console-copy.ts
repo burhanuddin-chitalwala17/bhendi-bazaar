@@ -36,7 +36,6 @@ export const PRODUCT_CONSOLE_COPY = {
     deletePermanently: "Delete permanently",
   },
   add: {
-    startFrom: "Start from a product you already sell",
     copiedFrom: "Copied from",
     copiedWhat: "— description, category, details and flags. Add photos, a name, price and stock.",
     copyFrom: "Copy from product",
@@ -87,6 +86,7 @@ export const PRODUCTS_LIST_EMPTY_COPY = {
 
 export const PRODUCT_ADD_HEADER_COPY = {
   back: "Back to products",
+  parent: "Products",
   teamTitle: "Add product for this shop",
   title: "Add product",
 } as const;

@@ -154,12 +154,11 @@ describe("ProductMediaManager", () => {
     expect(screen.getByRole("dialog").textContent).toBe(`showing VIDEO ${VIDEO} processing of 3`);
   });
 
-  it("keeps the YouTube field folded until the Add sheet asks for it", async () => {
+  it("keeps the YouTube field folded until its toggle is tapped", async () => {
     statuses.mockResolvedValue([]);
     render(<ProductMediaManager value={gallery} onChange={() => {}} endpoints={endpoints} shotList={[]} savedMedia={[]} />);
     expect(screen.queryByRole("textbox", { name: "YouTube link" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Add YouTube link/ }));
+    fireEvent.click(screen.getByRole("button", { name: /YouTube video/ }));
     expect(screen.getByRole("textbox", { name: "YouTube link" })).toBeInTheDocument();
   });
 });
