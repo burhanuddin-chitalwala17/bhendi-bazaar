@@ -8,6 +8,8 @@ import "dotenv/config";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureFixtures, grantAllFeatures, isDisposableDb } from "../helpers/test-db";
 
+const adminId = vi.fn(async () => "admin-user");
+vi.mock("@/lib/admin-auth", () => ({ requirePlatformAdminId: () => adminId(), requirePlatformAdmin: () => adminId() }));
 const head = vi.fn();
 const del = vi.fn(async (_key: string) => undefined);
 vi.mock("@server/content/voice/voice-object-store", () => ({
@@ -245,6 +247,25 @@ describe.skipIf(!isDisposableDb)("a voice note's server half (local db)", () => 
     expect((await refusedWith(voice.undelivered(caller(p, { orgId: fixtures.otherOrgId }), "NOTES", null))).status).toBe(404);
     await voice.delivered(caller(p), noteId);
     expect(await voice.undelivered(caller(p), "NOTES", null)).toEqual([]);
+  });
+
+  it("the team's twins count against the product's own shop, honour its switch, and 404 an unknown product (D7)", async () => {
+    const p = await product();
+    const { POST } = await import("@/app/api/admin/products/[id]/voice-notes/route");
+    const { POST: uploadedRoute } = await import("@/app/api/admin/products/[id]/voice-notes/[noteId]/uploaded/route");
+    const { POST: deliveredRoute } = await import("@/app/api/admin/products/[id]/voice-notes/[noteId]/delivered/route");
+    const req = (body?: unknown) => new Request("http://x", { method: "POST", body: body ? JSON.stringify(body) : undefined }) as never;
+    const res = await POST(req(BODY), { params: Promise.resolve({ id: p }) });
+    expect(res.status).toBe(201);
+    const { noteId } = await res.json();
+    expect(await row(noteId)).toMatchObject({ orgId: fixtures.orgId, userId: "admin-user" });
+    expect((await ledger(noteId)).orgId).toBe(fixtures.orgId);
+    arrived();
+    const ctx = { params: Promise.resolve({ id: p, noteId }) };
+    expect((await (await uploadedRoute(req(), ctx)).json()).state).toBe("QUEUED");
+    await writtenOut(noteId);
+    expect((await (await deliveredRoute(req(), ctx)).json()).delivered).toBe(true);
+    expect((await POST(req(BODY), { params: Promise.resolve({ id: "no-such-product" }) })).status).toBe(404);
   });
 
   it("the feature switched off after create still lets the note through uploaded and delivered (D5; ux V3 Refused)", async () => {

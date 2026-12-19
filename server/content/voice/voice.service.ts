@@ -187,7 +187,6 @@ export const voiceService = {
     if (row.state !== VOICE_STATE.DONE) throw new ConflictError("That note isn't written out yet.");
     const words = await voiceNoteRepository.deliver(scopeOf(caller, row.id));
     if (!words) return { delivered: false, text: null, numbers: [], partial: false, contactHeard: false };
-    if (words.writingId) await writingRepository.clearReply(words.writingId);
     return { delivered: true, text: words.text, numbers: words.numbers, partial: words.partial, contactHeard: words.contactHeard };
   },
 };

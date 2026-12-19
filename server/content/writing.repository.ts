@@ -189,8 +189,8 @@ export class WritingRepository {
   }
 
   /** What was said is not kept in the ledger once delivered (voice-input D6): the cost and tokens stay, the reply goes. */
-  async clearReply(id: string): Promise<void> {
-    await prisma.writing.updateMany({ where: { id }, data: { reply: Prisma.DbNull } });
+  async clearReply(id: string, tx: Prisma.TransactionClient = prisma): Promise<void> {
+    await tx.writing.updateMany({ where: { id }, data: { reply: Prisma.DbNull } });
   }
 
   async fail(id: string, input: FailInput): Promise<boolean> {

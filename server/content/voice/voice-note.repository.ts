@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
+import { writingRepository } from "@server/content/writing.repository";
 import { VOICE_STATE, type HeardNumber, type VoiceBox, type VoiceFailure, type VoiceMime, type VoiceState } from "@server/content/voice/voice.types";
 
 /**
@@ -108,6 +109,8 @@ export const voiceNoteRepository = {
       if (count !== 1) return null;
       const row = await tx.voiceNote.findFirstOrThrow({ where: scope, select: { text: true, numbers: true, partial: true, contactHeard: true, writingId: true } });
       await tx.voiceNote.updateMany({ where: scope, data: { text: null, numbers: Prisma.DbNull } });
+      // In the same transaction: what was said is kept nowhere once delivered, and a crash cannot leave it in the ledger (H1).
+      if (row.writingId) await writingRepository.clearReply(row.writingId, tx);
       return { text: row.text, numbers: (row.numbers as HeardNumber[] | null) ?? [], partial: row.partial, contactHeard: row.contactHeard, writingId: row.writingId };
     });
   },
