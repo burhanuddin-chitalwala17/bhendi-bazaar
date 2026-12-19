@@ -13,6 +13,7 @@ import type { ShareSetup } from "@/components/org/share/useShareShop";
 import type { HomeRead } from "@/data-access-layer/org/home.dal";
 import { HOME_COPY, STEP_TITLE } from "./home-copy";
 import { taskHref } from "./return-to";
+import { ROUTES } from "@server/shared/routes";
 import { HideSetupButton, ShowSetupButton } from "./setup-list-actions";
 import { SetupStepHint } from "./setup-step-hint";
 import { stepRowClass } from "./step-row";
@@ -33,7 +34,18 @@ export const SETUP_LIST_ID = "setup-list";
  * reachable again here; collapses to one line once all five are done. A step opens its hint (R4);
  * the share step opens the share sheet itself, with its hint on top (D13), so A2 never leaves Home.
  */
-export function SetupList({ orgId, setup, share }: { orgId: string; setup: HomeRead<OnboardingStatus>; share: ShareShop | null }) {
+export function SetupList({
+  orgId,
+  setup,
+  share,
+  newestDraftId = null,
+}: {
+  orgId: string;
+  setup: HomeRead<OnboardingStatus>;
+  share: ShareShop | null;
+  /** The draft touched last: while the shop has only drafts, step 2 stays open and Continue opens it (R18, ux.md S7). */
+  newestDraftId?: string | null;
+}) {
   if (!setup.ok) {
     return (
       <Card id={SETUP_LIST_ID} className="py-4">
@@ -100,6 +112,12 @@ export function SetupList({ orgId, setup, share }: { orgId: string; setup: HomeR
                 {href && <Icon name="next" size="sm" tone="muted" />}
               </>
             );
+            const bodyPlain = (
+              <>
+                <Icon name="dot" size="md" tone={isNext ? "primary" : "muted"} />
+                <span className={cn("min-w-0 flex-1 text-sm", isNext && "font-semibold")}>{STEP_TITLE[step.key]}</span>
+              </>
+            );
             const row = (
               <Button
                 variant="ghost"
@@ -109,9 +127,20 @@ export function SetupList({ orgId, setup, share }: { orgId: string; setup: HomeR
                 {body}
               </Button>
             );
+            const waiting = step.key === ONBOARDING_STEP.PRODUCT && !step.done && newestDraftId !== null;
             return (
               <li key={step.key}>
-                {href && share && step.key === ONBOARDING_STEP.SHARE ? (
+                {waiting ? (
+                  <div className="space-y-1">
+                    <div aria-current={isNext ? "step" : undefined} className="flex min-h-11 items-center gap-3 px-2">{bodyPlain}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-1">
+                      <p className="min-w-0 flex-1 text-small text-muted-foreground">{HOME_COPY.draftWaiting}</p>
+                      <Button asChild size="sm" className="min-h-11">
+                        <Link prefetch={false} href={ROUTES.org.editProduct(orgId, newestDraftId)}>{HOME_COPY.continueDraft}</Link>
+                      </Button>
+                    </div>
+                  </div>
+                ) : href && share && step.key === ONBOARDING_STEP.SHARE ? (
                   <ShareShopSheet
                     orgId={orgId}
                     shop={share}

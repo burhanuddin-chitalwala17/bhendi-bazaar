@@ -13,6 +13,7 @@ const LINE_ICON: Record<string, IconName> = {
   lowStock: "warning",
   photos: "photo",
   teamEdits: "team",
+  drafts: "edit",
 };
 
 /**

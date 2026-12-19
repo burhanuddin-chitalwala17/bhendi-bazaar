@@ -58,8 +58,8 @@ const CENSUS: Record<string, { reads: Partial<Record<ReadClass, number>>; note: 
     note: "every write to Product (the console's reads moved to product-lookup.repository.ts in listing-drafts U8, D1). not a draft — setArchived's audit action and stock push, and bulkArchiveIn's lock, flag and update (its putOnSaleAt test leaves a selection's drafts out and archives the rest, D7); and what a marketplace link reaches, which is never a draft (D6): settleFacts (NOT_DRAFT), setImages' ownership check, fillFromMarketplace (putOnSaleAt in its SQL, D2), setMarketplaceAnswer and clearFactIf under their locks, marketplaceFacts, familyMembers (family-merge). sees drafts on purpose — the draft commands (D11, D12): lockDraft and noDraft read a draft to refuse or word the refusal, putOnSaleOnce reads it under the lock against the minimum, and its slug check reads every slug, as createInTransaction's does (a slug is reserved by every row); skuConflictError names the holder of a SKU, draft or not; updateProduct's compare-and-set and replaceFacts' lock (dynamic-form Q16) serve the form's save; bulkSetPriceIn's lock, flag and update, a shop's bulk edit of its own products",
   },
   "server/catalog/product-lookup.repository.ts": {
-    reads: { "on-sale only": 6, "not a draft": 3, "sees drafts on purpose": 17 },
-    note: "the reads moved out of product.repository.ts (listing-drafts D1, U1 and U8). on-sale only — the categories-sold-by read (which keys the listing defaults: a shelf the org left stops asking for a tax code), mainProductTypeForOrg (a shop's claim list and suggested theme, storefront-themes Q44), and getStats' on-sale count, family count and stock read, and teamEditedSummary's count and first (Home's \"Our team changed\" counts what is on sale). not a draft — listWithSku, listForMatching and compareFacts serve channel-import and product-merge: they see archived products on purpose (channel-import Q4) and take NOT_DRAFT, since a draft is never linked (D6). sees drafts on purpose — listSkusTaken, listSkuHolders (settle's and family's SKU clash, Q30) and listAllSlugs check every row, archived and drafts included, so a code is never reused; listLiveSkus (its read and its archivedAt test) is the sheet's SKU pool, which keeps drafts so a sheet row updates the draft rather than meeting the unique index (Q10); countWhere and listFactsWhere serve the fact correction, which reaches every product so none is put on sale with a corrected value missing (inherited-facts D5); ownersOf only maps a team's bulk selection to its shop; namesByIds only names a product in an issue's report; the console's getProducts (its four reads take the shop's shelf, drafts included, D4), getProductById (the shop's detail) and countDeleteBlockers; getStats' archived count (a draft is never archived, Product_draft_not_archived); listCopyOptions (narrowed after the read by onlyOnSale, D6)",
+    reads: { "on-sale only": 7, "not a draft": 3, "sees drafts on purpose": 20 },
+    note: "the reads moved out of product.repository.ts (listing-drafts D1, U1 and U8). on-sale only — the categories-sold-by read (which keys the listing defaults: a shelf the org left stops asking for a tax code), mainProductTypeForOrg (a shop's claim list and suggested theme, storefront-themes Q44), and getStats' on-sale count, family count and stock read, and teamEditedSummary's count and first (Home's \"Our team changed\" counts what is on sale). not a draft — listWithSku, listForMatching and compareFacts serve channel-import and product-merge: they see archived products on purpose (channel-import Q4) and take NOT_DRAFT, since a draft is never linked (D6). sees drafts on purpose — listSkusTaken, listSkuHolders (settle's and family's SKU clash, Q30) and listAllSlugs check every row, archived and drafts included, so a code is never reused; listLiveSkus (its read and its archivedAt test) is the sheet's SKU pool, which keeps drafts so a sheet row updates the draft rather than meeting the unique index (Q10); countWhere and listFactsWhere serve the fact correction, which reaches every product so none is put on sale with a corrected value missing (inherited-facts D5); ownersOf only maps a team's bulk selection to its shop; namesByIds only names a product in an issue's report; the console's getProducts (its four reads take the shop's shelf, drafts included, D4), getProductById (the shop's detail) and countDeleteBlockers; getStats' archived count (a draft is never archived, Product_draft_not_archived); listCopyOptions (narrowed after the read by onlyOnSale, D6). U11: shelfCounts (Home) counts on sale and drafts apart and names the draft touched last, and getStats' draft count, both the shop's own Drafts shelf (D16)",
   },
   "server/catalog/stock.repository.ts": {
     reads: { "sees drafts on purpose": 3 },
@@ -160,6 +160,10 @@ const CENSUS: Record<string, { reads: Partial<Record<ReadClass, number>>; note: 
   "src/components/product/console/productsList/components/ProductRowMenu.tsx": {
     reads: { "sees drafts on purpose": 3 },
     note: "sees drafts on purpose — the seller's own row menu offers Archive or Restore by its archived flag",
+  },
+  "src/data-access-layer/admin/product-rows.ts": {
+    reads: { "sees drafts on purpose": 1 },
+    note: "sees drafts on purpose — a draft's row on the shop's Drafts shelf is built with archivedAt null, since a draft is never archived (D16)",
   },
   "src/components/product/console/productsList/components/ProductsTable.tsx": {
     reads: { "sees drafts on purpose": 2 },
@@ -286,10 +290,10 @@ describe("the shelves (listing-drafts D4)", () => {
     expect(shelfFilter("all")).toEqual(NOT_DRAFT);
   });
 
-  it("reads N−1's `available` as on sale in a URL and in a body, for release N (H7)", () => {
-    expect(shelfFromQuery("available")).toBe("on_sale");
-    expect(productListScopeSchema.parse({ shelf: "available" })).toEqual({ shelf: "on_sale" });
+  it("no longer reads N−1's `available`: the alias was release N's only (D4, H7)", () => {
+    expect(productListScopeSchema.safeParse({ shelf: "available" }).success).toBe(false);
     expect(productListScopeSchema.parse({ shelf: "drafts" })).toEqual({ shelf: "drafts" });
+    expect(productListScopeSchema.parse({ shelf: "on_sale" })).toEqual({ shelf: "on_sale" });
   });
 
   it("matches a typed shelf against the closed set, never casting it (Invariant 4)", () => {

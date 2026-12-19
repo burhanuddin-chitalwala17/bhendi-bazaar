@@ -35,7 +35,8 @@ export function useCarryOn() {
     }
     const read = readKeptProduct(raw);
     // A copy with nothing in it is not worth a question: clear it and show nothing.
-    if (read.kind === "none") remove();
+    // Nothing typed, or a copy that cannot be read, is dropped now: the notice says so and never returns (S8).
+    if (read.kind === "none" || read.kind === "unreadable") remove();
     setKept(read);
   }, []);
 

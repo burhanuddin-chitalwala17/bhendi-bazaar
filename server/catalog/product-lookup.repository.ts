@@ -268,9 +268,9 @@ export class ProductLookupRepository {
         };
 
         // Drafts: the one touched last is the one being worked on (Q15); a photo-only save moves it, which updatedAt misses.
-        const orderBy: Prisma.ProductOrderByWithRelationInput =
+        const orderBy: Prisma.ProductOrderByWithRelationInput | Prisma.ProductOrderByWithRelationInput[] =
             shelf === "drafts" && !sortBy
-                ? { lastEditedAt: { sort: "desc", nulls: "last" } }
+                ? [{ lastEditedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }]
                 : sortBy === "name"
                 ? { name: sortOrder || "asc" }
                 : sortBy === "price"
@@ -402,7 +402,7 @@ export class ProductLookupRepository {
         const [onSale, drafts, newest] = await Promise.all([
             prisma.product.count({ where: { orgId, ...ON_SALE } }),
             prisma.product.count({ where: { orgId, ...DRAFTS } }),
-            prisma.product.findFirst({ where: { orgId, ...DRAFTS }, orderBy: { lastEditedAt: { sort: "desc", nulls: "last" } }, select: { id: true } }),
+            prisma.product.findFirst({ where: { orgId, ...DRAFTS }, orderBy: [{ lastEditedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }], select: { id: true } }),
         ]);
         return { onSale, drafts, newestDraftId: newest?.id ?? null };
     }

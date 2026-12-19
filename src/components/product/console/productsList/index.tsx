@@ -229,7 +229,7 @@ export function ProductsContainer({
     <div className="space-y-4">
       {!readOnly && <CarryOnNotice />}
       <PageTabs tabs={tabs} current={current} label={PRODUCT_CONSOLE_COPY.list.tabs} />
-      <ChannelPills rows={channelRows} current={initialFilters.notReadyOn} hrefFor={channelHref} />
+      {!onDrafts && <ChannelPills rows={channelRows} current={initialFilters.notReadyOn} hrefFor={channelHref} />}
       <ProductsFilters filters={initialFilters} categories={categories} onFilterChange={updateFilters} />
       {filteredRow && channelsHref && (
         <ChannelFilterNote

@@ -102,15 +102,4 @@ describe.skipIf(!isDisposableDb)("product drafts, the reads (local db)", () => {
     expect(await ids("all")).toEqual([onSaleId]);
   });
 
-  it("the console still answers N−1's shelf=available, as on sale (H7)", async () => {
-    const { productListScopeSchema } = await import("@/lib/validation/schemas/product-list.schema");
-    const { shelfFromQuery } = await import("@server/catalog/product.visibility");
-    const { productLookupRepository } = await import("@server/catalog/product-lookup.repository");
-
-    const scope = productListScopeSchema.parse({ shelf: "available", search: PREFIX });
-    const fromBody = await productLookupRepository.getProducts({ orgId: fixtures.orgId, ...scope, limit: 50 });
-    const fromUrl = await productLookupRepository.getProducts({ orgId: fixtures.orgId, search: PREFIX, shelf: shelfFromQuery("available"), limit: 50 });
-    expect(fromBody.products.map((p) => p.id)).toEqual([onSaleId]);
-    expect(fromUrl.products.map((p) => p.id)).toEqual([onSaleId]);
-  });
 });

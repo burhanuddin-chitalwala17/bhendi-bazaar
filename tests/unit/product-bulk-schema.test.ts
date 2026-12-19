@@ -58,7 +58,7 @@ describe("bulk product action schema", () => {
 
   // "Select all" (design-system Q35): the list's filters instead of ids, and never both.
   describe("all that match", () => {
-    const matching = { action: "archive", matching: { search: "rida", shelf: "available", notReadyOn: "google" } };
+    const matching = { action: "archive", matching: { search: "rida", shelf: "on_sale", notReadyOn: "google" } };
 
     it("accepts the list's filters in place of ids", () => {
       expect(bulkProductActionSchema.safeParse(matching).success).toBe(true);

@@ -128,6 +128,7 @@ export const DRAFTS_LIST_COPY = {
   thingsLeftNamed: (n: number, firstTwo: string[]) =>
     `${n === 1 ? "1 thing left" : `${n} things left`} · ${firstTwo.join(", ")}${n > firstTwo.length ? ` +${n - firstTwo.length} more` : ""}`,
   madeByTeam: "Made by the Bhendi-Bazaar.Com team",
+  leftToDo: "Left to do",
   changed: (when: string) => `Changed ${when}`,
   continue: "Continue",
   removeDraft: "Remove draft…",
@@ -144,6 +145,8 @@ export const DRAFTS_LIST_COPY = {
 export const DRAFT_PAGE_COPY = {
   thingsLeftBefore: (n: number) => `${n === 1 ? "1 thing" : `${n} things`} left before Put on sale`,
   notAdded: "Not added yet",
+  photoAdded: "Added",
+  weightKg: (kg: number) => `${kg} kg`,
   gone: "This product no longer exists.",
   goneAction: "Back to products",
   summary: "What this draft holds",

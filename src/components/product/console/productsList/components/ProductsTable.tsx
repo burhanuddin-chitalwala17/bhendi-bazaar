@@ -75,7 +75,7 @@ export function ProductsTable({
     },
     {
       key: "left",
-      label: "Left to do",
+      label: DRAFTS_LIST_COPY.leftToDo,
       phone: "meta",
       cell: (p) => <span>{thingsLeftLine(p.draft?.missing ?? [])}</span>,
     },

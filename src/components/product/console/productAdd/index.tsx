@@ -17,6 +17,7 @@ import type {
   ProductCopySource,
 } from "@server/catalog/admin.product.types";
 import { CopyFromPicker } from "./CopyFromPicker";
+import { CarryOnNotice } from "@/components/shared/forms/product/CarryOnNotice";
 
 import { PageHeader } from "@/components/shared/page-shell";
 import type { PortalNavKey } from "@/components/layout/portal-nav";
@@ -105,6 +106,9 @@ export function ProductAddContainer({
         back={{ href: productsBasePath, label: PRODUCT_ADD_HEADER_COPY.back }}
         title={team ? PRODUCT_ADD_HEADER_COPY.teamTitle : PRODUCT_ADD_HEADER_COPY.title}
       />
+
+      {/* A product kept on this device from before drafts is offered once, here and on the list (ux.md S8). */}
+      {!team && <CarryOnNotice />}
 
       <ProductForm
         key={copySource?.id ?? "blank"}

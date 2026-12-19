@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { ProductsView } from "@/components/product/console/ProductsView";
 import { adminProductsDAL } from "@/data-access-layer/admin/products.dal";
 import { orgChannelReadinessDAL } from "@/data-access-layer/org/channel-readiness.dal";
@@ -15,6 +14,13 @@ import { productTeamDAL } from "@/data-access-layer/org/product-team.dal";
 import { reviewsDAL } from "@/data-access-layer/reviews.dal";
 import { ProductReviewsSection, ProductReviewsSkeleton, type ProductReviewsRead } from "@/components/org/product-reviews-section";
 import { ROUTES } from "@server/shared/routes";
+import { NotFoundError } from "@server/shared/domain-error";
+import { EmptyState } from "@/components/shared/states/EmptyState";
+import { DraftPage } from "@/components/product/console/DraftPage";
+import { missingOfDetails } from "@/components/product/console/draft-row";
+import { DRAFT_PAGE_COPY } from "@/components/product/console/console-copy";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 import { ChannelCompletenessStrip } from "@/components/channel/channel-completeness-strip";
 import { productCompletenessDAL } from "@/data-access-layer/org/product-completeness.dal";
 
@@ -24,11 +30,27 @@ export default async function OrgProductViewPage({
   params: Promise<{ orgId: string; id: string }>;
 }) {
   const { orgId, id } = await params;
-  const product = await adminProductsDAL.getProductById(id);
+  // A draft has its own page (listing-drafts S6): read as the form reads it, never as a buyer's product.
+  const product = await adminProductsDAL.getEditableById(id).catch((error: unknown) => {
+    if (error instanceof NotFoundError) return null;
+    throw error;
+  });
 
   // A product id in the path is the caller's to choose. Not-found rather than forbidden:
-  // whether another org owns this id is not this caller's business.
-  if (!product || product.org.id !== orgId) notFound();
+  // whether another org owns this id is not this caller's business. A draft removed meanwhile says so (S6).
+  if (!product || product.org.id !== orgId) {
+    return (
+      <EmptyState
+        title={DRAFT_PAGE_COPY.gone}
+        description=""
+        action={{ label: DRAFT_PAGE_COPY.goneAction, href: ROUTES.org.products(orgId) }}
+      />
+    );
+  }
+  if (product.isDraft) {
+    const made = await productMeasureService.madeAs([id]);
+    return <DraftPage help="products" product={product} missing={missingOfDetails(product)} madeByTeam={made.get(id) === MADE_AS.TEAM} />;
+  }
 
   // Silent for a shop that sells nowhere else, which is most of them until they say otherwise.
   const [verdicts, marketplaces, facts, summaries, completeness] = await Promise.all([

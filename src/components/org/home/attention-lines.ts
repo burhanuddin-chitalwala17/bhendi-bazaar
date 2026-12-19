@@ -2,7 +2,7 @@ import { CARD_STATE } from "@server/channels/channel-connection.types";
 import { CHANNEL_LABELS, type Channel } from "@server/shared/channels";
 import { STOCK_ATTENTION } from "@server/channels/channel-stock.types";
 import { ATTENTION_CAP } from "@server/analytics/attention.types";
-import type { HomeAttentionDto } from "@/data-access-layer/org/home.dal";
+import type { HomeAttentionDto, HomeRead } from "@/data-access-layer/org/home.dal";
 import { TEAM_HISTORY_ANCHOR } from "@/components/product/team/team-edit-copy";
 import { PROBLEMS } from "@/components/channel/platform-listing-copy";
 import { HOME_COPY, LINE_COPY } from "./home-copy";
@@ -17,7 +17,7 @@ export type AttentionLine =
  * hides its line; a failed read keeps it with its own retry, so one broken source never hides the
  * others or pretends there is nothing to do.
  */
-export function attentionLines(orgId: string, a: HomeAttentionDto, now: Date): AttentionLine[] {
+export function attentionLines(orgId: string, a: HomeAttentionDto, now: Date, drafts: HomeRead<number> | number = 0): AttentionLine[] {
   const failed = (key: string): AttentionLine => ({ key, ok: false, text: HOME_COPY.lineFailed, action: HOME_COPY.tryAgain });
   const lines: AttentionLine[] = [];
 
@@ -73,6 +73,10 @@ export function attentionLines(orgId: string, a: HomeAttentionDto, now: Date): A
 
   if (!a.photos.ok) lines.push(failed("photos"));
   else if (a.photos.value > 0) lines.push({ key: "photos", ok: true, text: LINE_COPY.photos(a.photos.value), href: ROUTES.org.library(orgId) });
+
+  // Products the shop started and has not put on sale: a count, never the list (listing-drafts ux.md S7).
+  if (typeof drafts !== "number" && !drafts.ok) lines.push(failed("drafts"));
+  else if ((typeof drafts === "number" ? drafts : drafts.ok ? drafts.value : 0) > 0) lines.push({ key: "drafts", ok: true, text: LINE_COPY.draftsToFinish(typeof drafts === "number" ? drafts : drafts.ok ? drafts.value : 0), href: ROUTES.org.draftProducts(orgId) });
 
   // Last: the team's fixes are worth a look, never urgent (product-form Q23).
   if (!a.teamEdits.ok) lines.push(failed("teamEdits"));

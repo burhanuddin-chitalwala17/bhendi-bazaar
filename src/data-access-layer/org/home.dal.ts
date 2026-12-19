@@ -14,6 +14,7 @@ import { completenessService } from "@server/listing/completeness.service";
 import type { ListingProblemsAttentionDTO } from "@server/channels/platform-listing.types";
 import { enhancementService } from "@server/content/enhancement.service";
 import { productTeamService } from "@server/catalog/product-team.service";
+import { productsService } from "@server/catalog/admin.product.service";
 import type { ShareShop } from "@/lib/store-preview";
 import { shareShopFor } from "./share-shop.dal";
 
@@ -52,6 +53,8 @@ export interface HomeData {
   attention: HomeAttentionDto;
   /** Q14: before the first paid order the numbers are one line, not a grid of zeros. */
   hasPaidOrder: HomeRead<boolean>;
+  /** On sale, drafts and the draft touched last: the "drafts to finish" line, the product count and Continue (listing-drafts D16). */
+  shelves: HomeRead<{ onSale: number; drafts: number; newestDraftId: string | null }>;
   readAt: string;
 }
 
@@ -76,7 +79,7 @@ export const homeDAL = {
   async forOrg(orgId: string, now: Date = new Date(), { channels = true }: { channels?: boolean } = {}): Promise<HomeData> {
     const ctx: WidgetContext = { audience: "org", orgId };
     const none = async () => null;
-    const [shop, setup, toPackRead, lowStock, channel, stock, listingProblems, channelAsks, channelNeeds, photos, teamEdits, paidOrders] = await Promise.all([
+    const [shop, setup, toPackRead, lowStock, channel, stock, listingProblems, channelAsks, channelNeeds, photos, teamEdits, paidOrders, shelves] = await Promise.all([
       settle("shop", async () => shareShopFor(await shopDetailsService.get(orgId))),
       settle("setup", () => orgOnboardingService.status(orgId)),
       settle("to pack", () => toPack(orgId)),
@@ -89,12 +92,14 @@ export const homeDAL = {
       settle("photos", () => enhancementService.countAwaitingDecision(orgId)),
       settle("team edits", () => productTeamService.teamEditedSummary(orgId)),
       settle("paid orders", () => widgetData(WIDGET.PAID_ORDERS, ctx)),
+      settle("shelves", () => productsService.shelfCounts(orgId)),
     ]);
     return {
       shop,
       setup,
       attention: { toPack: toPackRead, lowStock, channel, stock, listingProblems, channelAsks, channelNeeds, photos, teamEdits },
       hasPaidOrder: paidOrders.ok ? { ok: true, value: paidOrders.value.value > 0 } : paidOrders,
+      shelves,
       readAt: now.toISOString(),
     };
   },

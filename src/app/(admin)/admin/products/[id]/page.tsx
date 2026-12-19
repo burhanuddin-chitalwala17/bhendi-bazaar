@@ -1,18 +1,24 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { NotFoundError } from "@server/shared/domain-error";
 import { ProductsView } from "@/components/product/console/ProductsView";
 import { adminProductsDAL } from "@/data-access-layer/admin/products.dal";
 import { ADMIN_PRODUCTS_COPY } from "../products-copy";
 import { ROUTES } from "@server/shared/routes";
 
 async function getProduct(id: string) {
-  const product = await adminProductsDAL.getProductById(id);
+  // A draft is read as the form reads it; the support view of one is the team's own form (listing-drafts S9).
+  const product = await adminProductsDAL.getEditableById(id).catch((error: unknown) => {
+    if (error instanceof NotFoundError) return null;
+    throw error;
+  });
 
   if (!product) {
     notFound();
   }
+  if (product.isDraft) redirect(ROUTES.admin.editProduct(id));
 
   return product;
 }
