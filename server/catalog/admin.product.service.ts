@@ -243,6 +243,10 @@ export class ProductsService {
     await this.syncMarkdown(id, priced);
     // From before drafts: its record starts at its first save (D14).
     if (before?.putOnSaleAt) await productMeasureService.madeOnSale(data.orgId, MADE_AS.BEFORE_DRAFTS, [{ productId: id, putOnSaleAt: before.putOnSaleAt }]);
+    // The marks the form held at this save are what it suggested and kept; counted once (D17).
+    if (Object.keys(data.suggestionMarks ?? {}).length > 0) {
+      await productMeasureService.suggestionOutcome(id, data.orgId, data.suggestionMarks ?? {}, { name: priced.name, description: priced.description ?? null, keyFeatures: priced.keyFeatures ?? [], categoryId: priced.categoryId });
+    }
     // What each channel still needs from it is recomputed off the request (dynamic-form D3).
     await askCompleteness([data.orgId], [id]);
     return product;
@@ -290,7 +294,7 @@ export class ProductsService {
       const draft = await this.ownedByOrg(id, orgId);
       if (draft.price !== null && draft.putOnSaleAt === null) await this.checkSaleBelowPrice({ salePrice: salePaise, price: draft.price, orgId });
     }
-    const { clearedMarks: _d17, ...result } = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor);
+    const { clearedMarks, current, ...result } = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor);
     if (result.status === "missing") {
       const noAddress = result.missing.includes(SALE_ITEM.STOCK) && (await orgAddressRepository.listByOrg(orgId)).length === 0;
       return noAddress ? { ...result, reason: PUT_ON_SALE_REASON.NO_PICKUP_ADDRESS } : result;
@@ -305,6 +309,7 @@ export class ProductsService {
       }
     }
     await productMeasureService.putOnSale(id, orgId);
+    if (result.status === "onSale" && current) await productMeasureService.suggestionOutcome(id, orgId, clearedMarks, current);
     await askCompleteness([orgId], [id]);
     return result;
   }

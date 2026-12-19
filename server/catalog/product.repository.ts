@@ -465,7 +465,7 @@ export class AdminProductsRepository {
             const row = await tx.product.findUniqueOrThrow({
                 where: { id },
                 select: {
-                    name: true, description: true, categoryId: true, price: true, weight: true, thumbnail: true,
+                    name: true, description: true, keyFeatures: true, categoryId: true, price: true, weight: true, thumbnail: true,
                     stockLocations: { select: { quantity: true } },
                     media: { select: { kind: true, assetId: true } },
                 },
@@ -491,6 +491,7 @@ export class AdminProductsRepository {
             return {
                 status: "onSale",
                 clearedMarks: asMarks(locked.suggestionMarks),
+                current: { name: row.name, description: row.description, keyFeatures: row.keyFeatures, categoryId: row.categoryId },
                 product: {
                     id, slug, name: row.name!, price: row.price!, thumbnail: row.thumbnail!, version: seenVersion + 1,
                     stock: row.stockLocations.reduce((sum, s) => sum + s.quantity, 0),

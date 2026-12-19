@@ -206,6 +206,14 @@ export class ProductLookupRepository {
     });
   }
 
+  /** What a suggestion reads of a product: whether it is on sale, and its own saved photographs in gallery order (ai-listing-assist D16, Q35). */
+  async assistBasis(orgId: string, id: string) {
+    return await prisma.product.findFirst({
+      where: { id, orgId },
+      select: { putOnSaleAt: true, media: { where: { kind: "IMAGE", assetId: { not: null } }, orderBy: { position: "asc" }, select: { assetId: true } } },
+    });
+  }
+
   /** Which shop each of these products belongs to: what a bulk send groups by. */
   async ownersOf(ids: readonly string[], orgId: string | null) {
     return await prisma.product.findMany({

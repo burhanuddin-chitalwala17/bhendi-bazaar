@@ -102,4 +102,12 @@ export type PutOnSaleResult =
   | { status: "missing"; missing: SaleItem[]; reason?: PutOnSaleReason };
 
 /** What the repository's Put on sale answers: the result, and the marks the draft held as it went on sale, for the outcome counts (ai-listing-assist D17). Never sent to the device. */
-export type PutOnSaleWritten = PutOnSaleResult & { clearedMarks: SuggestionMarks };
+export type PutOnSaleWritten = PutOnSaleResult & { clearedMarks: SuggestionMarks; current?: SuggestedFieldValues };
+
+/** The four suggestible fields as the product held them when it went on sale, which the outcome compares with the replies. */
+export interface SuggestedFieldValues {
+  name: string | null;
+  description: string | null;
+  keyFeatures: string[];
+  categoryId: string | null;
+}

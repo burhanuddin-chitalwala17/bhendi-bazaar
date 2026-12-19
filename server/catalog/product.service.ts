@@ -147,6 +147,20 @@ export class ProductService {
     return await adminProductsRepository.applySuggestion(id, orgId, writingId, fill);
   }
 
+  /**
+   * What a suggestion needs of a product (ai-listing-assist D16): on sale or not, and its own photograph ids in order,
+   * never a request's. Null when it is not this shop's.
+   */
+  async assistBasis(orgId: string, id: string): Promise<{ onSale: boolean; photoAssetIds: string[] } | null> {
+    const found = await productLookupRepository.assistBasis(orgId, id);
+    return found && { onSale: found.putOnSaleAt !== null, photoAssetIds: found.media.flatMap((m) => (m.assetId ? [m.assetId] : [])) };
+  }
+
+  /** The shop a product belongs to, for the admin twins that ask on its behalf (Q37); null when there is no such product. */
+  async ownerOf(id: string): Promise<string | null> {
+    return (await productLookupRepository.ownersOf([id], null))[0]?.orgId ?? null;
+  }
+
   /** A product being matched to a listing, for the Settle page (product-merge R4). Null when not this org's. */
   async settleFacts(orgId: string, id: string) {
     // A draft is never matched to a listing (listing-drafts D6): it reads as not this org's.

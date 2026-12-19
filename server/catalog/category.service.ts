@@ -9,6 +9,7 @@ import type { ServerCategory } from "@server/catalog/category.types";
 import {
   collectAncestorIds,
   flattenDescendantIds,
+  leafPaths,
 } from "@server/catalog/category.tree";
 import { DomainError } from "@server/shared/domain-error";
 
@@ -22,6 +23,11 @@ export class CategoryService {
    */
   async listForPicker() {
     return await categoryRepository.listForPicker();
+  }
+
+  /** The platform's live leaf categories with their paths: what a suggestion may choose from (ai-listing-assist D6). */
+  async leafPaths(): Promise<Array<{ id: string; path: string }>> {
+    return leafPaths(await categoryRepository.list());
   }
 
   async getCategories(): Promise<ServerCategory[]> {
