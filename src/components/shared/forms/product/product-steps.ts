@@ -192,3 +192,15 @@ export function collapseMedia(problems: ProductProblem[], mediaCount: number): P
   const first = problems.find((p) => p.path.split(".")[0] === "media");
   return first ? [{ ...first, message: PRODUCT_STEP_COPY.photoRequired }, ...rest] : problems;
 }
+
+/**
+ * The tab a link asks for (`?section=more#field-brandId`), when it names one the form has. A link that
+ * still says `details` for a field that now lives elsewhere (the brand, under More options) lands on the
+ * tab that holds the field.
+ */
+export function sectionFromLink(search: string, hash: string): ProductStepKey | null {
+  const asked = new URLSearchParams(search).get("section");
+  if (!PRODUCT_STEPS.some((step) => step.key === asked && step.key !== "review")) return null;
+  const holder = FIELD_STEP[hash.replace(/^#(field-)?/, "") as FormField];
+  return asked === "details" && holder && holder !== "details" ? holder : (asked as ProductStepKey);
+}

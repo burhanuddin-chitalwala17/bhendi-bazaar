@@ -20,6 +20,7 @@
 | Q11 | What does Review show, and what is left per step? | A buyer preview, then a list of what is still to fix (each line opens its tab). The footer says what is left on the step on screen; a left step's fields go red | Owner | 2026-12-19 | The seller sees what is left where they are | implemented |
 | Q12 | Which fields are required, field by field? | Required to put on sale: one photograph, category, name, description, MRP, weight after packaging, and stock at a location. Facts a product type marks required are shown as required and never block | Owner (approved) · Claude (proposed) | 2026-12-19 | The rules the prototype showed, kept as the schema already enforces them | implemented |
 | Q13 | Is a data migration needed for price = MRP? | No. See "No data migration" below | Claude · reversible | 2026-12-19 | A backfill would overwrite a marketplace's MRP on the next price push | implemented |
+| Q17 | Does editing a product follow the new design? | Yes: the same breadcrumb header, pinned tabs and pinned Save bar as adding one, and Details is not a tab for a category with no product type (it used to open an empty page). Was: a cards list that opened one section at a time | Owner | 2026-12-19 | Add and edit were two designs; an empty Details page told the seller nothing | implemented |
 
 ## Parked (Later)
 - Q14 — A per-channel selling price override. One MRP everywhere; a shop may later want a different selling price on a channel. Lives in `docs/BACKLOG.md` (Parked ideas).

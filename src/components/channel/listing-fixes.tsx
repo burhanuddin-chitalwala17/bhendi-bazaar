@@ -26,7 +26,7 @@ export function ListingFixes({ orgId, screen, tickets = [], from }: { orgId: str
       case LISTING_FIX.BRAND:
         return screen.locked.brand
           ? { text: FIX.brand(screen.label, screen.locked.brand, names), action: FIX.brandAction, href: ROUTES.org.listing(orgId) }
-          : { text: FIX.brandMissing(screen.label, names), action: FIX.brandMissingAction, href: back(ROUTES.org.editProductField(orgId, screen.productId, "details", BRAND_FIELD_ID)) };
+          : { text: FIX.brandMissing(screen.label, names), action: FIX.brandMissingAction, href: back(ROUTES.org.editProductField(orgId, screen.productId, "more", BRAND_FIELD_ID)) };
       case LISTING_FIX.MRP:
         return { text: FIX.mrp(screen.label), action: FIX.mrpAction, href: editProduct };
       case LISTING_FIX.FACTS:

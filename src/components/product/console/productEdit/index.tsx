@@ -76,11 +76,11 @@ export function ProductEditContainer({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         help={help}
-        back={{ href: back, label: returnOnSave ? PRODUCT_EDIT_HEADER_COPY.backOpener : team ? PRODUCT_EDIT_HEADER_COPY.backTeam : PRODUCT_EDIT_HEADER_COPY.back }}
-        title={`Edit Product: ${product.name}`}
+        breadcrumb={{ href: back, label: returnOnSave ? PRODUCT_EDIT_HEADER_COPY.parentOpener : team ? PRODUCT_EDIT_HEADER_COPY.parentTeam : PRODUCT_EDIT_HEADER_COPY.parent }}
+        title={PRODUCT_EDIT_HEADER_COPY.title(product.name)}
       />
 
       {/* Messages */}

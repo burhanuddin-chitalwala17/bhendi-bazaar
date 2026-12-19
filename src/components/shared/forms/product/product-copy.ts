@@ -84,12 +84,13 @@ export const PRODUCT_BASIC_FIELDS_COPY = {
 
 /** ProductEditOverview.tsx */
 export const PRODUCT_EDIT_OVERVIEW_COPY = {
-  sections: "Sections",
   buyerPreview: "Buyer preview",
-  tapASectionToChange: "Tap a section to change it.",
-  allSections: "All sections",
   thisIsHowBuyersWill: "This is how buyers will see it.",
+  stillToFix: "Still to fix",
   tryAgain: "Try again",
+  show: "Show",
+  saving: "Saving…",
+  changeKept: (fields: string) => `Your change kept: ${fields}`,
 } as const;
 
 /** ProductFactFields.tsx */
@@ -250,17 +251,6 @@ export const PRODUCT_STEP_COPY = {
   lineAllSet: "All set",
   lineOptional: "Optional",
   photoRequired: "At least one photo is required",
-} as const;
-
-export const EDIT_OVERVIEW_SUMMARY_COPY = {
-  noPhotos: "No photos yet",
-  noDetails: "No details yet",
-  noOptions: "Nothing set. All optional",
-  optionsSet: (count: number) => `${count} ${count === 1 ? "option" : "options"} set`,
-  review: "How buyers see it",
-  detailsAnswered: (details: string) => `${details} answered`,
-  onSale: (price: string) => `${price} on sale`,
-  priceLine: (shown: string, stock: number) => `${shown} · ${stock} in stock`,
 } as const;
 
 export const PRODUCT_FORM_SAVE_COPY = {

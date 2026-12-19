@@ -36,7 +36,8 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="portal flex min-h-screen bg-background">
+    // `no-phone-bar`: this portal has no phone bottom bar, so what docks above one docks on the screen edge.
+    <div className="portal no-phone-bar flex min-h-screen bg-background">
       <AdminSidebar refundsNotStarted={(await refundsDAL.counts()).notStarted} />
       <div className="flex min-w-0 flex-1 flex-col">
         <PortalHeader
