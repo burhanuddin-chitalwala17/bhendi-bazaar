@@ -194,6 +194,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "listing.bulk-make": { core: "Making drafts from a shop's photos is free (bulk-photo-drop D12)." },
   "listing.bulk-suggest": { ...AI, how: "A job queued before the feature went off ends its row No suggestion, AI listing is off: the draft stays (bulk-photo-drop D12)." },
   "content.voice-transcribe": { ...AI, how: "Work already queued finishes; the note was paid for at create (voice-input D4)." },
+  "content.private-media-purge": { core: "Clears recordings and words past their time, for every shop (voice-input D6)." },
   "listing.refresh-completeness": { core: "Readiness advises on every channel whatever the plan (Q5)." },
   "media.sweep": { core: FREE },
   "media.transcode": { core: FREE },

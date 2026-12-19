@@ -1,6 +1,6 @@
 # CLAUDE.md — content domain
 
-- **Verified:** 2026-12-19
+- **Verified:** 2026-12-20
 - **Covers:** `server/content/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **content** only. Requirements are in [docs/specs/image-enhancement/](../../docs/specs/image-enhancement/) and docs/specs/ai-images/ (`planning-archive-2026-11-25:docs/specs/ai-images/`); every decision, with who made it, is in each spec's `decisions.md`.
@@ -28,7 +28,7 @@ What is made from an image: the six exact improvements and their ledger (`Enhanc
 - **A reply is stripped of contact details, then parsed field by field, never repaired** (`contact-stripper.ts`, `reply.ts`), against the product save's limits in `catalog/product-text-limits.ts`. A shop's words go only in the prompt's labelled data part.
 - **Every AI call asks the one spend guard** (`writing/spend-guard.ts`, trd D9, D13): inside the transaction that records the call, `lockShop` then `assertWithin` — writing through `spendGuard.reserve`, image enhancement through `enhancementService.assertPlatformSpend`. Limits are read from `ai-settings.ts` (environment, bounded, coded defaults) and count in Indian time (`shared/ist-windows.ts`); writing counts `COALESCE(costPaise, reservedPaise)`, an enhancement its recorded cost.
 
-- **A voice note is never a media asset** (voice-input D1, hld.md D12). `voice/voice-object-store.ts` is a second, private bucket with its own credentials: only `voice/` imports it (`tests/unit/module-boundaries.test.ts`), keys are random, and the recording is deleted once written out. A note is reserved through the spend guard at `create`, before anything is uploaded, and the words are given once (`deliveredAt IS NULL`) and cleared, with the ledger row's stored reply.
+- **A voice note is never a media asset** (voice-input D1, hld.md D12). `voice/voice-object-store.ts` is a second, private bucket with its own credentials: only `voice/` imports it (`tests/unit/module-boundaries.test.ts`), keys are random, and the recording is deleted once written out. A note is reserved through the spend guard at `create`, before anything is uploaded, and the words are given once (`deliveredAt IS NULL`) and cleared, with the ledger row's stored reply. `content.voice-transcribe` claims a note with a lease and settles the row `create` reserved (same key, `keyInputs`, never the audio); `VOICE_TRANSCRIBE` marks contacts and never strips them (`stripContacts: false`); `content.private-media-purge` is the daily sweep.
 
 ## Known drift
 - `TOOL_COST_PAISE` in `enhancement.types.ts` still prices the paid cut-out model in paise typed from a dollar price (`MODEL_SEGMENT_PAISE`). That is the hard-coded rate ai-images Q13 forbids; it stays until segmentation moves onto the generation registry's pricing (generation-foundation TRD, prior art).

@@ -1,6 +1,6 @@
 # Contracts — content
 
-- **Verified:** 2026-12-19
+- **Verified:** 2026-12-20
 - **Covers:** `server/content/*.types.ts`
 
 The content shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -85,7 +85,7 @@ that retry leaves the first failure as the ask's end. The form's own ask does no
 `CEILING`) and `pausedUntil` (the first instant of next IST month, null for `PLATFORM_OFF`), and rolls the
 transaction back.
 
-## Spoken notes (voice-input U1)
+## Spoken notes (voice-input U1, U2)
 
 `server/content/voice/voice.types.ts`. A note is **never a media asset**: its recording lives in a private store
 (`VOICE_R2_*`, no public domain) under the random key `voice/{noteId}`, and the words are held in the `VoiceNote` row only until
@@ -101,7 +101,7 @@ delivered. The routes are under `/api/org/[orgId]/products/[id]/voice-notes` and
   `FAILED_PASSING`).
 - **`POST …/voice-notes/[noteId]/uploaded`** reads the object's HEAD: past 3 MB, another type than declared, or empty, it is deleted
   and the note ends `FAILED_FINAL` (`TOO_LARGE`, or `NOTHING_HEARD`), its reservation released; otherwise the note is `QUEUED` and
-  one job `content.voice-transcribe` is enqueued in the same transaction (the handler is the next unit's). `409` before the bytes
+  one job `content.voice-transcribe` is enqueued in the same transaction. `409` before the bytes
   arrive. Answers a **`VoiceNoteDTO`**: `{ id, box, factKey, state, failure }`, `state` one of `WAITING_UPLOAD`, `QUEUED`, `WRITING`, `DONE`,
   `FAILED_PASSING`, `FAILED_FINAL`, `REFUSED`; `failure` one of `NOTHING_HEARD`, `TOO_NOISY`, `UNAVAILABLE`, `LIMIT`, `TOO_LARGE`.
 - **`GET …/voice-notes/[noteId]`** answers the `VoiceNoteDTO` only, never the words. **`GET …/voice-notes?box=&factKey=`** lists the
@@ -111,5 +111,25 @@ delivered. The routes are under `/api/org/[orgId]/products/[id]/voice-notes` and
   with nothing; the words and the ledger row's stored reply are cleared with it. `409` for a note not written out.
 - `uploaded`, the state read, the list and `delivered` are core ("Finishing a note already paid for"): a feature switched off after create
   still lets the note through.
-- The ledger purpose is `voice_transcribe`, one `Writing` row per note (subject `voice:{noteId}`, attempt 1, standard tier, key from the
-  note id and object key, never the audio); the writing port's purpose, `stripContacts: false` and the job arrive with the next unit.
+- The ledger purpose is `voice_transcribe` (`WRITING_PURPOSE.VOICE_TRANSCRIBE`, U2), one `Writing` row per note (subject `voice:{noteId}`,
+  attempt 1, standard tier, key from the note id and object key, never the audio). A `WritingRequest` for it carries `audio`
+  (`{ bytes, mimeType }`, an MP4 note declared `audio/m4a`) and `keyInputs` (what the key is hashed from, instead of the request's text and
+  photos), so `idempotencyKeyFor` gives exactly the key `create` reserved and the job settles that row. Its `PurposeSpec` declares
+  `stripContacts: false` (a phone number heard is **marked**, `contactHeard`, and the words stay as said, because they go back only to the shop's
+  own box; every other purpose strips), `reservedAtCreate` (the port lets the job's call use a row it did not just make; the note's lease is what
+  stops two calls) and `maxAudioTokens`. `writingPort.runVoiceTranscribe` answers a **`WritingResult<VoiceTranscribeReply>`**:
+  `{ text (at most 2,000 characters), language (EN, HI, GU, UR, HINGLISH), heard (SPEECH, PARTIAL, NOTHING, NOISE), numbers
+  [{ kind: price | mrp | stock | weight, amount (digits), unit, perSet (2 or more, else null) }], contactHeard }`; a number without digits is dropped,
+  a reply of the wrong shape is `DROPPED`. Model order: `WRITING_MODEL_VOICE_TRANSCRIBE` (default `gemini-3.8-flash`).
+- **The job `content.voice-transcribe`** (grouped by shop, priority -5, three retries) claims `QUEUED` to `WRITING` with `claimedAt`; a `WRITING`
+  note whose 5-minute lease has run out is claimed again, any other state ends the job. It never asks the guard again. `DONE` carries the words,
+  numbers, `partial` (`heard: PARTIAL`) and `contactHeard`, and the recording is deleted. `NOTHING` or `NOISE`: `FAILED_FINAL` with
+  `NOTHING_HEARD` / `TOO_NOISY`, the recording deleted and the ledger's reply cleared. A provider failure, a refusal or a malformed reply:
+  `FAILED_PASSING` `UNAVAILABLE`, the recording deleted, the reservation released (the phone keeps its copy for Try again). A store failure is
+  retried by the queue; on the last attempt it ends the same way. A worker that lost its lease settles nothing.
+- **The job `content.private-media-purge`** (the fifth schedule, daily, `JOBS_MAX_SCHEDULES` is now five): deletes a note still `WAITING_UPLOAD`
+  past its ten-minute link with its object and releases its reservation; moves a `WRITING` note an hour past its lease (or a `QUEUED` one older than a
+  day) to `FAILED_PASSING` and releases its money; deletes again the recording of any note whose link is spent (a reused signed link could have put one
+  back); clears the words and the ledger reply of a note undelivered after 7 days or delivered but still holding words; deletes rows older than 30
+  days. A wrong audio type at `uploaded` is still reported as `TOO_LARGE` (no separate value: a new failure is an enum migration and the device's
+  copy is the same).

@@ -14,6 +14,8 @@ export const WRITING_PURPOSE = {
   BULK_SUGGEST: "bulk_suggest",
   /** A shop's typed "Other" read as one of a fact's permitted answers, for a card asked across a batch (bulk-photo-drop D7). */
   ANSWER_READ: "answer_read",
+  /** A shop's spoken note written out as text, from one recording at the standard tier (voice-input D4). */
+  VOICE_TRANSCRIBE: "voice_transcribe",
 } as const;
 export type WritingPurpose = (typeof WRITING_PURPOSE)[keyof typeof WRITING_PURPOSE];
 
@@ -89,6 +91,16 @@ export interface WritingRequest {
   imageAssetIds: string[];
   /** The purpose's own tier unless a caller falls back to another tier (bulk-photo-drop D3). */
   tier?: WritingTier;
+  /** `VOICE_TRANSCRIBE` only: the recording, sent as it is (voice-input D4). */
+  audio?: WritingAudio;
+  /** `VOICE_TRANSCRIBE` only: what the call's idempotency key is made of, never the audio itself (voice-input D4). */
+  keyInputs?: readonly string[];
+}
+
+/** A recording as it is sent, read through content's private store by the caller. */
+export interface WritingAudio {
+  bytes: Buffer;
+  mimeType: string;
 }
 
 /** The parsed, stripped `LISTING_SUGGEST` reply; a field absent here was dropped (trd D6). */
@@ -122,8 +134,38 @@ export interface AnswerReadReply {
   keys: string[];
 }
 
+/** The languages a note or a chat can be in: listing-chat D4's closed set, held here because content imports no other domain. */
+export const VOICE_LANGUAGE = { EN: "EN", HI: "HI", GU: "GU", UR: "UR", HINGLISH: "HINGLISH" } as const;
+export type VoiceLanguage = (typeof VOICE_LANGUAGE)[keyof typeof VOICE_LANGUAGE];
+
+/** What the model made of the recording: speech, speech not all made out, nothing said, or only noise. */
+export const VOICE_HEARD = { SPEECH: "SPEECH", PARTIAL: "PARTIAL", NOTHING: "NOTHING", NOISE: "NOISE" } as const;
+export type VoiceHeard = (typeof VOICE_HEARD)[keyof typeof VOICE_HEARD];
+
+export const VOICE_NUMBER_KINDS = ["price", "mrp", "stock", "weight"] as const;
+
+/** A number heard, as digits; `perSet` when the shop said it for a set ("for 3"). */
+export interface VoiceHeardNumber {
+  kind: (typeof VOICE_NUMBER_KINDS)[number];
+  amount: string;
+  unit: string | null;
+  perSet: number | null;
+}
+
+/**
+ * The parsed `VOICE_TRANSCRIBE` reply (voice-input D4). `text` is what was said, in the language and script spoken, marked and
+ * never stripped (Q13): it goes back only to the shop's own box. `contactHeard` is that mark.
+ */
+export interface VoiceTranscribeReply {
+  text: string;
+  language: VoiceLanguage;
+  heard: VoiceHeard;
+  numbers: VoiceHeardNumber[];
+  contactHeard: boolean;
+}
+
 /** Any purpose's parsed reply, as the ledger stores it. */
-export type WritingReply = ListingSuggestion | BulkGroupReply | AnswerReadReply;
+export type WritingReply = ListingSuggestion | BulkGroupReply | AnswerReadReply | VoiceTranscribeReply;
 
 /** What a settled call gives back. */
 export interface WritingResult<R = ListingSuggestion> {

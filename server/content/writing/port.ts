@@ -15,6 +15,7 @@ import {
   WritingFailure,
   type AnswerReadReply,
   type BulkGroupReply,
+  type VoiceTranscribeReply,
   type WritingImage,
   type WritingReply,
   type WritingRequest,
@@ -57,6 +58,11 @@ export interface PreparedWriting {
 
 /** Subject, purpose, attempt and a hash of what is sent: the same ask replays, a new one is new (trd D2). */
 export function idempotencyKeyFor(request: WritingRequest): string {
+  // A recording is not hashed: its note was reserved before any audio existed, so the caller names what the key is made of (voice-input D4).
+  if (request.keyInputs && PURPOSES[request.purpose].reservedAtCreate) {
+    const named = createHash("sha256").update(JSON.stringify(request.keyInputs)).digest("hex").slice(0, 32);
+    return `${request.subjectKey}:${request.purpose}:${request.attempt}:${named}`;
+  }
   const inputs = createHash("sha256")
     // The tier is an input: a fallback at the standard tier is its own call under its own key (bulk-photo-drop D3).
     .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds, request.tier ?? PURPOSES[request.purpose].tier, ...(request.input.fact ? [request.input.fact] : [])]))
@@ -88,7 +94,7 @@ async function prepare(request: WritingRequest, at: Date = new Date()): Promise<
   const rate = await rateFor(at);
   if (!rate) throw new WritingFailure(WRITING_FAILURE.UNAVAILABLE, NO_RATE);
 
-  const worst = { inputTokens: worstInputTokens(prompt, request.imageAssetIds.length, spec.tokensPerPhoto), outputTokens: spec.maxOutputTokens, thinkingTokens: 0 };
+  const worst = { inputTokens: worstInputTokens(prompt, request.imageAssetIds.length, spec.tokensPerPhoto) + (request.audio ? (spec.maxAudioTokens ?? 0) : 0), outputTokens: spec.maxOutputTokens, thinkingTokens: 0 };
   const reservedPaise = Math.max(...models.map((model) => writingPaise(tokenPriceMicroUsd(priceFor(model, tier), worst, at), rate.paisePerUsd)));
   const images = await Promise.all(
     request.imageAssetIds.map(async (id) => {
@@ -159,7 +165,9 @@ async function execute(prepared: PreparedWriting, reserved: Reserved, signal: Ab
   const { row } = reserved;
   if (SETTLED.includes(row.state)) return replayOf(row);
   // Only the call that made the row calls the model: a double tap finds it RESERVED and waits for nothing.
-  if (!reserved.created || row.state !== WritingState.RESERVED) throw new WritingFailure(ENDED_AS[row.state], `row is ${row.state}`);
+  // A purpose reserved at create (a voice note) is claimed by its own lease, so the row's finder may call it (voice-input D4).
+  const reservedAhead = PURPOSES[prepared.request.purpose].reservedAtCreate === true;
+  if ((!reserved.created && !reservedAhead) || row.state !== WritingState.RESERVED) throw new WritingFailure(ENDED_AS[row.state], `row is ${row.state}`);
 
   const spec = PURPOSES[prepared.request.purpose];
   const codec = CODECS[prepared.request.purpose];
@@ -181,6 +189,7 @@ async function execute(prepared: PreparedWriting, reserved: Reserved, signal: Ab
           instructions: prepared.prompt.platform,
           data: prepared.prompt.shopData,
           images: prepared.images,
+          audio: prepared.request.audio,
           responseSchema: replyJsonSchema(codec.schema),
           maxOutputTokens: spec.maxOutputTokens,
           mediaResolution: spec.mediaResolution,
@@ -239,4 +248,9 @@ async function runAnswerRead(prepared: PreparedWriting, reserved: Reserved, sign
   return (await execute(prepared, reserved, signal)) as WritingResult<AnswerReadReply>;
 }
 
-export const writingPort = { prepare, reserve, run, runBulkGroup, runAnswerRead };
+/** `VOICE_TRANSCRIBE` (voice-input D4): the same ledger, the words and numbers heard; the note's reservation is the row it settles. */
+async function runVoiceTranscribe(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<VoiceTranscribeReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<VoiceTranscribeReply>;
+}
+
+export const writingPort = { prepare, reserve, run, runBulkGroup, runAnswerRead, runVoiceTranscribe };

@@ -9,7 +9,7 @@ export const VOICE_JOB_PRIORITY = -5;
 
 /**
  * "Write out this note" (voice-input D4): enqueued in the transaction that moves the note to `QUEUED`, grouped by shop. The
- * handler arrives with the transcription unit; until then a queued note waits and the lifecycle rule on the bucket is its backstop.
+ * handler is in `server/content/voice/voice.jobs.ts`.
  */
 export const voiceTranscribeSpec: JobSpec<VoiceTranscribePayload> = {
   type: "content.voice-transcribe",

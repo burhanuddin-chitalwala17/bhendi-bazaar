@@ -73,6 +73,7 @@ export const geminiWritingAdapter: WritingAdapter = {
                   ...(input.numberImages ? [{ text: `Photo ${i + 1}` }] : []),
                   { inlineData: { mimeType: image.mimeType, data: image.bytes.toString("base64") } },
                 ]),
+                ...(input.audio ? [{ inlineData: { mimeType: input.audio.mimeType, data: input.audio.bytes.toString("base64") } }] : []),
               ],
             },
           ],
