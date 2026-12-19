@@ -632,7 +632,6 @@ export function ProductMediaManager({
                 <SourceTile
                   name={slot.label}
                   label={MEDIA_COPY.tiles.addTitle(slot.label.toLowerCase())}
-                  hint={slot.hint ?? MEDIA_COPY.tiles.tapToAdd}
                   description={slot.hint}
                   visual={<SlotSilhouette role={slot.role} className="size-10" />}
                   open={menuFor === slot.key}
@@ -667,7 +666,6 @@ export function ProductMediaManager({
           <SourceTile
             name={MEDIA_COPY.tiles.addMore}
             label={MEDIA_COPY.tiles.addMore}
-            hint={MEDIA_COPY.tiles.addMoreHint}
             visual={<Icon name="add" size="lg" />}
             open={menuFor === EXTRA_TILE}
             onOpenChange={(open) => openMenu(EXTRA_TILE, open)}

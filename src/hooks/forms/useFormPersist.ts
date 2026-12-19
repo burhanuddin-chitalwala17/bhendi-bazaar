@@ -24,6 +24,11 @@ function readEnvelope(raw: string): Envelope {
   return { savedAt: Date.now(), values: parsed };
 }
 
+const sameAsForm = (current: unknown, stored: unknown) => JSON.stringify(current) === JSON.stringify(stored);
+
+const withoutFields = (values: Record<string, unknown>, fields: string[]): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(values).filter(([path]) => !fields.includes(path.split(".")[0])));
+
 type DirtyMarks = boolean | DirtyMarks[] | { [key: string]: DirtyMarks | undefined } | undefined;
 
 const anyDirty = (marks: DirtyMarks): boolean =>
@@ -44,6 +49,20 @@ export function dirtyValues(dirty: Record<string, unknown>, values: Record<strin
     }
   }
   return out;
+}
+
+/**
+ * Whether anything in a value is worth keeping. A form that was typed in and cleared is still "dirty", but its
+ * draft is a row of blanks; 0, false and the empty list count as blank too, since they are what an untouched
+ * form already holds. A draft with only these is never kept and never announced.
+ */
+export function hasContent(value: unknown): boolean {
+  if (value === null || value === undefined || value === false) return false;
+  if (typeof value === "string") return value.trim() !== "";
+  if (typeof value === "number") return Number.isFinite(value) && value !== 0;
+  if (Array.isArray(value)) return value.some(hasContent);
+  if (typeof value === "object") return Object.values(value as Record<string, unknown>).some(hasContent);
+  return true;
 }
 
 export function useFormPersist<T extends FieldValues>(
@@ -105,6 +124,13 @@ export function useFormPersist<T extends FieldValues>(
     if (!saved) return;
     try {
       const envelope = readEnvelope(saved);
+      // A draft that adds nothing to the untouched form (typed in, then cleared; or only its own defaults) says
+      // nothing, and would announce a time the person remembers nothing of.
+      const kept = withoutFields(envelope.values, excludeFields as string[]);
+      if (!Object.entries(kept).some(([path, value]) => hasContent(value) && !sameAsForm(form.getValues(path as Path<T>), value))) {
+        localStorage.removeItem(key);
+        return;
+      }
       const stale = maxAgeMs !== undefined && Date.now() - envelope.savedAt > maxAgeMs;
       if (stale) pendingRef.current = envelope;
       else apply(envelope);
@@ -126,12 +152,33 @@ export function useFormPersist<T extends FieldValues>(
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
         const dirtyFields = formRef.current.formState.dirtyFields as Record<string, unknown>;
-        if (onlyWhenDirty && Object.keys(dirtyFields).length === 0) return;
+        if (onlyWhenDirty && Object.keys(dirtyFields).length === 0) {
+          // Back to what the form opened with: an earlier draft of it no longer describes anything.
+          try {
+            localStorage.removeItem(key);
+          } catch {
+            // Nothing stored, nothing to clear.
+          }
+          return;
+        }
         const dataToSave: Record<string, unknown> = dirtyOnly
           ? dirtyValues(dirtyFields, data as Record<string, unknown>)
           : { ...data };
         for (const path of Object.keys(dataToSave)) {
           if (excludeKey.split(",").includes(path.split(".")[0])) delete dataToSave[path];
+        }
+        const changed = withoutFields(
+          dirtyOnly ? dataToSave : dirtyValues(dirtyFields, data as Record<string, unknown>),
+          excludeKey.split(","),
+        );
+        if (!hasContent(changed)) {
+          // Cleared back to nothing: forget any earlier draft rather than keep a row of blanks.
+          try {
+            localStorage.removeItem(key);
+          } catch {
+            // Nothing stored, nothing to clear.
+          }
+          return;
         }
         const envelope: Envelope = { savedAt: Date.now(), values: dataToSave, meta: metaRef.current?.() };
         try {

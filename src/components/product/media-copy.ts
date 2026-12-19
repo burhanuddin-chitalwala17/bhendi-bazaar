@@ -15,7 +15,6 @@ export const MEDIA_COPY = {
   },
   tiles: {
     addMore: "Add more",
-    addMoreHint: "Photos or a video",
     addTitle: (name: string) => `Add ${name}`,
     takePhoto: "Take a photo",
     chooseDevice: "Choose from device",
@@ -23,7 +22,6 @@ export const MEDIA_COPY = {
     makeCover: "Make cover",
     moreFor: (name: string) => `More for ${name}`,
     requiredPhoto: "At least one photo is required",
-    tapToAdd: "Tap to add",
     describeSheetTitle: (name: string) => `More for ${name}`,
   },
   rows: {
