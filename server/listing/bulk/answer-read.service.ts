@@ -12,7 +12,7 @@ import { BATCH_MESSAGE, BATCH_STATE, type BatchReadResult } from "./batch.types"
 
 /**
  * A typed "Other" on a card, read as one of the fact's permitted answers (bulk-photo-drop D7, Q17). One short text and the closed
- * list in, the keys it names out: a seller waits, so the standard tier. It counts in money, never as a product, and the batch's
+ * list in, the keys it names out: the shop waits, so the standard tier. It counts in money, never as a product, and the batch's
  * own `Writing` subject carries it. Chips never come here, so they work with AI listing off (D12).
  */
 
@@ -36,7 +36,7 @@ export const answerReadService = {
       const reserved = await prisma.$transaction((tx) => spendGuard.reserve(tx, prepared));
       const { reply } = await writingPort.runAnswerRead(prepared, reserved, signal);
       await batchRepository.touch(orgId, batchId, activeSeconds);
-      // Two answers named is a guess between them: the seller picks (B5 Terminal error).
+      // Two answers named is a guess between them: the shop picks (B5 Terminal error).
       const match = reply.keys.length === 1 ? (options.find((o) => o.key === reply.keys[0]) ?? null) : null;
       return { match: match && { key: match.key, label: match.label } };
     } catch (error) {

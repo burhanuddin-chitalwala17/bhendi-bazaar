@@ -59,7 +59,7 @@ WHERE m."questionsAsked" > 0 AND m."madeAs" NOT IN ('BEFORE_DRAFTS', 'MARKETPLAC
   AND m."putOnSaleAt" >= :window_start::timestamptz AND m."putOnSaleAt" < :window_end::timestamptz
 GROUP BY p."productType" ORDER BY p."productType";
 
--- M4 (bulk-photo-drop D11, R15, A13): per batch started in the window, its active minutes (the batch screen's own seconds plus the
+-- M4 (the photo batch, D11, R15, A13): per batch started in the window, its active minutes (the batch screen's own seconds plus the
 -- seconds spent in its products' forms), the products it made and put on sale, and its writing spend; then the total minutes over the
 -- total products put on sale, batches with none included in the minutes. A batch's spend is its sort (subject `batch:<id>`) and the
 -- calls on its products (subject `product:<id>`), as the ledger counts them: the cost when settled, the reservation while it is not.
@@ -98,7 +98,7 @@ SELECT 'M4' AS measure, count(*) AS batches, sum(made) AS products_made, sum(put
        round((sum(batch_seconds + form_seconds) / 60.0 / nullif(sum(put_on_sale), 0))::numeric, 2) AS minutes_per_product_on_sale
 FROM per_batch;
 
--- M6 for bulk: a batch's spend over its products put on sale, in paise (the form's M6 above leaves bulk out).
+-- M6 for batches: a batch's spend over its products put on sale, in paise (the form's M6 above leaves bulk out).
 WITH per_batch AS (
   SELECT b."id", count(m."putOnSaleAt") AS put_on_sale
   FROM "ListingBatch" b

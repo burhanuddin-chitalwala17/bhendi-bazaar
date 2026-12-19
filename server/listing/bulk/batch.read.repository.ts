@@ -75,9 +75,8 @@ export const batchReadRepository = {
 
   /** The batch's answer log, oldest first: what the cards skip and what Undo may name (D7). */
   async answersOf(batchId: string) {
-    return await prisma.listingBatchAnswer.findMany({
-      where: { batchId }, orderBy: { createdAt: "asc" }, select: { id: true, kind: true, factKey: true, answer: true, products: true, undoneAt: true, createdAt: true },
-    });
+    const rows = await prisma.listingBatchAnswer.findMany({ where: { batchId }, orderBy: { createdAt: "asc" } });
+    return rows.map(({ id, kind, factKey, answer, products: touched, undoneAt, createdAt }) => ({ id, kind, factKey, answer, products: touched, undoneAt, createdAt }));
   },
 
   /** R14: which batch each of these products came from, in the shop's own batches. */

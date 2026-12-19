@@ -102,7 +102,7 @@ export const batchUndoSchema = z.object({ activeSeconds }).strict();
 /**
  * `POST …/values`: one number for a ticked selection, sent only after the read-back is confirmed (D8). Price and MRP are
  * rupees as typed (the server makes paise), weight is kilograms, stock a whole count at one location. `confirmUnusual` is
- * set when the seller typed an amount again after being told it is unusual for the category.
+ * set when the shop typed an amount again after being told it is unusual for the category.
  */
 export const batchValuesSchema = z.discriminatedUnion("field", [
   z.object({ field: z.literal(VALUE_FIELD.PRICE), amount: rupeeAmount("Price"), confirmUnusual: z.boolean().optional(), products: selection, activeSeconds }).strict(),

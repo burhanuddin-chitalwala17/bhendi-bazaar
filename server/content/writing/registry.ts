@@ -120,7 +120,7 @@ export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
     maxPhotos: 10,
     timeoutMs: { [WRITING_TIER.FLEX]: 180_000, [WRITING_TIER.STANDARD]: 60_000 },
   },
-  // bulk-photo-drop D7: a seller waits for it, so the standard tier; one short text and a closed list in, no photo.
+  // bulk-photo-drop D7: the shop waits for it, so the standard tier; one short text and a closed list in, no photo.
   [WRITING_PURPOSE.ANSWER_READ]: {
     tier: WRITING_TIER.STANDARD,
     maxOutputTokens: 256,

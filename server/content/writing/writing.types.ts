@@ -12,7 +12,7 @@ export const WRITING_PURPOSE = {
   BULK_GROUP: "bulk_group",
   /** One drafted product's suggestion, made in the background for a batch: `LISTING_SUGGEST`'s reply on the Flex tier (bulk-photo-drop D5). */
   BULK_SUGGEST: "bulk_suggest",
-  /** A seller's typed "Other" read as one of a fact's permitted answers, for a card asked across a batch (bulk-photo-drop D7). */
+  /** A shop's typed "Other" read as one of a fact's permitted answers, for a card asked across a batch (bulk-photo-drop D7). */
   ANSWER_READ: "answer_read",
 } as const;
 export type WritingPurpose = (typeof WRITING_PURPOSE)[keyof typeof WRITING_PURPOSE];
