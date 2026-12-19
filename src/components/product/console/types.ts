@@ -5,6 +5,7 @@ import type { OrgSummary } from "@/domain/org";
 // cannot drift again (CONTRACTS.md — weight was collected and never written).
 export type { ProductFormInput } from "@server/catalog/admin.product.types";
 import type { ProductMediaDto } from "@server/catalog/media";
+import type { SuggestionMarks } from "@server/catalog/suggestion-marks.types";
 import type { ProductShelf } from "@server/catalog/product.visibility";
 import type { SaleItem } from "@server/catalog/product-draft.types";
 import type { Channel } from "@server/shared/channels";
@@ -91,6 +92,8 @@ export interface ProductDetails {
   mrpPaise?: number | null;
   barcode?: string | null;
   keyFeatures?: string[];
+  /** A draft's fields still holding an AI suggestion, each with the `Writing` it came from (ai-listing-assist D15). */
+  suggestionMarks?: SuggestionMarks;
   stock: number;
   lowStockThreshold: number;
   weight: number;

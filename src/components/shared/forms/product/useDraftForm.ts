@@ -30,7 +30,7 @@ const DRAFTS_SHELF_QUERY = `?shelf=${"drafts"}`;
 const asStep = (key: ProductStepKey): DraftStep => DRAFT_STEPS.find((step) => step === key) ?? "photos";
 
 /** The first field of an item, to take the shop to it (ux.md S3 "Go to"). */
-const ITEM_FIELD: Record<SaleItem, string> = {
+export const ITEM_FIELD: Record<SaleItem, string> = {
   [SALE_ITEM.PHOTO]: "media",
   [SALE_ITEM.NAME]: "name",
   [SALE_ITEM.CATEGORY]: "categoryId",
@@ -57,6 +57,8 @@ interface Args {
   /** What the rebase tells the autosave, filled in here: the rebase is made before this hook. */
   listen: RefObject<RebaseListener>;
   rebaser: ReturnType<typeof useEditRebase>;
+  /** The marks a save of these fields carries (ai-listing-assist D15). */
+  marksFor?: (fields: readonly string[]) => Record<string, string>;
   step: ProductStepKey;
   goToStep: (step: ProductStepKey) => void;
   productType: ProductTypeRecord | null;
@@ -126,6 +128,7 @@ export function useDraftForm(args: Args) {
     onSaved: () => rebaser.dismiss(),
     takeSeconds: seconds.take,
     giveSeconds: seconds.give,
+    marksFor: args.marksFor,
   });
 
   // What the autosave measures against follows a rebase onto a newer copy (A15).
@@ -240,6 +243,9 @@ export function useDraftForm(args: Args) {
     onSold: args.onSold,
   });
 
+  /** The team must say why before a first save makes a draft: "Write it for me" asks the same way Put on sale does (Q22). */
+  const askForReason = () => form.setError("reason" as never, { type: "required", message: TEAM_REASON_REQUIRED });
+
   /** "Go to {item}": closes the sheet and focuses the field (S3). */
   const goTo = (item: SaleItem) => {
     sale.closeSheet();
@@ -269,6 +275,9 @@ export function useDraftForm(args: Args) {
     sale,
     online,
     draftId,
+    reasonGiven,
+    askForReason,
+    stockTouched: touchedNow,
     gone,
     goTo,
     openProduct,

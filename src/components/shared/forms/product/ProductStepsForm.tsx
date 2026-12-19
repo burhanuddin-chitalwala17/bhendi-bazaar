@@ -35,6 +35,8 @@ import {
   type ProductStepKey,
 } from "./product-steps";
 import { PRODUCT_STEPS_FORM_COPY } from "./product-copy";
+import { AssistReview } from "./AssistReview";
+import type { AssistFlow } from "./useAssistFlow";
 import { ROUTES } from "@server/shared/routes";
 
 type Form = ReturnType<typeof useServerForm<ProductFormInput>>;
@@ -64,6 +66,10 @@ interface ProductStepsFormProps {
   /** The product just put on sale; set, the success screen replaces the steps (Q16). */
   created: SoldProduct | null;
   onStartAnother: () => void;
+  /** "Write it for me" (ai-listing-assist): the panel, marks and offers in What it is, W4 and W5 on Review. */
+  assist?: AssistFlow;
+  /** An upload started or ended in the gallery. */
+  onUploading?: (busy: boolean) => void;
   /** The team's banner, above the steps. */
   draft?: ReactNode;
   /** Put on sale, the draft command (listing-drafts D12): saves what was typed, then asks the server. */
@@ -153,6 +159,8 @@ export function ProductStepsForm({
   photosExtra,
   onShowRefused,
   saveLabel = PRODUCT_STEPS_FORM_COPY.save,
+  assist,
+  onUploading,
 }: ProductStepsFormProps) {
   const {
     watch,
@@ -266,10 +274,14 @@ export function ProductStepsForm({
             categoryChange={categoryChange}
             photosExtra={photosExtra}
             hints={hints}
+            assist={assist}
+            onStep={steps.goTo}
+            onUploading={onUploading}
           />
 
           <section hidden={current !== "review"} className="space-y-4">
               <div className="lg:hidden">{preview}</div>
+              {assist && <AssistReview assist={assist} categoryId={watch("categoryId")} values={form.getValues()} onStep={steps.goTo} />}
               <ReviewReadiness
                 hints={hints}
                 checking={readiness.loading}

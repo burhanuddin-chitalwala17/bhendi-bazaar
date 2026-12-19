@@ -74,6 +74,8 @@ interface Options {
   onSaved?: () => void;
   takeSeconds: (cap?: number) => number;
   giveSeconds: (count: number) => void;
+  /** The marks a save of these fields carries: the ones still holding a suggestion ("Use this", ai-listing-assist D15). */
+  marksFor?: (fields: readonly string[]) => Record<string, string>;
   /** Injected for a test; the browser's IndexedDB otherwise. */
   store?: DraftStore;
   isOnline?: () => boolean;
@@ -177,7 +179,8 @@ export function useDraftAutosave(options: Options) {
     }
     setState(SAVE_STATE.SAVING);
     const seconds = o.takeSeconds(SECONDS_CAP);
-    const call = { ...body, draftStep: o.step, ...(seconds > 0 ? { activeSeconds: seconds } : {}), ...(stepChanged ? { stepChanged: true } : {}) };
+    const marks = o.marksFor?.(Object.keys(body));
+    const call = { ...body, ...(marks && Object.keys(marks).length > 0 ? { suggestionMarks: marks } : {}), draftStep: o.step, ...(seconds > 0 ? { activeSeconds: seconds } : {}), ...(stepChanged ? { stepChanged: true } : {}) };
     try {
       const sentAs = id.current;
       const saved = sentAs
@@ -286,6 +289,9 @@ export function useDraftAutosave(options: Options) {
     publishRefused();
   }, []);
 
+  /** The server filled these fields itself (a suggestion): measured against, never sent back (ai-listing-assist D15). */
+  const adopt = useCallback((fields: Record<string, unknown>) => void Object.assign(taken.current, fields), []);
+
   /** A refused field edited again is no longer refused. */
   const clearRefusal = useCallback((field: string) => {
     if (refused.current.delete(field)) {
@@ -331,6 +337,7 @@ export function useDraftAutosave(options: Options) {
     touched,
     flush,
     rebased,
+    adopt,
     clearRefusal,
     putOnSale,
     restart,

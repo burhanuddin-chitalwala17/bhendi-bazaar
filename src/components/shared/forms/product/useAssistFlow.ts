@@ -1,0 +1,239 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { answered } from "@server/listing/fill-facts";
+import type { ProductDetails, ProductFormInput } from "@/components/product/console/types";
+import { SUGGESTION_FIELDS, type SuggestionField, type SuggestionFill } from "@server/catalog/suggestion-marks.types";
+import type { SuggestionResultDTO } from "@server/listing/assist.types";
+import { ASSIST_COPY } from "./assist-copy";
+import { isEmptyField, planApply, sameValue, valueOfProduct, type SuggestableValues } from "./assist-fields";
+import { ASKS_BEFORE_COUNTING, PANEL, type PanelKind, type PhotoCounts } from "./assist-panel";
+import { PREPARED, useSuggest, type Prepared } from "./useSuggest";
+import { useAssistUsage } from "./useAssistUsage";
+import { useListingQuestions } from "./useListingQuestions";
+import { useSuggestionMarks, type DeviceMarks } from "./useSuggestionMarks";
+import { FLUSH, type FlushOutcome } from "./useDraftAutosave";
+import type { ProductStepKey } from "./product-steps";
+
+/** The form, as the flow needs it. */
+interface AssistForm {
+  getValues: () => ProductFormInput;
+  setValue: (name: never, value: never, options?: { shouldDirty?: boolean }) => void;
+  watch: (callback: (values: unknown, info: { name?: string }) => void) => { unsubscribe: () => void };
+}
+
+export interface AssistFlowArgs {
+  form: AssistForm;
+  autosave: { flush: () => Promise<FlushOutcome>; id: () => string | null; adopt: (fields: Record<string, unknown>) => void };
+  marks: ReturnType<typeof useSuggestionMarks>;
+  orgId: string;
+  team: boolean;
+  online: boolean;
+  /** A product on sale: a suggestion fills the form only, and Save sends it (Q9, A5). */
+  onSale: boolean;
+  product: ProductDetails | undefined;
+  /** Photographs waiting on the device, and whether the gallery is uploading one now. */
+  waitingTiles: { uploading: number; failed: number };
+  /** False for a read-only view: nothing is asked of the server. */
+  enabled: boolean;
+  step: ProductStepKey;
+  goToStep: (step: ProductStepKey) => void;
+  /** Stock has been recorded: the minimum's open items stand in for questions until a category is chosen. */
+  stockRecorded: () => boolean;
+  /** The team must say why before a first save makes a draft (Q22). */
+  canCreate: () => boolean;
+  askForReason: () => void;
+}
+
+/** The marks the server holds for a draft, read as the device's: each field holds the value it was given. */
+export function marksOfProduct(product: ProductDetails | undefined): DeviceMarks {
+  const out: DeviceMarks = {};
+  if (!product?.suggestionMarks) return out;
+  for (const field of SUGGESTION_FIELDS) {
+    const id = product.suggestionMarks[field];
+    if (id) out[field] = { id, value: valueOfProduct(product, field) };
+  }
+  return out;
+}
+
+const valuesOf = (form: AssistForm): SuggestableValues => form.getValues() as unknown as SuggestableValues;
+
+/**
+ * Everything "Write it for me" does beyond drawing (ai-listing-assist D15, ux.md W1-W5): the ask, what a reply does to
+ * the form, the offers under filled fields, the marks, the count line and the questions. One composition, so the panel
+ * and the fields only render.
+ */
+export function useAssistFlow(args: AssistFlowArgs) {
+  const { form, autosave, marks, orgId, team, product } = args;
+  const [asked, setAsked] = useState(false);
+  const router = useRouter();
+  const [managerBusy, setManagerBusy] = useState(false);
+  const [offers, setOffers] = useState<Partial<Record<SuggestionField, { text: SuggestionFill[SuggestionField]; writingId: string }>>>({});
+  const [result, setResult] = useState<SuggestionResultDTO | null>(null);
+  const [askCategory, setAskCategory] = useState(false);
+  const [openCategory, setOpenCategory] = useState(false);
+  const [photoCount, setPhotoCount] = useState(0);
+
+  const productId = autosave.id() ?? product?.id ?? null;
+  const [stepSeen, setStepSeen] = useState(0);
+  const usage = useAssistUsage(orgId, team, args.enabled);
+  // Back on What it is, the questions are asked again: what was answered meanwhile has moved them (ux.md W4 Stale).
+  useEffect(() => setStepSeen((n) => n + 1), [args.step]);
+  const questions = useListingQuestions(orgId, team, args.enabled ? productId : null, [stepSeen, result?.askId]);
+
+  const uploading = (managerBusy ? 1 : 0) + args.waitingTiles.uploading;
+  const photosNow = (): PhotoCounts => ({
+    landed: ((form.getValues().media ?? []) as Array<{ kind: string }>).filter((item) => item.kind === "IMAGE").length,
+    uploading,
+    failed: args.waitingTiles.failed,
+  });
+
+  const prepare = useCallback(async (): Promise<Prepared> => {
+    if (!autosave.id() && !args.canCreate()) {
+      args.askForReason();
+      return { kind: PREPARED.BLOCKED };
+    }
+    const outcome = await autosave.flush();
+    const id = autosave.id();
+    if (id) return { kind: PREPARED.READY, id };
+    return outcome === FLUSH.OFFLINE ? { kind: PREPARED.OFFLINE } : { kind: PREPARED.BLOCKED };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read through the latest args at the tap
+  }, [autosave]);
+
+  /** A reply: what the server wrote is taken clean, an empty field on a product on sale is filled here, the rest is offered. */
+  const onResult = useCallback(
+    (reply: SuggestionResultDTO) => {
+      setResult(reply);
+      setPhotoCount(photosNow().landed);
+      usage.adopt(reply.usage);
+      if (!reply.writingId) return;
+      const plan = planApply(reply, valuesOf(form), marks.touched(), args.onSale);
+      autosave.adopt(plan.held as Record<string, unknown>);
+      marks.writing(() => {
+        for (const [field, value] of Object.entries({ ...plan.adopt, ...plan.local })) form.setValue(field as never, value as never, { shouldDirty: field in plan.local });
+      });
+      for (const [field, value] of Object.entries({ ...plan.adopt, ...plan.local })) marks.mark(field as SuggestionField, reply.writingId, value);
+      setOffers(Object.fromEntries(Object.entries(plan.offer).map(([field, text]) => [field, { text, writingId: reply.writingId as string }])));
+      // Partial (programme Q45): the rest filled, the category not, and the seller has none chosen.
+      const partial = reply.offers.categoryId === undefined && !valuesOf(form).categoryId && Object.keys({ ...plan.adopt, ...plan.local, ...plan.offer }).length > 0;
+      setAskCategory(partial);
+      setOpenCategory(partial);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads the form and marks at the moment the reply lands
+    [form, marks, autosave, usage.adopt],
+  );
+
+  const toastAway = useCallback((kind: PanelKind) => {
+    if (args.step === "what") return;
+    if (kind === PANEL.DONE) toast.success(ASSIST_COPY.toastIn, { action: { label: ASSIST_COPY.see, onClick: () => args.goToStep("what") } });
+    else if (kind === PANEL.FAILED || kind === PANEL.NOTHING_USABLE) toast.error(ASSIST_COPY.toastFailed);
+  }, []);
+
+  const suggest = useSuggest({
+    orgId,
+    team,
+    online: args.online,
+    photos: photosNow,
+    uploading,
+    prepare,
+    onBegin: () => {
+      setAsked(true);
+      marks.begin();
+    },
+    onEnd: marks.end,
+    onResult,
+    onTimeout: () => {
+      if (!args.onSale) router.refresh();
+    },
+    onFinished: (kind) => {
+      usage.refresh();
+      setStepSeen((n) => n + 1);
+      toastAway(kind);
+    },
+    refreshUsage: usage.refresh,
+  });
+
+  // A newer product (after a timed-out ask the server may still have filled the draft before it stopped, D8; or a
+  // reopened draft): its marked fields are shown as marked, and an empty untouched field takes what the server wrote.
+  useEffect(() => {
+    if (!product?.suggestionMarks) return;
+    const values = valuesOf(form) as unknown as Record<string, unknown>;
+    const fill: Record<string, unknown> = {};
+    for (const field of SUGGESTION_FIELDS) {
+      const id = product.suggestionMarks[field];
+      if (!id || marks.get(field)) continue;
+      const value = valueOfProduct(product, field);
+      if (sameValue(values[field], value)) marks.mark(field, id, value);
+      else if (isEmptyField(field, values as SuggestableValues) && !marks.touched().has(field)) {
+        fill[field] = value;
+        marks.mark(field, id, value);
+      }
+    }
+    if (Object.keys(fill).length === 0) return;
+    autosave.adopt(fill);
+    marks.writing(() => {
+      for (const [field, value] of Object.entries(fill)) form.setValue(field as never, value as never);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer product moves this
+  }, [product]);
+
+  /** "Use this": the suggestion goes in and the field is marked; the next save carries the mark (D15). */
+  const use = useCallback(
+    (field: SuggestionField, setCategory?: (id: string) => void) => {
+      const offer = offers[field];
+      if (!offer) return;
+      marks.expect(field, offer.writingId, offer.text);
+      if (field === "categoryId" && setCategory) setCategory(offer.text as string);
+      else form.setValue(field as never, offer.text as never, { shouldDirty: true });
+      setOffers(({ [field]: _gone, ...rest }) => rest);
+    },
+    [offers, marks, form],
+  );
+  const keep = useCallback((field: SuggestionField) => setOffers(({ [field]: _gone, ...rest }) => rest), []);
+
+  const values = valuesOf(form) as unknown as Record<string, unknown>;
+  const marked = SUGGESTION_FIELDS.filter((field) => {
+    const held = marks.marks[field];
+    return !!held && sameValue(values[field], held.value);
+  });
+
+  const visibleQuestions = useMemo(() => {
+    const facts = (form.getValues().facts ?? {}) as Record<string, unknown>;
+    const measures = (form.getValues().measurements ?? {}) as Record<string, unknown>;
+    return questions.questions.filter((question) => !answered((question.answer === "measure" ? measures : facts)[question.key] as never));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the answers typed are read on each render of the form
+  }, [questions.questions, JSON.stringify(form.getValues().facts), JSON.stringify(form.getValues().measurements)]);
+
+  return {
+    ...suggest,
+    usage: usage.usage,
+    refreshUsage: usage.refresh,
+    result,
+    onSale: args.onSale,
+    asking: result?.askedOnProduct ?? 0,
+    countsAsAnother: (result?.askedOnProduct ?? 0) >= ASKS_BEFORE_COUNTING,
+    photosWritten: result && result.status === "written" && result.photosUsed < photoCount ? result.photosUsed : null,
+    photos: photosNow,
+    offers,
+    use,
+    keep,
+    marked,
+    askCategory,
+    openCategory,
+    categoryOpened: () => setOpenCategory(false),
+    categoryPicked: () => {
+      setAskCategory(false);
+      setOpenCategory(false);
+    },
+    questions: visibleQuestions,
+    stockRecorded: args.stockRecorded,
+    noType: questions.noType,
+    productId,
+    setManagerBusy,
+    asked,
+    marksHandle: marks,
+  };
+}
+export type AssistFlow = ReturnType<typeof useAssistFlow>;

@@ -4,9 +4,8 @@
  * with one photograph designated the cover (media-library R4, D4).
  *
  * Photographs go browser-to-store against a presigned PUT, never through a function
- * (ADR-0028): a function request body is capped at 4.5MB, which one phone photograph
- * clears on its own and a multi-file selection clears easily — that cap was returning
- * FUNCTION_PAYLOAD_TOO_LARGE before any of our code ran. Downscaling therefore happens in
+ * (ADR-0028): a function body is capped at 4.5MB, which one phone photograph clears
+ * (FUNCTION_PAYLOAD_TOO_LARGE before any of our code ran). Downscaling therefore happens in
  * the browser (`uploadBatch`), since the server's sharp normalisation never sees these bytes
  * (ADR-0026). Every uploaded photograph is also judged on a small canvas — dark, blurred,
  * small — and the verdict is a banner, never a refusal (spec R8, trd D6).
@@ -24,9 +23,8 @@
  * Why the cover is chosen rather than derived, and why nothing here pre-selects one:
  * 431ed6e7:docs/specs/product-video/trd.md D17/D17a.
  *
- * Mobile-first (ADR-0015): one row per item at base, every control a visible button
- * rather than a hover reveal, and reordering by move-up/move-down because drag-and-drop
- * alone is not an answer on a phone.
+ * Mobile-first (ADR-0015): one row per item, every control a visible button, reordering
+ * by move-up/move-down (drag-and-drop alone is no answer on a phone).
  */
 
 "use client";
@@ -102,6 +100,8 @@ interface ProductMediaManagerProps {
    * here was uploaded in this session and is processing.
    */
   savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state" | "renditions" | "durationMs">>;
+  /** Upload start/end, so "Write it for me" waits (assist A13). */
+  onUploading?: (busy: boolean) => void;
 }
 
 /** A photo waiting in the crop sheet: what was picked, what will be stored, and where it goes. */
@@ -141,15 +141,17 @@ export function ProductMediaManager({
   shotList,
   orgId,
   savedMedia = [],
+  onUploading,
 }: ProductMediaManagerProps) {
   const media = value ?? [];
   /**
-   * The gallery as last committed, read by every write. An upload resolves after renders have
-   * moved on, so a write built from the captured `media` would drop whatever landed meanwhile.
+   * The gallery as last committed, read by every write: an upload resolves after renders have
+   * moved on, so a write from the captured `media` would drop what landed meanwhile.
    */
   const latest = useRef<ProductMediaInput[]>(media);
   latest.current = media;
   const [isUploading, setIsUploading] = useState(false);
+  useEffect(() => onUploading?.(isUploading), [isUploading, onUploading]);
   /** The slot whose button shows the spinner; null while the extras upload runs. */
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });

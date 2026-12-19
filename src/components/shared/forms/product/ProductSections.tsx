@@ -14,7 +14,13 @@ import type { ProductTypeRecord } from "@server/listing/product-type.types";
 import type { OrgSummary } from "@/domain/org";
 import type { ProductFormInput } from "@/components/product/console/types";
 import type { useServerForm } from "@/hooks/core/useServerForm";
-import { CategoryPicker } from "./CategoryPicker";
+import { CategoryPicker, categoryPathOf } from "./CategoryPicker";
+import { AssistPanel } from "./AssistPanel";
+import { AssistOffer, assistAside, useDescriptionClamp } from "./AssistFields";
+import { BuyersWillAsk, buyersItems } from "./BuyersWillAsk";
+import { ASSIST_COPY } from "./assist-copy";
+import { focusAssistField } from "./assist-fields";
+import type { AssistFlow } from "./useAssistFlow";
 import { CategoryChangeSheet } from "./CategoryChangeSheet";
 import type { useCategoryChange } from "./useCategoryChange";
 import { ProductFactFields } from "./ProductFactFields";
@@ -56,6 +62,12 @@ export interface ProductSectionsProps {
   photosExtra?: ReactNode;
   categoryChange: ReturnType<typeof useCategoryChange>;
   hints: ChannelHint[];
+  /** "Write it for me" and what it marks and offers (ai-listing-assist); absent where there is no form to write into. */
+  assist?: AssistFlow;
+  /** Takes the seller to a step (a question, the photos). */
+  onStep?: (step: ProductStepKey) => void;
+  /** An upload started or ended in the gallery, so "Write it for me" can wait for it (A13). */
+  onUploading?: (busy: boolean) => void;
 }
 
 /**
@@ -81,6 +93,9 @@ export function ProductSections({
   photosExtra,
   categoryChange,
   hints,
+  assist,
+  onStep,
+  onUploading,
 }: ProductSectionsProps) {
   const {
     register,
@@ -91,6 +106,7 @@ export function ProductSections({
   } = form;
   const orgId = watch("orgId") || "";
   const categoryId = watch("categoryId") || "";
+  const descriptionClamp = useDescriptionClamp(assist, watch("description") ?? "");
   const [moreOpen, setMoreOpen] = useState<ReadonlySet<ProductStepKey>>(() => new Set());
   // A field under "More options" with an error opens it, or the refusal would sit out of sight.
   const moreHasError = (step: ProductStepKey) =>
@@ -122,6 +138,7 @@ export function ProductSections({
                       identifier={watch("name")}
                       orgCode={orgs?.find((org) => org.id === orgId)?.code}
                       savedMedia={savedMedia}
+                      onUploading={onUploading}
                     />
                   )}
                 />
@@ -135,6 +152,17 @@ export function ProductSections({
           </section>
 
           <section hidden={current !== "what"} className="space-y-4">
+              {assist && (
+                <>
+                  <AssistPanel flow={assist} onGoToPhotos={() => onStep?.("photos")} onFillMyself={() => { assist.close(); focusAssistField("name"); }} />
+                  <BuyersWillAsk
+                    items={buyersItems(assist, watch("categoryId"), form.getValues(), assist.stockRecorded())}
+                    pickCategory={!categoryId}
+                    capped
+                    onOpen={(item) => { onStep?.(item.step); focusAssistField(item.field); }}
+                  />
+                </>
+              )}
               <FormController
                 name="categoryId"
                 control={control}
@@ -145,25 +173,36 @@ export function ProductSections({
                     onChange={categoryChange.request}
                     categories={categories}
                     error={errors.categoryId?.message}
+                    labelAside={assistAside(assist, "categoryId")}
+                    hint={assist?.askCategory ? ASSIST_COPY.noCategory : undefined}
+                    openRequest={assist?.openCategory}
+                    onOpened={assist?.categoryOpened}
                   />
                 )}
               />
+              <AssistOffer assist={assist} field="categoryId" display={assist?.offers.categoryId ? categoryPathOf(String(assist.offers.categoryId.text), categories) : undefined} onUse={() => assist?.use("categoryId", categoryChange.request)} />
               <FormInput
                 label={PRODUCT_SECTIONS_COPY.name}
+                labelAside={assistAside(assist, "name")}
                 required
                 placeholder={PRODUCT_SECTIONS_COPY.eGVelvetEmbroideredKurta}
                 {...register("name")}
                 error={errors.name?.message}
               />
+              <AssistOffer assist={assist} field="name" />
               <FormTextarea
                 label={PRODUCT_SECTIONS_COPY.description}
+                labelAside={assistAside(assist, "description")}
                 required
                 rows={4}
+                className={descriptionClamp.className}
                 placeholder={PRODUCT_SECTIONS_COPY.whatItIsWhatIt}
                 {...register("description")}
                 error={errors.description?.message}
               />
-              <KeyFeaturesField form={form} />
+              {descriptionClamp.more}
+              <AssistOffer assist={assist} field="description" />
+              <KeyFeaturesField form={form} assist={assist} />
               <MoreOptions open={isMoreOpen("what")} onToggle={() => toggleMore("what")}>
                 <TagsField form={form} />
                 <ProductFlagsFields control={control} />

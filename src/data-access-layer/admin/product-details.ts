@@ -5,6 +5,7 @@ import type { ProductFlag } from "@/types/shared";
 import { isRenderableImageUrl, renderableMedia } from "@server/catalog/image-paths";
 import { toProductMediaDto } from "@server/catalog/media";
 import { parseStoredFacts, parseStoredMeasurements } from "@server/listing/listing-facts";
+import { asMarks } from "@server/catalog/suggestion-marks";
 import { LOGO } from "@/lib/config";
 
 /**
@@ -35,6 +36,8 @@ markdown: number | null,
     mrpPaise: product.mrpPaise,
     barcode: product.barcode,
     keyFeatures: product.keyFeatures,
+    // Only a draft holds marks: a product on sale had them emptied at Put on sale (D15).
+    ...(isDraft ? { suggestionMarks: asMarks(found.suggestionMarks) } : {}),
     // The total across every location, active or not — admin truth (R9/D3).
     stock: product.stockLocations.reduce(
       (sum: number, row: { quantity: number }) => sum + row.quantity,

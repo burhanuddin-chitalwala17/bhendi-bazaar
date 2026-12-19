@@ -16,6 +16,8 @@ import { ProductSections, ReviewReadiness, type ProductForm, type ProductSection
 import { useProductSections } from "./useProductSections";
 import { FIELD_LABEL, FIELD_STEP, PRODUCT_STEPS, errorCountsByStep, formFieldsIn, type ProductStepKey } from "./product-steps";
 import { sectionSummary, willAsk } from "./edit-overview";
+import { AssistReview } from "./AssistReview";
+import type { AssistFlow } from "./useAssistFlow";
 import { PRODUCT_EDIT_OVERVIEW_COPY } from "./product-copy";
 import { PRODUCT_EDIT_OVERVIEW_SAVE_COPY } from "@/components/shared/forms/product/product-copy";
 
@@ -48,6 +50,8 @@ interface ProductEditOverviewProps {
   kept: ReadonlySet<string>;
   /** The save's words; the team's reads "Save for shop" (ux.md copy deck, Admin). */
   saveLabel?: string;
+  /** "Write it for me" on a product on sale: fills the form only; Save sends it (ai-listing-assist Q9). */
+  assist?: AssistFlow;
 }
 
 /**
@@ -73,6 +77,7 @@ export function ProductEditOverview({
   conflict,
   kept,
   saveLabel = PRODUCT_EDIT_OVERVIEW_SAVE_COPY.save,
+  assist,
 }: ProductEditOverviewProps) {
   // A link may open one section and its field, e.g. "Choose a brand" → Details (marketplace-publish Q24).
   const [open, setOpen] = useState<ProductStepKey | null>(null);
@@ -219,11 +224,15 @@ export function ProductEditOverview({
             savedMedia={product.media}
             categoryChange={categoryChange}
             hints={hints}
+            assist={assist}
+            onStep={setOpen}
+            onUploading={assist?.setManagerBusy}
           />
           {open === "review" && (
             <section className="space-y-4">
               <p className="text-sm text-muted-foreground">{PRODUCT_EDIT_OVERVIEW_COPY.thisIsHowBuyersWill}</p>
               <div className="lg:hidden">{preview}</div>
+              {assist && <AssistReview assist={assist} categoryId={values.categoryId} values={values} onStep={setOpen} />}
               <ReviewReadiness
                 hints={hints}
                 checking={readiness.loading}

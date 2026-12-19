@@ -7,12 +7,12 @@ export const SUGGEST_TIMEOUT_MS = 15_000;
 
 /**
  * Where the assistant's calls live: the shop's own portal, or the team's twin of it (Q37). Literal paths, so the
- * reachability guard sees every caller. The form (U6) builds on this.
+ * reachability guard sees every caller. The form's hooks build on this.
  */
 export const assistApiClient = {
-  suggest(orgId: string, productId: string, input: { askId: string; notes: string }, team: boolean, signal?: AbortSignal) {
+  suggest(orgId: string, productId: string, input: { askId: string; notes: string }, team: boolean, signal?: AbortSignal, timeoutMs: number = SUGGEST_TIMEOUT_MS) {
     const url = team ? `/api/admin/products/${encodeURIComponent(productId)}/suggest` : `/api/org/${encodeURIComponent(orgId)}/products/${encodeURIComponent(productId)}/suggest`;
-    return apiRequest<SuggestionResultDTO>(url, { method: "POST", body: input, signal, timeoutMs: SUGGEST_TIMEOUT_MS });
+    return apiRequest<SuggestionResultDTO>(url, { method: "POST", body: input, signal, timeoutMs });
   },
 
   usage(orgId: string, team: boolean, signal?: AbortSignal) {
