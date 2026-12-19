@@ -1,8 +1,10 @@
 import type { ZodType } from "zod";
 import { WRITING_PURPOSE, type ListingSuggestField, type WritingPurpose, type WritingReply, type WritingRequest } from "@server/content/writing/writing.types";
 import {
+  answerReadReplySchema,
   bulkGroupReplySchema,
   listingSuggestReplySchema,
+  parseAnswerReadReply,
   parseBulkGroupReply,
   parseListingSuggestReply,
   type ReplyOutcome,
@@ -23,6 +25,14 @@ export const CODECS: Record<WritingPurpose, Codec> = {
   [WRITING_PURPOSE.LISTING_SUGGEST]: LISTING_SUGGEST_CODEC,
   // The same reply as the form's: a batch's suggestion is applied by the same statement.
   [WRITING_PURPOSE.BULK_SUGGEST]: LISTING_SUGGEST_CODEC,
+  // The closed list travels as `categories` (key as id, label as path): one place a prompt lists and a parser checks (bulk-photo-drop D7).
+  [WRITING_PURPOSE.ANSWER_READ]: {
+    schema: answerReadReplySchema,
+    parse: (raw, request) => {
+      const parsed = parseAnswerReadReply(raw, new Set(request.input.categories.map((c) => c.id)));
+      return { reply: parsed.reply, droppedFields: [], contactStripped: false, outcome: parsed.outcome };
+    },
+  },
   [WRITING_PURPOSE.BULK_GROUP]: {
     schema: bulkGroupReplySchema,
     parse: (raw, request) => {

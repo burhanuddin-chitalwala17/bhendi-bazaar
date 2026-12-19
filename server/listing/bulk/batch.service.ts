@@ -2,7 +2,8 @@ import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { productService } from "@server/catalog/product.service";
 import type { BatchProductSummary } from "@server/catalog/product-batch.types";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
-import { batchRepository, type OpenBatch } from "./batch.repository";
+import { batchRepository } from "./batch.repository";
+import { batchReadRepository, type OpenBatch } from "./batch.read.repository";
 import { reportsFinished, rowState, summarise, toFinish } from "./batch-queue";
 import {
   BATCH_MESSAGE, BATCH_STATE, PHOTO_STATE,
@@ -41,7 +42,7 @@ export const batchService = {
    * its own transaction, then a new one is made (D1); a racing create returns the winner.
    */
   async start(orgId: string): Promise<BatchStartDTO> {
-    const open = await batchRepository.readOpen(orgId);
+    const open = await batchReadRepository.readOpen(orgId);
     if (open && open.state === BATCH_STATE.QUEUE) {
       const rows = await readRows(orgId, open);
       if (reportsFinished(open.state, rows)) await batchRepository.move(orgId, open.id, BATCH_STATE.QUEUE, BATCH_STATE.FINISHED);
@@ -56,11 +57,11 @@ export const batchService = {
    */
   async current(orgId: string, since?: number): Promise<BatchCurrentDTO> {
     if (since !== undefined && since >= 0) {
-      const head = await batchRepository.openHead(orgId);
+      const head = await batchReadRepository.openHead(orgId);
       if (!head) return { batch: null };
       if (head.version === since) return { unchanged: true, version: head.version };
     }
-    const batch = await batchRepository.readOpen(orgId);
+    const batch = await batchReadRepository.readOpen(orgId);
     if (!batch) return { batch: null };
     const rows = await readRows(orgId, batch);
     const dto: ListingBatchDTO = {
@@ -74,7 +75,7 @@ export const batchService = {
 
   /** B9: the line for the Drafts list and home. Light: the batch and its groups' product ids, no product read until there are drafts. */
   async line(orgId: string): Promise<BatchLineDTO | null> {
-    const batch = await batchRepository.openLine(orgId);
+    const batch = await batchReadRepository.openLine(orgId);
     if (!batch) return null;
     const ids = batch.groups.flatMap((g) => (g.productId ? [g.productId] : []));
     // The line reads no suggestion state, so a draft still being written counts as one to finish: it is.
@@ -88,7 +89,7 @@ export const batchService = {
 
   /** R14: which batch each draft came from. A product with none is absent. Reads only this shop's batches. */
   async batchOf(orgId: string, productIds: readonly string[]): Promise<Map<string, BatchOfDTO>> {
-    const rows = await batchRepository.byProducts(orgId, productIds);
+    const rows = await batchReadRepository.byProducts(orgId, productIds);
     return new Map(rows.flatMap((r) => (r.productId ? [[r.productId, {
       batchId: r.batch.id, startedAt: r.batch.startedAt, open: r.batch.closedAt === null && r.batch.state !== BATCH_STATE.FINISHED,
     }] as const] : [])));
@@ -122,7 +123,7 @@ export const batchService = {
    * already closed answers success.
    */
   async close(orgId: string, batchId: string, activeSeconds?: number): Promise<BatchCloseDTO> {
-    const open = await batchRepository.readOpen(orgId);
+    const open = await batchReadRepository.readOpen(orgId);
     if (open && open.id === batchId && open.state === BATCH_STATE.QUEUE && reportsFinished(open.state, await readRows(orgId, open))) {
       if (await batchRepository.move(orgId, batchId, BATCH_STATE.QUEUE, BATCH_STATE.FINISHED)) {
         return { state: BATCH_STATE.FINISHED, closed: true, closeRequested: false };

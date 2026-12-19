@@ -12,6 +12,8 @@ export const WRITING_PURPOSE = {
   BULK_GROUP: "bulk_group",
   /** One drafted product's suggestion, made in the background for a batch: `LISTING_SUGGEST`'s reply on the Flex tier (bulk-photo-drop D5). */
   BULK_SUGGEST: "bulk_suggest",
+  /** A seller's typed "Other" read as one of a fact's permitted answers, for a card asked across a batch (bulk-photo-drop D7). */
+  ANSWER_READ: "answer_read",
 } as const;
 export type WritingPurpose = (typeof WRITING_PURPOSE)[keyof typeof WRITING_PURPOSE];
 
@@ -70,6 +72,8 @@ export interface ListingSuggestInput {
   notes: string;
   /** Leaf categories as the prompt lists them and the parser checks them. */
   categories: ReadonlyArray<{ id: string; path: string }>;
+  /** `ANSWER_READ` only: the fact the typed text answers, in the shop's words; the closed list is then `categories` (key and label). */
+  fact?: string;
 }
 
 /** What a caller asks for (trd D1). */
@@ -113,8 +117,13 @@ export interface BulkGroupReply {
   notSure: number[];
 }
 
+/** The parsed `ANSWER_READ` reply: the permitted answers the text names, none when it fits none (bulk-photo-drop D7). */
+export interface AnswerReadReply {
+  keys: string[];
+}
+
 /** Any purpose's parsed reply, as the ledger stores it. */
-export type WritingReply = ListingSuggestion | BulkGroupReply;
+export type WritingReply = ListingSuggestion | BulkGroupReply | AnswerReadReply;
 
 /** What a settled call gives back. */
 export interface WritingResult<R = ListingSuggestion> {
