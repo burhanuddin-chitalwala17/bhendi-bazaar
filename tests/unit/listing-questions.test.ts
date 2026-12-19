@@ -67,6 +67,7 @@ describe("listing questions (ai-listing-assist D14)", () => {
     const asks = marketplaceAsks([missing(CHANNEL.AMAZON, FACT.COLOUR), missing(CHANNEL.FLIPKART, FACT.COLOUR)]);
     const colour = rank(asks).find((q) => q.key === FACT.COLOUR);
     expect(colour).toEqual({
+      section: "MARKETPLACE",
       key: FACT.COLOUR,
       label: "Colour",
       answer: "choice",

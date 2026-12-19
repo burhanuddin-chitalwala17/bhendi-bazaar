@@ -98,6 +98,9 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   // ai-listing-assist D16: both reach the writing port's spend, so a shop with the switch off is refused before the handler.
   "POST /api/org/[orgId]/products/[id]/suggest": AI,
   "GET /api/org/[orgId]/assist/usage": AI,
+  // listing-chat D12: the conversation's reads and the switch call no model, so they answer with the feature off (R13).
+  "GET /api/org/[orgId]/products/[id]/chat": { core: FREE },
+  "POST /api/org/[orgId]/products/[id]/chat/switch": { core: FREE },
   "POST /api/org/[orgId]/products/bulk-edit": { core: SERVICE },
   "POST /api/org/[orgId]/products/bulk/marker": { core: FREE },
   "POST /api/org/[orgId]/products/bulk": { core: FREE },

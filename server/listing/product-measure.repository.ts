@@ -1,7 +1,7 @@
 import { prisma } from "@server/shared/prisma";
 import { quietDraftWrites } from "@server/shared/quiet-writes";
 
-import type { DraftSavedRow, MadeAs, MadeOnSaleMeasure, QuestionShare } from "./product-measure.types";
+import type { DraftSavedRow, MadeAs, MadeOnSaleMeasure, QuestionShare, SwitchedTo } from "./product-measure.types";
 
 /**
  * The one writer of `ProductMeasure` (Invariant 5; listing-drafts D14). Every write is one statement, run in the quiet
@@ -72,6 +72,19 @@ export const productMeasureRepository = {
       data: items.map((item) => ({ productId: item.productId, orgId, madeAs, startedAt: item.putOnSaleAt, putOnSaleAt: item.putOnSaleAt })),
       skipDuplicates: true,
     }));
+  },
+
+  /**
+   * A switch between the chat and the form (listing-chat D11): the count and the question open at it, in one statement, so two
+   * switches at once both count. The list stops at 50 entries; the counts do not. A product with no row is left, as the outcome is.
+   */
+  async switched(productId: string, orgId: string, to: SwitchedTo, question: string | null): Promise<void> {
+    const toForm = to === "FORM" ? 1 : 0;
+    await quietDraftWrites(productId, () => prisma.$executeRaw`
+      UPDATE "ProductMeasure" SET "switchesToForm" = "switchesToForm" + ${toForm}::int, "switchesToChat" = "switchesToChat" + ${1 - toForm}::int,
+        "switchQuestions" = CASE WHEN jsonb_array_length("switchQuestions") < 50
+          THEN "switchQuestions" || jsonb_build_array(${question}::text) ELSE "switchQuestions" END
+      WHERE "productId" = ${productId} AND "orgId" = ${orgId}`);
   },
 
   async madeAs(productIds: readonly string[]): Promise<Map<string, MadeAs>> {

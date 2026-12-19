@@ -7,7 +7,7 @@ import { productService } from "@server/catalog/product.service";
 
 import { countCopied, questionShare } from "./product-measure";
 import { productMeasureRepository } from "./product-measure.repository";
-import type { DraftSavedMeasure, MadeAs, MadeOnSaleMeasure } from "./product-measure.types";
+import type { DraftSavedMeasure, MadeAs, MadeOnSaleMeasure, SwitchedTo } from "./product-measure.types";
 
 /** Written after the command commits and never failing it: a measure that cannot be recorded is logged, not a lost save (D14). */
 async function softly(what: string, productId: string, write: () => Promise<void>): Promise<void> {
@@ -54,6 +54,10 @@ export const productMeasureService = {
       const counts = outcomeCounts(suggested, current, await writingService.repliesOf(ids, orgId));
       await productMeasureRepository.suggestionOutcome(productId, orgId, counts, new Date());
     }),
+
+  /** The seller moved between the chat and the form, at this question (listing-chat D11). */
+  switched: (productId: string, orgId: string, to: SwitchedTo, question: string | null) =>
+    softly("switch", productId, () => productMeasureRepository.switched(productId, orgId, to, question)),
 
   /** How each product was made, for the Drafts list's team label (D16). A product with no row is absent. */
   madeAs: (productIds: readonly string[]) => productMeasureRepository.madeAs(productIds),

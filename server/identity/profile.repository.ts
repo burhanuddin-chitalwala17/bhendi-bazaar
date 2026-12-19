@@ -17,6 +17,13 @@ import { ADMIN_USER_INCLUDE, toAdminUser } from "@server/identity/admin.user.rep
 import type { AdminUser, UpdateUserInput } from "@server/identity/admin.user.types";
 
 export class ProfileRepository {
+  /** Display names by account id, for a chat that says who spoke (listing-chat R14); an account with no name is absent. */
+  async namesByIds(ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } });
+    return new Map(rows.flatMap((r) => (r.name ? [[r.id, r.name] as const] : [])));
+  }
+
   /** An account's login email — nothing else. For notifying the account holder. */
   async findEmailById(userId: string): Promise<string | null> {
     const user = await prisma.user.findUnique({

@@ -38,3 +38,6 @@ export interface MadeOnSaleMeasure {
   productId: string;
   putOnSaleAt: Date;
 }
+
+/** Where a switch between the chat and the form went (listing-chat D11, R17). */
+export type SwitchedTo = "FORM" | "CHAT";

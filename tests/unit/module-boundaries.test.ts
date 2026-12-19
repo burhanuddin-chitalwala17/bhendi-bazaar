@@ -83,6 +83,9 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
     // listing-drafts D14: catalog, a sheet and a settle record how a product was made; the repository stays inside.
     "product-measure.service",
     "product-measure.types",
+    // listing-chat D1: other commands record a message after they commit, through the chat's service.
+    "chat/chat.service",
+    "chat/chat.types",
   ],
   promotions: [
     // ADR-0018: every surface that needs a price calls this resolver.
