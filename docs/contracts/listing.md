@@ -69,6 +69,28 @@ three. With no type yet the list is empty and `noType` is true; the sale minimum
 once listing-drafts ships `saleMinimum` (ai-listing-assist decisions Q40). Every fact takes one answer, so
 there is no `many` flag (Q41).
 
+Since listing-chat U1 each `ListingQuestion` also carries `section` (`MINIMUM`, `REQUIRED`, `TYPE`, `MARKETPLACE`;
+`QUESTION_SECTION`). The form's list holds `REQUIRED` and `MARKETPLACE` only; the chat's walk
+(`listingQuestionsService.forChat`, `ChatQuestion = ListingQuestion | MinimumQuestion`) adds the sale minimum's open
+items first, "What is it?" before the numbers, then the type's other facts.
+
+## The conversation (listing-chat U1)
+
+`server/listing/chat/` owns `ProductChat` (one per product, `productId` unique, deleted with the product),
+`ChatMessage` (`authorKind` `SHOP`/`TEAM`/`CHAT`; `kind` `SHOP_TEXT`, `CHAT_SENTENCE`, `SAVED_SET`, `UNDONE_SET`,
+`SUGGESTION`, `PUT_ON_SALE`; the shop's own `text` up to 2,000 characters, a `sentence` key, `facts` keys, `setKind`,
+and a unique `setId`) and `ChatUndo` (one row per chat; written by a later unit). A message never stores an answer's value.
+Migration `20261224090000_listing_chat` also adds `ProductMeasure.switchesToForm`, `switchesToChat`, `switchQuestions`.
+
+- `GET /api/org/[orgId]/products/[id]/chat` is `{ core: FREE }` and answers `ChatDTO` (`chatId`, `language`, `product`,
+  `messages` oldest first, `hasMore`, `questions`, `noType`, `ready`, `reading`); `?before=<id>` / `?after=<id>` answer
+  `ChatPageDTO`. The chat is made on first opening (R11); another shop's product is a 404. `language` is `EN` while reading is paused.
+- `POST …/chat/switch` is `{ core: FREE }`, strict body `{ to: "FORM" | "CHAT", question? }`: one atomic statement counts the
+  switch and appends the open question key (at most 50 kept).
+- `GET /api/admin/products/[id]/chat` is the team's twin, guarded as the admin product routes.
+- `chatService.ensure` is the chat's upsert; `chatService.recordMessage` is called by other commands after they commit,
+  is a no-op without a chat or for a seen `setId`, and never throws.
+
 ## Asking for a suggestion
 
 Since ai-listing-assist U5 (`server/listing/assist.types.ts`; the request is `suggestRequestSchema`, `src/lib/validation/schemas/assist.schema.ts`):

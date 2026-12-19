@@ -121,7 +121,7 @@ export const chatService = {
 
   recordMessage,
 
-  /** The seller moved between the chat and the form, at this question (R17, D11). Counted in the measure, never failing the move. */
+  /** The shop moved between the chat and the form, at this question (R17, D11). Counted in the measure, never failing the move. */
   async switched(orgId: string, productId: string, to: ChatSwitchTo, question: string | null): Promise<void> {
     if ((await productService.ownerOf(productId)) !== orgId) throw new NotFoundError("Product not found");
     await productMeasureService.switched(productId, orgId, to, question);

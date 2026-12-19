@@ -10,7 +10,7 @@ export const chatPageQuerySchema = z
   .strict()
   .refine((q) => !(q.before && q.after), { message: "Ask for earlier or newer messages, not both" });
 
-/** `POST …/chat/switch`: where the seller went and the fact key open at that moment (R17, D11). */
+/** `POST …/chat/switch`: where the shop went and the fact key open at that moment (R17, D11). */
 export const chatSwitchSchema = z
   .object({
     to: z.enum([CHAT_SWITCH.TO_FORM, CHAT_SWITCH.TO_CHAT]),
