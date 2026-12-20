@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type DragEvent } from "react";
+import { FORM_FACTOR_QUERY, useMediaQuery } from "@/hooks/core/useMediaQuery";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ActionBar } from "@/components/shared/action-bar";
 import { ResponsivePicker } from "@/components/shared/overlays/responsive-picker";
+import { cn } from "@/lib/utils";
 import { ThumbPicture } from "@/components/product/media-thumb";
 import type { ListingBatchDTO } from "@server/listing/bulk/batch.types";
 import { BULK_COPY } from "./bulk-copy";
@@ -33,6 +35,7 @@ interface Props {
 /** B3 "Check the groups": move, join, split, remove, and make a product of Not sure, all before anything is made (R4, A4). */
 export function CheckGroups({ batch, edits, refs, makeState, canSort, sortAgainBusy, onMake, onSortAgain, onChoosePhotos, onReload }: Props) {
   const [moving, setMoving] = useState(false);
+  const wide = useMediaQuery(FORM_FACTOR_QUERY.desktop);
   const failure = sortFailureOf(batch.sort.failedReason);
   const empty = edits.groups.length === 0;
   const notSure = edits.groups.find((g) => g.notSure);
@@ -85,7 +88,7 @@ export function CheckGroups({ batch, edits, refs, makeState, canSort, sortAgainB
       </div>
 
       {notSure && (
-        <div className="space-y-2 rounded-card border border-warning/40 bg-warning/10 p-3">
+        <div className="space-y-2 rounded-card border border-warning/40 bg-warning/10 p-3" {...(wide ? { onDragOver: (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault(), onDrop: (e: DragEvent) => { const id = e.dataTransfer.getData(DRAG_TYPE); if (id) { e.preventDefault(); edits.move(edits.selected.includes(id) ? edits.selected : [id], { to: "notSure" }); edits.clear(); } } } : {})}>
           <h3 className="text-label font-semibold text-foreground">{BULK_COPY.groups.notSure(notSure.photoAssetIds.length)}</h3>
           <PhotoRow group={notSure} refs={refs} edits={edits} />
           <div className="flex flex-wrap gap-2">
@@ -130,8 +133,13 @@ export function CheckGroups({ batch, edits, refs, makeState, canSort, sortAgainB
 function GroupCard({ group, index, refs, edits }: { group: EditGroup; index: number; refs: ReadonlyMap<string, string>; edits: GroupEdits }) {
   const colours = coloursIn(group);
   const [joining, setJoining] = useState(false);
+  const [over, setOver] = useState(false);
+  const wide = useMediaQuery(FORM_FACTOR_QUERY.desktop);
   return (
-    <article className="space-y-2 rounded-card border border-border bg-card p-3">
+    <article
+      className={cn("space-y-2 rounded-card border border-border bg-card p-3", over && "border-primary ring-2 ring-primary/30")}
+      {...(wide ? dropOn(group.key, edits, setOver) : {})}
+    >
       <header className="space-y-1">
         <h3 className="truncate text-label font-semibold text-foreground">{group.label || BULK_COPY.groups.groupFallback(index + 1)}</h3>
         {group.familyKey && colours.length > 1 && <p className="text-caption text-muted-foreground">{BULK_COPY.groups.family(colours.length)}</p>}
@@ -154,14 +162,42 @@ function GroupCard({ group, index, refs, edits }: { group: EditGroup; index: num
   );
 }
 
+/** The photo being dragged travels as its asset id; a drop on a group moves it there (B3 `lg:`, drag is extra to Move to…). */
+const DRAG_TYPE = "application/x-batch-photo";
+
+function dropOn(key: string, edits: GroupEdits, setOver: (over: boolean) => void) {
+  return {
+    onDragOver: (event: DragEvent) => {
+      if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+      event.preventDefault();
+      setOver(true);
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (event: DragEvent) => {
+      const id = event.dataTransfer.getData(DRAG_TYPE);
+      setOver(false);
+      if (!id) return;
+      event.preventDefault();
+      // A photo of the selection brings the whole selection along.
+      edits.move(edits.selected.includes(id) ? edits.selected : [id], { to: "group", key });
+      edits.clear();
+    },
+  };
+}
+
 function PhotoRow({ group, refs, edits }: { group: EditGroup; refs: ReadonlyMap<string, string>; edits: GroupEdits }) {
   const [open, setOpen] = useState(false);
+  const wide = useMediaQuery(FORM_FACTOR_QUERY.desktop);
   const shown = open ? group.photoAssetIds : group.photoAssetIds.slice(0, GROUP_PHOTOS_SHOWN);
   const rest = group.photoAssetIds.length - shown.length;
   return (
     <ul className="grid grid-cols-4 gap-1.5">
       {shown.map((id) => (
-        <li key={id} className="space-y-1">
+        <li
+          key={id}
+          className="space-y-1"
+          {...(wide ? { draggable: true, onDragStart: (event: DragEvent) => { event.dataTransfer.setData(DRAG_TYPE, id); event.dataTransfer.effectAllowed = "move"; } } : {})}
+        >
           <div className="relative aspect-square overflow-hidden rounded-field bg-muted">
             {refs.get(id) && <ThumbPicture item={{ kind: "IMAGE", ref: refs.get(id)!, isThumbnail: false, slot: null }} preview={null} poster={null} sizes={SIZES} />}
             <div className="absolute left-0.5 top-0.5">

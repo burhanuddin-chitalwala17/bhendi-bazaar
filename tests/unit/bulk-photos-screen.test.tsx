@@ -375,6 +375,15 @@ describe("B3 check the groups (spec A4)", () => {
     expect(await screen.findByText("No photos left. Choose photos to start again.")).toBeInTheDocument();
   });
 
+  it("removing every photo is saved as an empty list, so it holds after a reload (B3 Empty)", async () => {
+    renderScreen(grouped([group("Potli bag", ["a3"], { position: 0 })], [photo(3)]));
+    await screen.findByText("We found 1 product");
+    fireEvent.click(within(screen.getByText("Potli bag").closest("article")!).getByRole("button", { name: "Remove group" }));
+    expect(await screen.findByText("No photos left. Choose photos to start again.")).toBeInTheDocument();
+    await waitFor(() => expect(api.saveGroups).toHaveBeenCalled());
+    expect(api.saveGroups.mock.calls.at(-1)![3]).toEqual([]);
+  });
+
   it("a batch changed on another device says to reload (B3 Stale, D4)", async () => {
     const { ApiError } = await import("@/lib/api-error");
     api.saveGroups.mockRejectedValue(new ApiError("These groups changed on another device. Reload to see them.", 409));

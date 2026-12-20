@@ -177,7 +177,7 @@ export const BULK_COPY = {
     unusualNoCategory: (x: string) => `${x} is unusual for this kind of product. Type it again to be sure.`,
     typeAgain: "Type again",
     stockFailed: "Couldn't save that just now. Try again.",
-    close: "Close",
+    close: "Done",
     andMore: (n: number) => `and ${n} more`,
     ofProducts: "Products",
   },

@@ -12,9 +12,9 @@ export const rupeesWords = (rupees: number): string => formatCurrency(rupeesToPa
 /** "Packed weight, Description" for what a draft still lacks, first two only. */
 export const missingNames = (missing: readonly SaleItem[]): string[] => missing.slice(0, 2).map((item) => PUT_ON_SALE_COPY.item[item]);
 
-/** Up to three names, then "and {n} more" (B6 Long content). */
+/** "Green, Blue and Maroon"; past three, "Green, Blue, Maroon and 2 more" (B6 Long content). */
 export function namesList(names: readonly (string | null)[]): string {
-  const shown = names.slice(0, 3).map((n) => n?.trim() || BULK_COPY.card.untitled);
-  const more = names.length - shown.length;
-  return more > 0 ? `${shown.join(", ")} ${BULK_COPY.price.andMore(more)}` : shown.join(", ");
+  const all = names.map((n) => n?.trim() || BULK_COPY.card.untitled);
+  if (all.length <= 3) return all.length < 2 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
+  return `${all.slice(0, 3).join(", ")} ${BULK_COPY.price.andMore(all.length - 3)}`;
 }

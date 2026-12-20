@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { adminProductsDAL } from "@/data-access-layer/admin/products.dal";
 import { adminCategoriesDAL } from "@/data-access-layer/admin/categories.dal";
+import { batchDAL } from "@/data-access-layer/org/batch.dal";
 import { orgChannelSummaryDAL } from "@/data-access-layer/org/channel-summary.dal";
 import { ProductsContainer } from "@/components/product/console/productsList";
 import { ProductsTableSkeleton } from "@/components/product/console/productsList/components/ProductsTableSkeleton";
@@ -109,7 +110,7 @@ async function OrgProductsData({
     notReadyOn: parseNotReadyOn(params.channel),
   };
 
-  const [productsData, stats, categoryList, channels, locations, connections] = await Promise.all([
+  const [productsData, stats, categoryList, channels, locations, connections, batchLine] = await Promise.all([
     adminProductsDAL.getProducts(filters),
     adminProductsDAL.getStats(orgId),
     adminCategoriesDAL.getCategories(),
@@ -117,6 +118,8 @@ async function OrgProductsData({
     orgChannelSummaryDAL.forOrg(orgId),
     orgAddressService.listLocations(orgId),
     channelConnectionService.overview(orgId),
+    // B9: the open batch's line sits above the Drafts rows only.
+    filters.shelf === "drafts" ? batchDAL.line(orgId) : Promise.resolve(null),
   ]);
   // Only a marketplace that will take a send right now; the rest are Channels' to fix.
   const marketplaces: BulkMarketplace[] = connections.cards.flatMap((card) =>
@@ -137,6 +140,7 @@ async function OrgProductsData({
         addHref={ROUTES.org.newProduct(orgId)}
         channelRows={channels}
         channelsHref={ROUTES.org.channels(orgId)}
+        batchLine={batchLine}
       />
     </div>
   );
