@@ -1,4 +1,5 @@
 import { mediaAssetService } from "@server/catalog/media-asset.service";
+import { mediaBulkService } from "@server/catalog/media-bulk.service";
 import { productService } from "@server/catalog/product.service";
 import type { BatchProductSummary } from "@server/catalog/product-batch.types";
 import { listingQuestionsService } from "../listing-questions.service";
@@ -30,6 +31,13 @@ async function readRows(orgId: string, batch: OpenBatch): Promise<BatchRowDTO[]>
   const groups = batch.groups.map(toGroupDTO);
   const ids = groups.flatMap((g) => (g.productId ? [g.productId] : []));
   return rowsOf(groups, ids.length > 0 ? await productService.batchSummaries(orgId, ids) : new Map());
+}
+
+/** The photographs' stored URLs, for the screens that show them (B1, B3); the queue shows its products' own, so it asks for none. */
+async function photoRefs(orgId: string, batch: OpenBatch): Promise<Map<string, string>> {
+  const early = batch.state === BATCH_STATE.UPLOADING || batch.state === BATCH_STATE.SORTING || batch.state === BATCH_STATE.GROUPED;
+  const ids = [...new Set(batch.photos.flatMap((photo) => (photo.assetId ? [photo.assetId] : [])))];
+  return early && ids.length > 0 ? await mediaBulkService.imageRefs(orgId, ids) : new Map();
 }
 
 /**
@@ -90,9 +98,10 @@ export const batchService = {
     const batch = await batchReadRepository.readOpen(orgId);
     if (!batch) return { batch: null };
     const { rows, questionCards, valueCards, lastApply } = await readQueue(orgId, batch);
+    const refs = await photoRefs(orgId, batch);
     const dto: ListingBatchDTO = {
       id: batch.id, state: batch.state, version: batch.version, startedAt: batch.startedAt, photosPicked: batch.photosPicked,
-      photos: batch.photos,
+      photos: batch.photos.map((photo) => ({ ...photo, ref: photo.assetId ? (refs.get(photo.assetId) ?? null) : null })),
       sort: { requestedAt: batch.sortRequestedAt, startedAt: batch.sortStartedAt, failedReason: batch.sortFailedReason, attempts: batch.sortAttempts },
       rows, summary: summarise(rows), questionCards, valueCards, lastApply,
       finished: reportsFinished(batch.state, rows), closeRequested: batch.closeRequestedAt !== null,

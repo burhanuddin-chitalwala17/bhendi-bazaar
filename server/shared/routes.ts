@@ -45,6 +45,8 @@ export const ROUTES = {
     draftProducts: (orgId: Id) => `/org/${orgId}/products?shelf=drafts`,
     newProduct: (orgId: Id) => `/org/${orgId}/products/new`,
     bulkProducts: (orgId: Id) => `/org/${orgId}/products/bulk`,
+    /** Add many products from photos: the shop's one open batch at its stage (bulk-photo-drop Q12). */
+    bulkPhotos: (orgId: Id) => `/org/${orgId}/products/photos`,
     fixProducts: (orgId: Id) => `/org/${orgId}/products/fix`,
     product: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}`,
     editProduct: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}/edit`,

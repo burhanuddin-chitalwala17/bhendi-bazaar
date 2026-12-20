@@ -118,6 +118,8 @@ export interface BatchPhotoDTO {
   clientKey: string;
   state: PhotoState;
   assetId: string | null;
+  /** The photograph's stored URL, read while the photos are being uploaded, sorted or checked (B1, B3); null otherwise. */
+  ref: string | null;
 }
 
 /** One proposed product, as the groups screen and the queue read it. */

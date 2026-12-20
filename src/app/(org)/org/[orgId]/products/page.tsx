@@ -57,8 +57,8 @@ export default async function OrgProductsPage({
         actions={
           <>
             <Button asChild variant="outline">
-              <Link href={ROUTES.org.bulkProducts(orgId)} prefetch={false}>
-                <Icon name="upload" size="sm" />
+              <Link href={ROUTES.org.bulkPhotos(orgId)} prefetch={false}>
+                <Icon name="photos" size="sm" />
                 {SHOP_PRODUCTS_COPY.addMany}
               </Link>
             </Button>
@@ -71,6 +71,10 @@ export default async function OrgProductsPage({
           </>
         }
       />
+
+      <Button asChild variant="link" size="sm" className="-mt-4 px-0">
+        <Link href={ROUTES.org.bulkProducts(orgId)} prefetch={false}>{SHOP_PRODUCTS_COPY.uploadSheet}</Link>
+      </Button>
 
       <Suspense fallback={<ProductsTableSkeleton />}>
         <OrgProductsData orgId={orgId} searchParams={searchParams} />

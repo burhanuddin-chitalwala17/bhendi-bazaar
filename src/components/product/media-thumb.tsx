@@ -40,7 +40,7 @@ export function MediaThumb({
 /** The grid is two columns on a phone and four from md (photo-tiles.tsx). */
 const TILE_SIZES = "(min-width: 768px) 25vw, 50vw";
 
-function ThumbPicture({ item, preview, poster, sizes }: { item: ProductMediaInput; preview: string | null; poster: string | null; sizes: string }) {
+export function ThumbPicture({ item, preview, poster, sizes }: { item: ProductMediaInput; preview: string | null; poster: string | null; sizes: string }) {
   if (item.kind === "VIDEO") {
     return (
       <>

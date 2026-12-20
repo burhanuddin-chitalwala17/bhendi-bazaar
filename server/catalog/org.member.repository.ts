@@ -35,6 +35,7 @@ export class OrgMemberRepository {
           select: {
             id: true,
             name: true,
+            code: true,
             handle: true,
             isActive: true,
             isBlocked: true,

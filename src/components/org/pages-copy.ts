@@ -19,7 +19,7 @@ export const ORG_PAGES_COPY = {
   biddingDescription:
     "Put one item up for timed bidding and share the link. While it runs, that item stays on the site but cannot be bought directly.",
   newBidding: "Set up bidding",
-  bulkTitle: "Add many at once",
+  bulkTitle: "Upload a spreadsheet",
   bulkDescription: "One sheet and a folder of photos",
   locationsTitle: "Pickup addresses",
   locationsDescription: "Where couriers collect from",
