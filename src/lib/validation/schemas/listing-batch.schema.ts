@@ -60,7 +60,7 @@ export const batchGroupsSchema = z
           })
           .strict(),
       )
-      .min(1)
+      // Empty is allowed: every photo removed is a state the shop can leave and come back to (B3 Empty); Make drafts refuses it.
       .max(BATCH_PHOTO_MAX + 1),
     activeSeconds,
   })

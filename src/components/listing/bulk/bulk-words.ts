@@ -11,7 +11,7 @@ export function nextMonthName(now: Date = new Date()): string {
 }
 
 /** The spend guard's refusal codes a sort that was paused carries after the colon (`pausedBecause`). */
-const SPEND_MONTHLY = new Set(["SHOP_MONEY", "LISTING_MONTH", "CEILING", "IMAGE_MONTH"]);
+const SPEND_MONTHLY = new Set(["SHOP_MONTH", "SHOP_MONEY", "LISTING_MONTH", "CEILING", "IMAGE_MONTH"]);
 
 /** A refusal's reason in the shop's words, from the deck's Reasons list. */
 export function pauseReasonWords(code: string, now: Date = new Date()): string {
