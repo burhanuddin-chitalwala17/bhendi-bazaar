@@ -14,6 +14,8 @@ import { channelFactsService } from "./channel-facts.service";
 import { listingFactsSpec } from "./listing-facts.job";
 import { pushStockSpec } from "@server/shared/jobs/push-stock.job";
 import { stockChangedSpec } from "@server/shared/jobs/stock-changed.job";
+import { startListingsSpec } from "@server/shared/jobs/start-listings.job";
+import { startListingsService } from "./start-listings.service";
 import { channelStockService } from "./channel-stock.service";
 import { channelOrdersService } from "./channel-orders.service";
 import { platformListingService } from "./platform-listing.service";
@@ -186,6 +188,19 @@ export const publishListingJob = registerJob({
     if (await lockedSkip("channels.publish-listing", jobId, payload.orgId)) return;
     const outcome = await listingPublishService.send(payload.listingId);
     console.log(`[jobs] channels.publish-listing ${jobId}: ${JSON.stringify({ listing: payload.listingId, ...outcome })}`);
+  },
+});
+
+/**
+ * The marketplaces ticked at Put on sale, each started and sent on its own (sale-preview D3). A shop that lost Channels after
+ * queueing ends with a skip; the product is never written and stays on sale whatever a marketplace answers (H1).
+ */
+export const startListingsJob = registerJob({
+  ...startListingsSpec,
+  handler: async ({ jobId, payload }) => {
+    if (await lockedSkip("channels.start-listings", jobId, payload.orgId)) return;
+    const outcomes = await startListingsService.run(payload.orgId, payload.productId, payload.channels);
+    console.log(`[jobs] channels.start-listings ${jobId}: ${JSON.stringify({ product: payload.productId, outcomes })}`);
   },
 });
 

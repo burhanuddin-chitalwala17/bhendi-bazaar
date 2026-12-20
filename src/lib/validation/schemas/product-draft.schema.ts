@@ -96,13 +96,8 @@ export const productDraftCreateSchema = draftFields.safeExtend({ copyFrom: z.str
 /** An autosave: only what changed, and the version the device holds (compare-and-set, D11). */
 export const productDraftSaveSchema = draftFields.safeExtend({ seenVersion: z.number().int().min(0) }).refine(...salePriceBelowPrice);
 
-/** Put on sale: the version the device holds, and the sale price typed beside the price, which becomes a markdown (Q32). */
-export const putOnSaleSchema = z.object({ seenVersion: z.number().int().min(0), salePrice: optionalNumber(rupeeAmount("Sale price")) }).strict();
-
 /** The team's twins: the same bodies plus the reason the shop will read (product-form D11), required where history is written. */
 export const teamProductDraftCreateSchema = draftFields.safeExtend({ copyFrom: z.string().trim().min(1).max(64).optional(), reason: teamReasonField }).refine(...salePriceBelowPrice);
-export const teamPutOnSaleSchema = z.object({ seenVersion: z.number().int().min(0), salePrice: optionalNumber(rupeeAmount("Sale price")), reason: teamReasonField }).strict();
 
 export type ProductDraftCreateInput = z.infer<typeof productDraftCreateSchema>;
 export type ProductDraftSaveInput = z.infer<typeof productDraftSaveSchema>;
-export type PutOnSaleBody = z.infer<typeof putOnSaleSchema>;

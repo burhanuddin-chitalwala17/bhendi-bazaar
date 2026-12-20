@@ -311,7 +311,7 @@ export class ProductsService {
       const draft = await this.ownedByOrg(id, orgId);
       if (draft.price !== null && draft.putOnSaleAt === null) await this.checkSaleBelowPrice({ salePrice: salePaise, price: draft.price, orgId });
     }
-    const { clearedMarks, current, ...result } = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor);
+    const { clearedMarks, current, ...result } = await adminProductsRepository.putOnSale(id, orgId, input.seenVersion, editor, input.startListings);
     if (result.status === "missing") {
       const noAddress = result.missing.includes(SALE_ITEM.STOCK) && (await orgAddressRepository.listByOrg(orgId)).length === 0;
       return noAddress ? { ...result, reason: PUT_ON_SALE_REASON.NO_PICKUP_ADDRESS } : result;

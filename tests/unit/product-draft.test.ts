@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { saleMinimum } from "@server/catalog/product.sale-minimum";
 import { SALE_ITEM } from "@server/catalog/product-draft.types";
 import { draftColumns, draftMediaWrite, hasContent } from "@server/catalog/product-draft.shape";
-import { DRAFT_FIELD_KEYS, productDraftCreateSchema, productDraftSaveSchema, putOnSaleSchema, teamProductDraftCreateSchema, teamPutOnSaleSchema } from "@/lib/validation/schemas/product-draft.schema";
+import { DRAFT_FIELD_KEYS, productDraftCreateSchema, productDraftSaveSchema, teamProductDraftCreateSchema } from "@/lib/validation/schemas/product-draft.schema";
+import { putOnSaleSchema, teamPutOnSaleSchema } from "@/lib/validation/schemas/put-on-sale.schema";
 
 const COMPLETE = { thumbnail: "https://x/p.jpg", name: "Abaya", categoryId: "c1", price: 89_900, weight: 0.4, description: "Cotton" };
 

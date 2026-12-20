@@ -82,6 +82,14 @@ export interface PutOnSaleInput {
   seenVersion: number;
   /** Rupees as typed; made a markdown once the product is on sale (Q32). */
   salePrice?: number;
+  /** The marketplaces already kept by the route layer (sale-preview D2); catalog only carries the names into the sale's job. */
+  startListings?: readonly string[];
+}
+
+/** What Put on sale carried to each marketplace, composed by the route from channels' `keep` (sale-preview D2). */
+export interface PutOnSaleChannelsDTO {
+  kept: string[];
+  dropped: Array<{ channel: string; reason: string }>;
 }
 
 /** What a draft create or save answers: the device adopts `version` (product-form Q35 as amended). The form's whole draft read is U10's `ProductDraftDTO`. */
@@ -98,6 +106,8 @@ export type PutOnSaleResult =
   | {
       status: "onSale";
       product: { id: string; slug: string; name: string; price: number; thumbnail: string; version: number; stock: number };
+      /** Each marketplace kept or dropped with its reason; set by the route, which composes channels' `keep` (sale-preview D2). */
+      channels?: PutOnSaleChannelsDTO;
     }
   | { status: "missing"; missing: SaleItem[]; reason?: PutOnSaleReason };
 

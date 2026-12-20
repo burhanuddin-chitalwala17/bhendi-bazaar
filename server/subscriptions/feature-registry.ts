@@ -188,6 +188,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "channels.copy-listing-photos": { ...CH, how: SKIPS },
   "channels.fill-facts": { ...CH, how: SKIPS },
   "channels.publish-listing": { ...CH, how: SKIPS },
+  "channels.start-listings": { ...CH, how: SKIPS },
   "channels.push-stock": { ...CH, how: "channelStockService.push sends nothing for a shop without Channels (D8, Q9)." },
   "channels.stock-changed": { ...CH, how: "Only queues pushes; each push checks its shop (D8)." },
   "channels.check-stock": { ...CH, how: PASS },

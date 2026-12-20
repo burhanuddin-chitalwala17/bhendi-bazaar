@@ -253,6 +253,14 @@ Routes (`{ core: FREE }`; reads, no marketplace call, nothing written; each answ
   facts?, description?, photos? }`, the device's unsaved values (Q12), filled as a save fills them. A price, stock, org or channel list is a 400. Admin twin
   `POST /api/admin/products/[id]/sell-places/preview`.
 
+## Starting listings at Put on sale (sale-preview U2)
+
+**`channels.start-listings`** (`{ orgId, productId, channels }`, `server/shared/jobs/start-listings.job.ts`; `{ ...CH, how: SKIPS }` in `JOB_FEATURES`) is written by catalog's Put on sale in the sale's own transaction
+(ADR-0038), grouped by shop, retried five times from 30 seconds. Its handler (`channels.jobs.ts`) begins with `lockedSkip`, then `startListingsService.run` takes each channel on its own: **`listingCreateService.startForSale(orgId, productId, channel)`**
+answers `{ state: "started", id }` (a draft made, or a never-sent one used as it is), `{ state: "already" }` (sent, sending or checking: left alone) or `{ state: "refused", reason }` (a `HardReason` rechecked now, or `on_marketplace` when a mirror already
+holds the product), then `listingPublishService.publishProducts` claims it and enqueues today's publish job. A `DomainError` is logged and recorded as that channel's outcome; any other fault is thrown once every channel has had its turn, so the queue
+retries a job that is safe to run again. The job never writes `Product`. Until unit 3 the draft is made `CREATE_MODE.NEW`. `[CONTRACT]` (2026-12-20).
+
 ## Readiness gaps and fixing them
 
 Since readiness-fix ([spec](../specs/channel-registry/readiness-fix)) the products card reads

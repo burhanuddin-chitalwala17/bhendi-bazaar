@@ -32,6 +32,7 @@ import { PRODUCT_DETAILS_SELECT, oneWithAnswers, withAnswers } from "@server/cat
 import { stockRepository } from "@server/catalog/stock.repository";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { pushStockSpec } from "@server/shared/jobs/push-stock.job";
+import { startListingsSpec } from "@server/shared/jobs/start-listings.job";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
 import { isEmptyEntry, listingIdentity, mediaWrite, withAssetIds } from "@server/catalog/product-write-shapes";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
@@ -431,11 +432,11 @@ export class AdminProductsRepository {
      * history row from the trigger. A slug race aborts the transaction, so the whole of it runs again with the
      * next candidate, as `createProduct` does.
      */
-    async putOnSale(id: string, orgId: string, seenVersion: number, editor: ProductEditor): Promise<PutOnSaleWritten> {
+    async putOnSale(id: string, orgId: string, seenVersion: number, editor: ProductEditor, startListings: readonly string[] = []): Promise<PutOnSaleWritten> {
         for (let attempt = 0; ; attempt++) {
             try {
-                const result = await this.putOnSaleOnce(id, orgId, seenVersion, editor, attempt);
-                // The save ran loud, but the draft's earlier ones did not: no cached read of a child table alone is left stale.
+                const result = await this.putOnSaleOnce(id, orgId, seenVersion, editor, attempt, startListings);
+                // The draft's earlier saves ran quiet: no cached read of a child table alone is left stale.
                 if (result.status === "onSale") noteTables(QUIET_TABLES);
                 return result;
             } catch (error) {
@@ -445,7 +446,7 @@ export class AdminProductsRepository {
         }
     }
 
-    private async putOnSaleOnce(id: string, orgId: string, seenVersion: number, editor: ProductEditor, attempt: number): Promise<PutOnSaleWritten> {
+    private async putOnSaleOnce(id: string, orgId: string, seenVersion: number, editor: ProductEditor, attempt: number, startListings: readonly string[]): Promise<PutOnSaleWritten> {
         return await prisma.$transaction(async (tx) => {
             const locked = await this.lockDraft(tx, id, orgId);
             if (!locked) throw await this.noDraft(tx, id, orgId, DRAFT_MESSAGE.ALREADY_ON_SALE);
@@ -472,6 +473,8 @@ export class AdminProductsRepository {
                 data: { slug, putOnSaleAt: now, draftStep: null, suggestionMarks: {}, version: { increment: 1 }, lastEditedById: editor.userId, lastEditedAt: now, teamEditedAt: editor.team ? now : null },
             });
             if (moved.count !== 1) throw await this.versionConflict(tx, id, orgId, editor.userId, true);
+            // Same transaction: a sale never loses its marketplace start (sale-preview D2).
+            if (startListings.length > 0) await enqueue(tx, startListingsSpec, { orgId, productId: id, channels: [...startListings] });
             // A draft's photographs were left untagged (Q34); an image on a product on sale is a product photograph.
             const assetIds = row.media.flatMap((m) => (m.kind === "IMAGE" && m.assetId ? [m.assetId] : []));
             await mediaAssetRepository.addTag(assetIds, MEDIA_TAG.PRODUCT, orgId, tx);

@@ -13,7 +13,7 @@ import { orgListingDefaultsService } from "@server/listing/org-listing-defaults.
 import { productFamilyService } from "@server/listing/product-family.service";
 import { FACT_DECLARATIONS, type FactKey } from "@server/listing/listing-facts";
 
-import { isMarketplaceChannel, type MarketplaceChannel } from "./channel-connection.types";
+import { CONNECTION_STATE, isMarketplaceChannel, type MarketplaceChannel } from "./channel-connection.types";
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelListingRepository } from "./channel-listing.repository";
@@ -25,7 +25,8 @@ import { complaintIssues, handOverComplaints } from "./listing-complaints";
 import { newListingMrp } from "@server/catalog/product-pricing.types";
 import { computeListing, listingStatus, masterValues, parseOverrides, parseSent } from "./listing-plan";
 import { platformListingRepository, type PlatformListingRow } from "./platform-listing.repository";
-import { CREATE_MODE, PUBLISH_STATE, type CreateMode, type ListingIssue, type ReviewListingDTO } from "./platform-listing.types";
+import { CREATE_MODE, ON_MARKETPLACE, PUBLISH_STATE, type CreateMode, type ListingIssue, type ReviewListingDTO, type StartForSaleResult } from "./platform-listing.types";
+import { hardReasonOf } from "./sell-places";
 import { providerFor } from "./providers";
 import { MarketplaceAuthError, MarketplaceUnavailableError } from "./providers/marketplace-provider";
 import type { CreateListingInput, PageMatch } from "./providers/publish";
@@ -211,6 +212,27 @@ export const listingCreateService = {
       marketplaceType: theirCategory, sku: skuFor(product),
     });
     return { id: row.id };
+  },
+
+  /** `startDraft`'s checks for a product just put on sale, answering a reason instead of throwing; made `NEW` until unit 3 settles `CHOOSE` (sale-preview D3, Q9). */
+  async startForSale(orgId: string, productId: string, channelName: string): Promise<StartForSaleResult> {
+    const { connection, channel } = await connectionOf(orgId, channelName);
+    const product = await productOf(orgId, productId);
+    const category = await categoryOf(product, channel);
+    const reason = hardReasonOf({
+      plan: await channelPlan.can(orgId), connected: connection.state === CONNECTION_STATE.CONNECTED,
+      canCreate: providerFor(channel).listingRules.canCreate, inFamily: product.familyId !== null, category,
+    });
+    if (reason) return { state: "refused", reason };
+    const [mirror] = await channelListingRepository.mirrorsFor(connection.id, [productId]);
+    if (mirror) return { state: "refused", reason: ON_MARKETPLACE };
+    const [row] = await platformListingRepository.forProducts(connection.id, [productId]);
+    if (row) return row.sent !== null || row.publishState === PUBLISH_STATE.SENT || row.publishState === PUBLISH_STATE.CHECKING ? { state: "already" } : { state: "started", id: row.id };
+    const made = await platformListingRepository.createDraft({
+      orgId, channel, connectionId: connection.id, productId, familyId: null,
+      createMode: CREATE_MODE.NEW, targetExternalId: null, marketplaceType: category, sku: skuFor(product),
+    });
+    return { state: "started", id: made.id };
   },
 
   /** The family's own page and a draft for every member (Q11, D7). */

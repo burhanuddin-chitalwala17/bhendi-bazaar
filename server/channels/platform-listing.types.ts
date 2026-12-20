@@ -1,4 +1,5 @@
 import type { MarketplaceChannel } from "./channel-connection.types";
+import type { HardReason } from "./sell-places.types";
 
 /**
  * A product's listing on one marketplace as the shop means it (channel-listings) and its publish
@@ -240,3 +241,12 @@ export interface PublishResultDTO {
   sent: number;
   refused: Array<{ id: string; reason: PublishRefusal }>;
 }
+
+/** Why a listing was not started at Put on sale besides a hard reason: the product is already on the marketplace. */
+export const ON_MARKETPLACE = "on_marketplace" as const;
+
+/** What `startForSale` made of one channel (sale-preview D3): a draft ready to send, one already past that, or a reason. */
+export type StartForSaleResult =
+  | { state: "started"; id: string }
+  | { state: "already" }
+  | { state: "refused"; reason: HardReason | typeof ON_MARKETPLACE };
