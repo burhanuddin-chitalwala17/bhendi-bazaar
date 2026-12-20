@@ -102,7 +102,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   // listing-chat D12: the conversation's reads and the switch call no model, so they answer with the feature off (R13).
   "GET /api/org/[orgId]/products/[id]/chat": { core: FREE },
   "POST /api/org/[orgId]/products/[id]/chat/switch": { core: FREE },
-  // listing-chat D12, R13: saving a set, undoing it and previewing a copy call no model, so the cards save with the feature off.
+  // listing-chat D12, R13: saving a set, undoing it and previewing a copy call no model, so the cards save with the feature off. sale-preview D6: a set may also name a marketplace to send to; `add` -> `keep` drops a locked one.
   "POST /api/org/[orgId]/products/[id]/chat/sets": { core: FREE },
   "POST /api/org/[orgId]/products/[id]/chat/undo": { core: FREE },
   "GET /api/org/[orgId]/products/[id]/chat/copy-preview": { core: FREE },

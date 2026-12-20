@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { MARKETPLACE_CHANNELS } from "@server/channels/channel-connection.types";
 import { CHAT_SET_KIND, CHAT_SWITCH, CHAT_TEXT_MAX } from "@server/listing/chat/chat.types";
 import { KEY_FEATURE_MAX, KEY_FEATURES_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX, PRODUCT_NAME_MIN } from "@server/catalog/product-text-limits";
 import { rupeeAmount } from "./common.schemas";
 import { STOCK_MAX, teamReasonField } from "./product.schema";
+import { marketplaceField } from "./sell-places.schema";
 
 const messageId = z.string().trim().min(1).max(64);
 
@@ -70,7 +70,7 @@ const setFields = {
   fromProductId: key.optional(),
   keys: z.array(key).max(60).optional(),
   /** "Save and send to {marketplace}" on a product on sale (sale-preview D6): the one marketplace named; the route sends after the set saved. */
-  sendTo: z.enum(MARKETPLACE_CHANNELS).optional(),
+  sendTo: marketplaceField.optional(),
 };
 
 type SetShape = { setKind: string; sendTo?: string; answers?: object; fields?: object; numbers?: object; fromProductId?: string; keys?: string[]; sources?: object };

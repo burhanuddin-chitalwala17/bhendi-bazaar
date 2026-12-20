@@ -106,6 +106,13 @@ describe("the chat's set route sends after it saves (D6, spec A9)", () => {
     expect(await res.json()).toMatchObject({ status: "unusual" });
   });
 
+  it("the team's twin sends nothing when the set did not save", async () => {
+    h.save.mockResolvedValue({ status: "unusual", field: "price", category: "Abayas" });
+    await call(adminSets, "/x", { id: "p1" }, { ...set, sendTo: "amazon", reason: "The shop asked us to." });
+    expect(h.sendAfterSave).not.toHaveBeenCalled();
+    expect(h.record).not.toHaveBeenCalled();
+  });
+
   it("the team's twin sends to the product's own shop and records one entry per marketplace started", async () => {
     const res = await call(adminSets, "/x", { id: "p1" }, { ...set, sendTo: "amazon", reason: "The shop asked us to." });
     expect(res.status).toBe(200);

@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-import { bulkCount, bulkKept } from "@server/channels/sell-places";
+import { bulkCount, bulkKept, stateFromReadiness } from "@server/channels/sell-places";
 import { SELL_STATE, type SellState } from "@server/channels/sell-places.types";
 import type { MarketplaceChannel } from "@server/channels/channel-connection.types";
 import { batchPutOnSaleSchema, batchSalePreviewQuerySchema } from "@/lib/validation/schemas/listing-batch.schema";
@@ -25,6 +25,15 @@ describe("what a bulk Put on sale carries for one product (D5, A9)", () => {
   it("does not start a marketplace whose state could not be read, and a channel with no state is treated as not connected", () => {
     expect(bulkKept("p1", ["amazon"], states([["amazon", SELL_STATE.UNREAD]])).kept).toEqual([]);
     expect(bulkKept("p1", ["amazon"], new Map()).dropped).toEqual([{ channel: "amazon", reason: "reconnect" }]);
+  });
+});
+
+describe("a marketplace state once no hard reason holds (D5)", () => {
+  it("is unread when readiness could not be read, whatever it would have asked, else needs or ready", () => {
+    expect(stateFromReadiness(false, false)).toBe("unread");
+    expect(stateFromReadiness(false, true)).toBe("unread");
+    expect(stateFromReadiness(true, true)).toBe("needs");
+    expect(stateFromReadiness(true, false)).toBe("ready");
   });
 });
 

@@ -1,10 +1,10 @@
+import type { PutOnSaleChannelsDTO as SaleChannels } from "@server/catalog/product-draft.types";
 import { productsService } from "@server/catalog/admin.product.service";
 import { NotFoundError } from "@server/shared/domain-error";
 import { batchReadRepository } from "./batch.read.repository";
 import { batchRepository } from "./batch.repository";
 import { batchService } from "./batch.service";
 import { refusalOf, selectedFrom } from "./selection";
-import type { PutOnSaleChannelsDTO as SaleChannels } from "@server/catalog/product-draft.types";
 import { BATCH_MESSAGE, BATCH_STATE, PRODUCT_REFUSAL, type SaleOutcomeDTO, type SelectionSaleResult } from "./batch.types";
 
 /**

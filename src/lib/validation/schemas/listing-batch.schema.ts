@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { MARKETPLACE_CHANNELS } from "@server/channels/channel-connection.types";
 import { BATCH_PHOTO_MAX, PHOTO_STATE, SELECTION_MAX, VALUE_FIELD } from "@server/listing/bulk/batch.types";
 import { BULK_LABEL_MAX } from "@server/content/writing/reply";
 import { rupeeAmount } from "./common.schemas";
 import { STOCK_MAX } from "./product.schema";
+import { marketplacesField } from "./sell-places.schema";
 
 /** The device's count of seconds spent, sent with every batch command (D11); capped like a draft save's. */
 const activeSeconds = z.number().int().min(0).max(900).optional();
@@ -123,7 +123,7 @@ export const batchValuesSchema = z.discriminatedUnion("field", [
  * B7 (sale-preview D5): each product gets those that are ready for it, so no per-product choice is asked.
  */
 export const batchPutOnSaleSchema = z
-  .object({ products: selection, channels: z.array(z.enum(MARKETPLACE_CHANNELS)).max(MARKETPLACE_CHANNELS.length).default([]), activeSeconds })
+  .object({ products: selection, channels: marketplacesField, activeSeconds })
   .strict();
 
 /** `GET …/put-on-sale/preview?ids=a,b`: the ticked products, comma-separated; the counts need no versions (sale-preview D5). */

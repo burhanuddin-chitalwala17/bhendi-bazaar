@@ -17,7 +17,7 @@ import { platformListingService } from "./platform-listing.service";
 import type { PlaceStatus } from "./platform-listing.types";
 import { providerFor } from "./providers";
 import { refusalIssues } from "./listing-refusal";
-import { bulkCount, bulkKept, hardReasonOf, needsOf } from "./sell-places";
+import { bulkCount, bulkKept, hardReasonOf, needsOf, stateFromReadiness } from "./sell-places";
 import {
   SELL_STATE,
   type BulkKeptDTO,
@@ -119,13 +119,13 @@ async function statesOf(orgId: string, bases: readonly ProductSellBasis[], chann
   }
   if (open.length === 0) return states;
   // One failing read leaves every open row `unread`, never a throw: the sale goes on without the marketplaces (hld D2).
-  const verdicts = await channelReadinessService.forProductsOn(open, bases.map((b) => ({ id: b.id, productType: b.productType, kind: b.kind, facts: b.facts }))).catch((): null => null);
+  const verdicts = await channelReadinessService.forProductsOn(open, bases.map((b) => ({ id: b.id, productType: b.productType, kind: b.kind, facts: b.facts }))).catch((error): null => { console.error(`[channels] bulk readiness read failed: ${error instanceof Error ? error.name : "error"}`); return null; });
   for (const basis of bases) {
     for (const channel of open) {
       if (states.get(basis.id)!.has(channel)) continue;
       const report = verdicts?.get(basis.id)?.find((v: ChannelVerdict) => v.channel === channel)?.report;
       const asks = report ? needsOf(reasonsOf(report.problems)).needs.length > 0 : false;
-      states.get(basis.id)!.set(channel, !verdicts ? SELL_STATE.UNREAD : asks ? SELL_STATE.NEEDS : SELL_STATE.READY);
+      states.get(basis.id)!.set(channel, stateFromReadiness(verdicts !== null, asks));
     }
   }
   return states;

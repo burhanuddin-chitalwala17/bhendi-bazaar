@@ -41,6 +41,12 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "src/app/api/admin/products/[id]/chat/sets/route.ts": {
+    domains: ["catalog", "channels", "listing"],
+    why:
+      "The team's route is the one place the chat's save (listing) and the marketplace send (channels) meet, as the shop's route composes " +
+      "them, and the entry it records and the shop it acts for are catalog's (sale-preview D6); neither service imports the other.",
+  },
   "server/analytics/sales.repository.ts": {
     domains: ["catalog", "checkout", "shipping"],
     why:

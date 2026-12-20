@@ -68,3 +68,9 @@ export function bulkCount(channel: MarketplaceChannel, label: string, states: Re
     unavailable: count((s) => s !== SELL_STATE.READY && s !== SELL_STATE.NEEDS && s !== SELL_STATE.UNREAD && s !== SELL_STATE.LOCKED),
   };
 }
+
+/** A channel's state once no hard reason holds: `unread` when readiness could not be read (never started, never a throw), else `needs` or `ready`. */
+export function stateFromReadiness(read: boolean, asksFacts: boolean): SellState {
+  if (!read) return SELL_STATE.UNREAD;
+  return asksFacts ? SELL_STATE.NEEDS : SELL_STATE.READY;
+}

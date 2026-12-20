@@ -226,7 +226,8 @@ elsewhere is refused (`changed`) and the rest still change. A product on sale is
 - `POST [id]/values` `{ field: price|mrp|weight|stock, amount, products, confirmUnusual?, locationId? }`: price and MRP are rupees as typed. A price far outside the
   category's usual answers `{ status: "unusual", field, category }` and writes nothing until sent again with `confirmUnusual`. Stock needs a `locationId` when the
   shop has several. Never puts anything on sale.
-- `POST [id]/put-on-sale` `{ products }` answers `{ onSale, missing, failed, products: SaleOutcomeDTO[], finished, state, version }`; Bhendi-Bazaar.Com only.
+- `POST [id]/put-on-sale` `{ products }` answers `{ onSale, missing, failed, products: SaleOutcomeDTO[], finished, state, version }`. It takes `channels` (marketplaces, default none; sale-preview D5): the route asks channels' `sellPlacesService.keepReady` for the products and hands `saleService.putOnSale` each product's own kept list, which it passes to catalog's `putOnSale` as `startListings`, so listing never imports channels. A product carries only the marketplaces that are READY for it; an onSale outcome gains `channels: { kept, dropped }`, and `channelsFailed: true` rides the answer when the marketplaces could not be read (no marketplace started, every sale stands).
+- `GET [id]/put-on-sale/preview?ids=a,b` (1-20 ids, this batch's) answers channels' `BulkPlacesDTO` `{ products, marketplaces: [{ channel, label, ready, needs, unavailable, locked }] }`: B7's counts per connected marketplace; a read, no marketplace is called. `[CONTRACT]`.
 - `batchService.batchOf` marks the Drafts list (R14); `queries/ai-listing-measures.sql` M4 reads the batch's active minutes, products made and on sale, and spend.
 
 ## Shopfront feeds, per product (sale-preview U1)
