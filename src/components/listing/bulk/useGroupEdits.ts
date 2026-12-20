@@ -28,11 +28,8 @@ export function useGroupEdits(orgId: string, batch: ListingBatchDTO) {
 
   const send = useCallback(async (): Promise<SaveState> => {
     if (!dirty.current) return SAVE.SAVED;
+    // An empty list is sent too: every photo removed is a state the shop may leave and come back to (B3 Empty).
     const snapshot = toWrite(latest.current);
-    if (snapshot.length === 0) {
-      dirty.current = false;
-      return SAVE.SAVED;
-    }
     dirty.current = false;
     try {
       const reply = await batchApiClient.saveGroups(orgId, batch.id, version.current, snapshot);

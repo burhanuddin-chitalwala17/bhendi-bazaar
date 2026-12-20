@@ -13,15 +13,16 @@ export const metadata: Metadata = {
 };
 
 /** Add many products from photos: the shop's open batch at its stage (bulk-photo-drop Q12, D13). */
-export default async function OrgBulkPhotosPage({ params }: { params: Promise<{ orgId: string }> }) {
+export default async function OrgBulkPhotosPage({ params, searchParams }: { params: Promise<{ orgId: string }>; searchParams: Promise<{ row?: string | string[] }> }) {
   const { orgId } = await params;
+  const { row } = await searchParams;
   const scope = await requireOrgMember(orgId);
-  const batch = await batchDAL.open(scope.orgId);
+  const [batch, locations] = await Promise.all([batchDAL.open(scope.orgId), batchDAL.locations(scope.orgId)]);
 
   return (
     <div className="space-y-6">
       <PageHeader help="products" back={{ href: ROUTES.org.products(orgId), label: BULK_COPY.backToProducts }} title={BULK_COPY.title} />
-      <BatchScreen orgId={scope.orgId} initial={batch} />
+      <BatchScreen orgId={scope.orgId} initial={batch} locations={locations} scrollTo={typeof row === "string" ? row : null} />
     </div>
   );
 }

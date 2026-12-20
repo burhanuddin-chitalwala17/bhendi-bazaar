@@ -1,17 +1,24 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Spinner } from "@/components/ui/spinner";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/shared/states/EmptyState";
 import { useShopPlan } from "@/components/subscriptions/plan-context";
 import { holds } from "@server/subscriptions/feature-access.types";
 import { FEATURE } from "@/components/subscriptions/features";
 import { ROUTES } from "@server/shared/routes";
+import { ACTIVE_CAP } from "./active-clock";
+import { useActiveSeconds } from "@/components/shared/forms/product/useActiveSeconds";
 import { BATCH_STATE, type ListingBatchDTO } from "@server/listing/bulk/batch.types";
 import { batchApiClient } from "./batchApiClient";
 import { BULK_COPY } from "./bulk-copy";
 import { CheckGroups } from "./CheckGroups";
+import { CloseBatchSheet } from "./CloseBatchSheet";
+import { Queue } from "./Queue";
+import type { PickLocation } from "./ValueCard";
 import { PickPhotos } from "./PickPhotos";
 import { Sorting } from "./Sorting";
 import { useBatchUploads } from "./BatchUploadProvider";
@@ -20,40 +27,87 @@ import { useGroupEdits } from "./useGroupEdits";
 import { usePickedPhotos } from "./usePickedPhotos";
 import { useSortFlow } from "./useSortFlow";
 
-/**
- * The batch at its stage (bulk-photo-drop Q12): pick, sorting, check the groups. A batch already making or in the queue shows
- * its drafts' place until the queue screen is built on this route.
- */
-export function BatchScreen({ orgId, initial }: { orgId: string; initial: ListingBatchDTO | null }) {
-  const uploads = useBatchUploads();
-  const { batch, failed, refresh } = useBatch(orgId, initial);
-  if (!uploads) return null;
-  return <Stage orgId={orgId} batch={batch} failed={failed} refresh={refresh} uploads={uploads} />;
+interface ScreenProps {
+  orgId: string;
+  initial: ListingBatchDTO | null;
+  /** The shop's active pickup places, for a stock count on a selection (B6). */
+  locations?: readonly PickLocation[];
+  /** The row the shop came back from (Back to batch); the queue scrolls to it. */
+  scrollTo?: string | null;
 }
 
-type StageProps = { orgId: string; batch: ListingBatchDTO | null; failed: boolean; refresh: () => Promise<ListingBatchDTO | null>; uploads: NonNullable<ReturnType<typeof useBatchUploads>> };
+/**
+ * The batch at its stage (bulk-photo-drop Q12): pick, sorting, check the groups, the queue. The queue is every stage from the
+ * first draft on, so a batch being made already shows the rows made so far.
+ */
+export function BatchScreen({ orgId, initial, locations = [], scrollTo = null }: ScreenProps) {
+  const uploads = useBatchUploads();
+  const { batch, failed, gone, refresh } = useBatch(orgId, initial);
+  if (!uploads) return null;
+  return <Stage orgId={orgId} batch={batch} failed={failed} gone={gone} refresh={refresh} uploads={uploads} locations={locations} scrollTo={scrollTo} />;
+}
 
-function Stage({ orgId, batch, failed, refresh, uploads }: StageProps) {
+type StageProps = {
+  orgId: string;
+  batch: ListingBatchDTO | null;
+  failed: boolean;
+  gone: { finished: boolean } | null;
+  refresh: (full?: boolean) => Promise<ListingBatchDTO | null>;
+  uploads: NonNullable<ReturnType<typeof useBatchUploads>>;
+  locations: readonly PickLocation[];
+  scrollTo: string | null;
+};
+
+function Stage({ orgId, batch, failed, gone, refresh, uploads, locations, scrollTo }: StageProps) {
   const { features } = useShopPlan();
   const canSort = holds(features, FEATURE.AI_LISTING);
   const picked = usePickedPhotos(batch?.photos.length ?? 0);
   const flow = useSortFlow({ orgId, batch, picked, uploads, canSort, refresh });
   const state = batch?.state ?? BATCH_STATE.UPLOADING;
+  const [closing, setClosing] = useState(false);
+  const clock = useActiveSeconds();
+
+  // The batch left the shop's hands while the queue was open: finished (every product on sale or removed) or closed elsewhere.
+  if (!batch && gone?.finished) {
+    return <EmptyState title={BULK_COPY.queue.allDone} description="" action={{ label: BULK_COPY.queue.backToProducts, href: ROUTES.org.products(orgId) }} />;
+  }
 
   return (
     <div className="space-y-4">
+      {batch && (
+        <div className="flex justify-end">
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" shape="icon" aria-label={BULK_COPY.close.menu}><Icon name="more" size="sm" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setClosing(true)}>{BULK_COPY.close.confirm}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+      <CloseBatchSheet
+        orgId={orgId}
+        batch={batch}
+        open={closing}
+        onOpenChange={setClosing}
+        uploading={state === BATCH_STATE.UPLOADING && uploads.local.length > 0}
+        takeSeconds={() => clock.take(ACTIVE_CAP)}
+        giveSeconds={clock.give}
+        onClosed={() => void (async () => { if (batch) await uploads.settle(batch.id); await refresh(true); })()}
+      />
       {failed && !batch && <p role="status" className="text-small text-muted-foreground">{BULK_COPY.loadFailed}</p>}
       {(state === BATCH_STATE.UPLOADING) && (
         <PickPhotos orgId={orgId} batch={batch} uploads={uploads} picked={picked} flow={flow} canSort={canSort} onChooseAgain={(lost) => void Promise.all(lost.map((key) => batchApiClient.reportPhoto(orgId, batch!.id, key, { state: "FAILED" }).catch(() => undefined))).then(() => refresh())} />
       )}
       {state === BATCH_STATE.SORTING && batch && <Sorting orgId={orgId} batch={batch} onMoved={refresh} />}
-      {state === BATCH_STATE.GROUPED && batch && <Grouped key={batch.id} orgId={orgId} batch={batch} canSort={canSort} refresh={refresh} />}
-      {(state === BATCH_STATE.MAKING || state === BATCH_STATE.QUEUE) && batch && <Made orgId={orgId} batch={batch} />}
+      {state === BATCH_STATE.GROUPED && batch && <Grouped key={batch.id} orgId={orgId} batch={batch} canSort={canSort} refresh={refresh} onEmptyChoose={() => setClosing(true)} />}
+      {(state === BATCH_STATE.MAKING || state === BATCH_STATE.QUEUE) && batch && <Made orgId={orgId} batch={batch} locations={locations} refresh={refresh} scrollTo={scrollTo} />}
     </div>
   );
 }
 
-function Grouped({ orgId, batch, canSort, refresh }: { orgId: string; batch: ListingBatchDTO; canSort: boolean; refresh: () => Promise<ListingBatchDTO | null> }) {
+function Grouped({ orgId, batch, canSort, refresh, onEmptyChoose }: { orgId: string; batch: ListingBatchDTO; canSort: boolean; refresh: () => Promise<ListingBatchDTO | null>; onEmptyChoose: () => void }) {
   const edits = useGroupEdits(orgId, batch);
   const [make, setMake] = useState<"idle" | "busy" | "failed">("idle");
   const [again, setAgain] = useState(false);
@@ -96,24 +150,25 @@ function Grouped({ orgId, batch, canSort, refresh }: { orgId: string; batch: Lis
       sortAgainBusy={again}
       onMake={() => void onMake()}
       onSortAgain={() => void onSortAgain()}
-      onChoosePhotos={() => void (async () => { await batchApiClient.close(orgId, batch.id).catch(() => undefined); await refresh(); })()}
+      onChoosePhotos={onEmptyChoose}
       onReload={() => void refresh().then(() => window.location.reload())}
     />
   );
 }
 
-function Made({ orgId, batch }: { orgId: string; batch: ListingBatchDTO }) {
+function Made({ orgId, batch, locations, refresh, scrollTo }: { orgId: string; batch: ListingBatchDTO; locations: readonly PickLocation[]; refresh: () => Promise<ListingBatchDTO | null>; scrollTo: string | null }) {
   const making = batch.state === BATCH_STATE.MAKING;
-  return (
-    <section className="space-y-3 rounded-card border border-border bg-card p-4">
-      <p className="flex items-center gap-2 text-title font-semibold text-foreground">
-        {making && <Spinner size="md" />}
-        {BULK_COPY.making.title}
-      </p>
-      <p className="text-body text-muted-foreground">{making ? BULK_COPY.making.body : BULK_COPY.making.madeNote}</p>
-      <Button asChild>
-        <Link href={ROUTES.org.draftProducts(orgId)} prefetch={false}>{BULK_COPY.making.toDrafts}</Link>
-      </Button>
-    </section>
-  );
+  // Nothing is made yet: the drafts appear one by one (B4 Loading), so the status shows until the first.
+  if (making && batch.rows.every((row) => row.product === null)) {
+    return (
+      <section className="space-y-3 rounded-card border border-border bg-card p-4" aria-live="polite">
+        <p className="flex items-center gap-2 text-title font-semibold text-foreground">
+          <Spinner size="md" />
+          {BULK_COPY.making.title}
+        </p>
+        <p className="text-body text-muted-foreground">{BULK_COPY.making.body}</p>
+      </section>
+    );
+  }
+  return <Queue orgId={orgId} batch={batch} locations={locations} refresh={refresh} scrollTo={scrollTo} />;
 }
