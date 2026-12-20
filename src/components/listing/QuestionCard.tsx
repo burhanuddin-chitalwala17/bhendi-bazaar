@@ -144,14 +144,14 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
       )}
       <div className="flex flex-wrap gap-2">
         {question.answer === "choice" &&
-          options.map((o) => <Chip key={o.key} pressed={value === o.key} onClick={() => choose(o.key)}>{o.label}</Chip>)}
+          options.map((o) => <Chip key={o.key} pressed={value === o.key} disabled={busy} onClick={() => choose(o.key)}>{o.label}</Chip>)}
         {question.answer === "boolean" && (
           <>
             <Chip pressed={value === true} onClick={() => choose(true)}>{QUESTION_COPY.yes}</Chip>
             <Chip pressed={value === false} onClick={() => choose(false)}>{QUESTION_COPY.no}</Chip>
           </>
         )}
-        {onNotSure && <Chip pressed={false} onClick={onNotSure}>{QUESTION_COPY.notSure}</Chip>}
+        {onNotSure && <Chip pressed={false} disabled={busy} onClick={onNotSure}>{QUESTION_COPY.notSure}</Chip>}
         {question.answer === "choice" && other && (
           other.feature ? (
             <LockedAction feature={other.feature} label={QUESTION_COPY.other} variant="outline" size="sm" className="min-h-10">
@@ -191,9 +191,9 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
   );
 }
 
-function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
+function Chip({ pressed, onClick, disabled, children }: { pressed: boolean; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
-    <Button type="button" size="sm" variant={pressed ? "default" : "outline"} aria-pressed={pressed} className="min-h-10" onClick={onClick}>
+    <Button type="button" size="sm" variant={pressed ? "default" : "outline"} aria-pressed={pressed} className="min-h-10" disabled={disabled} onClick={onClick}>
       {children}
     </Button>
   );

@@ -26,13 +26,15 @@ export function useBatch(orgId: string, initial: ListingBatchDTO | null) {
   const [gone, setGone] = useState<{ finished: boolean } | null>(null);
   const version = useRef(initial?.version);
   const latest = useRef<ListingBatchDTO | null>(initial);
+  /** This device closed the batch: a missing batch afterwards is a close, not a finish. */
+  const closedHere = useRef(false);
   const inflight = useRef<Promise<void> | null>(null);
 
   /** `full` reads the whole batch whatever the version says: a draft edited in its form does not bump the batch (D6). */
   const refresh = useCallback(async (full = false): Promise<ListingBatchDTO | null> => {
     if (inflight.current) {
       await inflight.current;
-      return latest.current;
+      if (!full) return latest.current;
     }
     let release: () => void = () => undefined;
     inflight.current = new Promise<void>((resolve) => void (release = resolve));
@@ -42,7 +44,7 @@ export function useBatch(orgId: string, initial: ListingBatchDTO | null) {
       if ("unchanged" in reply) return latest.current;
       const before = latest.current;
       if (reply.batch !== null) setGone(null);
-      else if (before && (before.state === BATCH_STATE.QUEUE || before.state === BATCH_STATE.MAKING)) setGone({ finished: before.finished });
+      else if (before && (before.state === BATCH_STATE.QUEUE || before.state === BATCH_STATE.MAKING)) setGone({ finished: !closedHere.current });
       version.current = reply.batch?.version;
       latest.current = reply.batch;
       setBatch(reply.batch);
@@ -74,5 +76,5 @@ export function useBatch(orgId: string, initial: ListingBatchDTO | null) {
     };
   }, [active, moving, refresh]);
 
-  return { batch, failed, gone, refresh };
+  return { batch, failed, gone, refresh, markClosed: () => void (closedHere.current = true) };
 }

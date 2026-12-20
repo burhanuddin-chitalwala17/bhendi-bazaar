@@ -61,6 +61,7 @@ export function useSelectionValues({ orgId, batchId, refresh, clock, versions }:
 
   const open = useCallback((next: ValuePlan) => {
     setPlan(next);
+    setFlagged(null);
     setPhase(VALUE_PHASE.IDLE);
     setFailure(null);
     setResult(null);
@@ -69,6 +70,7 @@ export function useSelectionValues({ orgId, batchId, refresh, clock, versions }:
 
   const close = useCallback(() => {
     setPlan(null);
+    setFlagged(null);
     setResult(null);
     setPhase(VALUE_PHASE.IDLE);
     setFailure(null);
@@ -92,9 +94,11 @@ export function useSelectionValues({ orgId, batchId, refresh, clock, versions }:
           ...(plan.field === VALUE_FIELD.PRICE && flagged === line.amount ? { confirmUnusual: true } : {}),
           ...(plan.locationId ? { locationId: plan.locationId } : {}),
           products: line.productIds.map((productId) => ({ productId, seenVersion: versions.seen(productId, plan.versions[productId] ?? 1) })),
-          activeSeconds: taken,
+          activeSeconds: lines === 0 ? taken : 0,
         });
         if (reply.status === "unusual") {
+          // The server recorded nothing on this reply, so the seconds go back (unless an earlier line carried them).
+          if (lines === 0) clock.give(taken);
           setUnusual({ amount: line.amount, category: reply.category });
           setFlagged(line.amount);
           setResult({ applied, notOn, lines });
@@ -111,7 +115,7 @@ export function useSelectionValues({ orgId, batchId, refresh, clock, versions }:
       setPhase(VALUE_PHASE.DONE);
       await refresh();
     } catch (error) {
-      clock.give(taken);
+      if (lines === 0) clock.give(taken);
       setResult({ applied, notOn, lines });
       const detail = error instanceof ApiError ? error.details[0]?.message : undefined;
       setFailure(error instanceof ApiError && (error.mayHaveLanded || (error.status === 400 && detail)) ? (detail ?? error.message) : BULK_COPY.price.saveFailed);

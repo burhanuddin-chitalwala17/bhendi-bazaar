@@ -41,7 +41,6 @@ export function SelectionValueSheet({ values }: { values: SelectionValues }) {
               {unusual.category ? BULK_COPY.price.unusual(rupeesWords(unusual.amount), unusual.category) : BULK_COPY.price.unusualNoCategory(rupeesWords(unusual.amount))}
             </p>
             <Button type="button" variant="outline" onClick={values.close}>{BULK_COPY.price.typeAgain}</Button>
-            <Button type="button" onClick={() => void values.confirm()}>{plan.lines.length === 1 ? BULK_COPY.price.yesPrice(rupeesWords(unusual.amount)) : BULK_COPY.price.yes}</Button>
           </div>
         )}
         {failure && <p role="alert" className="text-small text-destructive">{failure}</p>}

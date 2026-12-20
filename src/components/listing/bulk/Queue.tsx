@@ -1,17 +1,17 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ActionBar } from "@/components/shared/action-bar";
 import { EmptyState } from "@/components/shared/states/EmptyState";
 import { ResourceList, type ResourceColumn } from "@/components/shared/resource-list";
 import { StatusBadge } from "@/components/shared/badges/StatusBadge";
-import { useActiveSeconds } from "@/components/shared/forms/product/useActiveSeconds";
+import { formatCurrency } from "@/lib/format";
 import { ROUTES } from "@server/shared/routes";
 import { ROW_STATE, type BatchRowDTO, type ListingBatchDTO } from "@server/listing/bulk/batch.types";
-import { clockOf } from "./active-clock";
+import type { ActiveClock } from "./active-clock";
 import { batchRowHref } from "./batch-links";
 import { BULK_COPY } from "./bulk-copy";
 import { batchDate, rupeesWords } from "./bulk-format";
@@ -34,14 +34,14 @@ interface Props {
   refresh: () => Promise<unknown>;
   /** A row the shop came back from (Back to batch): scrolled to once it is on screen. */
   scrollTo: string | null;
+  /** The one clock of this visit (the screen's), so a close adds only what no command has sent. */
+  clock: ActiveClock;
 }
 
 /** B4 "The queue": header, summary, the cards, the rows with ticks, and Put on sale for what is ticked (R5 to R10, A5 to A8). */
-export function Queue({ orgId, batch, locations, refresh, scrollTo }: Props) {
-  const clock = useActiveSeconds();
-  const active = useMemo(() => clockOf(clock), [clock]);
+export function Queue({ orgId, batch, locations, refresh, scrollTo, clock }: Props) {
   const versions = useAdoptedVersions();
-  const common = { orgId, batchId: batch.id, refresh, clock: active, versions };
+  const common = { orgId, batchId: batch.id, refresh, clock, versions };
   const answers = useBatchAnswers(common);
   const values = useSelectionValues(common);
   const sale = useSelectionSale(common);
@@ -57,9 +57,13 @@ export function Queue({ orgId, batch, locations, refresh, scrollTo }: Props) {
   const productId = (row: BatchRowDTO) => row.product?.id ?? row.group.id;
   const banner = noSuggestionBanner(rows);
 
+  const scrolled = useRef(false);
   useEffect(() => {
-    if (!scrollTo) return;
-    document.querySelector(`[data-row="${CSS.escape(scrollTo)}"]`)?.scrollIntoView({ block: "center" });
+    if (!scrollTo || scrolled.current) return;
+    const target = document.querySelector(`[data-row="${CSS.escape(scrollTo)}"]`);
+    if (!target) return;
+    scrolled.current = true;
+    target.scrollIntoView({ block: "center" });
   }, [scrollTo, rows.length]);
 
   // What left the queue (put on sale elsewhere, removed) drops out of the ticks.
@@ -87,7 +91,7 @@ export function Queue({ orgId, batch, locations, refresh, scrollTo }: Props) {
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <StatusBadge tone={words.tone}>{words.label}</StatusBadge>
             {words.detail && <span>{words.detail}</span>}
-            {row.product?.price != null && row.state !== ROW_STATE.ON_SALE && <span>{rupeesWords(row.product.price / 100)}</span>}
+            {row.product?.price != null && row.state !== ROW_STATE.ON_SALE && <span>{formatCurrency(row.product.price)}</span>}
           </span>
         );
       },
@@ -112,7 +116,13 @@ export function Queue({ orgId, batch, locations, refresh, scrollTo }: Props) {
     setHint(false);
     setTicked(new Set(readyIds(rows)));
   };
-  const openSale = () => (tickedNow.length === 0 ? setHint(true) : (setHint(false), setSelling(true)));
+  // The counts are read again as the sheet opens (B7 Stale).
+  const openSale = async () => {
+    if (tickedNow.length === 0) return setHint(true);
+    setHint(false);
+    await refresh();
+    setSelling(true);
+  };
   const tickedRows = tickedNow.flatMap((id) => {
     const row = rows.find((r) => r.product?.id === id);
     return row?.product ? [{ productId: id, version: row.product.version, ready: row.state === ROW_STATE.READY }] : [];
@@ -163,7 +173,7 @@ export function Queue({ orgId, batch, locations, refresh, scrollTo }: Props) {
         status={hint || tickedNow.length === 0 ? <span role="status">{hint ? BULK_COPY.queue.tickToSell : ""}</span> : undefined}
       >
         {readyIds(rows).length > 0 && <Button type="button" variant="outline" onClick={tickReady}>{BULK_COPY.queue.putReady}</Button>}
-        <Button type="button" size="lg" onClick={openSale}>{BULK_COPY.queue.putN(tickedNow.length)}</Button>
+        <Button type="button" size="lg" onClick={() => void openSale()}>{BULK_COPY.queue.putN(tickedNow.length)}</Button>
       </ActionBar>
 
       <SelectionValueSheet values={values} />

@@ -64,7 +64,7 @@ export function useBatchAnswers({ orgId, batchId, refresh, clock, versions }: Op
       const wrong = result.products.some((p) => p.status === "refused" && (p.reason === PRODUCT_REFUSAL.INVALID || p.reason === PRODUCT_REFUSAL.ERROR));
       if (result.applied === 0 && changed.length === 0) {
         setNotice(null);
-        if (wrong) setErrors((current) => ({ ...current, [card.key]: BULK_COPY.card.saveFailed }));
+        if (wrong || result.products.length > 0) setErrors((current) => ({ ...current, [card.key]: BULK_COPY.card.saveFailed }));
       } else {
         setNotice({
           text: result.applied > 0 ? BULK_COPY.card.applied(card.label, labelOf(card, answer), result.applied) : "",

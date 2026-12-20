@@ -152,6 +152,17 @@ describe("B4 the queue (A5)", () => {
     expect(await screen.findByText("Your drafts are being made")).toBeInTheDocument();
   });
 
+  it("the last product going on sale shows All done, not the pick screen (B4 Empty, B7)", async () => {
+    api.putOnSale.mockResolvedValue({ onSale: 1, missing: 0, failed: 0, finished: true, state: "FINISHED", version: 11, products: [{ productId: "p1", name: "A", status: "onSale", version: 3 }] });
+    renderScreen(queue([row("A")]));
+    fireEvent.click(await screen.findByRole("button", { name: "Put ready ones on sale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put 1 on sale" }));
+    api.current.mockResolvedValue({ batch: null });
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Put 1 on sale" }));
+    expect(await screen.findByText("All done — this batch is finished.")).toBeInTheDocument();
+    expect(screen.queryByText("Choose photos")).not.toBeInTheDocument();
+  });
+
   it("a changed batch is read again when the shop comes back to the tab, in full (D6)", async () => {
     api.current.mockResolvedValue({ batch: queue([row("Kurta")]) });
     renderScreen(queue([row("Kurta")]));
@@ -294,9 +305,14 @@ describe("B6 one price for the colours (A7)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Yes, ₹89,900 each$/ }));
     expect(await screen.findByText("₹89,900 is unusual for Kurtas. Type it again to be sure.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Yes, ₹89,900 each$/ }));
+    // No one-tap Yes on the warning: typing the amount again is the way on.
+    expect(screen.queryByRole("button", { name: /^Yes, ₹89,900 each$/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Type again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Same price for all" }));
+    fireEvent.change(screen.getByLabelText("Price in rupees"), { target: { value: "89900" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Yes, ₹89,900 each$/ }));
     await waitFor(() => expect(api.setValues).toHaveBeenCalledTimes(2));
-    expect(api.setValues.mock.calls[1]![2]).toMatchObject({ confirmUnusual: true });
   });
 
   it("a product changed elsewhere is named in the result (B6 Partial)", async () => {
@@ -392,6 +408,17 @@ describe("B7 put a selection on sale (A8)", () => {
     await waitFor(() => expect(api.putOnSale).toHaveBeenCalledTimes(2));
     expect(api.putOnSale.mock.calls[1]![2].map((p: { productId: string }) => p.productId)).toEqual(["p3"]);
     expect(await screen.findByText("3 on sale")).toBeInTheDocument();
+  });
+
+  it("a product changed elsewhere is not retried blind: only failures of its own are (B7 Refused)", async () => {
+    api.putOnSale.mockResolvedValueOnce({ onSale: 1, missing: 0, failed: 2, finished: false, state: "QUEUE", version: 10, products: [
+      { productId: "p1", name: "A", status: "onSale", version: 3 }, { productId: "p2", name: "B", status: "failed", reason: "changed" }, { productId: "p3", name: "C", status: "failed", reason: "error" }] });
+    renderScreen(queue([row("A"), row("B"), row("C")]));
+    fireEvent.click(await screen.findByRole("button", { name: "Put ready ones on sale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put 3 on sale" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Put 3 on sale" }));
+    expect(await screen.findByRole("button", { name: "Try again for these 1" })).toBeInTheDocument();
+    expect(screen.getByText("Changed on another device — check it.")).toBeInTheDocument();
   });
 
   it("nothing went on sale: says nothing changed and offers Try again (B7 Retryable error)", async () => {

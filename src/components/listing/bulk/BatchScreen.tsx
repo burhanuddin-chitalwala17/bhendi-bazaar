@@ -10,7 +10,7 @@ import { useShopPlan } from "@/components/subscriptions/plan-context";
 import { holds } from "@server/subscriptions/feature-access.types";
 import { FEATURE } from "@/components/subscriptions/features";
 import { ROUTES } from "@server/shared/routes";
-import { ACTIVE_CAP } from "./active-clock";
+import { clockOf, type ActiveClock } from "./active-clock";
 import { useActiveSeconds } from "@/components/shared/forms/product/useActiveSeconds";
 import { BATCH_STATE, type ListingBatchDTO } from "@server/listing/bulk/batch.types";
 import { batchApiClient } from "./batchApiClient";
@@ -42,9 +42,9 @@ interface ScreenProps {
  */
 export function BatchScreen({ orgId, initial, locations = [], scrollTo = null }: ScreenProps) {
   const uploads = useBatchUploads();
-  const { batch, failed, gone, refresh } = useBatch(orgId, initial);
+  const { batch, failed, gone, refresh, markClosed } = useBatch(orgId, initial);
   if (!uploads) return null;
-  return <Stage orgId={orgId} batch={batch} failed={failed} gone={gone} refresh={refresh} uploads={uploads} locations={locations} scrollTo={scrollTo} />;
+  return <Stage orgId={orgId} batch={batch} failed={failed} gone={gone} refresh={refresh} markClosed={markClosed} uploads={uploads} locations={locations} scrollTo={scrollTo} />;
 }
 
 type StageProps = {
@@ -53,12 +53,13 @@ type StageProps = {
   failed: boolean;
   gone: { finished: boolean } | null;
   refresh: (full?: boolean) => Promise<ListingBatchDTO | null>;
+  markClosed: () => void;
   uploads: NonNullable<ReturnType<typeof useBatchUploads>>;
   locations: readonly PickLocation[];
   scrollTo: string | null;
 };
 
-function Stage({ orgId, batch, failed, gone, refresh, uploads, locations, scrollTo }: StageProps) {
+function Stage({ orgId, batch, failed, gone, refresh, markClosed, uploads, locations, scrollTo }: StageProps) {
   const { features } = useShopPlan();
   const canSort = holds(features, FEATURE.AI_LISTING);
   const picked = usePickedPhotos(batch?.photos.length ?? 0);
@@ -92,9 +93,9 @@ function Stage({ orgId, batch, failed, gone, refresh, uploads, locations, scroll
         open={closing}
         onOpenChange={setClosing}
         uploading={state === BATCH_STATE.UPLOADING && uploads.local.length > 0}
-        takeSeconds={() => clock.take(ACTIVE_CAP)}
+        takeSeconds={() => clockOf(clock).take()}
         giveSeconds={clock.give}
-        onClosed={() => void (async () => { if (batch) await uploads.settle(batch.id); await refresh(true); })()}
+        onClosed={() => void (async () => { markClosed(); if (batch) await uploads.settle(batch.id); await refresh(true); })()}
       />
       {failed && !batch && <p role="status" className="text-small text-muted-foreground">{BULK_COPY.loadFailed}</p>}
       {(state === BATCH_STATE.UPLOADING) && (
@@ -102,7 +103,7 @@ function Stage({ orgId, batch, failed, gone, refresh, uploads, locations, scroll
       )}
       {state === BATCH_STATE.SORTING && batch && <Sorting orgId={orgId} batch={batch} onMoved={refresh} />}
       {state === BATCH_STATE.GROUPED && batch && <Grouped key={batch.id} orgId={orgId} batch={batch} canSort={canSort} refresh={refresh} onEmptyChoose={() => setClosing(true)} />}
-      {(state === BATCH_STATE.MAKING || state === BATCH_STATE.QUEUE) && batch && <Made orgId={orgId} batch={batch} locations={locations} refresh={refresh} scrollTo={scrollTo} />}
+      {(state === BATCH_STATE.MAKING || state === BATCH_STATE.QUEUE) && batch && <Made orgId={orgId} batch={batch} locations={locations} refresh={refresh} scrollTo={scrollTo} clock={clockOf(clock)} />}
     </div>
   );
 }
@@ -156,7 +157,7 @@ function Grouped({ orgId, batch, canSort, refresh, onEmptyChoose }: { orgId: str
   );
 }
 
-function Made({ orgId, batch, locations, refresh, scrollTo }: { orgId: string; batch: ListingBatchDTO; locations: readonly PickLocation[]; refresh: () => Promise<ListingBatchDTO | null>; scrollTo: string | null }) {
+function Made({ orgId, batch, locations, refresh, scrollTo, clock }: { orgId: string; batch: ListingBatchDTO; locations: readonly PickLocation[]; refresh: () => Promise<ListingBatchDTO | null>; scrollTo: string | null; clock: ActiveClock }) {
   const making = batch.state === BATCH_STATE.MAKING;
   // Nothing is made yet: the drafts appear one by one (B4 Loading), so the status shows until the first.
   if (making && batch.rows.every((row) => row.product === null)) {
@@ -170,5 +171,5 @@ function Made({ orgId, batch, locations, refresh, scrollTo }: { orgId: string; b
       </section>
     );
   }
-  return <Queue orgId={orgId} batch={batch} locations={locations} refresh={refresh} scrollTo={scrollTo} />;
+  return <Queue orgId={orgId} batch={batch} locations={locations} refresh={refresh} scrollTo={scrollTo} clock={clock} />;
 }
