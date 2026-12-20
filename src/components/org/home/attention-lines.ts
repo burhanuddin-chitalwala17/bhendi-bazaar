@@ -3,11 +3,11 @@ import { CHANNEL_LABELS, type Channel } from "@server/shared/channels";
 import { STOCK_ATTENTION } from "@server/channels/channel-stock.types";
 import { ATTENTION_CAP } from "@server/analytics/attention.types";
 import type { HomeAttentionDto, HomeRead } from "@/data-access-layer/org/home.dal";
+import type { BatchLineDTO } from "@/data-access-layer/org/batch.dal";
 import { TEAM_HISTORY_ANCHOR } from "@/components/product/team/team-edit-copy";
 import { PROBLEMS } from "@/components/channel/platform-listing-copy";
 import { HOME_COPY, LINE_COPY } from "./home-copy";
 import { ROUTES } from "@server/shared/routes";
-import type { BatchLineDTO } from "@server/listing/bulk/batch.types";
 import { LINE_SURFACE, batchLineText } from "@/components/listing/bulk/batch-line";
 
 export type AttentionLine =

@@ -2,6 +2,8 @@ import { orgAddressService } from "@server/catalog/org.address.service";
 import { batchService } from "@server/listing/bulk/batch.service";
 import type { BatchLineDTO, ListingBatchDTO } from "@server/listing/bulk/batch.types";
 
+export type { BatchLineDTO };
+
 /** The shop's open batch for the photos page, read on the server (bulk-photo-drop D13). A failed read opens the page empty: the device reads it again. */
 export const batchDAL = {
   async open(orgId: string): Promise<ListingBatchDTO | null> {
