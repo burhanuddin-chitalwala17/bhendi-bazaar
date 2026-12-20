@@ -15,6 +15,7 @@ import {
   WritingFailure,
   type AnswerReadReply,
   type BulkGroupReply,
+  type ChatReadReply,
   type VoiceTranscribeReply,
   type WritingImage,
   type WritingReply,
@@ -63,6 +64,8 @@ export function idempotencyKeyFor(request: WritingRequest): string {
     const named = createHash("sha256").update(JSON.stringify(request.keyInputs)).digest("hex").slice(0, 32);
     return `${request.subjectKey}:${request.purpose}:${request.attempt}:${named}`;
   }
+  // A device's ask id is the key of a chat read, whatever the text: a resent ask replays and is never charged twice (listing-chat D4).
+  if (request.idempotencyKey && PURPOSES[request.purpose].keyedByCaller) return request.idempotencyKey;
   const inputs = createHash("sha256")
     // The tier is an input: a fallback at the standard tier is its own call under its own key (bulk-photo-drop D3).
     .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds, request.tier ?? PURPOSES[request.purpose].tier, ...(request.input.fact ? [request.input.fact] : [])]))
@@ -75,6 +78,11 @@ export function idempotencyKeyFor(request: WritingRequest): string {
 export function worstInputTokens(prompt: WritingPrompt, photos: number, tokensPerPhoto: number): number {
   // The shop's part at one token per character: a ceiling for Indian scripts.
   return Math.ceil(prompt.platform.length / CHARS_PER_PROMPT_TOKEN) + prompt.shopData.length + photos * tokensPerPhoto;
+}
+
+/** What a request's input would cost the model in tokens at the port's ceiling, so a caller can hold its input to a budget before asking (listing-chat D4). */
+export function inputTokensOf(request: WritingRequest): number {
+  return worstInputTokens(promptFor(request), request.imageAssetIds.length, PURPOSES[request.purpose].tokensPerPhoto);
 }
 
 function configuredModels(request: WritingRequest, tier: WritingTier): WritingModel[] {
@@ -253,4 +261,9 @@ async function runVoiceTranscribe(prepared: PreparedWriting, reserved: Reserved,
   return (await execute(prepared, reserved, signal)) as WritingResult<VoiceTranscribeReply>;
 }
 
-export const writingPort = { prepare, reserve, run, runBulkGroup, runAnswerRead, runVoiceTranscribe };
+/** `CHAT_READ` (listing-chat D4): the same ledger, a reply of one intent; the caller's ask id is the row's key. */
+async function runChatRead(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<ChatReadReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<ChatReadReply>;
+}
+
+export const writingPort = { prepare, reserve, run, runBulkGroup, runAnswerRead, runVoiceTranscribe, runChatRead };

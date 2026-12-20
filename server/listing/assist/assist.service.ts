@@ -53,7 +53,8 @@ export interface SuggestInput {
 
 const subjectOf = (productId: string) => `product:${productId}`;
 
-const FROM_SPEND: Record<SpendRefusalReason, AssistRefusal> = {
+/** A spend refusal in the assistant's words; the chat's read answers with the same ones (listing-chat D4). */
+export const FROM_SPEND: Record<SpendRefusalReason, AssistRefusal> = {
   [SPEND_REFUSAL.PLATFORM_OFF]: ASSIST_REFUSAL.PLATFORM_OFF,
   [SPEND_REFUSAL.SHOP_MONEY]: ASSIST_REFUSAL.SHOP_MONEY,
   [SPEND_REFUSAL.LISTING_MONTH]: ASSIST_REFUSAL.LISTING_MONTH,

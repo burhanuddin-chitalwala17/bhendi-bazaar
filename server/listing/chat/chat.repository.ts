@@ -113,6 +113,11 @@ export const chatRepository = {
     return await prisma.chatMessage.findUnique({ where: { setId }, select: { id: true, chatId: true, facts: true } });
   },
 
+  /** The language of the latest read message, which words the chat's own sentences (D1, Q15). */
+  async setLanguage(chatId: string, language: ChatLanguage): Promise<void> {
+    await prisma.productChat.update({ where: { id: chatId }, data: { language } });
+  },
+
   async undoOf(chatId: string): Promise<UndoRow | null> {
     return await prisma.chatUndo.findUnique({ where: { chatId }, select: { messageId: true, previous: true, stock: true, version: true } });
   },

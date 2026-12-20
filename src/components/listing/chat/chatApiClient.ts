@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api-client";
-import type { ChatDTO, ChatPageDTO, ChatSetInput, ChatSetResult, ChatSwitchTo, ChatUndoInput, ChatUndoResult, CopyPreviewDTO } from "@server/listing/chat/chat.types";
+import type { ChatDTO, ChatPageDTO, ChatReadResult, ChatSetInput, ChatSetResult, ChatSwitchTo, ChatUndoInput, ChatUndoResult, CopyPreviewDTO } from "@server/listing/chat/chat.types";
 
 const base = (orgId: string, productId: string) => `/api/org/${encodeURIComponent(orgId)}/products/${encodeURIComponent(productId)}/chat`;
 
@@ -32,6 +32,11 @@ export const chatApiClient = {
 
   undo(orgId: string, productId: string, undo: ChatUndoInput): Promise<ChatUndoResult> {
     return apiRequest<ChatUndoResult>(`${base(orgId, productId)}/undo`, { method: "POST", body: undo });
+  },
+
+  /** One typed message read as an answer, a field, numbers or neither; shown back, never saved by this call (D4). */
+  read(orgId: string, productId: string, body: { askId: string; text: string; factKey: string | null }, signal?: AbortSignal): Promise<ChatReadResult> {
+    return apiRequest<ChatReadResult>(`${base(orgId, productId)}/read`, { method: "POST", body, signal });
   },
 
   /** What Same as… would copy from one of the shop's products (D6). */
