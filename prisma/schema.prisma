@@ -3333,6 +3333,61 @@ model AssistAsk {
   @@index([subjectKey, askedAt])
 }
 
+/// A spoken note on its way to words (voice-input trd D2): reserved and uploaded to the private voice store, written out by a
+/// worker, held only until the box that asked receives it (Q17), purged after. No foreign keys: the words outlive nothing and
+/// are deleted (D6). `writingId` names the ledger row as `Writing` names its subject. Written only by `voice-note.repository.ts`.
+model VoiceNote {
+  id           String         @id
+  orgId        String
+  userId       String
+  productId    String
+  box          VoiceBox
+  /// The fact a card's Other box is answering; null for the other boxes.
+  factKey      String?
+  /// `audio/webm`, `audio/mp4` or `audio/ogg` (`VOICE_MIME`).
+  mime         String
+  durationMs   Int
+  state        VoiceNoteState @default(WAITING_UPLOAD)
+  /// The lease of the job writing it out (D4).
+  claimedAt    DateTime?      @db.Timestamptz(3)
+  failure      VoiceFailure?
+  writingId    String?
+  /// What was said, and the numbers heard, until delivered.
+  text         String?
+  numbers      Json?
+  partial      Boolean        @default(false)
+  contactHeard Boolean        @default(false)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  deliveredAt  DateTime?      @db.Timestamptz(3)
+
+  @@index([productId, box, factKey, state])
+  @@index([state, createdAt])
+}
+
+enum VoiceBox {
+  NOTES
+  CHAT
+  ANSWER
+}
+
+enum VoiceNoteState {
+  WAITING_UPLOAD
+  QUEUED
+  WRITING
+  DONE
+  FAILED_PASSING
+  FAILED_FINAL
+  REFUSED
+}
+
+enum VoiceFailure {
+  NOTHING_HEARD
+  TOO_NOISY
+  UNAVAILABLE
+  LIMIT
+  TOO_LARGE
+}
+
 /// What the AI listing measures M1-M3, M5 and M8 are read from: when a product started, qualified, went on sale or
 /// was removed, how it was made and how long it took (listing-drafts D14). Keyed by `productId` with no foreign key,
 /// so removing a draft keeps its record (Q3). Written after a draft command commits, only by `product-measure.repository.ts`.

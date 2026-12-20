@@ -1,5 +1,6 @@
 import type { ZodType } from "zod";
 import { WRITING_PURPOSE, type ListingSuggestField, type WritingPurpose, type WritingReply, type WritingRequest } from "@server/content/writing/writing.types";
+import { PURPOSES } from "@server/content/writing/registry";
 import {
   answerReadReplySchema,
   bulkGroupReplySchema,
@@ -7,6 +8,8 @@ import {
   parseAnswerReadReply,
   parseBulkGroupReply,
   parseListingSuggestReply,
+  parseVoiceTranscribeReply,
+  voiceTranscribeReplySchema,
   type ReplyOutcome,
 } from "@server/content/writing/reply";
 
@@ -31,6 +34,14 @@ export const CODECS: Record<WritingPurpose, Codec> = {
     parse: (raw, request) => {
       const parsed = parseAnswerReadReply(raw, new Set(request.input.categories.map((c) => c.id)));
       return { reply: parsed.reply, droppedFields: [], contactStripped: false, outcome: parsed.outcome };
+    },
+  },
+  // voice-input D4: the words are marked, not stripped, when the purpose declares it (Q13); the ledger's flag is the mark.
+  [WRITING_PURPOSE.VOICE_TRANSCRIBE]: {
+    schema: voiceTranscribeReplySchema,
+    parse: (raw) => {
+      const parsed = parseVoiceTranscribeReply(raw, { strip: PURPOSES[WRITING_PURPOSE.VOICE_TRANSCRIBE].stripContacts !== false });
+      return { reply: parsed.reply, droppedFields: [], contactStripped: parsed.contactHeard, outcome: parsed.outcome };
     },
   },
   [WRITING_PURPOSE.BULK_GROUP]: {

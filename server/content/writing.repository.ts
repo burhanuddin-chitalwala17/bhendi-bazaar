@@ -186,6 +186,24 @@ export class WritingRepository {
     return count === 1;
   }
 
+  /**
+   * A reservation that will never be used, settled to nothing so the guard stops counting it (voice-input D5): a note whose
+   * recording never arrived or was refused. Only from RESERVED; a call already settled keeps its cost. Inside the caller's
+   * transaction when the note's own row moves with it.
+   */
+  async release(id: string, modelId: string, reason: string, tx: Prisma.TransactionClient = prisma): Promise<boolean> {
+    const { count } = await tx.writing.updateMany({
+      where: { id, ...OPEN },
+      data: { state: WritingState.FAILED, modelId, error: reason.slice(0, 500), latencyMs: 0, costMicroUsd: 0, costPaise: 0, settledAt: new Date() },
+    });
+    return count === 1;
+  }
+
+  /** What was said is not kept in the ledger once delivered (voice-input D6): the cost and tokens stay, the reply goes. */
+  async clearReply(id: string, tx: Prisma.TransactionClient = prisma): Promise<void> {
+    await tx.writing.updateMany({ where: { id }, data: { reply: Prisma.DbNull } });
+  }
+
   async fail(id: string, input: FailInput): Promise<boolean> {
     const { count } = await prisma.writing.updateMany({
       where: { id, ...OPEN },

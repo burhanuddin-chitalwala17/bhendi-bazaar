@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { PROFILE_MENU_COPY } from "./navbar-copy";
 import { ROUTES } from "@server/shared/routes";
+import { clearOfflineStores } from "@/lib/offline/clear";
 
 export function ProfileMenu() {
   const [open, setOpen] = useState(false);
@@ -25,6 +26,7 @@ export function ProfileMenu() {
 
   async function handleLogout() {
     // Without redirect, so the NextAuth sign-out page never shows; refresh re-renders session-dependent UI.
+    await clearOfflineStores();
     await signOut({ redirect: false });
     setOpen(false);
     router.push("/");

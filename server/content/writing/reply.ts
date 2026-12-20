@@ -7,7 +7,19 @@ import {
   PRODUCT_NAME_MIN,
 } from "@server/catalog/product-text-limits";
 import { stripContacts } from "@server/content/writing/contact-stripper";
-import type { AnswerReadReply, BulkGroupReply, ListingSuggestField, ListingSuggestion } from "@server/content/writing/writing.types";
+import {
+  VOICE_HEARD,
+  VOICE_LANGUAGE,
+  VOICE_NUMBER_KINDS,
+  type AnswerReadReply,
+  type BulkGroupReply,
+  type ListingSuggestField,
+  type ListingSuggestion,
+  type VoiceHeard,
+  type VoiceHeardNumber,
+  type VoiceLanguage,
+  type VoiceTranscribeReply,
+} from "@server/content/writing/writing.types";
 
 /**
  * A reply is stripped, then parsed, field by field, and never repaired (ai-listing-assist trd D6;
@@ -173,4 +185,63 @@ export function parseAnswerReadReply(raw: unknown, allowed: ReadonlySet<string>)
   if (!shape.success) return { reply: { keys: [] }, outcome: REPLY_OUTCOME.DROPPED };
   const keys = [...new Set(shape.data.answers.map((key) => key.trim()).filter((key) => allowed.has(key)))];
   return { reply: { keys }, outcome: keys.length < new Set(shape.data.answers).size ? REPLY_OUTCOME.PARTLY_DROPPED : REPLY_OUTCOME.DONE };
+}
+
+// ---- VOICE_TRANSCRIBE (voice-input D4) -------------------------------------------------------------------------
+
+/** What the model is asked to return: the words, the language, what was heard, and the numbers as digits. */
+export const voiceTranscribeReplySchema = z
+  .object({
+    text: z.string(),
+    language: z.enum(Object.values(VOICE_LANGUAGE) as [string, ...string[]]),
+    heard: z.enum(Object.values(VOICE_HEARD) as [string, ...string[]]),
+    numbers: z.array(
+      z
+        .object({ kind: z.enum(VOICE_NUMBER_KINDS), amount: z.string(), unit: z.string().nullable(), perSet: z.number().int().nullable() })
+        .strict(),
+    ),
+  })
+  .strict();
+
+/** Two minutes of speech is about 1,500 characters; the box holds 2,000 (voice-input Q12). */
+export const VOICE_TEXT_MAX = 2_000;
+const HEARD_UNIT_MAX = 20;
+
+/** The digit sets a note may be written in, read as ASCII so "₹१५०" is the amount 150. */
+const DIGIT_SETS = ["०-९", "૦-૯", "٠-٩", "۰-۹"];
+function asciiDigits(value: string): string {
+  let out = value;
+  for (const set of DIGIT_SETS) {
+    const zero = set.codePointAt(0)!;
+    out = out.replace(new RegExp(`[${set}]`, "g"), (digit) => String(digit.codePointAt(0)! - zero));
+  }
+  return out;
+}
+
+const EMPTY_VOICE: VoiceTranscribeReply = { text: "", language: VOICE_LANGUAGE.EN, heard: VOICE_HEARD.NOTHING, numbers: [], contactHeard: false };
+
+/** Per field, never repaired: text cut at 2,000, a number without digits dropped. Contacts are marked and removed only when `strip` (the purpose's declaration, Q13). */
+export function parseVoiceTranscribeReply(raw: unknown, options: { strip: boolean }): { reply: VoiceTranscribeReply; contactHeard: boolean; outcome: ReplyOutcome } {
+  const shape = voiceTranscribeReplySchema.safeParse(raw);
+  if (!shape.success) return { reply: EMPTY_VOICE, contactHeard: false, outcome: REPLY_OUTCOME.DROPPED };
+  let dropped = false;
+  let text = shape.data.text.trim();
+  if (text.length > VOICE_TEXT_MAX) {
+    text = text.slice(0, VOICE_TEXT_MAX).trim();
+    dropped = true;
+  }
+  const contacts = stripContacts(text);
+  if (options.strip) text = contacts.text;
+  const numbers: VoiceHeardNumber[] = [];
+  for (const heard of shape.data.numbers) {
+    const amount = asciiDigits(heard.amount).replace(/[,\s]/g, "");
+    if (!/^\d+(?:\.\d+)?$/.test(amount)) {
+      dropped = true;
+      continue;
+    }
+    const unit = heard.unit?.trim().slice(0, HEARD_UNIT_MAX) || null;
+    numbers.push({ kind: heard.kind, amount, unit, perSet: heard.perSet !== null && heard.perSet >= 2 ? heard.perSet : null });
+  }
+  const reply: VoiceTranscribeReply = { text, language: shape.data.language as VoiceLanguage, heard: shape.data.heard as VoiceHeard, numbers, contactHeard: contacts.stripped };
+  return { reply, contactHeard: contacts.stripped, outcome: dropped ? REPLY_OUTCOME.PARTLY_DROPPED : REPLY_OUTCOME.DONE };
 }
