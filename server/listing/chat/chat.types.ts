@@ -125,10 +125,15 @@ export type ChatSwitchTo = (typeof CHAT_SWITCH)[keyof typeof CHAT_SWITCH];
 export const CHAT_MESSAGE = {
   UNDO_REFUSED: "This changed since — Undo isn't possible now.",
   NO_PACK_OF: "This kind of product has no 'Pack of'. Give the price for one, or name the set in its name.",
-  ARCHIVED: "This product is archived. Restore it to change it.",
   NOT_ASKED: "This kind of product doesn't ask that.",
   UNREADABLE: "That answer isn't one this question takes.",
   NOTHING_TO_COPY: "None of that product's answers fit this one.",
+  SET_ID_TAKEN: "That set belongs to another chat.",
+  CATEGORY_FIRST: "Choose what it is first, then answer.",
+  STOCK_UNSEEN: "Open the product again to see its current stock first.",
+  OWN_PRODUCT: "Pick a different product to copy from.",
+  READ_FAILED: "Couldn't read that just now. Pick an answer or try again.",
+  READ_BUSY: "That message is still being read.",
 } as const;
 
 /** What an answer, field or number was read from, which the server checks and never believes (D3, Q18). */
@@ -200,6 +205,35 @@ export interface ChatUndoInput {
   seenVersion: number;
 }
 
+/** One number the shop said, as digits turned into a number; the unit as said. Nothing is saved before the shop confirms (D4, D7). */
+export interface ChatReadNumberDTO {
+  kind: "price" | "mrp" | "stock" | "weight";
+  amount: number;
+  unit: string | null;
+}
+
+/**
+ * `POST …/chat/read` (D4): what the model made of one typed message, to show back and confirm. `intent` is one of `ANSWER`,
+ * `FIELD`, `NUMBERS`, `OFF_TOPIC`, `NONE`; only the parts of that intent are present. Labels come from the product's own
+ * questions, so the device shows "Cotton?" without a second read.
+ */
+export interface ChatReadResult {
+  askId: string;
+  intent: "ANSWER" | "FIELD" | "NUMBERS" | "OFF_TOPIC" | "NONE";
+  /** The language the message was written in; null when the reply was unusable. */
+  language: ChatLanguage | null;
+  fact?: { key: string; label: string };
+  answers?: Array<{ key: string; label: string }>;
+  field?: "name" | "description" | "keyFeatures";
+  text?: string;
+  features?: string[];
+  numbers?: ChatReadNumberDTO[];
+  /** "₹500 for 3": the count of the set; never divided (Q16). */
+  perSet?: { count: number } | null;
+  /** The ask id was seen: nothing was called or charged again. */
+  replayed: boolean;
+}
+
 export interface ChatUndoResult {
   version: number;
   facts: string[];
@@ -225,10 +259,13 @@ export interface ChatUndoPrevious {
   facts: Record<string, { value: string | number | boolean; origin: string } | null>;
   measurements: Record<string, { value: string | number | boolean; origin: string } | null>;
   fields: { name?: string | null; description?: string | null; keyFeatures?: string[]; categoryId?: string | null };
-  /** Paise. `price` and `mrpPaise` are the product's columns on a draft and what the form shows (MRP and sale) on a product on sale. */
-  money?: { price: number | null; mrpPaise: number | null; salePaise: number | null };
+  /** Paise, only for what the set touched. On a draft the product's columns; on sale what the form shows: `price` what buyers pay, `mrpPaise` the printed maximum, both when either was touched. */
+  money?: { price?: number | null; mrpPaise?: number | null };
+
   /** Kilograms. */
   weight?: number | null;
+  /** Every key the set named, for the line Undo writes. */
+  keys: string[];
 }
 
 /** The stock counts a set changed: what each row held and what the set saved, so Undo is a compare-and-set against `saved`. */

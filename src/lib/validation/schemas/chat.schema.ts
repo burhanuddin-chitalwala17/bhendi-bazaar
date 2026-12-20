@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { CHAT_SET_KIND, CHAT_SWITCH } from "@server/listing/chat/chat.types";
-import { KEY_FEATURE_MAX, KEY_FEATURES_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX } from "@server/catalog/product-text-limits";
+import { CHAT_SET_KIND, CHAT_SWITCH, CHAT_TEXT_MAX } from "@server/listing/chat/chat.types";
+import { KEY_FEATURE_MAX, KEY_FEATURES_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX, PRODUCT_NAME_MIN } from "@server/catalog/product-text-limits";
 import { rupeeAmount } from "./common.schemas";
 import { STOCK_MAX, teamReasonField } from "./product.schema";
 
@@ -29,8 +29,8 @@ const answerValue = z.union([z.string().trim().min(1).max(200), z.number().finit
 
 const fields = z
   .object({
-    name: z.string().trim().max(PRODUCT_NAME_MAX).optional(),
-    description: z.string().trim().max(PRODUCT_DESCRIPTION_MAX).optional(),
+    name: z.string().trim().min(PRODUCT_NAME_MIN).max(PRODUCT_NAME_MAX).optional(),
+    description: z.string().trim().min(1).max(PRODUCT_DESCRIPTION_MAX).optional(),
     keyFeatures: z.array(z.string().trim().min(1).max(KEY_FEATURE_MAX)).max(KEY_FEATURES_MAX).optional(),
     categoryId: key.optional(),
   })
@@ -93,3 +93,12 @@ export const teamChatUndoSchema = z.object({ messageId: messageId, seenVersion: 
 
 /** `GET …/chat/copy-preview?from=<id>` (D6). */
 export const chatCopyPreviewQuerySchema = z.object({ from: key }).strict();
+
+/** `POST …/chat/read`: one typed message and the device's id for this ask; the open card's fact key when one is open (D4). */
+export const chatReadSchema = z
+  .object({
+    askId,
+    text: z.string().trim().min(1, "Type something first.").max(CHAT_TEXT_MAX, "Keep it shorter."),
+    factKey: key.nullable().optional(),
+  })
+  .strict();

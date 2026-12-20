@@ -14,6 +14,10 @@ export const WRITING_PURPOSE = {
   BULK_SUGGEST: "bulk_suggest",
   /** A shop's typed "Other" read as one of a fact's permitted answers, for a card asked across a batch (bulk-photo-drop D7). */
   ANSWER_READ: "answer_read",
+  /** A shop's spoken note written out as text, from one recording at the standard tier (voice-input D4). */
+  VOICE_TRANSCRIBE: "voice_transcribe",
+  /** What a shop typed in a product's chat, read as an answer, a field, numbers, off topic or nothing; counted in money, never as a product (listing-chat D4). */
+  CHAT_READ: "chat_read",
 } as const;
 export type WritingPurpose = (typeof WRITING_PURPOSE)[keyof typeof WRITING_PURPOSE];
 
@@ -74,6 +78,8 @@ export interface ListingSuggestInput {
   categories: ReadonlyArray<{ id: string; path: string }>;
   /** `ANSWER_READ` only: the fact the typed text answers, in the shop's words; the closed list is then `categories` (key and label). */
   fact?: string;
+  /** `CHAT_READ` only: the questions the message may answer and the fields it may change; the parser checks the reply against exactly these (listing-chat D4). */
+  chat?: ChatReadInput;
 }
 
 /** What a caller asks for (trd D1). */
@@ -89,6 +95,18 @@ export interface WritingRequest {
   imageAssetIds: string[];
   /** The purpose's own tier unless a caller falls back to another tier (bulk-photo-drop D3). */
   tier?: WritingTier;
+  /** `VOICE_TRANSCRIBE` only: the recording, sent as it is (voice-input D4). */
+  audio?: WritingAudio;
+  /** `VOICE_TRANSCRIBE` only: what the call's idempotency key is made of, never the audio itself (voice-input D4). */
+  keyInputs?: readonly string[];
+  /** `CHAT_READ` only: the caller's own idempotency key, so a seen ask replays whatever its text (listing-chat D4); other purposes ignore it. */
+  idempotencyKey?: string;
+}
+
+/** A recording as it is sent, read through content's private store by the caller. */
+export interface WritingAudio {
+  bytes: Buffer;
+  mimeType: string;
 }
 
 /** The parsed, stripped `LISTING_SUGGEST` reply; a field absent here was dropped (trd D6). */
@@ -122,8 +140,86 @@ export interface AnswerReadReply {
   keys: string[];
 }
 
+/** The languages a note or a chat can be in: listing-chat D4's closed set, held here because content imports no other domain. */
+export const VOICE_LANGUAGE = { EN: "EN", HI: "HI", GU: "GU", UR: "UR", HINGLISH: "HINGLISH" } as const;
+export type VoiceLanguage = (typeof VOICE_LANGUAGE)[keyof typeof VOICE_LANGUAGE];
+
+/** What the model made of the recording: speech, speech not all made out, nothing said, or only noise. */
+export const VOICE_HEARD = { SPEECH: "SPEECH", PARTIAL: "PARTIAL", NOTHING: "NOTHING", NOISE: "NOISE" } as const;
+export type VoiceHeard = (typeof VOICE_HEARD)[keyof typeof VOICE_HEARD];
+
+export const VOICE_NUMBER_KINDS = ["price", "mrp", "stock", "weight"] as const;
+
+/** A number heard, as digits; `perSet` when the shop said it for a set ("for 3"). */
+export interface VoiceHeardNumber {
+  kind: (typeof VOICE_NUMBER_KINDS)[number];
+  amount: string;
+  unit: string | null;
+  perSet: number | null;
+}
+
+/**
+ * The parsed `VOICE_TRANSCRIBE` reply (voice-input D4). `text` is what was said, in the language and script spoken, marked and
+ * never stripped (Q13): it goes back only to the shop's own box. `contactHeard` is that mark.
+ */
+export interface VoiceTranscribeReply {
+  text: string;
+  language: VoiceLanguage;
+  heard: VoiceHeard;
+  numbers: VoiceHeardNumber[];
+  contactHeard: boolean;
+}
+
+// ---- CHAT_READ (listing-chat D4) --------------------------------------------------------------------------------
+
+/** What one typed message may be: an answer, a change to a field, numbers, a question about anything else, or nothing we can match. */
+export const CHAT_READ_INTENT = { ANSWER: "ANSWER", FIELD: "FIELD", NUMBERS: "NUMBERS", OFF_TOPIC: "OFF_TOPIC", NONE: "NONE" } as const;
+export type ChatReadIntent = (typeof CHAT_READ_INTENT)[keyof typeof CHAT_READ_INTENT];
+
+/** The fields a typed message may change by text. */
+export const CHAT_READ_FIELDS = ["name", "description", "keyFeatures"] as const;
+export type ChatReadField = (typeof CHAT_READ_FIELDS)[number];
+
+/** A question the message may answer, with the closed list of answers it permits. */
+export interface ChatReadQuestion {
+  key: string;
+  label: string;
+  options: ReadonlyArray<{ key: string; label: string }>;
+}
+
+export interface ChatReadInput {
+  /** The card the shop has open: its answer is preferred. */
+  open: ChatReadQuestion | null;
+  others: readonly ChatReadQuestion[];
+  fields: readonly ChatReadField[];
+}
+
+/** A number said, as digits; the unit as said ("kg", "g"), or null. */
+export interface ChatReadNumber {
+  kind: (typeof VOICE_NUMBER_KINDS)[number];
+  amount: string;
+  unit: string | null;
+}
+
+/**
+ * The parsed `CHAT_READ` reply, as the ledger stores it and listing's `chat-origin` reads it: an `ANSWER` names a fact and the
+ * permitted answers read, a `NUMBERS` carries `perSet.count` when the shop said a set. `language` is null only when the reply
+ * was not of the asked shape. Nothing here is saved: the shop confirms first.
+ */
+export interface ChatReadReply {
+  intent: ChatReadIntent;
+  language: VoiceLanguage | null;
+  fact?: string;
+  answers?: string[];
+  field?: ChatReadField;
+  text?: string;
+  features?: string[];
+  numbers?: ChatReadNumber[];
+  perSet?: { count: number } | null;
+}
+
 /** Any purpose's parsed reply, as the ledger stores it. */
-export type WritingReply = ListingSuggestion | BulkGroupReply | AnswerReadReply;
+export type WritingReply = ListingSuggestion | BulkGroupReply | AnswerReadReply | VoiceTranscribeReply | ChatReadReply;
 
 /** What a settled call gives back. */
 export interface WritingResult<R = ListingSuggestion> {

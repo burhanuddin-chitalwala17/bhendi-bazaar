@@ -90,6 +90,14 @@ export interface PurposeSpec {
   timeoutMs?: Partial<Record<WritingTier, number>>;
   /** Each photo is introduced by its number in the call, so a reply can name them. */
   numberedPhotos?: boolean;
+  /** False when the reply goes back only to the shop's own box, so contact details are marked and not removed (voice-input D4, Q13). Absent means stripped. */
+  stripContacts?: false;
+  /** The ceiling of a recording's input tokens, added to the call's worst case (voice-input trd, First check). */
+  maxAudioTokens?: number;
+  /** True when the caller reserved the row before the call and a lease, not the reservation, says who calls (voice-input D4). */
+  reservedAtCreate?: true;
+  /** True when the caller names the call's idempotency key (listing-chat D4: a device's ask id), instead of it being hashed from the input. */
+  keyedByCaller?: true;
 }
 
 export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
@@ -128,6 +136,29 @@ export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
     tokensPerPhoto: 0,
     maxPhotos: 0,
   },
+  // voice-input D4: the shop waits at the box, so the standard tier; one recording of at most two minutes in, no photo. The wait is
+  // longer than a text call's because the audio is read, and the reply is capped as the reservation assumed (U1's worst case).
+  [WRITING_PURPOSE.VOICE_TRANSCRIBE]: {
+    tier: WRITING_TIER.STANDARD,
+    maxOutputTokens: 2_048,
+    mediaResolution: MEDIA_RESOLUTION.MEDIUM,
+    tokensPerPhoto: 0,
+    maxPhotos: 0,
+    timeoutMs: { [WRITING_TIER.STANDARD]: 60_000 },
+    stripContacts: false,
+    maxAudioTokens: 3_840,
+    reservedAtCreate: true,
+  },
+  // listing-chat D4: the shop waits for it, so the standard tier; one short message and the open questions in, no photo. A shop's own
+  // words are read back and confirmed, so contacts are stripped from what a field would be set to. The caller's ask id is the key.
+  [WRITING_PURPOSE.CHAT_READ]: {
+    tier: WRITING_TIER.STANDARD,
+    maxOutputTokens: 512,
+    mediaResolution: MEDIA_RESOLUTION.MEDIUM,
+    tokensPerPhoto: 0,
+    maxPhotos: 0,
+    keyedByCaller: true,
+  },
 };
 
 /** Each purpose's coded model order; `WRITING_MODEL_<PURPOSE>` in `content/ai-settings.ts` replaces it (trd D10). */
@@ -136,6 +167,8 @@ export const DEFAULT_WRITING_MODELS: Record<WritingPurpose, readonly string[]> =
   [WRITING_PURPOSE.BULK_GROUP]: ["gemini-3.8-flash"],
   [WRITING_PURPOSE.BULK_SUGGEST]: ["gemini-3.8-flash"],
   [WRITING_PURPOSE.ANSWER_READ]: ["gemini-3.8-flash"],
+  [WRITING_PURPOSE.VOICE_TRANSCRIBE]: ["gemini-3.8-flash"],
+  [WRITING_PURPOSE.CHAT_READ]: ["gemini-3.8-flash"],
 };
 
 export function writingModelById(id: string): WritingModel | undefined {

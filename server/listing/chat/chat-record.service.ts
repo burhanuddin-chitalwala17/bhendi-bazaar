@@ -1,5 +1,5 @@
 import { chatRepository } from "./chat.repository";
-import { CHAT_TEXT_MAX, type RecordMessageInput } from "./chat.types";
+import { CHAT_AUTHOR, CHAT_MESSAGE_KIND, CHAT_TEXT_MAX, type RecordMessageInput } from "./chat.types";
 
 /**
  * The one way a command writes a chat message after it commits (listing-chat D1). Apart from `chat.service`, which reads
@@ -21,5 +21,10 @@ export const chatRecordService = {
       console.error("[chat] message not recorded", { productId: input.productId, kind: input.kind, error });
       return null;
     }
+  },
+
+  /** Put on sale says so after it commits, naming the suggestion marks left unchecked (D9). */
+  async putOnSale(productId: string, editor: { userId: string; team: boolean }, marksLeft: readonly string[]): Promise<void> {
+    await this.recordMessage({ productId, authorKind: editor.team ? CHAT_AUTHOR.TEAM : CHAT_AUTHOR.SHOP, authorId: editor.userId, kind: CHAT_MESSAGE_KIND.PUT_ON_SALE, facts: marksLeft });
   },
 };

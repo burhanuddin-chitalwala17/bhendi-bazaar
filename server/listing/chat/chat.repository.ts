@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
 
 import { CHAT_PAGE_SIZE, type ChatAuthorKind, type ChatLanguage, type ChatMessageKind, type ChatSentence, type ChatSetKind } from "./chat.types";
@@ -8,6 +9,14 @@ export interface ChatRow {
   productId: string;
   orgId: string;
   language: ChatLanguage;
+}
+
+/** What the chat's one undo record holds (listing-chat D1): enough to put the last set back, never shown. */
+export interface UndoRow {
+  messageId: string;
+  previous: unknown;
+  stock: unknown;
+  version: number;
 }
 
 /** A message as stored; the service turns it into a `ChatMessageDTO`. */
@@ -97,5 +106,38 @@ export const chatRepository = {
       take: CHAT_PAGE_SIZE + 1,
       select: MESSAGE_SELECT,
     })) as MessageRow[];
+  },
+
+  /** The message a device-made set id wrote, for the replay of a resent set (D3). */
+  async messageBySetId(setId: string): Promise<{ id: string; chatId: string; facts: string[] } | null> {
+    return await prisma.chatMessage.findUnique({ where: { setId }, select: { id: true, chatId: true, facts: true } });
+  },
+
+  /** The language of the latest read message, which words the chat's own sentences (D1, Q15). */
+  async setLanguage(chatId: string, language: ChatLanguage): Promise<void> {
+    await prisma.productChat.update({ where: { id: chatId }, data: { language } });
+  },
+
+  async undoOf(chatId: string): Promise<UndoRow | null> {
+    return await prisma.chatUndo.findUnique({ where: { chatId }, select: { messageId: true, previous: true, stock: true, version: true } });
+  },
+
+  /**
+   * The last set's record, replacing the one before it: one row per chat (D1, H5). A record of an older version never replaces a
+   * newer one, so two sets landing out of order leave Undo on the latest.
+   */
+  async replaceUndo(chatId: string, u: { messageId: string; previous: object; stock: object | null; version: number }): Promise<void> {
+    const data = { messageId: u.messageId, previous: u.previous as Prisma.InputJsonValue, stock: u.stock === null ? Prisma.JsonNull : (u.stock as Prisma.InputJsonValue), version: u.version };
+    try {
+      await prisma.chatUndo.create({ data: { chatId, ...data } });
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+      await prisma.chatUndo.updateMany({ where: { chatId, version: { lt: u.version } }, data: { ...data, createdAt: new Date() } });
+    }
+  },
+
+  /** Takes the undo record if it is still the one for this message: two taps of Undo undo once. */
+  async claimUndo(chatId: string, messageId: string): Promise<boolean> {
+    return (await prisma.chatUndo.deleteMany({ where: { chatId, messageId } })).count === 1;
   },
 };

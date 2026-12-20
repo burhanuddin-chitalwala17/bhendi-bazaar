@@ -1,6 +1,6 @@
 # Contracts — catalog
 
-- **Verified:** 2026-12-19
+- **Verified:** 2026-12-20
 - **Covers:** `server/catalog/*.types.ts`
 
 The catalog shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -114,3 +114,12 @@ categories and abandoned-carts consoles: their listings are server reads, and th
 still crossing for those screens are the writes.
 
 **One cross-domain call**, not a wire DTO but recorded here for the same reason: `orderService.hasPurchased(userId, productIds)` is how `catalog` asks `checkout` whether to award **Verified purchase**. Catalog never joins `OrderItem` itself.
+
+## One change to a product's own fields (listing-chat U2)
+
+`productChangeService.saveChange(basis, change, editor)` with `changeBasis(id, orgId)` (`server/catalog/product-change.service.ts`, types in `product-change.types.ts`) is the one command the chat's
+sets and undo make: a draft goes through `saveDraft`, a product on sale through `updateProduct`, each a compare-and-set on `seenVersion`, and a stock row
+on a product on sale is compared against `seenQuantity`. `saveDraft`, `updateProduct` and `draftWrite` take an optional **server-only** `answerOrigins`
+(never a field of any request schema) which gives the named answers `assistant` or `copy` in place of `product`. `productTeamService.audited` writes the
+team's audit entry, with its reason, around such a change on a product on sale.
+

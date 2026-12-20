@@ -24,6 +24,8 @@ const CLIENT_FILES = sourceFiles(join(ROOT, "src")).filter((f) => !f.startsWith(
 const REQUEST_MODULES: Record<string, string> = {
   "src/lib/api-client.ts": "apiRequest — the one place the browser calls our API.",
   "src/lib/image/upload-direct.ts": "The presigned PUT to the object store, which is not our API.",
+  "src/components/listing/voice/voiceApiClient.ts":
+    "The signed PUT of a spoken note to the private voice store (voice-input D3), which is not our API; every other call in it goes through apiRequest.",
   "src/components/org/mediaFilesApiClient.ts":
     "The presigned GET of a library file for the browser's zip (bulk-actions D7): the bucket answers bytes, not our envelope.",
 };

@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ orgId: "org-1" }),
   usePathname: () => "/org/org-1/products/new",
 }));
+vi.mock("@/components/listing/voice/useSignedInUser", () => ({ useSignedInUserId: () => "user-1" }));
 const toast = { error: vi.fn(), success: vi.fn() };
 vi.mock("sonner", () => ({ toast }));
 let uploadingNow: ((busy: boolean) => void) | undefined;
@@ -121,6 +122,16 @@ beforeEach(() => {
   Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
 });
 afterEach(() => vi.useRealTimers());
+
+describe("the microphone in the form's notes box (voice-input A1)", () => {
+  it("sits inside the notes box of Write it for me, and Write it for me still uses the typed words (A1)", async () => {
+    renderForm();
+    expect(screen.getByRole("button", { name: "Speak instead of typing" })).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(ASSIST_COPY.notesPlaceholder), { target: { value: "cotton kurta" } });
+    await tap();
+    await waitFor(() => expect(assistCalls[0]?.body.notes).toBe("cotton kurta"));
+  });
+});
 
 describe("the panel before a call (spec A10, A11, A13)", () => {
   it("shows the first-use panel: title, lead, notes, hint, button and the provider line (W1 First use)", async () => {

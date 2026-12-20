@@ -1,10 +1,11 @@
 /**
  * The one IndexedDB database the device keeps its offline queues in: a draft's waiting changes and photos, and a batch's
- * photos waiting to upload (bulk-photo-drop D2). One open and one upgrade, so two stores never fight over the version.
+ * photos waiting to upload, and a spoken note waiting to go (bulk-photo-drop D2). One open and one upgrade, so two stores never fight over the version.
  */
 export const OFFLINE_DB = "bhendi-bazaar-drafts";
-export const OFFLINE_VERSION = 2;
-export const OFFLINE_STORES = { queue: "queue", batchPhotos: "batchPhotos", batchDevice: "batchDevice" } as const;
+/** v1 held the queue; v2 added either the voice table (voice-input) or the batch tables (bulk-photo-drop), so v3 makes every table a v1 or v2 device lacks. */
+export const OFFLINE_VERSION = 3;
+export const OFFLINE_STORES = { queue: "queue", voiceNotes: "voiceNotes", batchPhotos: "batchPhotos", batchDevice: "batchDevice" } as const;
 
 export function openOfflineDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

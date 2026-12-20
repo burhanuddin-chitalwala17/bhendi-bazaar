@@ -1,6 +1,6 @@
 # INTEGRATIONS.md — external-service behaviour
 
-- **Verified:** 2026-11-01
+- **Verified:** 2026-12-20
 - **Covers:** `server/payments/providers/*/`, `server/shipping/providers/*/`, `server/notifications/**`, `server/catalog/object-store.ts`
 
 ## Purpose
@@ -490,6 +490,18 @@ train on what it receives). `POST https://generativelanguage.googleapis.com/v1be
   page gives dates, not times. Output includes thinking.
   - Rate limits are per project. Free-tier numbers appear only in AI Studio.
   - "Used to improve our products": free tier Yes, paid tier No. Production needs a paid key (R15).
+
+**Spoken notes: Gemini audio input and the private R2 bucket (voice-input).**
+- **Audio price, from Google's pricing page and audio guide (read 2026-12-13/14, not measured):** no separate audio row for
+  `gemini-3.8-flash`; audio bills at the input rate, 32 tokens a second, so a two-minute note is about 3,840 tokens and, with
+  a 600-token prompt and 2,048 output tokens, at most about ₹1.9 at 2027 prices. U1's reservation is exactly this
+  (`worstNotePaise`, `content/voice/voice.service.ts`), priced from the registry's dated rows.
+- **Accepted types per the audio guide:** `audio/webm`, `audio/ogg`, `audio/m4a`; an MP4 note is declared `audio/m4a` (U2).
+- **NOT YET CONFIRMED LIVE (owner-run, no key or recording was available to the build):** one Gujarati WebM and one Hinglish
+  MP4 through the real model, with `usageMetadata.promptTokensDetails` for the AUDIO modality read per second. Record the
+  measured tokens a second here before the price rule is trusted; the reservation's 32 is Google's documented figure.
+- **R2:** a signed PUT cannot fix a size (no `Content-Length` signing, no POST policy), so `uploaded` reads the object's HEAD
+  and refuses past 3 MB. The voice bucket is separate (`VOICE_R2_*`), private, with a one-day lifecycle rule on `voice/`.
 
 **fal (the current scene painter, `IMAGE_MODEL_*`).** `POST {endpoint}/fal-ai/bria/product-shot`,
 `Authorization: Key …`. It takes a data URL and answers with an image URL. List prices, unverified since the

@@ -2,11 +2,15 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import { ASSIST_COPY } from "./assist-copy";
 import { NOTES_COUNTER_FROM, NOTES_MAX_CHARS, PANEL, type PanelState } from "./assist-panel";
 import type { AssistFlow } from "./useAssistFlow";
+import { VoiceBox } from "@/components/listing/voice/VoiceBox";
+import { useVoiceBox } from "@/components/listing/voice/useVoiceBox";
+import { VOICE_BOX } from "@server/content/voice/voice.constants";
+import { appendWords } from "@/components/listing/voice/voice-text";
+import { VOICE_COPY } from "@/components/listing/voice/voice-copy";
 
 /** The count line shows only at five or fewer left of whichever limit is closer (Q23). */
 function countLine(usage: AssistFlow["usage"]): string | null {
@@ -103,6 +107,23 @@ export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: Assist
   const folded = written && !reopened;
   const length = flow.notes.length;
   const line = countLine(flow.usage);
+  // The notes box has a microphone: what is said lands after what is typed (voice-input Q7), and the box reads as typed words.
+  const voice = useVoiceBox({
+    orgId: flow.orgId,
+    team: flow.team,
+    online: flow.online,
+    enabled: flow.enabled,
+    box: VOICE_BOX.NOTES,
+    productId: flow.productId,
+    value: flow.notes,
+    usage: flow.usage,
+    ensure: flow.prepare,
+    onWords: (text) => {
+      flow.setNotes((typed) => appendWords(typed, text));
+      setReopened(true);
+    },
+  });
+  const overLimit = length > NOTES_MAX_CHARS;
 
   return (
     <section aria-label={ASSIST_COPY.panel} className="space-y-3 rounded-card border border-border bg-card p-4" data-testid="assist-panel">
@@ -119,23 +140,27 @@ export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: Assist
           <h3 className="text-label font-semibold text-foreground">{ASSIST_COPY.title}</h3>
           <p className="text-small text-muted-foreground">{ASSIST_COPY.lead}</p>
           <div className="space-y-1">
-            <Textarea
-              aria-label={ASSIST_COPY.lead}
-              rows={2}
-              maxLength={NOTES_MAX_CHARS}
-              className="max-h-32 overflow-y-auto"
-              placeholder={ASSIST_COPY.notesPlaceholder}
+            <VoiceBox
+              voice={voice}
               value={flow.notes}
-              onChange={(event) => flow.setNotes(event.target.value)}
+              onChange={flow.setNotes}
+              label={ASSIST_COPY.lead}
+              placeholder={ASSIST_COPY.notesPlaceholder}
+              hint={
+                <>
+                  <p className="text-caption text-muted-foreground">{ASSIST_COPY.notesHint}</p>
+                  {length >= NOTES_COUNTER_FROM && length <= NOTES_MAX_CHARS && <p className="text-caption text-muted-foreground">{ASSIST_COPY.counter(length, NOTES_MAX_CHARS)}</p>}
+                </>
+              }
             />
-            <p className="text-caption text-muted-foreground">{ASSIST_COPY.notesHint}</p>
-            {length >= NOTES_COUNTER_FROM && <p className="text-caption text-muted-foreground">{ASSIST_COPY.counter(length, NOTES_MAX_CHARS)}</p>}
           </div>
           <Button
             type="button"
             className="w-full sm:w-auto"
             pending={flow.running}
             onClick={() => {
+              if (voice.guardOthers()) return;
+              if (overLimit) return voice.say(VOICE_COPY.shorten);
               setReopened(false);
               void flow.ask();
             }}
@@ -148,7 +173,7 @@ export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: Assist
         </>
       )}
       {panel.kind === PANEL.WRITING && <Writing photos={flow.photos().landed} slow={flow.slow} />}
-      <Notice panel={panel} flow={flow} onPhotos={onGoToPhotos} onFillMyself={onFillMyself} />
+      <Notice panel={panel} flow={flow} onPhotos={() => (voice.guardOthers() ? undefined : onGoToPhotos())} onFillMyself={onFillMyself} />
       {flow.result?.status === "written" && panel.kind !== PANEL.WRITING && (
         <div className="space-y-1">
           {flow.onSale && <p className="text-small text-muted-foreground">{ASSIST_COPY.onSale}</p>}

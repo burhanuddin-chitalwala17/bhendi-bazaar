@@ -70,6 +70,15 @@ export class ProductTeamService {
     return orgId;
   }
 
+  /** One change the team makes through the chat to a product on sale, audited with its reason like any team edit (listing-chat D9). */
+  async audited<T>(id: string, adminId: string, reason: string, run: () => Promise<T>): Promise<T> {
+    const current = await productsService.getProductById({ id });
+    const before = await this.snapshot(current);
+    const result = await run();
+    await this.record(adminId, PRODUCT_TEAM_ACTION.UPDATED, id, current.org.id, reason, before);
+    return result;
+  }
+
   /** The team's autosave of a shop's draft; the shop reads it through the mark, and the entry is written once, at Put on sale. */
   async saveDraft(id: string, input: ProductDraftSave, adminId: string) {
     const current = await productsService.getProductById({ id });
