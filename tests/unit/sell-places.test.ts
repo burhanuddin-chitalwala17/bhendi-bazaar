@@ -11,7 +11,7 @@ import { feedGap, isFetchableRef } from "@server/listing/shopfront-feed";
 import { FEED_GAP } from "@server/listing/shopfront-feed.types";
 import { hardReasonOf, needsOf, type PlaceFacts } from "@server/channels/sell-places";
 import { HARD_REASONS, NEEDS_SHOWN, SELL_STATE } from "@server/channels/sell-places.types";
-import { sellPlacesPreviewSchema } from "@/lib/validation/schemas/sell-places.schema";
+import { addSellPlacesSchema, sellPlacesPreviewSchema } from "@/lib/validation/schemas/sell-places.schema";
 
 const open: PlaceFacts = { plan: true, connected: true, canCreate: true, inFamily: false, category: "ABAYA" };
 
@@ -96,5 +96,15 @@ describe("the preview's request schema (Invariant 4; Q12)", () => {
     expect(() => sellPlacesPreviewSchema.parse({ categoryId: "c1", price: 10 })).toThrow(ZodError);
     expect(() => sellPlacesPreviewSchema.parse({ categoryId: "c1", orgId: "other" })).toThrow(ZodError);
     expect(() => sellPlacesPreviewSchema.parse({ categoryId: "c1", channels: ["amazon"] })).toThrow(ZodError);
+  });
+});
+
+describe("adding a marketplace later: its request schema (Invariant 4; spec A8, D4)", () => {
+  it("takes known marketplaces only, at least one, and nothing else", () => {
+    expect(addSellPlacesSchema.parse({ channels: ["amazon"] })).toEqual({ channels: ["amazon"] });
+    expect(() => addSellPlacesSchema.parse({ channels: [] })).toThrow(ZodError);
+    expect(() => addSellPlacesSchema.parse({ channels: ["ebay"] })).toThrow(ZodError);
+    expect(() => addSellPlacesSchema.parse({ channels: ["amazon"], orgId: "other" })).toThrow(ZodError);
+    expect(() => addSellPlacesSchema.parse({})).toThrow(ZodError);
   });
 });

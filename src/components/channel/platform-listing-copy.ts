@@ -181,6 +181,8 @@ export function statusText(status: ListingStatusDTO, label: string, ago: (iso: s
       return `Paused on ${label}`;
     case LISTING_STATUS.ATTENTION:
       return PUBLISH.general(status.issues);
+    case LISTING_STATUS.CHOOSE_PAGE:
+      return `${label} has pages like this — choose one or make a new page.`;
     case LISTING_STATUS.LIVE_REFUSED:
       return "Live · your last change wasn't taken";
     case LISTING_STATUS.UNANSWERED:
@@ -200,6 +202,7 @@ export function statusTone(status: ListingStatusDTO["status"]): "success" | "inf
       return "destructive";
     case LISTING_STATUS.DRAFT:
     case LISTING_STATUS.UNANSWERED:
+    case LISTING_STATUS.CHOOSE_PAGE:
       return "warning";
     default:
       return "muted";
@@ -211,7 +214,7 @@ export const rupees = (paise: number) => formatCurrency(paise);
 /** The listing editor's save bar when nothing is being edited: a draft is ready to create, not "6 changes waiting". */
 export function saveBarStatus({ draft, sending, waiting, label, status }: { draft: boolean; sending: boolean; waiting: number; label: string; status: ListingStatusDTO["status"] }): string | null {
   // Out, refused or unanswered: the listing's own status says where it stands.
-  if (sending || status === LISTING_STATUS.ATTENTION || status === LISTING_STATUS.UNANSWERED) return null;
+  if (sending || status === LISTING_STATUS.ATTENTION || status === LISTING_STATUS.CHOOSE_PAGE || status === LISTING_STATUS.UNANSWERED) return null;
   if (draft) return `Not on ${label} yet · ready to create`;
   return waiting > 0 ? LISTING.waiting(waiting) : LISTING.nothingWaiting;
 }

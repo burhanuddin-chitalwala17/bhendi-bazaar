@@ -6,7 +6,7 @@ import { prisma } from "@server/shared/prisma";
 import { productService } from "@server/catalog/product.service";
 import { listingBuildService } from "@server/listing/listing-build.service";
 import { channelCatalogueReader } from "./channel-catalogue.service";
-import { GAP_REASON, type BuildGap } from "@server/listing/field-map.types";
+import type { BuildGap } from "@server/listing/field-map.types";
 import { channelReadinessService } from "@server/listing/channel-readiness.service";
 import { channelSetupService } from "@server/listing/channel-setup.service";
 import { orgListingDefaultsService } from "@server/listing/org-listing-defaults.service";
@@ -17,7 +17,7 @@ import { CONNECTION_STATE, isMarketplaceChannel, type MarketplaceChannel } from 
 import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { channelListingRepository } from "./channel-listing.repository";
-import { complianceFor, pickTheme, skuFor } from "./listing-create";
+import { complianceFor, gapWarnings, pickTheme, skuFor } from "./listing-create";
 import { defaultBrandOf, genericFor } from "./generic-brand";
 import { marketplacePhotoUrls } from "./listing-photos-out";
 import { enqueueListingCheck, LISTING_CHECK_AFTER_SECONDS, LISTING_CHECK_EVERY_SECONDS } from "./listing-publish.job";
@@ -25,7 +25,7 @@ import { complaintIssues, handOverComplaints } from "./listing-complaints";
 import { newListingMrp } from "@server/catalog/product-pricing.types";
 import { computeListing, listingStatus, masterValues, parseOverrides, parseSent } from "./listing-plan";
 import { platformListingRepository, type PlatformListingRow } from "./platform-listing.repository";
-import { CREATE_MODE, ON_MARKETPLACE, PUBLISH_STATE, type CreateMode, type ListingIssue, type ReviewListingDTO, type StartForSaleResult } from "./platform-listing.types";
+import { CREATE_MODE, ON_MARKETPLACE, PAGES_FOUND, PUBLISH_STATE, type ChosenMode, type CreateMode, type ListingIssue, type ReviewListingDTO, type StartForSaleResult } from "./platform-listing.types";
 import { hardReasonOf } from "./sell-places";
 import { providerFor } from "./providers";
 import { MarketplaceAuthError, MarketplaceUnavailableError } from "./providers/marketplace-provider";
@@ -118,7 +118,8 @@ async function inputFor(orgId: string, row: CreateRow, product: Product, channel
   }
   return {
     sku,
-    mode: (row.createMode as CreateMode | null) ?? CREATE_MODE.NEW,
+    // A `CHOOSE` is settled before this is built; anything but an offer is a new page.
+    mode: row.createMode === CREATE_MODE.OFFER ? CREATE_MODE.OFFER : CREATE_MODE.NEW,
     targetExternalId: row.targetExternalId,
     marketplaceType: row.marketplaceType,
     family,
@@ -142,24 +143,6 @@ async function inputFor(orgId: string, row: CreateRow, product: Product, channel
       hsn,
     },
   };
-}
-
-/**
- * What the maps could not fill, kept on the listing as warnings so nothing is left out unseen
- * (listing-model/field-maps Q6); a required one Amazon names itself as an error.
- */
-function gapWarnings(gaps: readonly BuildGap[], channel: MarketplaceChannel): ListingIssue[] {
-  const label = CHANNEL_LABELS[channel];
-  return gaps.map((g) => ({
-    code: `gap_${g.reason}`,
-    severity: "warning" as const,
-    field: null,
-    attribute: g.field,
-    message: g.reason === GAP_REASON.NO_MATCH
-      ? `${label} has no match for "${g.answer}" in ${g.label}, so it was left out.`
-      : g.reason === GAP_REASON.DEVELOPER ? `${g.label} needs a question we don't ask yet; it's with our team.`
-      : `${g.label} wasn't sent: ${g.reason === GAP_REASON.UNMAPPED ? "we don't fill it yet" : "this product doesn't say"}.`,
-  }));
 }
 
 const checkAt = (from: Date) => new Date(from.getTime() + LISTING_CHECK_AFTER_SECONDS[0] * 1000);
@@ -198,7 +181,7 @@ export const listingCreateService = {
   },
 
   /** A draft listing for a product not yet on the marketplace (Q7): on a page found, or a new one. */
-  async startDraft(orgId: string, productId: string, channelName: string, input: { mode: CreateMode; targetExternalId: string | null }): Promise<{ id: string }> {
+  async startDraft(orgId: string, productId: string, channelName: string, input: { mode: ChosenMode; targetExternalId: string | null }): Promise<{ id: string }> {
     await channelPlan.assert(orgId);
     const { connection, channel } = await connectionOf(orgId, channelName);
     if (!providerFor(channel).listingRules.canCreate) throw new ConflictError(`${CHANNEL_LABELS[channel]} products are made in its own seller hub.`);
@@ -214,7 +197,7 @@ export const listingCreateService = {
     return { id: row.id };
   },
 
-  /** `startDraft`'s checks for a product just put on sale, answering a reason instead of throwing; made `NEW` until unit 3 settles `CHOOSE` (sale-preview D3, Q9). */
+  /** `startDraft`'s checks for a product just put on sale, answering a reason instead of throwing; made `CHOOSE`, which the send settles (sale-preview D3, Q9). */
   async startForSale(orgId: string, productId: string, channelName: string): Promise<StartForSaleResult> {
     const { connection, channel } = await connectionOf(orgId, channelName);
     const product = await productOf(orgId, productId);
@@ -230,7 +213,7 @@ export const listingCreateService = {
     if (row) return row.sent !== null || row.publishState === PUBLISH_STATE.SENT || row.publishState === PUBLISH_STATE.CHECKING ? { state: "already" } : { state: "started", id: row.id };
     const made = await platformListingRepository.createDraft({
       orgId, channel, connectionId: connection.id, productId, familyId: null,
-      createMode: CREATE_MODE.NEW, targetExternalId: null, marketplaceType: category, sku: skuFor(product),
+      createMode: CREATE_MODE.CHOOSE, targetExternalId: null, marketplaceType: category, sku: skuFor(product),
     });
     return { state: "started", id: made.id };
   },
@@ -260,7 +243,7 @@ export const listingCreateService = {
 
   /** What a draft screen adds: how it will be made, and what the marketplace still needs (ux.md "Put on Amazon"). */
   async draftInfo(orgId: string, row: PlatformListingRow, product: Product, channel: MarketplaceChannel) {
-    const creating = row.createMode === CREATE_MODE.NEW;
+    const creating = row.createMode === CREATE_MODE.NEW || row.createMode === CREATE_MODE.CHOOSE;
     const { stillNeeds } = creating ? await readinessOf(orgId, product, channel) : { stillNeeds: [] };
     const current = creating ? await categoryOf(product, channel) : null;
     return { mode: (row.createMode as CreateMode | null) ?? CREATE_MODE.NEW, targetExternalId: row.targetExternalId, marketplaceType: creating ? current : row.marketplaceType, stillNeeds };
@@ -300,6 +283,20 @@ export const listingCreateService = {
       } else {
         if (!row.productId) return "skipped";
         const product = await productOf(row.orgId, row.productId);
+        if (row.createMode === CREATE_MODE.CHOOSE) {
+          // A draft made at Put on sale has not looked for pages like the product yet (sale-preview Q9): a match asks the shop, none makes a new page.
+          const pages = await provider.findPages(token, connection.externalAccountId, { barcode: product.barcode, keywords: product.name });
+          if (pages.length > 0) {
+            // A page chosen while the marketplace was asked stands; refusing now would write over it.
+            if ((await platformListingRepository.find(row.id, row.orgId))?.createMode !== CREATE_MODE.CHOOSE) return "skipped";
+            return await this.refuse(row, [{ code: PAGES_FOUND, message: `${CHANNEL_LABELS[channel]} has pages like this. Choose one or make a new page.`, severity: "error", field: null }], { ticket: false });
+          }
+          // Guarded, so a page the shop chose meanwhile is never overwritten; the re-read goes on with whichever mode stands.
+          await platformListingRepository.setCreateMode(row.id, CREATE_MODE.NEW, CREATE_MODE.CHOOSE);
+          const settled = await platformListingRepository.find(row.id, row.orgId);
+          if (!settled) return "skipped";
+          row = settled;
+        }
         row = await followCategory(row, product, channel);
         let family: CreateListingInput["family"] = null;
         if (product.familyId && row.createMode === CREATE_MODE.NEW) {

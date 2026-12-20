@@ -3,6 +3,7 @@ import {
   LISTING_FIELDS,
   LISTING_FIX,
   LISTING_STATUS,
+  PAGES_FOUND,
   PUBLISH_STATE,
   type ListingField,
   type ListingFix,
@@ -134,6 +135,11 @@ export function snapshot(values: ListingValues, fields: readonly ListingField[])
 /** Flipkart's whole rupees, rounded down (channel-listings Q13): paise in, paise out. */
 export const toWholeRupees = (paise: number) => Math.floor(paise / 100) * 100;
 
+/** Whether a stored send answer is "the marketplace has pages like this" (sale-preview Q9). */
+export function asksForPage(issues: unknown): boolean {
+  return Array.isArray(issues) && issues.some((i) => i && typeof i === "object" && (i as { code?: unknown }).code === PAGES_FOUND);
+}
+
 /** Where a listing stands, from what is in flight, what waits and what was last accepted (publish Q4). */
 export function listingStatus(input: {
   onMarketplace: boolean;
@@ -144,6 +150,8 @@ export function listingStatus(input: {
   publishedAt: Date | null;
   checkedAt: Date | null;
   nextCheckAt: Date | null;
+  /** Its refusal is the page question (`asksForPage`); only a listing not yet on the marketplace reads it. */
+  choosePage?: boolean;
 }): ListingStatusDTO {
   const at = (d: Date | null) => (d ? d.toISOString() : null);
   const base = { waiting: input.waiting, issues: input.issues, nextCheckAt: at(input.nextCheckAt) };
@@ -155,6 +163,7 @@ export function listingStatus(input: {
     case PUBLISH_STATE.UNANSWERED:
       return { ...base, status: LISTING_STATUS.UNANSWERED, at: at(input.publishedAt) };
     case PUBLISH_STATE.ATTENTION:
+      if (!input.onMarketplace && input.choosePage) return { ...base, status: LISTING_STATUS.CHOOSE_PAGE, at: at(input.checkedAt) };
       return { ...base, status: input.onMarketplace ? LISTING_STATUS.LIVE_REFUSED : LISTING_STATUS.ATTENTION, at: at(input.checkedAt) };
   }
   if (!input.onMarketplace) return { ...base, status: LISTING_STATUS.DRAFT, at: null };

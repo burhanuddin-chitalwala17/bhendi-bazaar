@@ -1,5 +1,8 @@
 import { CHANNEL_LABELS } from "@server/shared/channels";
-import { NotFoundError } from "@server/shared/domain-error";
+import { ConflictError, NotFoundError } from "@server/shared/domain-error";
+import { prisma } from "@server/shared/prisma";
+import { enqueue } from "@server/shared/jobs/jobs.enqueue";
+import { startListingsSpec } from "@server/shared/jobs/start-listings.job";
 import { productService } from "@server/catalog/product.service";
 import type { ProductSellBasis } from "@server/catalog/product-sell.types";
 import { channelReadinessService, reasonsOf, type ChannelVerdict, type ReadinessSubject } from "@server/listing/channel-readiness.service";
@@ -131,5 +134,17 @@ export const sellPlacesService = {
       }
       return { productId: basis.id, kept, dropped };
     });
+  },
+  /**
+   * Add marketplaces to a product already on sale (D4, Q2): kept as at Put on sale, then the same start-listings job, so a
+   * listing is made and sent exactly as the first sale would have. A draft or an archived product is a conflict: its sale
+   * has not happened. Nothing is written to the product.
+   */
+  async add(orgId: string, productId: string, channels: readonly MarketplaceChannel[]): Promise<KeptChannelsDTO> {
+    const basis = await basisOf(orgId, productId);
+    if (!basis.onSale || basis.archived) throw new ConflictError("Put it on sale first, then add a marketplace.");
+    const [kept] = await this.keep(orgId, [productId], channels);
+    if (kept.kept.length > 0) await prisma.$transaction((tx) => enqueue(tx, startListingsSpec, { orgId, productId, channels: kept.kept }));
+    return kept;
   },
 };

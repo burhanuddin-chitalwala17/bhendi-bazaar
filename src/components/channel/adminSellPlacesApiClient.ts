@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
-import type { SellPlacesDTO } from "@server/channels/sell-places.types";
-import type { SellPlacesPreviewBody } from "@/lib/validation/schemas/sell-places.schema";
+import type { KeptChannelsDTO, SellPlacesDTO } from "@server/channels/sell-places.types";
+import type { AddSellPlacesBody, SellPlacesPreviewBody } from "@/lib/validation/schemas/sell-places.schema";
 
 const base = (productId: string) => `/api/admin/products/${encodeURIComponent(productId)}/sell-places`;
 
@@ -8,6 +8,10 @@ const base = (productId: string) => `/api/admin/products/${encodeURIComponent(pr
 export const adminSellPlacesApiClient = {
   places(productId: string, signal?: AbortSignal): Promise<SellPlacesDTO> {
     return apiRequest<SellPlacesDTO>(base(productId), { signal });
+  },
+
+  add(productId: string, channels: AddSellPlacesBody["channels"]): Promise<KeptChannelsDTO> {
+    return apiRequest<KeptChannelsDTO>(base(productId), { method: "POST", body: { channels } });
   },
 
   preview(productId: string, values: SellPlacesPreviewBody, signal?: AbortSignal): Promise<SellPlacesDTO> {

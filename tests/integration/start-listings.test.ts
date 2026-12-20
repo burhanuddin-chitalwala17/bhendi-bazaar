@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
 
-const fake = vi.hoisted(() => ({ created: [] as Array<{ sku: string; preview: boolean }>, refuse: false, down: false }));
+const fake = vi.hoisted(() => ({ created: [] as Array<{ sku: string; preview: boolean; mode: string }>, refuse: false, down: false, pages: [] as Array<{ externalId: string; title: string; imageUrl: null; matchedBy: "barcode" }> }));
 
 vi.mock("@server/channels/providers", async () => {
   const { AMAZON_LISTING_RULES, amazonTheirsFromRead } = await import("@server/channels/providers/amazon/amazon.publish");
@@ -17,11 +17,11 @@ vi.mock("@server/channels/providers", async () => {
   const common = {
     publishListing: async () => ({ accepted: [], issues: [], decidesLater: true }),
     listingStatus: async () => ({ found: true, live: true, issues: [], showing: { title: null, mainImageUrl: null } }),
-    findPages: async () => [],
+    findPages: async () => fake.pages,
     variationThemes: async () => [],
-    createListing: async (_t: unknown, _a: unknown, input: { sku: string }, options: { preview: boolean }) => {
+    createListing: async (_t: unknown, _a: unknown, input: { sku: string; mode: string }, options: { preview: boolean }) => {
       if (fake.down) throw new MarketplaceUnavailableError(503);
-      fake.created.push({ sku: input.sku, preview: options.preview });
+      fake.created.push({ sku: input.sku, preview: options.preview, mode: input.mode });
       if (fake.refuse) return { accepted: [], issues: [{ code: "8541", message: "Brand needs approval.", severity: "error", field: null }], decidesLater: false };
       return { accepted: ["title"], issues: [], decidesLater: true };
     },
@@ -105,6 +105,7 @@ describe.skipIf(!isDisposableDb)("put on sale starts the marketplaces (local db)
     fake.created.length = 0;
     fake.refuse = false;
     fake.down = false;
+    fake.pages = [];
   });
   afterAll(async () => {
     if (!prisma) return;
@@ -177,7 +178,7 @@ describe.skipIf(!isDisposableDb)("put on sale starts the marketplaces (local db)
     const before = await sale(made.id);
     await runJob(fixtures.orgId, made.id, ["amazon"]);
     const row = await listingOf(made.id);
-    expect(row).toMatchObject({ publishState: "sent", createMode: "new", marketplaceType: "SCARF" });
+    expect(row).toMatchObject({ publishState: "sent", createMode: "choose", marketplaceType: "SCARF" });
     expect(await publishJobsFor(row!.id)).toBe(1);
     expect(await sale(made.id)).toEqual(before);
     expect(fake.created).toEqual([]);
@@ -311,6 +312,128 @@ describe.skipIf(!isDisposableDb)("put on sale starts the marketplaces (local db)
     expect(JSON.stringify(after.issues)).toContain("Brand needs approval.");
     expect(fake.created.every((c) => c.preview)).toBe(true);
     expect((await sale(made.id)).putOnSaleAt).not.toBeNull();
+  });
+
+  const complaintJobs = async (productId: string) =>
+    Number((await prisma.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*)::bigint AS n FROM ${queue.JOBS_SCHEMA}.job WHERE name = $1 AND data->>'type' = 'requests.listing-complaints' AND data->'payload'->'complaints' @> $2::jsonb`, queue.JOBS_QUEUE, JSON.stringify([{ productId }])))[0].n);
+  const start = async (over?: Parameters<typeof ready>[0]) => {
+    const made = await ready(over);
+    await products.putOnSale(made.id, fixtures.orgId, { seenVersion: made.version, startListings: ["amazon"] }, me());
+    return made;
+  };
+
+  it("a started listing is made CHOOSE, and the send finding no page makes a new one with its check-only preview first (spec A8, Q9)", async () => {
+    const made = await start();
+    await runJob(fixtures.orgId, made.id, ["amazon"]);
+    const row = (await listingOf(made.id))!;
+    expect(row.createMode).toBe("choose");
+    await publish.send(row.id);
+    const after = (await listingOf(made.id))!;
+    expect(after.createMode).toBe("new");
+    expect(after.publishState).toBe("checking");
+    expect(fake.created.map((c) => [c.preview, c.mode])).toEqual([[true, "new"], [false, "new"]]);
+  });
+
+  it("pages like the product refuse pages_found: no ticket, nothing created, read as choose a page (spec A8, Q9, H3)", async () => {
+    fake.pages = [{ externalId: "B0TESTPAGE", title: "Nida abaya", imageUrl: null, matchedBy: "barcode" }];
+    const made = await start();
+    await runJob(fixtures.orgId, made.id, ["amazon"]);
+    const row = (await listingOf(made.id))!;
+    await publish.send(row.id);
+    const after = (await listingOf(made.id))!;
+    expect(after).toMatchObject({ createMode: "choose", publishState: "attention", sent: null });
+    expect(JSON.stringify(after.issues)).toContain("pages_found");
+    expect(fake.created).toEqual([]);
+    expect(await complaintJobs(made.id)).toBe(0);
+    const [place] = (await places.forProduct(fixtures.orgId, made.id)).marketplaces;
+    expect(place.status?.status).toBe("choose_page");
+    // It is a state, not a complaint: the screen's banner and requests never see it.
+    const { platformListingService } = await import("@server/channels/platform-listing.service");
+    const screen = await platformListingService.screen(fixtures.orgId, made.id, "amazon");
+    expect(screen.issues).toEqual([]);
+    expect(screen.otherIssues).toEqual([]);
+    expect(screen.status.status).toBe("choose_page");
+  });
+
+  it("choosing a page then sends as an offer, and choosing a new page sends as new (spec A8, Q9)", async () => {
+    fake.pages = [{ externalId: "B0TESTPAGE", title: "Nida abaya", imageUrl: null, matchedBy: "barcode" }];
+    const { listingCreateService } = await import("@server/channels/listing-create.service");
+    const made = await start();
+    await runJob(fixtures.orgId, made.id, ["amazon"]);
+    const row = (await listingOf(made.id))!;
+    await publish.send(row.id);
+    await listingCreateService.startDraft(fixtures.orgId, made.id, "amazon", { mode: "offer", targetExternalId: "B0TESTPAGE" });
+    await publish.publishProducts(fixtures.orgId, "amazon", [made.id]);
+    await publish.send(row.id);
+    expect(fake.created.map((c) => [c.preview, c.mode])).toEqual([[false, "offer"]]);
+    expect((await listingOf(made.id))!.publishState).toBe("checking");
+  });
+
+  it("settling CHOOSE never overwrites a page the shop chose first (spec A8, Q9)", async () => {
+    const { platformListingRepository } = await import("@server/channels/platform-listing.repository");
+    const made = await start();
+    await runJob(fixtures.orgId, made.id, ["amazon"]);
+    const row = (await listingOf(made.id))!;
+    await prisma.platformListing.update({ where: { id: row.id }, data: { createMode: "offer", targetExternalId: "B0TESTPAGE" } });
+    expect(await platformListingRepository.setCreateMode(row.id, "new", "choose")).toBe(false);
+    expect((await listingOf(made.id))!.createMode).toBe("offer");
+  });
+
+  it("the marketplace's refusal counts as a Home line for the shop and a choose-a-page one apart, never both (spec A12, Q10)", async () => {
+    const { listingProblemsService } = await import("@server/channels/listing-problems.service");
+    // Earlier tests leave their listings; this one counts from nothing.
+    await prisma.platformListing.deleteMany({ where: { orgId: fixtures.orgId } });
+    expect(await listingProblemsService.starts(fixtures.orgId)).toBeNull();
+    fake.refuse = true;
+    const refused = await start();
+    await runJob(fixtures.orgId, refused.id, ["amazon"]);
+    await publish.send((await listingOf(refused.id))!.id);
+    expect(await listingProblemsService.starts(fixtures.orgId)).toEqual({ refused: [{ channel: "amazon", label: "Amazon", count: 1 }], choosePage: [] });
+    expect(await complaintJobs(refused.id)).toBe(1);
+    fake.refuse = false;
+    fake.pages = [{ externalId: "B0TESTPAGE", title: "Nida abaya", imageUrl: null, matchedBy: "barcode" }];
+    const asking = await start();
+    await runJob(fixtures.orgId, asking.id, ["amazon"]);
+    await publish.send((await listingOf(asking.id))!.id);
+    expect(await listingProblemsService.starts(fixtures.orgId)).toEqual({ refused: [{ channel: "amazon", label: "Amazon", count: 1 }], choosePage: [{ channel: "amazon", label: "Amazon", count: 1 }] });
+    // A refused change on a listing already on the marketplace is the daily look's line, not this one.
+    const live = await ready();
+    const connection = (await prisma.channelConnection.findFirstOrThrow({ where: { orgId: fixtures.orgId, channel: "amazon" }, select: { id: true } })).id;
+    const mirror = await prisma.channelListing.create({ data: { connectionId: connection, orgId: fixtures.orgId, channel: "amazon", sku: `${stamp}-live`, skuKey: `${stamp}-live`, externalId: `L${stamp}`, productId: live.id, linkSource: "SKU", linkedAt: new Date(), lastSeenAt: new Date() } });
+    await prisma.platformListing.create({ data: { orgId: fixtures.orgId, channel: "amazon", connectionId: connection, productId: live.id, channelListingId: mirror.id, createMode: "new", marketplaceType: "SCARF", sku: `${stamp}-live`, overrides: {}, publishState: "attention", issues: [{ code: "8541", severity: "error", message: "x", field: null }] } });
+    try {
+      expect(await listingProblemsService.starts(fixtures.orgId)).toEqual({ refused: [{ channel: "amazon", label: "Amazon", count: 1 }], choosePage: [{ channel: "amazon", label: "Amazon", count: 1 }] });
+    } finally {
+      await prisma.platformListing.deleteMany({ where: { productId: live.id } });
+      await prisma.channelListing.deleteMany({ where: { productId: live.id } });
+    }
+    // A shop's other listing, never sent, and another shop's refusal are not counted.
+    expect(await listingProblemsService.starts(lockedOrgId)).toBeNull();
+  });
+
+  it("adding Amazon to a product on sale starts its listing in one job; the product is not written (spec A8, D4)", async () => {
+    const made = await ready();
+    await products.putOnSale(made.id, fixtures.orgId, { seenVersion: made.version }, me());
+    const before = await sale(made.id);
+    const answer = await places.add(fixtures.orgId, made.id, ["amazon"]);
+    expect(answer).toEqual({ productId: made.id, kept: ["amazon"], dropped: [] });
+    const queued = await jobsFor(made.id, "channels.start-listings");
+    expect(queued).toHaveLength(1);
+    expect(queued[0].payload).toEqual({ orgId: fixtures.orgId, productId: made.id, channels: ["amazon"] });
+    await runJob(fixtures.orgId, made.id, ["amazon"]);
+    expect(await listingOf(made.id)).toMatchObject({ publishState: "sent", createMode: "choose" });
+    expect(await sale(made.id)).toEqual(before);
+  });
+
+  it("adding on a draft or another shop's product is refused, and a hard reason is dropped with nothing queued (spec A8, H4)", async () => {
+    const draft = await ready();
+    await expect(places.add(fixtures.orgId, draft.id, ["amazon"])).rejects.toThrow("Put it on sale first");
+    await expect(places.add(lockedOrgId, draft.id, ["amazon"])).rejects.toThrow("Product");
+    const flat = await ready({ type: flatKey });
+    await products.putOnSale(flat.id, fixtures.orgId, { seenVersion: flat.version }, me());
+    expect(await places.add(fixtures.orgId, flat.id, ["amazon"])).toEqual({ productId: flat.id, kept: [], dropped: [{ channel: "amazon", reason: "no_category" }] });
+    expect(await jobsFor(flat.id, "channels.start-listings")).toEqual([]);
+    expect(await jobsFor(draft.id, "channels.start-listings")).toEqual([]);
   });
 
   it("keep drops a hard reason and reports it, so the route hands catalog only what can start (H4)", async () => {

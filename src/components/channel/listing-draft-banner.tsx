@@ -23,7 +23,7 @@ export function ListingDraftBanner({ orgId, screen, from }: { orgId: string; scr
       ) : (
         <p>{`${CREATE.category}: ${draft.marketplaceType ?? CREATE.noCategory}`}</p>
       )}
-      {draft.mode === "new" && !screen.locked.barcode && <p className="text-muted-foreground">{`Barcode: ${CREATE.noBarcode}`}</p>}
+      {draft.mode !== "offer" && !screen.locked.barcode && <p className="text-muted-foreground">{`Barcode: ${CREATE.noBarcode}`}</p>}
       {draft.stillNeeds.length > 0 && (
         <div className="flex flex-col items-start gap-1">
           <p className="font-semibold">{CREATE.stillNeeds(draft.stillNeeds.join(", "))}</p>
