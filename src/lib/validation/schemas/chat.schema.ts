@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MARKETPLACE_CHANNELS } from "@server/channels/channel-connection.types";
 import { CHAT_SET_KIND, CHAT_SWITCH, CHAT_TEXT_MAX } from "@server/listing/chat/chat.types";
 import { KEY_FEATURE_MAX, KEY_FEATURES_MAX, PRODUCT_DESCRIPTION_MAX, PRODUCT_NAME_MAX, PRODUCT_NAME_MIN } from "@server/catalog/product-text-limits";
 import { rupeeAmount } from "./common.schemas";
@@ -68,14 +69,18 @@ const setFields = {
   numbers: numbers.optional(),
   fromProductId: key.optional(),
   keys: z.array(key).max(60).optional(),
+  /** "Save and send to {marketplace}" on a product on sale (sale-preview D6): the one marketplace named; the route sends after the set saved. */
+  sendTo: z.enum(MARKETPLACE_CHANNELS).optional(),
 };
 
-type SetShape = { setKind: string; answers?: object; fields?: object; numbers?: object; fromProductId?: string; keys?: string[]; sources?: object };
+type SetShape = { setKind: string; sendTo?: string; answers?: object; fields?: object; numbers?: object; fromProductId?: string; keys?: string[]; sources?: object };
 
 /** Each kind carries what it is for and nothing else: a numbers set cannot smuggle an answer, a copy names a source and no values (D3, D6, D7). */
 function kindIsConsistent(set: SetShape): boolean {
   const has = (v: object | undefined) => v !== undefined && Object.keys(v).length > 0;
   if (set.setKind === CHAT_SET_KIND.ANSWERS) return (has(set.answers) || has(set.fields)) && !set.numbers && !set.fromProductId && !set.keys;
+  // Only answers are sent to a marketplace: a numbers or copy set never names one (sale-preview D6).
+  if (set.sendTo) return false;
   if (set.setKind === CHAT_SET_KIND.NUMBERS) return has(set.numbers) && !set.answers && !set.fields && !set.sources && !set.fromProductId && !set.keys;
   return !!set.fromProductId && !set.answers && !set.fields && !set.numbers && !set.sources;
 }

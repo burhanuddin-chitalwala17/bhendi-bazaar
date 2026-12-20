@@ -1,4 +1,4 @@
-import type { SaleItem } from "@server/catalog/product-draft.types";
+import type { PutOnSaleChannelsDTO, SaleItem } from "@server/catalog/product-draft.types";
 import type { BatchProductSummary } from "@server/catalog/product-batch.types";
 import type { Channel } from "@server/shared/channels";
 import type { AnswerKind, Unit } from "../listing-facts";
@@ -254,7 +254,7 @@ export type ValuesResult =
 
 /** One product's Put on sale (D9, Q16): on sale, short of the minimum with what it lacks, or failed on its own. */
 export type SaleOutcomeDTO =
-  | { productId: string; name: string | null; status: "onSale"; version: number }
+  | { productId: string; name: string | null; status: "onSale"; version: number; channels?: PutOnSaleChannelsDTO }
   | { productId: string; name: string | null; status: "missing"; missing: SaleItem[]; reason?: string }
   | { productId: string; name: string | null; status: "failed"; reason: ProductRefusal };
 
@@ -267,6 +267,8 @@ export interface SelectionSaleResult {
   finished: boolean;
   state: BatchState;
   version: number;
+  /** The marketplaces could not be read just now, so none was started; the sales stand (sale-preview D5, hld D2). */
+  channelsFailed?: true;
 }
 
 /** The queue's summary line, counted from the same rows (A5). */

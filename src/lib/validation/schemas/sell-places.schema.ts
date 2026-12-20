@@ -27,3 +27,6 @@ export const addSellPlacesSchema = z
   .strict();
 
 export type AddSellPlacesBody = z.infer<typeof addSellPlacesSchema>;
+
+/** `GET …/sell-places/refusal?channel=`: which marketplace's refusal to map to the chat's facts (sale-preview D6). */
+export const refusalQuerySchema = z.object({ channel: z.enum(MARKETPLACE_CHANNELS) }).strict();

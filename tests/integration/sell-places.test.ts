@@ -279,4 +279,116 @@ describe.skipIf(!isDisposableDb)("where it will sell (local db)", () => {
       expect(await places.keep(orgId, [id], [])).toEqual([{ productId: id, kept: [], dropped: [] }]);
     });
   });
+
+  describe("the bulk selection and the chat's send (D5, D6; spec A9)", () => {
+    const jobCount = async (productId: string) => {
+      const queue = await import("@server/shared/jobs/jobs.config");
+      return Number((await prisma.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*)::bigint AS n FROM ${queue.JOBS_SCHEMA}.job WHERE name = $1 AND data->>'type' = 'channels.start-listings' AND data->'payload'->>'productId' = $2`, queue.JOBS_QUEUE, productId))[0].n);
+    };
+
+    it("counts each marketplace per product: ready, needing a fact, and one it cannot take from here (spec A9)", async () => {
+      await connect(orgId, "amazon");
+      await connect(orgId, "flipkart");
+      const ready = await make({ facts: { colour } });
+      const needing = await make();
+      const family = await prisma.productFamily.create({ data: { orgId, name: `${stamp} bulk family`, productType: typeKey, variantAxis: [] }, select: { id: true } });
+      familyIds.push(family.id);
+      const member = await make({ facts: { colour }, familyId: family.id });
+
+      const preview = await places.bulkPreview(orgId, [ready, needing, member]);
+      expect(preview.products).toBe(3);
+      expect(preview.marketplaces.find((m) => m.channel === "amazon")).toMatchObject({ ready: 1, needs: 1, unavailable: 1, locked: false });
+      expect(preview.marketplaces.find((m) => m.channel === "flipkart")).toMatchObject({ ready: 0, unavailable: 3 });
+      await disconnect(orgId);
+    });
+
+    it("carries only the marketplaces READY for each product, and reads nothing for a shop with none connected", async () => {
+      await connect(orgId, "amazon");
+      const ready = await make({ facts: { colour } });
+      const needing = await make();
+      expect(await places.keepReady(orgId, [ready, needing], ["amazon"])).toEqual([
+        { productId: ready, kept: ["amazon"], dropped: [] },
+        { productId: needing, kept: [], dropped: [{ channel: "amazon", reason: "needs" }] },
+      ]);
+      expect(await places.keepReady(orgId, [ready], [])).toEqual([]);
+      await disconnect(orgId);
+      expect((await places.bulkPreview(orgId, [ready])).marketplaces).toEqual([]);
+      expect((await places.keepReady(orgId, [ready], ["amazon"]))[0].dropped).toEqual([{ channel: "amazon", reason: "reconnect" }]);
+    });
+
+    it("shows a shop without the Channels plan every marketplace locked, never hidden, and starts none (Q3)", async () => {
+      await connect(lockedOrgId, "amazon");
+      const mine = await make({ org: lockedOrgId, facts: { colour } });
+      expect((await places.bulkPreview(lockedOrgId, [mine])).marketplaces[0]).toMatchObject({ channel: "amazon", locked: true, ready: 0 });
+      expect((await places.keepReady(lockedOrgId, [mine], ["amazon"]))[0]).toEqual({ productId: mine, kept: [], dropped: [{ channel: "amazon", reason: "locked" }] });
+      await disconnect(lockedOrgId);
+    });
+
+    it("refuses another shop's product on the preview", async () => {
+      const theirs = await make({ org: otherOrgId, facts: { colour } });
+      await expect(places.bulkPreview(orgId, [theirs])).rejects.toThrow(/Product/);
+    });
+
+    it("a bulk sale carries each product's own kept list: one job for the ready one, none for the other (spec A9, D5)", async () => {
+      const { saleService } = await import("@server/listing/bulk/sale.service");
+      const { ensureFixtures: fixturesOf } = await import("../helpers/test-db");
+      const f = await fixturesOf();
+      await connect(orgId, "amazon");
+      const batch = await prisma.listingBatch.create({ data: { orgId, state: "QUEUE" }, select: { id: true } });
+      try {
+        const sell = async (facts?: Record<string, unknown>) => {
+          const id = await make({ facts, sale: false });
+          await prisma.product.update({ where: { id }, data: { slug: `${stamp}-${Math.random().toString(36).slice(2, 8)}`, thumbnail: "/brand/bhendi-bazaar.png", weight: 0.4 } });
+          await prisma.productMedia.create({ data: { productId: id, kind: "IMAGE", ref: "/brand/bhendi-bazaar.png", position: 0, isThumbnail: true } });
+          await prisma.productStock.create({ data: { productId: id, orgAddressId: f.orgAddressId, quantity: 3 } });
+          return id;
+        };
+        const [a, b] = [await sell({ colour }), await sell()];
+        await prisma.listingBatchGroup.createMany({ data: [{ batchId: batch.id, position: 0, label: "a", productId: a, suggestion: "DONE" }, { batchId: batch.id, position: 1, label: "b", productId: b, suggestion: "DONE" }] });
+        const seen = await prisma.product.findMany({ where: { id: { in: [a, b] } }, select: { id: true, version: true } });
+        const kept = new Map((await places.keepReady(orgId, [a, b], ["amazon"])).map((row) => [row.productId, row]));
+        const result = await saleService.putOnSale(orgId, f.userId, batch.id, seen.map((p) => ({ productId: p.id, seenVersion: p.version })), undefined, kept);
+        expect(result.onSale).toBe(2);
+        expect(await jobCount(a)).toBe(1);
+        expect(await jobCount(b)).toBe(0);
+        expect(result.products.find((p) => p.productId === a)).toMatchObject({ status: "onSale", channels: { kept: ["amazon"] } });
+      } finally {
+        await prisma.listingBatch.deleteMany({ where: { id: batch.id } });
+        const queue = await import("@server/shared/jobs/jobs.config");
+        await prisma.$executeRawUnsafe(`DELETE FROM ${queue.JOBS_SCHEMA}.job WHERE name = $1 AND data->>'type' = 'channels.start-listings' AND data->'payload'->>'orgId' = $2`, queue.JOBS_QUEUE, orgId);
+        await disconnect(orgId);
+      }
+    });
+
+    it("the chat's send starts the one marketplace for a product on sale, tells a draft nothing was sent, and reports one that cannot take it (D6)", async () => {
+      await connect(orgId, "amazon");
+      const live = await make({ facts: { colour }, sale: true });
+      const draft = await make({ facts: { colour } });
+      try {
+        expect(await places.sendAfterSave(orgId, live, "amazon")).toEqual({ sent: { productId: live, kept: ["amazon"], dropped: [] }, sendFailed: false });
+        expect(await jobCount(live)).toBe(1);
+        expect(await places.sendAfterSave(orgId, draft, "amazon")).toEqual({ sent: null, sendFailed: false });
+        expect(await jobCount(draft)).toBe(0);
+        await disconnect(orgId);
+        expect((await places.sendAfterSave(orgId, live, "amazon")).sent).toMatchObject({ kept: [], dropped: [{ channel: "amazon", reason: "reconnect" }] });
+        expect(await places.sendAfterSave(orgId, "no-such-product", "amazon")).toEqual({ sent: null, sendFailed: true });
+      } finally {
+        const queue = await import("@server/shared/jobs/jobs.config");
+        await prisma.$executeRawUnsafe(`DELETE FROM ${queue.JOBS_SCHEMA}.job WHERE name = $1 AND data->>'type' = 'channels.start-listings' AND data->'payload'->>'orgId' = $2`, queue.JOBS_QUEUE, orgId);
+      }
+    });
+
+    it("maps a marketplace's refusal to the fact that answers it, and to none for a brand (D6)", async () => {
+      const conn = await connect(orgId, "amazon");
+      const id = await make({ facts: { colour }, sale: true });
+      await prisma.platformListing.create({ data: { orgId, channel: "amazon", connectionId: conn.id, productId: id, createMode: "new", marketplaceType: node, sku: `${stamp}-ref`, overrides: {}, publishState: "attention", issues: [
+        { code: "90220", severity: "error", message: "Colour is missing.", field: null, attribute: "color" },
+        { code: "8541", severity: "error", message: "Brand needs approval.", field: null, attribute: "brand", need: "brand" },
+      ] } });
+      expect(await places.refusal(orgId, id, "amazon")).toEqual({ channel: "amazon", label: "Amazon", issues: [{ message: "Colour is missing.", fact: "colour" }, { message: "Brand needs approval.", fact: null }] });
+      await prisma.platformListing.deleteMany({ where: { productId: id } });
+      await expect(places.refusal(orgId, id, "amazon")).rejects.toThrow(/Listing/);
+      await disconnect(orgId);
+    });
+  });
 });

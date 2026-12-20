@@ -1,7 +1,8 @@
 import { LISTING_PROBLEM } from "@server/listing/channel-readiness";
 import type { NotReadyReason } from "@server/listing/channel-readiness.service";
 
-import { NEEDS_SHOWN, SELL_STATE, type HardReason } from "./sell-places.types";
+import type { MarketplaceChannel } from "./channel-connection.types";
+import { NEEDS_SHOWN, SELL_STATE, type BulkKeptDTO, type BulkPlaceDTO, type HardReason, type SellState } from "./sell-places.types";
 
 /**
  * The rules of "Where it will sell" that need no read (sale-preview D1), so the read and `keep` cannot disagree about
@@ -38,4 +39,32 @@ export function hardReasonOf(facts: PlaceFacts): HardReason | null {
 export function needsOf(reasons: readonly NotReadyReason[]): { needs: string[]; more: number } {
   const labels = [...new Set(reasons.flatMap((r) => (r.kind === LISTING_PROBLEM.NO_CATEGORY ? [] : [r.label])))];
   return { needs: labels.slice(0, NEEDS_SHOWN), more: Math.max(0, labels.length - NEEDS_SHOWN) };
+}
+
+/**
+ * What a bulk Put on sale carries for one product (sale-preview D5): only the asked-for marketplaces that are `READY` for it.
+ * A product that merely needs facts is not started here (the shop sends it from its listing, as ADR-0053 leaves open); it is
+ * reported with that reason so B7 can say so.
+ */
+export function bulkKept(productId: string, asked: readonly MarketplaceChannel[], states: ReadonlyMap<MarketplaceChannel, SellState>): BulkKeptDTO {
+  const kept: MarketplaceChannel[] = [];
+  const dropped: BulkKeptDTO["dropped"] = [];
+  for (const channel of asked) {
+    const state = states.get(channel) ?? SELL_STATE.RECONNECT;
+    if (state === SELL_STATE.READY) kept.push(channel);
+    else dropped.push({ channel, reason: state });
+  }
+  return { productId, kept, dropped };
+}
+
+/** B7's count for one marketplace over every product's state on it (D5). A shop without the plan sees it locked, never hidden (Q3). */
+export function bulkCount(channel: MarketplaceChannel, label: string, states: ReadonlyArray<SellState>): BulkPlaceDTO {
+  const count = (pick: (s: SellState) => boolean) => states.filter(pick).length;
+  const locked = states.length > 0 && states.every((s) => s === SELL_STATE.LOCKED);
+  return {
+    channel, label, locked,
+    ready: count((s) => s === SELL_STATE.READY),
+    needs: count((s) => s === SELL_STATE.NEEDS || s === SELL_STATE.UNREAD),
+    unavailable: count((s) => s !== SELL_STATE.READY && s !== SELL_STATE.NEEDS && s !== SELL_STATE.UNREAD && s !== SELL_STATE.LOCKED),
+  };
 }

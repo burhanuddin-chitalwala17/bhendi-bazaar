@@ -1,4 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
+import type { MarketplaceChannel } from "@server/channels/channel-connection.types";
+import type { BulkPlacesDTO } from "@server/channels/sell-places.types";
 import type {
   BatchAnswerResult, BatchReadResult, BatchSkipResult, BatchUndoResult, SelectionSaleResult, ValueField, ValuesResult,
   BatchCloseDTO, BatchCurrentDTO, BatchGroupDTO, BatchPhotoInput, BatchPhotoReport, BatchStartDTO, BatchVersionDTO, GroupSuggestionState, GroupWrite,
@@ -86,7 +88,12 @@ export const batchApiClient = {
   },
 
   /** Put on sale for each ticked product on its own (D9). */
-  putOnSale(orgId: string, batchId: string, products: Array<{ productId: string; seenVersion: number }>, activeSeconds?: number): Promise<SelectionSaleResult> {
-    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/put-on-sale`, { method: "POST", body: { products, activeSeconds } });
+  putOnSale(orgId: string, batchId: string, products: Array<{ productId: string; seenVersion: number }>, activeSeconds?: number, channels: MarketplaceChannel[] = []): Promise<SelectionSaleResult> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/put-on-sale`, { method: "POST", body: { products, channels, activeSeconds } });
+  },
+
+  /** B7's counts per marketplace for the ticked products (sale-preview D5); a read, so it is safe to repeat. */
+  salePreview(orgId: string, batchId: string, productIds: string[], signal?: AbortSignal): Promise<BulkPlacesDTO> {
+    return apiRequest(`${base(orgId)}/${encodeURIComponent(batchId)}/put-on-sale/preview?ids=${productIds.map(encodeURIComponent).join(",")}`, { signal, retrySafe: true });
   },
 };

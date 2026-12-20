@@ -1,11 +1,12 @@
 import { CHANNEL_LABELS } from "@server/shared/channels";
-import { ConflictError, NotFoundError } from "@server/shared/domain-error";
+import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { prisma } from "@server/shared/prisma";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { startListingsSpec } from "@server/shared/jobs/start-listings.job";
 import { productService } from "@server/catalog/product.service";
 import type { ProductSellBasis } from "@server/catalog/product-sell.types";
 import { channelReadinessService, reasonsOf, type ChannelVerdict, type ReadinessSubject } from "@server/listing/channel-readiness.service";
+import { channelMapRepository } from "@server/listing/channel-map.repository";
 import { channelSetupService } from "@server/listing/channel-setup.service";
 import { shopfrontFeedService, type FeedSubject } from "@server/listing/shopfront-feed.service";
 
@@ -15,13 +16,19 @@ import { channelPlan } from "./channel-plan";
 import { platformListingService } from "./platform-listing.service";
 import type { PlaceStatus } from "./platform-listing.types";
 import { providerFor } from "./providers";
-import { hardReasonOf, needsOf } from "./sell-places";
+import { refusalIssues } from "./listing-refusal";
+import { bulkCount, bulkKept, hardReasonOf, needsOf } from "./sell-places";
 import {
   SELL_STATE,
+  type BulkKeptDTO,
+  type BulkPlacesDTO,
+  type ChatSendDTO,
+  type ListingRefusalDTO,
   type KeptChannelsDTO,
   type MarketplacePlaceDTO,
   type SellPlacesDTO,
   type SellPlacesPreviewInput,
+  type SellState,
 } from "./sell-places.types";
 
 /**
@@ -90,6 +97,40 @@ async function read(orgId: string, basis: ProductSellBasis, subject: ReadinessSu
   return { productId: basis.id, marked: basis.suggestionMarks, marketplaces, feeds: feeds.get(basis.id) ?? [] };
 }
 
+/**
+ * Each product's state on each of `channels` for a bulk Put on sale (D5): a hard reason first, as `keep` finds it, then what the
+ * channel's readiness says of the product's stored facts. Reads the plan, connections, categories and verdicts once for all.
+ */
+async function statesOf(orgId: string, bases: readonly ProductSellBasis[], channels: readonly MarketplaceChannel[]): Promise<Map<string, Map<MarketplaceChannel, SellState>>> {
+  const plan = await channelPlan.can(orgId);
+  const connections = new Map((await connectedMarketplaces(orgId)).map((c) => [c.channel, c]));
+  const categories = await categoriesOf(channels, bases);
+  const states = new Map<string, Map<MarketplaceChannel, SellState>>(bases.map((b) => [b.id, new Map()]));
+  const open: MarketplaceChannel[] = [];
+  for (const basis of bases) {
+    for (const channel of channels) {
+      const hard = hardReasonOf({
+        plan, connected: connections.get(channel)?.state === CONNECTION_STATE.CONNECTED, canCreate: providerFor(channel).listingRules.canCreate,
+        inFamily: basis.familyId !== null, category: categories.get(`${channel}:${basis.id}`) ?? null,
+      });
+      if (hard) states.get(basis.id)!.set(channel, hard);
+      else if (!open.includes(channel)) open.push(channel);
+    }
+  }
+  if (open.length === 0) return states;
+  // One failing read leaves every open row `unread`, never a throw: the sale goes on without the marketplaces (hld D2).
+  const verdicts = await channelReadinessService.forProductsOn(open, bases.map((b) => ({ id: b.id, productType: b.productType, kind: b.kind, facts: b.facts }))).catch((): null => null);
+  for (const basis of bases) {
+    for (const channel of open) {
+      if (states.get(basis.id)!.has(channel)) continue;
+      const report = verdicts?.get(basis.id)?.find((v: ChannelVerdict) => v.channel === channel)?.report;
+      const asks = report ? needsOf(reasonsOf(report.problems)).needs.length > 0 : false;
+      states.get(basis.id)!.set(channel, !verdicts ? SELL_STATE.UNREAD : asks ? SELL_STATE.NEEDS : SELL_STATE.READY);
+    }
+  }
+  return states;
+}
+
 export const sellPlacesService = {
   /** The product as saved (D1). Another shop's product is not found. */
   async forProduct(orgId: string, productId: string): Promise<SellPlacesDTO> {
@@ -146,5 +187,60 @@ export const sellPlacesService = {
     const [kept] = await this.keep(orgId, [productId], channels);
     if (kept.kept.length > 0) await prisma.$transaction((tx) => enqueue(tx, startListingsSpec, { orgId, productId, channels: kept.kept }));
     return kept;
+  },
+
+  /**
+   * What a bulk Put on sale carries for each product (D5, A9): only the asked-for marketplaces that are READY for it, so no
+   * per-product choice is asked. A product that is not the shop's has no entry (the batch's own check refuses it); another
+   * kind of marketplace state is reported as the reason it was not started.
+   */
+  async keepReady(orgId: string, productIds: readonly string[], channels: readonly MarketplaceChannel[]): Promise<BulkKeptDTO[]> {
+    const asked = [...new Set(channels)];
+    if (asked.length === 0 || productIds.length === 0) return [];
+    const bases = [...(await productService.sellBases(orgId, productIds)).values()];
+    const states = await statesOf(orgId, bases, asked);
+    return bases.map((basis) => bulkKept(basis.id, asked, states.get(basis.id)!));
+  },
+
+  /**
+   * B7's counts per connected marketplace over the ticked products (D5): how many would be started, how many still need facts,
+   * how many it cannot take from here. A read: no marketplace is called and nothing is written.
+   */
+  async bulkPreview(orgId: string, productIds: readonly string[]): Promise<BulkPlacesDTO> {
+    const bases = [...(await productService.sellBases(orgId, productIds)).values()];
+    if (bases.length !== new Set(productIds).size) throw new NotFoundError("Product");
+    const connected = (await connectedMarketplaces(orgId)).map((c) => c.channel as MarketplaceChannel);
+    if (connected.length === 0) return { products: bases.length, marketplaces: [] };
+    const states = await statesOf(orgId, bases, connected);
+    return { products: bases.length, marketplaces: connected.map((channel) => bulkCount(channel, CHANNEL_LABELS[channel], bases.map((b) => states.get(b.id)!.get(channel)!))) };
+  },
+
+  /**
+   * The chat's "Save and send to {marketplace}" after its set saved (D6): `add` for the one marketplace it named. A draft has
+   * no sale to add to (nothing sent); a marketplace that cannot take it comes back dropped with its reason; any other fault
+   * is `sendFailed`. The saved answers stand whatever happens here (hld D2).
+   */
+  async sendAfterSave(orgId: string, productId: string, channel: MarketplaceChannel): Promise<ChatSendDTO> {
+    try {
+      return { sent: await this.add(orgId, productId, [channel]), sendFailed: false };
+    } catch (error) {
+      if (error instanceof ConflictError) return { sent: null, sendFailed: false };
+      if (!(error instanceof DomainError)) console.error(`[channels] chat send to ${channel} failed: ${error instanceof Error ? error.name : "error"}`);
+      return { sent: null, sendFailed: true };
+    }
+  },
+
+  /**
+   * What a marketplace turned a product's listing down for, each issue with the fact that answers it (D6), so the chat opens its card
+   * on that question; an issue with no fact opens the listing screen. Null when nothing is refused. A read: no marketplace is called.
+   */
+  async refusal(orgId: string, productId: string, channel: MarketplaceChannel): Promise<ListingRefusalDTO | null> {
+    const complaint = await platformListingService.complaint(orgId, productId, channel);
+    if (!complaint) return null;
+    const basis = await basisOf(orgId, productId);
+    const rows = basis.productType && complaint.issues.some((i) => i.attribute && !i.need && !i.field)
+      ? (await channelMapRepository.registersFor({ channels: [channel], productTypes: [basis.productType], lists: [] })).attributes
+      : [];
+    return { channel, label: CHANNEL_LABELS[channel], issues: refusalIssues(complaint, rows) };
   },
 };

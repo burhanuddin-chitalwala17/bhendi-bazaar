@@ -86,3 +86,53 @@ export interface SellPlacesPreviewInput {
   photos?: string[];
 }
 
+
+/** Why a marketplace was not carried at a bulk Put on sale: a hard reason, or the facts it still asks (D5; only the bulk route drops for these). */
+export type BulkDropReason = Exclude<SellState, typeof SELL_STATE.READY>;
+
+/** What a bulk Put on sale carried to each marketplace for one product: only those it is ready for (D5, spec A9). */
+export interface BulkKeptDTO {
+  productId: string;
+  kept: MarketplaceChannel[];
+  dropped: Array<{ channel: MarketplaceChannel; reason: BulkDropReason }>;
+}
+
+/** B7's count for one marketplace over the products about to go on sale (sale-preview D5). */
+export interface BulkPlaceDTO {
+  channel: MarketplaceChannel;
+  label: string;
+  /** Products it would be started for. */
+  ready: number;
+  /** Products that still need facts for it: not started, and the shop can send them from the listing later. */
+  needs: number;
+  /** Products it cannot take from here (made in its hub, a family, no category, a lapsed connection). */
+  unavailable: number;
+  /** The shop has no Channels plan: B7 says so, with today's plan sheet. */
+  locked: boolean;
+}
+
+export interface BulkPlacesDTO {
+  /** The products counted. */
+  products: number;
+  marketplaces: BulkPlaceDTO[];
+}
+
+/** What the chat's "Save and send to {marketplace}" answers beside the saved set (D6). */
+export interface ChatSendDTO {
+  /** Null when nothing was asked, the set did not save, or the product is not on sale. */
+  sent: KeptChannelsDTO | null;
+  /** The send could not be queued just now; the set is saved ("couldn't be reached — we'll try again"). */
+  sendFailed: boolean;
+}
+
+/** One issue a marketplace turned a listing down for, and the fact that answers it (D6). `fact` null: the listing screen opens instead. */
+export interface RefusalIssueDTO {
+  message: string;
+  fact: string | null;
+}
+
+export interface ListingRefusalDTO {
+  channel: MarketplaceChannel;
+  label: string;
+  issues: RefusalIssueDTO[];
+}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MARKETPLACE_CHANNELS } from "@server/channels/channel-connection.types";
 import { BATCH_PHOTO_MAX, PHOTO_STATE, SELECTION_MAX, VALUE_FIELD } from "@server/listing/bulk/batch.types";
 import { BULK_LABEL_MAX } from "@server/content/writing/reply";
 import { rupeeAmount } from "./common.schemas";
@@ -117,5 +118,26 @@ export const batchValuesSchema = z.discriminatedUnion("field", [
   }).strict(),
 ]);
 
-/** `POST …/put-on-sale`: the ticked products, each with the version the queue showed (D9). */
-export const batchPutOnSaleSchema = z.object({ products: selection, activeSeconds }).strict();
+/**
+ * `POST …/put-on-sale`: the ticked products, each with the version the queue showed (D9), and the marketplaces left ticked in
+ * B7 (sale-preview D5): each product gets those that are ready for it, so no per-product choice is asked.
+ */
+export const batchPutOnSaleSchema = z
+  .object({ products: selection, channels: z.array(z.enum(MARKETPLACE_CHANNELS)).max(MARKETPLACE_CHANNELS.length).default([]), activeSeconds })
+  .strict();
+
+/** `GET …/put-on-sale/preview?ids=a,b`: the ticked products, comma-separated; the counts need no versions (sale-preview D5). */
+export const batchSalePreviewQuerySchema = z
+  .object({
+    ids: z
+      .string()
+      .transform((raw) => raw.split(",").map((id) => id.trim()))
+      .pipe(
+        z
+          .array(z.string().min(1).max(64))
+          .min(1, "Tick at least one product.")
+          .max(SELECTION_MAX, "Choose up to 20 products.")
+          .refine((ids) => new Set(ids).size === ids.length, { message: "A product can be chosen once." }),
+      ),
+  })
+  .strict();
