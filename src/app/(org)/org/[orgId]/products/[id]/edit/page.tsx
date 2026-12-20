@@ -20,16 +20,17 @@ import { safeReturnPath } from "@/lib/safe-callback-url";
 import { ROUTES } from "@server/shared/routes";
 import { batchDAL } from "@/data-access-layer/org/batch.dal";
 import { BATCH_FROM, backFromBatch } from "@/components/listing/bulk/batch-links";
+import { askedStep } from "@/components/listing/chat/chat-steps";
 import { BULK_COPY } from "@/components/listing/bulk/bulk-copy";
 export default async function OrgEditProductPage({
   params,
   searchParams,
 }: {
   params: Promise<{ orgId: string; id: string }>;
-  searchParams: Promise<{ from?: string | string[]; row?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; row?: string | string[]; step?: string | string[] }>;
 }) {
   const { orgId, id } = await params;
-  const { from, row } = await searchParams;
+  const { from, row, step } = await searchParams;
   // Opened from another screen (a listing's Fix), Back and Save return there (navigation-flows R2–R4).
   const productsHref = ROUTES.org.products(orgId);
   // From the batch's queue: Back returns to the same row while the batch is open, and reads "Back to products" once it has
@@ -100,6 +101,8 @@ export default async function OrgEditProductPage({
           locations={locations}
           uploadEndpoints={orgUploadEndpoints(orgId)}
           sellsElsewhere={channels.some((channel) => channel.enabled)}
+          chatOrgId={orgId}
+          openAt={askedStep(step) ?? undefined}
           backHref={opener}
           returnOnSave={Boolean(opener)}
           backLabel={batchBack ? (batchBack.toBatch ? BULK_COPY.backToBatch : BULK_COPY.queue.backToProducts) : undefined}

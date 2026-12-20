@@ -4,7 +4,9 @@
 
 import type { BrandDto } from "@server/catalog/brand.types";
 import type { UploadEndpoints } from "@/lib/image/upload-endpoints";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { BackToChat } from "@/components/listing/chat/BackToChat";
 import { Icon } from "@/components/ui/icon";
 import { toast } from "sonner";
 import { ProductForm } from "@/components/shared/forms/product";
@@ -77,6 +79,8 @@ export function ProductAddContainer({
   help,
 }: ProductAddContainerProps) {
   const router = useRouter();
+  // The first change makes the draft; from then Back to chat opens that product's chat (listing-chat D10).
+  const [madeId, setMadeId] = useState<string | null>(null);
   const productsBasePath = useProductsBasePath();
 
   const { isLoading } = useProducts();
@@ -106,13 +110,16 @@ export function ProductAddContainer({
         breadcrumb={{ href: productsBasePath, label: PRODUCT_ADD_HEADER_COPY.parent }}
         title={team ? PRODUCT_ADD_HEADER_COPY.teamTitle : PRODUCT_ADD_HEADER_COPY.title}
         actions={
-          copyOptions.length > 0 && (
-            <CopyFromPicker
-              options={copyOptions}
-              selectedId={copySource?.id}
-              newProductPath={`${productsBasePath}/new`}
-            />
-          )
+          <>
+            {copyOptions.length > 0 && (
+              <CopyFromPicker
+                options={copyOptions}
+                selectedId={copySource?.id}
+                newProductPath={`${productsBasePath}/new?view=form`}
+              />
+            )}
+            {!team && !copySource && orgs[0] && <BackToChat orgId={orgs[0].id} productId={madeId} team={false} />}
+          </>
         }
       />
 
@@ -140,6 +147,7 @@ export function ProductAddContainer({
         locations={locations}
         onSubmit={submit}
         onSold={sold}
+        onDraftMade={setMadeId}
         onCancel={handleCancel}
         isSubmitting={isLoading}
         readOnly={false}

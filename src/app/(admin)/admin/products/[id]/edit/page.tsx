@@ -13,11 +13,13 @@ import { productFamilyService } from "@server/listing/product-family.service";
 import { orgChannelService } from "@server/listing/org-channel.service";
 import { orgAddressService } from "@server/catalog/org.address.service";
 import { ADMIN_PRODUCTS_COPY } from "../../products-copy";
+import { askedStep } from "@/components/listing/chat/chat-steps";
 import { ROUTES } from "@server/shared/routes";
 
 /** The Bhendi Bazaar team editing a shop's product in the shop's own form (product-form R10, D12). */
-export default async function AdminEditProductPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminEditProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ step?: string | string[] }> }) {
   const { id } = await params;
+  const { step } = await searchParams;
   // The team opens a shop's draft in the shop's own steps (listing-drafts U10, R11).
   const product = await adminProductsDAL.getEditableById(id);
   if (!product) notFound();
@@ -65,6 +67,8 @@ export default async function AdminEditProductPage({ params }: { params: Promise
       <Suspense fallback={<LoadingSkeleton />}>
         <ProductEditContainer
           product={product}
+          chatOrgId={orgId}
+          openAt={askedStep(step) ?? undefined}
           categories={categories}
           productTypes={formTypes}
           listingValues={listingValues}

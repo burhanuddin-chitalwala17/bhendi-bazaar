@@ -12,6 +12,7 @@ import { brandService } from "@server/catalog/brand.service";
 import { orgListingDefaultsService } from "@server/listing/org-listing-defaults.service";
 import type { AdminCategory } from "@/domain/admin";
 import { returnHref } from "@/components/org/home/return-to";
+import { ChatScreen } from "@/components/listing/chat/ChatScreen";
 import { ONBOARDING_STEP } from "@server/catalog/org-onboarding.types";
 
 export default async function OrgNewProductPage({
@@ -19,10 +20,14 @@ export default async function OrgNewProductPage({
   searchParams,
 }: {
   params: Promise<{ orgId: string }>;
-  searchParams: Promise<{ copyFrom?: string | string[]; from?: string | string[] }>;
+  searchParams: Promise<{ copyFrom?: string | string[]; from?: string | string[]; view?: string | string[] }>;
 }) {
   const { orgId } = await params;
-  const { copyFrom, from } = await searchParams;
+  const { copyFrom, from, view } = await searchParams;
+  // "Add a product" opens the chat; the form is `?view=form`, and a copy is always the form (listing-chat D10, Q9).
+  if (view !== "form" && typeof copyFrom !== "string") {
+    return <ChatScreen orgId={orgId} productId={null} team={false} initial={null} summary={null} returnFrom={typeof from === "string" ? from : null} />;
+  }
   // A repeated param arrives as an array; only a single id is a request to copy.
   const copyFromId = typeof copyFrom === "string" ? copyFrom : undefined;
 
