@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { assistRefusalMessage } from "@server/listing/assist-counts";
 import type { AssistUsageDTO } from "@server/listing/assist.types";
 import { VOICE_BOX, type VoiceBox } from "@server/content/voice/voice.constants";
@@ -72,13 +72,17 @@ export function useVoiceBox(args: VoiceBoxArgs) {
 
   const recording = recorder.phase !== RECORDER.IDLE;
   const asking = useRecordingLeaveGuard(recording, recorder.discard);
+  const leaveAsking = useRef(false);
+  useEffect(() => {
+    leaveAsking.current = asking.asking;
+  }, [asking.asking]);
 
   const standing = args.usage?.standing ?? null;
   const refusal = standing ? `${assistRefusalMessage(standing.reason, { dailyProducts: args.usage?.dailyLimit ?? 0, until: standing.until ? new Date(standing.until) : null })} ${VOICE_COPY.stillTyping}` : null;
 
   /** The microphone, tapped: the box's own refusal first, then a note still on its way, then the recorder. */
   const tap = useCallback(() => {
-    if (notes.writing) return setTapNotice(VOICE_COPY.stillWriting);
+    if (notes.holding) return setTapNotice(VOICE_COPY.stillWriting);
     if (refusal) return setTapNotice(refusal);
     setTapNotice(null);
     notes.close();
@@ -98,6 +102,11 @@ export function useVoiceBox(args: VoiceBoxArgs) {
   useEffect(() => {
     if (recorder.phase !== RECORDER.RECORDING && recorder.phase !== RECORDER.KEPT) return;
     const onKey = (event: KeyboardEvent) => {
+      // Large screens only (ux.md V2), and never from another control, the leave dialog or another field.
+      if (!window.matchMedia?.("(min-width: 1024px)").matches || leaveAsking.current) return;
+      const target = event.target as HTMLElement | null;
+      if (target && target !== document.body && !target.closest("[data-testid=voice-recorder]")) return;
+      if (target?.closest("button")) return;
       if (event.key === "Enter") {
         event.preventDefault();
         send();

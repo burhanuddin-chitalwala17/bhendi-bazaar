@@ -253,6 +253,42 @@ describe("the box becomes the recorder (A2, A3)", () => {
   });
 });
 
+describe("the microphone is never left open (review)", () => {
+  it("a stream that arrives after the box is gone is stopped (Q10)", async () => {
+    const stop = vi.fn();
+    let grant: (value: unknown) => void = () => undefined;
+    getUserMedia = () => new Promise((resolve) => (grant = resolve));
+    const view = render(<Harness />);
+    fireEvent.click(mic());
+    await screen.findByText(VOICE_COPY.starting);
+    view.unmount();
+    await act(async () => grant({ getTracks: () => [{ stop }], getAudioTracks: () => [] }));
+    expect(stop).toHaveBeenCalled();
+  });
+
+  it("a recorder that cannot be made releases the microphone it was given (D3)", async () => {
+    const stop = vi.fn();
+    getUserMedia = async () => ({ getTracks: () => [{ stop }], getAudioTracks: () => [] });
+    vi.stubGlobal("MediaRecorder", Object.assign(class { constructor() { throw new Error("no recorder"); } }, { isTypeSupported: () => true }));
+    render(<Harness />);
+    await act(async () => void fireEvent.click(mic()));
+    await waitFor(() => expect(stop).toHaveBeenCalled());
+  });
+});
+
+describe("a held note is never overwritten (Q14, Q16)", () => {
+  it("while a note waits offline the microphone says the last note is still on its way, and records nothing", async () => {
+    online = false;
+    render(<Harness />);
+    await startRecording();
+    await sendIt();
+    await screen.findByText(VOICE_COPY.offline);
+    fireEvent.click(mic());
+    expect(await screen.findByText(VOICE_COPY.stillWriting)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: VOICE_COPY.send })).toBeNull();
+  });
+});
+
 describe("the microphone that will not start (V1, D8 one line until U4's sheet)", () => {
   it("a blocked microphone says so, with Try again and Type instead (A8's line)", async () => {
     getUserMedia = async () => Promise.reject(Object.assign(new Error("no"), { name: "NotAllowedError" }));

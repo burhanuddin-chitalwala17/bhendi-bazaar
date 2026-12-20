@@ -97,6 +97,7 @@ export function useVoiceNotes(options: Options) {
   /** The words, once, to the first device that asks (D6). */
   const receive = useCallback(
     async (note: VoiceNoteDTO, productId: string, held: WaitingNote | undefined, signal: AbortSignal) => {
+      if (!alive.current || signal.aborted) return;
       const out: VoiceDeliveryDTO = await voiceApiClient.delivered(orgId, productId, note.id, team, signal);
       if (held) await store.delete(userId, held.productId, box, factKey);
       if (out.delivered && out.text && alive.current) latest.current.onWords({ text: out.text, numbers: out.numbers, partial: out.partial, contactHeard: out.contactHeard });
@@ -232,12 +233,14 @@ export function useVoiceNotes(options: Options) {
   useEffect(() => {
     if (!options.online || !userId) return;
     let live = true;
+    let sweep: AbortController | null = null;
     void (async () => {
       // A note made before the product had an id waits under the shop's key until a save gives it one.
       const held = (await store.get(userId, productKey, box, factKey)) ?? (options.productId ? await store.get(userId, waitingKey(orgId), box, factKey) : undefined);
       if (live && held && !held.failed) void drive(held);
       else if (live && !held && options.productId && !running.current) {
         const controller = new AbortController();
+        sweep = controller;
         const waiting = await voiceApiClient.undelivered(orgId, options.productId, box, factKey, team, controller.signal).catch(() => []);
         for (const note of waiting) {
           if (!live) break;
@@ -247,10 +250,13 @@ export function useVoiceNotes(options: Options) {
     })();
     return () => {
       live = false;
+      sweep?.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the trip is made once per product, box and connection
   }, [options.online, userId, productKey, box, factKey]);
 
-  return { view, slow, writing: view.status === VOICE_STATUS.WRITING, submit, retry, close, drop };
+  /** A note is on its way, waiting on the phone or to be tried again: a new recording would overwrite it (Q14, Q16). */
+  const holding = [VOICE_STATUS.WRITING, VOICE_STATUS.WAITING_OFFLINE, VOICE_STATUS.WAITING_DRAFT, VOICE_STATUS.TRY_AGAIN].includes(view.status as never);
+  return { view, slow, holding, writing: view.status === VOICE_STATUS.WRITING, submit, retry, close, drop };
 }
 export type VoiceNotes = ReturnType<typeof useVoiceNotes>;

@@ -29,6 +29,10 @@ export function useVoiceRecorder({ onRecorded }: Options) {
   latest.current = onRecorded;
   const live = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; mime: Recording["mime"]; startedAt: number; context: AudioContext | null; timer: ReturnType<typeof setInterval>; by: StoppedBy | null; discard: boolean } | null>(null);
   const starting = useRef(false);
+  /** Set by the bin or by leaving while the microphone is still starting: the stream that arrives is let go at once. */
+  const cancelled = useRef(false);
+  const disposed = useRef(false);
+  const sending = useRef(false);
 
   const release = useCallback(() => {
     const held = live.current;
@@ -80,19 +84,27 @@ export function useVoiceRecorder({ onRecorded }: Options) {
     if (starting.current || live.current) return;
     setProblem(null);
     setKept(null);
+    sending.current = false;
     const picked = typeof MediaRecorder === "undefined" ? null : pickRecordingType((type) => MediaRecorder.isTypeSupported(type));
     if (!picked || !navigator.mediaDevices?.getUserMedia) {
       setProblem(MIC_PROBLEM.UNSUPPORTED);
       return;
     }
     starting.current = true;
+    cancelled.current = false;
     setPhase(RECORDER.STARTING);
     setElapsedMs(0);
+    let stream: MediaStream | null = null;
+    let context: AudioContext | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (disposed.current || cancelled.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        if (!disposed.current) setPhase(RECORDER.IDLE);
+        return;
+      }
       const recorder = new MediaRecorder(stream, { mimeType: picked.type });
       const chunks: Blob[] = [];
-      let context: AudioContext | null = null;
       let analyser: AnalyserNode | null = null;
       try {
         context = new AudioContext();
@@ -107,19 +119,20 @@ export function useVoiceRecorder({ onRecorded }: Options) {
       const timer = setInterval(() => {
         const now = Date.now();
         const spent = now - startedAt;
-        setElapsedMs(spent);
+        setElapsedMs((was) => (Math.floor(was / 1000) === Math.floor(spent / 1000) ? was : spent));
         if (analyser) {
           analyser.getByteTimeDomainData(samples);
           let sum = 0;
           for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
           const rms = Math.sqrt(sum / (samples.length || 1));
-          setLevel(Math.min(1, rms * 4));
+          setLevel(Math.round(Math.min(1, rms * 4) * 11) / 11);
           if (rms >= SOUND_LEVEL) lastSound = now;
           setSilent(now - lastSound >= SILENT_AFTER_MS);
         }
         if (spent >= RECORD_LIMIT_MS) stopWith(STOPPED_BY.LIMIT);
       }, TICK_MS);
-      const held = { recorder, stream, chunks, mime: picked.mime, startedAt, context, timer, by: null as StoppedBy | null, discard: false };
+      const live_stream = stream;
+      const held = { recorder, stream: live_stream, chunks, mime: picked.mime, startedAt, context, timer, by: null as StoppedBy | null, discard: false };
       live.current = held;
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) chunks.push(event.data);
@@ -129,6 +142,8 @@ export function useVoiceRecorder({ onRecorded }: Options) {
       recorder.start(1000);
       setPhase(RECORDER.RECORDING);
     } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop());
+      void context?.close().catch(() => undefined);
       setProblem(problemOf(error));
       setPhase(RECORDER.IDLE);
     } finally {
@@ -146,6 +161,7 @@ export function useVoiceRecorder({ onRecorded }: Options) {
   // Leaving the screen is a discard: no microphone is left open behind it.
   useEffect(
     () => () => {
+      disposed.current = true;
       const held = live.current;
       if (!held) return;
       held.discard = true;
@@ -166,7 +182,8 @@ export function useVoiceRecorder({ onRecorded }: Options) {
     /** The arrow: what is recorded goes on (or, from a kept note, what was kept). */
     send: useCallback(() => {
       if (live.current) return stopWith(STOPPED_BY.SEND);
-      if (!kept) return;
+      if (!kept || sending.current) return;
+      sending.current = true;
       setPhase(RECORDER.IDLE);
       setKept(null);
       latest.current(kept.recording, STOPPED_BY.SEND);
@@ -176,7 +193,10 @@ export function useVoiceRecorder({ onRecorded }: Options) {
       setKept(null);
       setProblem(null);
       if (live.current) stopWith("discard");
-      else setPhase(RECORDER.IDLE);
+      else {
+        if (starting.current) cancelled.current = true;
+        setPhase(RECORDER.IDLE);
+      }
     }, [stopWith]),
     clearProblem: useCallback(() => setProblem(null), []),
   };
