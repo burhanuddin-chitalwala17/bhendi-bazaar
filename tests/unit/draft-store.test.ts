@@ -1,6 +1,6 @@
 /** The device's queue for a draft (listing-drafts D17): typing and photos wait here until the connection returns (spec A14, R14). */
 import { describe, expect, it } from "vitest";
-import { createDraftStore, memoryBackend } from "@/lib/offline/draft-store";
+import { createDraftStore, createVoiceStore, memoryBackend, memoryVoiceBackend, VOICE_KEEP_MS } from "@/lib/offline/draft-store";
 
 const photo = (id: string) => ({ id, file: new Blob(["x"]), name: `${id}.jpg`, type: "image/jpeg", slot: null });
 
@@ -62,5 +62,60 @@ describe("a conflict's words across a remount (spec A15)", () => {
     expect((await store.load("d1")).notice).toBe("Aamir changed this product 2 min ago.");
     await store.setNotice("d1", undefined);
     expect((await store.load("d1")).notice).toBeUndefined();
+  });
+});
+
+describe("the phone's voice store (voice-input D3, Q11)", () => {
+  const note = (userId: string, productId = "p1") => ({ userId, productId, box: "NOTES", factKey: null, blob: new Blob(["a"]), mime: "audio/webm", durationMs: 1000 });
+
+  it("keeps a note for the person who made it and gives it back (A9)", async () => {
+    const store = createVoiceStore(memoryVoiceBackend());
+    await store.put(note("u1"));
+    expect((await store.get("u1", "p1", "NOTES", null))?.durationMs).toBe(1000);
+  });
+
+  it("empties what another user left when the store is opened by someone else (A9, shared phone)", async () => {
+    const backend = memoryVoiceBackend();
+    await createVoiceStore(backend).put(note("u1"));
+    const next = createVoiceStore(backend);
+    expect(await next.get("u2", "p1", "NOTES", null)).toBeUndefined();
+    expect(await backend.all()).toEqual([]);
+  });
+
+  it("drops a note older than seven days on the next open (Q11)", async () => {
+    const backend = memoryVoiceBackend();
+    let at = 1_000;
+    const store = createVoiceStore(backend, () => at);
+    await store.put(note("u1"));
+    at += VOICE_KEEP_MS - 1;
+    expect(await store.get("u1", "p1", "NOTES", null)).toBeDefined();
+    at += 2;
+    expect(await store.get("u1", "p1", "NOTES", null)).toBeUndefined();
+  });
+
+  it("clearAll removes every user's notes, for sign-out (D3)", async () => {
+    const backend = memoryVoiceBackend();
+    const store = createVoiceStore(backend);
+    await store.put(note("u1"));
+    await store.put(note("u1", "p2"));
+    await store.clearAll();
+    expect(await backend.all()).toEqual([]);
+  });
+
+  it("moves a note made before the product had an id onto its new id (A9)", async () => {
+    const store = createVoiceStore(memoryVoiceBackend());
+    await store.put(note("u1", "new:org-1"));
+    await store.move("u1", "new:org-1", "p9");
+    expect(await store.get("u1", "new:org-1", "NOTES", null)).toBeUndefined();
+    expect((await store.get("u1", "p9", "NOTES", null))?.productId).toBe("p9");
+  });
+
+  it("is no store, not an error, where there is no backend or no signed-in user (A9)", async () => {
+    const none = createVoiceStore(null);
+    await none.put(note("u1"));
+    expect(await none.get("u1", "p1", "NOTES", null)).toBeUndefined();
+    const store = createVoiceStore(memoryVoiceBackend());
+    await store.put(note(""));
+    expect(await store.get("", "p1", "NOTES", null)).toBeUndefined();
   });
 });

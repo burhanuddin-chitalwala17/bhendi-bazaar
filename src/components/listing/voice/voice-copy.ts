@@ -2,6 +2,8 @@
 
 export const VOICE_COPY = {
   speak: "Speak instead of typing",
+  /** The level meter and the progress line are read out as the words they stand for. */
+  level: "Sound level",
   micBusy: "Your microphone is in use by another app. Close it and try again.",
   micUnsupported: "This browser can't record a voice note. Type it, or use your keyboard's own microphone.",
   stillWriting: "Your last note is still being written out.",
@@ -29,6 +31,7 @@ export const VOICE_COPY = {
   writtenOut: "Your note is written out",
   couldNot: "Couldn't write out your note just now.",
   tryAgain: "Try again",
+  close: "Close",
   typeInstead: "Type instead",
   waitingForDraft: "Your note is saved on this phone. Add a photo or a name and it will be written out.",
   offline: "No connection. Your note is saved on this phone and will be written out when you're back online.",
