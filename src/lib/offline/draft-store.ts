@@ -93,8 +93,12 @@ export interface WaitingNote {
   mime: string;
   durationMs: number;
   savedAt: number;
-  /** Set once the server holds the recording: a reopened page polls it rather than making a second note. */
+  /** Set once the server holds a note for it: a reopened page asks after it rather than making a second one. */
   noteId?: string;
+  /** Its signed link and when it dies, so a recording whose upload was cut off can be put again. */
+  uploadUrl?: string;
+  contentType?: string;
+  linkUntil?: number;
   /** The server said it could not write it out for a passing reason: shown as Try again, never sent by itself. */
   failed?: boolean;
 }
@@ -169,7 +173,7 @@ export function createVoiceStore(backend: VoiceBackend | null, now: () => number
         const key = waitingNoteKey(note.userId, note.productId, note.box, note.factKey);
         await backend!.put(key, { ...note, key, savedAt: now() });
       }),
-    patch: (userId: string, productId: string, box: string, factKey: string | null, change: Partial<Pick<WaitingNote, "noteId" | "failed">>) =>
+    patch: (userId: string, productId: string, box: string, factKey: string | null, change: Partial<Pick<WaitingNote, "noteId" | "uploadUrl" | "contentType" | "linkUntil" | "failed">>) =>
       guarded(userId, undefined, async () => {
         const key = waitingNoteKey(userId, productId, box, factKey);
         const held = await backend!.get(key);
