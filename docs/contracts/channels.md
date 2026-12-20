@@ -259,7 +259,7 @@ Routes (`{ core: FREE }`; reads, no marketplace call, nothing written; each answ
 (ADR-0038), grouped by shop, retried five times from 30 seconds. Its handler (`channels.jobs.ts`) begins with `lockedSkip`, then `startListingsService.run` takes each channel on its own: **`listingCreateService.startForSale(orgId, productId, channel)`**
 answers `{ state: "started", id }` (a draft made, or a never-sent one used as it is), `{ state: "already" }` (sent, sending or checking: left alone) or `{ state: "refused", reason }` (a `HardReason` rechecked now, or `on_marketplace` when a mirror already
 holds the product), then `listingPublishService.publishProducts` claims it and enqueues today's publish job. A `DomainError` is logged and recorded as that channel's outcome; any other fault is thrown once every channel has had its turn, so the queue
-retries a job that is safe to run again. The job never writes `Product`. Until unit 3 the draft is made `CREATE_MODE.NEW`. `[CONTRACT]` (2026-12-20).
+retries a job that is safe to run again. The job never writes `Product`. `[CONTRACT]` (2026-12-20).
 
 ## Readiness gaps and fixing them
 
@@ -274,3 +274,17 @@ word or null), and `wouldGo` of `total`.
 - `PUT /api/org/[orgId]/products/facts` (`withOrg`) — `readinessFixSchema`: `{ fact, value, productIds
   (1–100), undo }`, strict. Answers **`FixAnswerResultDTO`** `{ set, skipped }`, or `{ undone }` for an
   undo (one product); 400 for an answer not offered.
+
+## Choosing a page, adding later, Home's lines (sale-preview U3)
+
+**`CREATE_MODE.CHOOSE`** (`"choose"`, `[MIGRATION]` `20261231090000_platform_listing_choose_mode` widens the column's check) is how `startForSale` now makes a draft: it has not yet looked for pages like the product. `listingCreateService.send` settles it before anything else
+for a new page: `findPages` (barcode, then name); **none** -> `platformListingRepository.setCreateMode(id, NEW, onlyIf CHOOSE)` (guarded, so a page the shop chose meanwhile is never overwritten) and the re-read row goes on as `NEW`, check-only preview and all; **found** ->
+`refuse(row, [{ code: PAGES_FOUND = "pages_found", severity: error }], { ticket: false })`: the listing is `attention`, nothing is made on the marketplace and no requests ticket is raised. `startDraft` still takes only `ChosenMode` (`offer` | `new`); choosing a page is `startDraft` with
+`offer` or `new`, which replaces the mode, then today's publish. **`LISTING_STATUS.CHOOSE_PAGE`** (`"choose_page"`): `listingStatus` returns it, for a listing not yet on the marketplace in `attention` whose `choosePage` input is true (`asksForPage(issues)`: a claim clears the issues, so a page chosen and re-sent stops asking);
+words and tone are in `platform-listing-copy.ts` ("Amazon has pages like this — choose one or make a new page.", never "Needs attention"). `ListingScreenDTO.draft.mode` may now read `choose`.
+
+**`sellPlacesService.add(orgId, productId, channels)`** answers a `KeptChannelsDTO`: it refuses (409) a draft or an archived product, keeps as `keep` does, and writes one `channels.start-listings` job for what was kept (the same job as Put on sale). Nothing is written to `Product`.
+`POST /api/org/[orgId]/products/[id]/sell-places` — `addSellPlacesSchema` (`sell-places.schema.ts`, `strict()`): `{ channels }`, at least one known marketplace; `{ feature: CHANNELS }`. Admin twin `POST /api/admin/products/[id]/sell-places` acts for the product's shop and records a `PRODUCT_SENT_TO_MARKETPLACE` entry per marketplace started.
+
+**`listingProblemsService.starts(orgId)`** answers **`ListingStartsAttentionDTO`** `{ refused: ChannelCountDTO[], choosePage: ChannelCountDTO[] }` (`{ channel, label, count }` per marketplace, above zero only) or null: this shop's listings not on the marketplace, in `attention`, split on the page question. A listing the marketplace refused counts as never sent (a retry re-sends it).
+Read by `homeDAL` as `attention.listingStarts` (a read of its own, failing alone). `[CONTRACT]` (2026-12-31).

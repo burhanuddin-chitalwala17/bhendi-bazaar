@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@server/shared/prisma";
 
-import { PUBLISH_STATE, type ListingIssue, type ListingOverrides } from "./platform-listing.types";
+import { PAGES_FOUND, PUBLISH_STATE, type CreateMode, type ListingIssue, type ListingOverrides } from "./platform-listing.types";
 
 /**
  * The one writer of `PlatformListing` (channel-listings D1, ADR-0003): a product's listing on one
@@ -146,6 +146,33 @@ export const platformListingRepository = {
   /** A draft's marketplace category, followed to what its type maps to now; derived, so no version bump. */
   async setMarketplaceType(id: string, marketplaceType: string | null, db: Db = prisma): Promise<void> {
     await db.platformListing.updateMany({ where: { id }, data: { marketplaceType } });
+  },
+
+  /**
+   * Settle a draft's mode only while it still reads what the caller read (sale-preview D3): a `CHOOSE` the send found
+   * no pages for becomes `NEW`, and a person's choice that landed first is never overwritten; false then. Derived, so no
+   * version bump (the claim that sent it already moved it).
+   */
+  async setCreateMode(id: string, mode: CreateMode, onlyIf: CreateMode, db: Db = prisma): Promise<boolean> {
+    const { count } = await db.platformListing.updateMany({ where: { id, createMode: onlyIf }, data: { createMode: mode } });
+    return count === 1;
+  },
+
+  /**
+   * What Home counts for a shop (sale-preview D7, Q10): drafts refused at the create, and drafts waiting for a page to be
+   * chosen, per marketplace. One statement; a listing already on the marketplace is the daily look's, not counted here.
+   */
+  async startCounts(orgId: string): Promise<Array<{ channel: string; refused: number; choosePage: number }>> {
+    const asked = JSON.stringify([{ code: PAGES_FOUND }]);
+    const rows = await prisma.$queryRaw<Array<{ channel: string; refused: bigint; choosePage: bigint }>>`
+      SELECT channel,
+        count(*) FILTER (WHERE NOT (COALESCE(issues, '[]'::jsonb) @> ${asked}::jsonb)) AS refused,
+        count(*) FILTER (WHERE COALESCE(issues, '[]'::jsonb) @> ${asked}::jsonb) AS "choosePage"
+      FROM "PlatformListing"
+      WHERE "orgId" = ${orgId} AND "channelListingId" IS NULL AND "productId" IS NOT NULL
+        AND "createMode" IS NOT NULL AND "publishState" = ${PUBLISH_STATE.ATTENTION}
+      GROUP BY channel`;
+    return rows.map((r) => ({ channel: r.channel, refused: Number(r.refused), choosePage: Number(r.choosePage) }));
   },
 
   /**

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MARKETPLACE_CHANNELS } from "@server/channels/channel-connection.types";
 import { listingAnswerFields } from "./product.schema";
 
 /**
@@ -19,3 +20,10 @@ export const sellPlacesPreviewSchema = z
   .strict();
 
 export type SellPlacesPreviewBody = z.infer<typeof sellPlacesPreviewSchema>;
+
+/** `POST …/sell-places`: marketplaces to add to a product already on sale (sale-preview D4). At least one; an unknown one is a 400. */
+export const addSellPlacesSchema = z
+  .object({ channels: z.array(z.enum(MARKETPLACE_CHANNELS)).min(1).max(MARKETPLACE_CHANNELS.length) })
+  .strict();
+
+export type AddSellPlacesBody = z.infer<typeof addSellPlacesSchema>;

@@ -173,7 +173,7 @@ describe("a draft's own page (S6)", () => {
 describe("Home (A16, R18)", () => {
   const quiet = {
     toPack: { ok: true as const, value: { count: 0, oldestPaidAt: null } }, lowStock: { ok: true as const, value: { count: 0, soldOut: 0, soonestDays: null } },
-    channel: { ok: true as const, value: null }, stock: { ok: true as const, value: null }, listingProblems: { ok: true as const, value: null },
+    channel: { ok: true as const, value: null }, stock: { ok: true as const, value: null }, listingProblems: { ok: true as const, value: null }, listingStarts: { ok: true as const, value: null },
     channelAsks: { ok: true as const, value: null }, channelNeeds: { ok: true as const, value: [] }, photos: { ok: true as const, value: 0 },
     teamEdits: { ok: true as const, value: { count: 0, productId: null } },
   };
@@ -287,7 +287,7 @@ describe("the rename (Q19)", () => {
 
 describe("review fixes (A16, S8)", () => {
   it("A16: a failed drafts read keeps its own retry line, never 'nothing to do'", () => {
-    const q = { toPack: { ok: true as const, value: { count: 0, oldestPaidAt: null } }, lowStock: { ok: true as const, value: { count: 0, soldOut: 0, soonestDays: null } }, channel: { ok: true as const, value: null }, stock: { ok: true as const, value: null }, listingProblems: { ok: true as const, value: null }, channelAsks: { ok: true as const, value: null }, channelNeeds: { ok: true as const, value: [] }, photos: { ok: true as const, value: 0 }, teamEdits: { ok: true as const, value: { count: 0, productId: null } } };
+    const q = { toPack: { ok: true as const, value: { count: 0, oldestPaidAt: null } }, lowStock: { ok: true as const, value: { count: 0, soldOut: 0, soonestDays: null } }, channel: { ok: true as const, value: null }, stock: { ok: true as const, value: null }, listingProblems: { ok: true as const, value: null }, listingStarts: { ok: true as const, value: null }, channelAsks: { ok: true as const, value: null }, channelNeeds: { ok: true as const, value: [] }, photos: { ok: true as const, value: 0 }, teamEdits: { ok: true as const, value: { count: 0, productId: null } } };
     expect(attentionLines("o1", q, new Date(), { ok: false })[0]).toMatchObject({ key: "drafts", ok: false });
   });
 

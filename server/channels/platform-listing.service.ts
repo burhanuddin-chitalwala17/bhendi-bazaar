@@ -15,6 +15,7 @@ import {
   computeListing,
   fixesOf,
   type FactFor,
+  asksForPage,
   listingStatus,
   masterValues,
   ownFields,
@@ -28,6 +29,7 @@ import {
 import { platformListingRepository, type PlatformListingRow } from "./platform-listing.repository";
 import {
   ISSUE_NEED,
+  PAGES_FOUND,
   type ListingIssue,
   type ListingField,
   type ListingOverrides,
@@ -145,6 +147,7 @@ export function statusOf(row: PlatformListingRow, product: Product, rules: Listi
       publishedAt: row.publishedAt,
       checkedAt: row.checkedAt,
       nextCheckAt: row.nextCheckAt,
+      choosePage: asksForPage(row.issues),
     }),
   };
 }
@@ -185,7 +188,8 @@ async function factsFor(channel: MarketplaceChannel, product: Product, theirCate
 /** A send's own answer is the newer word; with none, the daily look's complaint shows on the same fields (Q23). */
 function shownIssues(row: { issues: unknown }, mirror: { problems: unknown; problemsSince: Date | null } | undefined): ListingIssue[] {
   const daily = mirror?.problemsSince != null && issuesOf(mirror.problems).length > 0;
-  return issuesOf(row.issues).length > 0 || !daily ? issuesOf(row.issues) : issuesOf(mirror!.problems);
+  // The page question is a state (`choose_page`), not a complaint: it is never a banner or a request to raise (sale-preview Q9).
+  return (issuesOf(row.issues).length > 0 || !daily ? issuesOf(row.issues) : issuesOf(mirror!.problems)).filter((i) => i.code !== PAGES_FOUND);
 }
 
 export const platformListingService = {

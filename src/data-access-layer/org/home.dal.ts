@@ -11,7 +11,7 @@ import type { StockAttentionDTO } from "@server/channels/channel-stock.types";
 import { listingProblemsService } from "@server/channels/listing-problems.service";
 import { channelCatalogueService, type CatalogueAttentionDTO } from "@server/listing/channel-catalogue.service";
 import { completenessService } from "@server/listing/completeness.service";
-import type { ListingProblemsAttentionDTO } from "@server/channels/platform-listing.types";
+import type { ListingProblemsAttentionDTO, ListingStartsAttentionDTO } from "@server/channels/platform-listing.types";
 import { enhancementService } from "@server/content/enhancement.service";
 import { productTeamService } from "@server/catalog/product-team.service";
 import { productsService } from "@server/catalog/admin.product.service";
@@ -38,6 +38,8 @@ export interface HomeAttentionDto {
   stock: HomeRead<StockAttentionDTO | null>;
   /** Linked listings a marketplace says need a fix, from the daily look (marketplace-publish Q23). */
   listingProblems: HomeRead<ListingProblemsAttentionDTO | null>;
+  /** Listings Put on sale started that a marketplace refused or that wait for a page to be chosen (sale-preview D7, Q10). */
+  listingStarts: HomeRead<ListingStartsAttentionDTO | null>;
   /** A channel now asks more of a type this shop sells (listing-model Q22). */
   channelAsks: HomeRead<CatalogueAttentionDTO | null>;
   /** Per channel the shop sells on, how many products miss details and the most any misses (dynamic-form R5). */
@@ -79,7 +81,7 @@ export const homeDAL = {
   async forOrg(orgId: string, now: Date = new Date(), { channels = true }: { channels?: boolean } = {}): Promise<HomeData> {
     const ctx: WidgetContext = { audience: "org", orgId };
     const none = async () => null;
-    const [shop, setup, toPackRead, lowStock, channel, stock, listingProblems, channelAsks, channelNeeds, photos, teamEdits, paidOrders, shelves] = await Promise.all([
+    const [shop, setup, toPackRead, lowStock, channel, stock, listingProblems, listingStarts, channelAsks, channelNeeds, photos, teamEdits, paidOrders, shelves] = await Promise.all([
       settle("shop", async () => shareShopFor(await shopDetailsService.get(orgId))),
       settle("setup", () => orgOnboardingService.status(orgId)),
       settle("to pack", () => toPack(orgId)),
@@ -87,6 +89,7 @@ export const homeDAL = {
       settle("channel", channels ? async () => (await channelConnectionService.overview(orgId)).attention[0] ?? null : none),
       settle("stock", channels ? () => channelStockService.attention(orgId) : none),
       settle("listing problems", channels ? () => listingProblemsService.attention(orgId) : none),
+      settle("listing starts", channels ? () => listingProblemsService.starts(orgId) : none),
       settle("channel asks", channels ? () => channelCatalogueService.attention(orgId, now) : none),
       settle("channel needs", () => completenessService.needsFor(orgId)),
       settle("photos", () => enhancementService.countAwaitingDecision(orgId)),
@@ -97,7 +100,7 @@ export const homeDAL = {
     return {
       shop,
       setup,
-      attention: { toPack: toPackRead, lowStock, channel, stock, listingProblems, channelAsks, channelNeeds, photos, teamEdits },
+      attention: { toPack: toPackRead, lowStock, channel, stock, listingProblems, listingStarts, channelAsks, channelNeeds, photos, teamEdits },
       hasPaidOrder: paidOrders.ok ? { ok: true, value: paidOrders.value.value > 0 } : paidOrders,
       shelves,
       readAt: now.toISOString(),

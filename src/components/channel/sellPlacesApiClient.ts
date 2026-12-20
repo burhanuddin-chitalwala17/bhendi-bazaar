@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
-import type { SellPlacesDTO } from "@server/channels/sell-places.types";
-import type { SellPlacesPreviewBody } from "@/lib/validation/schemas/sell-places.schema";
+import type { KeptChannelsDTO, SellPlacesDTO } from "@server/channels/sell-places.types";
+import type { AddSellPlacesBody, SellPlacesPreviewBody } from "@/lib/validation/schemas/sell-places.schema";
 
 const base = (orgId: string, productId: string) => `/api/org/${encodeURIComponent(orgId)}/products/${encodeURIComponent(productId)}/sell-places`;
 
@@ -9,6 +9,11 @@ export const sellPlacesApiClient = {
   /** The product as saved. */
   places(orgId: string, productId: string, signal?: AbortSignal): Promise<SellPlacesDTO> {
     return apiRequest<SellPlacesDTO>(base(orgId, productId), { signal });
+  },
+
+  /** Adds marketplaces to a product on sale; answers which were kept and which dropped with why (D4). */
+  add(orgId: string, productId: string, channels: AddSellPlacesBody["channels"]): Promise<KeptChannelsDTO> {
+    return apiRequest<KeptChannelsDTO>(base(orgId, productId), { method: "POST", body: { channels } });
   },
 
   /** With the device's unsaved values (Q12); a read, so it is safe to repeat. */

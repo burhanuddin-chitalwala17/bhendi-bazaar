@@ -109,6 +109,8 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   // sale-preview D1: "Where it will sell" reads readiness, the plan and the feeds and calls no marketplace, so a shop without Channels still sees its places locked (Q3).
   "GET /api/org/[orgId]/products/[id]/sell-places": { core: FREE },
   "POST /api/org/[orgId]/products/[id]/sell-places/preview": { core: FREE },
+  // sale-preview D4: adding a marketplace to a product on sale is the paid act; the keep also drops a locked one.
+  "POST /api/org/[orgId]/products/[id]/sell-places": CH,
   // listing-chat D4, D12: the one chat route that calls a model, so a shop with the feature off is refused before the handler (R13).
   "POST /api/org/[orgId]/products/[id]/chat/read": AI,
   // voice-input D5: only the create reserves money; the rest finish what it paid for, so a feature switched off between the two still lets the note through.
