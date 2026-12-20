@@ -13,6 +13,7 @@ import { ErrorState } from "@/components/shared/states/ErrorState";
 import { CarryOnNotice } from "@/components/shared/forms/product/CarryOnNotice";
 import { useProducts } from "@/components/product/console/useProducts";
 import { formatCurrency } from "@/lib/format";
+import type { PortalNavKey } from "@/components/layout/portal-nav";
 import { ROUTES } from "@server/shared/routes";
 import { CHAT_AUTHOR, CHAT_LANGUAGE, CHAT_MESSAGE_KIND, CHAT_SENTENCE, type ChatDTO, type ChatMessageDTO } from "@server/listing/chat/chat.types";
 import { CHAT_COPY } from "./chat-copy";
@@ -39,6 +40,8 @@ interface Props {
   summary: ChatSummary | null;
   /** Home's setup list sent the shop here; Switch to form carries it so the form returns there too. */
   returnFrom?: string | null;
+  /** The shop portal's "?" key; the team passes none. */
+  help?: PortalNavKey;
 }
 
 /** The first message of a product that does not exist yet: the chat writes it when the draft is made, and says the same. */
@@ -93,7 +96,7 @@ function SummaryPanel({ summary, left }: { summary: ChatSummary | null; left: nu
  * The chat frame (listing-chat C1): header with Switch to form, the line under it, the messages with paging, and the states
  * round them. Cards, the photo sheet and typed reading are the next units' (U5, U6); this is the second face on the same product (D10).
  */
-export function ChatScreen({ orgId, productId, team, initial, summary, returnFrom = null }: Props) {
+export function ChatScreen({ orgId, productId, team, initial, summary, returnFrom = null, help }: Props) {
   const source = useMemo(() => (productId ? chatSource(orgId, productId, team) : null), [orgId, productId, team]);
   const { chat, status, earlier, newSinceId, loadEarlier, retryOpen } = useChat(source, initial);
   const questions = chat?.questions ?? [];
@@ -106,6 +109,7 @@ export function ChatScreen({ orgId, productId, team, initial, summary, returnFro
 
   const header = (
     <PageHeader
+      help={help}
       breadcrumb={{ href: base, label: CHAT_COPY.breadcrumbParent }}
       title={title}
       actions={

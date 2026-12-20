@@ -115,7 +115,7 @@ export function CopyFromPicker({
               data-search-exempt
               onPointerMove={keepFocusInSearch}
               onPointerLeave={keepFocusInSearch}
-              onSelect={() => router.push(newProductPath)}
+              onSelect={() => router.push(`${newProductPath}?view=form`)}
             >
               <Icon name="file-add" />
               {PRODUCT_CONSOLE_COPY.add.startBlank}

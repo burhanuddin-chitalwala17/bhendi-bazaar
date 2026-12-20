@@ -115,7 +115,7 @@ export function ProductAddContainer({
               <CopyFromPicker
                 options={copyOptions}
                 selectedId={copySource?.id}
-                newProductPath={`${productsBasePath}/new?view=form`}
+                newProductPath={`${productsBasePath}/new`}
               />
             )}
             {!team && !copySource && orgs[0] && <BackToChat orgId={orgs[0].id} productId={madeId} team={false} />}

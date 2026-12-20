@@ -12,8 +12,8 @@ import { countSwitch } from "./useChatSwitch";
  * The form's header button (C10): back to the product's chat, which opens on its first unanswered question. A product not yet
  * made (no draft) goes back to the new-product chat. The team's goes to the shop's chat page and is not counted.
  */
-export function BackToChat({ orgId, productId, team }: { orgId: string; productId: string | null; team: boolean }) {
-  const href = team && productId ? ROUTES.admin.productChat(productId) : productId ? ROUTES.org.productChat(orgId, productId) : ROUTES.org.newProduct(orgId);
+export function BackToChat({ orgId, productId, team, returnFrom = null }: { orgId: string; productId: string | null; team: boolean; returnFrom?: string | null }) {
+  const href = team && productId ? ROUTES.admin.productChat(productId) : productId ? ROUTES.org.productChat(orgId, productId) : ROUTES.org.newProduct(orgId, returnFrom ?? undefined);
   return (
     <Button asChild variant="outline" size="sm">
       <Link

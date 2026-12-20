@@ -38,6 +38,8 @@ export function useChat(source: ChatSource | null, initial: ChatDTO | null, opti
   chatRef.current = chat;
   const busy = useRef({ earlier: false, fresh: false });
   const hiddenAt = useRef<number | null>(null);
+  /** Set when the person was away long enough; consumed by the next refresh that actually runs, even if one was in flight. */
+  const awayPending = useRef(false);
 
   const open = useCallback(async () => {
     if (!source) return;
@@ -77,6 +79,7 @@ export function useChat(source: ChatSource | null, initial: ChatDTO | null, opti
   /** What is new, oldest first; the product's state is read again only when something arrived. */
   const refresh = useCallback(
     async (away: boolean) => {
+      if (away) awayPending.current = true;
       if (!source || !chatRef.current || busy.current.fresh) return;
       busy.current.fresh = true;
       try {
@@ -93,13 +96,14 @@ export function useChat(source: ChatSource | null, initial: ChatDTO | null, opti
           if (!page.hasMore) break;
         }
         if (arrived) {
-          if (away) setNewSinceId((marked) => marked ?? arrived);
+          if (awayPending.current) setNewSinceId((marked) => marked ?? arrived);
           const state = await source.open();
           setChat((now) => (now ? { ...state, messages: now.messages, hasMore: now.hasMore } : now));
         }
       } catch (error) {
         if (isGone(error)) setStatus(CHAT_STATUS.GONE);
       } finally {
+        awayPending.current = false;
         busy.current.fresh = false;
       }
     },

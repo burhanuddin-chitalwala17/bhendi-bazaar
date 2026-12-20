@@ -17,6 +17,9 @@
 - Words in `chat-copy.ts` are English only; the unit test for five languages is U6's.
 
 ## Not done / notes
+- C10 Stale ("Saved in the form: {facts}." when the form answered the open question) is not built: it needs the question walk, so it is U5's (useQuestionWalk). Message box and Send are U5/U6's too.
+- Review fixes applied: copyFrom link, `?from=` on Back to chat, no autoscroll when reading up, away marker kept across an in-flight poll, valid list markup.
+- Left: row/page links build `${base}/${id}/chat` inline beside the neighbouring Edit links; `countSwitch` is called from `BackToChat`; GONE copy for an on-sale product says "draft" (the deck's words).
 - Phone width: see the commit body / final report.
 - The product row's Chat is shown for archived products too (opens read-only with Restore, per C11).
 - The Drafts row has Chat in its menu only; Continue stays the row's one button.

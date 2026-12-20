@@ -31,6 +31,7 @@ vi.mock("@/lib/api-client", async (original) => ({
 
 const { ChatScreen } = await import("@/components/listing/chat/ChatScreen");
 const { BackToChat } = await import("@/components/listing/chat/BackToChat");
+const { PRODUCT_CONSOLE_COPY } = await import("@/components/product/console/console-copy");
 const { CHAT_COPY, sentenceFor } = await import("@/components/listing/chat/chat-copy");
 const { lineOf, factsLine } = await import("@/components/listing/chat/chat-lines");
 const { mergeAfter, mergeBefore } = await import("@/components/listing/chat/chat-messages");
@@ -176,6 +177,24 @@ describe("Switch to form and Back to chat (A9, C10, R17)", () => {
   });
 });
 
+describe("copying from a product still opens the form (review)", () => {
+  it("the picker sends a copy to ?copyFrom= and Start blank to ?view=form, never a malformed query", async () => {
+    const { CopyFromPicker } = await import("@/components/product/console/productAdd/CopyFromPicker");
+    render(<CopyFromPicker options={[{ id: "src-1", name: "Rayon kurta", sku: null } as never]} selectedId="src-1" newProductPath="/org/org-1/products/new" />);
+    fireEvent.keyDown(screen.getByRole("button"), { key: "Enter" });
+    fireEvent.click(await screen.findByText(PRODUCT_CONSOLE_COPY.add.startBlank));
+    expect(router.push).toHaveBeenCalledWith("/org/org-1/products/new?view=form");
+    fireEvent.keyDown(screen.getByRole("button"), { key: "Enter" });
+    fireEvent.click(await screen.findByText("Rayon kurta"));
+    expect(router.push).toHaveBeenLastCalledWith("/org/org-1/products/new?copyFrom=src-1");
+  });
+
+  it("Back to chat before a draft exists keeps where Home sent the shop from", () => {
+    render(<BackToChat orgId="org-1" productId={null} team={false} returnFrom="home" />);
+    expect(screen.getByRole("link", { name: "Back to chat" })).toHaveAttribute("href", "/org/org-1/products/new?from=home");
+  });
+});
+
 describe("C1 states", () => {
   it("opening shows three skeleton rows, then the messages (Loading)", async () => {
     api.replies.push(chatOf());
@@ -305,6 +324,24 @@ describe("messages and paging (R15, C1 Many items, Partial, Stale)", () => {
     await waitFor(() => expect(result.current.newSinceId).toBe("m2"));
     expect(api.calls[0].url).toBe("/api/org/org-1/products/p-1/chat?after=m1");
     expect(result.current.chat?.messages.map((m) => m.id)).toEqual(["m1", "m2"]);
+  });
+
+  it("an away return while a poll is already in flight still marks what is new", async () => {
+    let clock = 1_000_000;
+    const { useChat } = await import("@/components/listing/chat/useChat");
+    const { chatSource } = await import("@/components/listing/chat/chatSource");
+    const { renderHook } = await import("@testing-library/react");
+    let release: (v: unknown) => void = () => undefined;
+    api.replies.push(() => new Promise((resolve) => (release = resolve)) as never, chatOf());
+    const { result } = renderHook(() => useChat(chatSource("org-1", "p-1", false), chatOf(), { pollMs: 50, now: () => clock }));
+    await waitFor(() => expect(api.calls).toHaveLength(1));
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    clock += 11 * 60_000;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await act(async () => release({ messages: [message({ id: "m2" })], hasMore: false }));
+    await waitFor(() => expect(result.current.newSinceId).toBe("m2"));
   });
 
   it("a short absence loads what is new without the marker", async () => {

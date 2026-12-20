@@ -43,7 +43,7 @@ export const ROUTES = {
     products: (orgId: Id) => `/org/${orgId}/products`,
     /** The Drafts shelf of the products list (listing-drafts D4). */
     draftProducts: (orgId: Id) => `/org/${orgId}/products?shelf=drafts`,
-    newProduct: (orgId: Id) => `/org/${orgId}/products/new`,
+    newProduct: (orgId: Id, from?: string) => `/org/${orgId}/products/new${from ? `?from=${encodeURIComponent(from)}` : ""}`,
     /** The new-product form: the chat is the default at `newProduct`, this is its Switch to form (listing-chat D10). */
     newProductForm: (orgId: Id, from?: string) => `/org/${orgId}/products/new?view=form${from ? `&from=${encodeURIComponent(from)}` : ""}`,
     /** A product's chat (listing-chat D10); `step` opens the form's step on the way back out. */

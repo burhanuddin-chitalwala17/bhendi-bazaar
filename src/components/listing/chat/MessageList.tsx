@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ContactLauncher } from "@/components/support/contact-launcher";
@@ -36,7 +36,7 @@ function Line({ message, text }: { message: ChatMessageDTO; text: string }) {
       {sender && <span className="text-caption text-muted-foreground">{sender}</span>}
       <div
         className={cn(
-          "max-w-[85%] whitespace-pre-line break-words rounded-card px-3 py-2 text-body",
+          "max-w-prose whitespace-pre-line break-words rounded-card px-3 py-2 text-body",
           own ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
         )}
       >
@@ -75,7 +75,13 @@ export function MessageList({ messages, context, nothingOpen, hasMore, earlier, 
   }, [firstId, messages.length]);
 
   useEffect(() => {
-    if (lastId && scrolled.current) end.current?.scrollIntoView?.({ block: "end" });
+    if (!lastId || !scrolled.current) return;
+    // A reader up the page is not pulled down by a message arriving; the viewer's own line always shows.
+    const root = document.documentElement;
+    const near = root.scrollHeight - window.scrollY - window.innerHeight < 200;
+    const own = messages[messages.length - 1]?.author.mine === true;
+    if (near || own) end.current?.scrollIntoView?.({ block: "end" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastId]);
 
   useEffect(() => {
@@ -108,7 +114,7 @@ export function MessageList({ messages, context, nothingOpen, hasMore, earlier, 
       </div>
       <ol aria-label={CHAT_COPY.messages} className="flex flex-col gap-3">
         {messages.map((message) => (
-          <div key={message.id} className="contents">
+          <Fragment key={message.id}>
             {message.id === newSinceId && (
               <li role="separator" className="flex items-center gap-2 text-caption text-muted-foreground">
                 <span className="h-px flex-1 bg-border" />
@@ -117,7 +123,7 @@ export function MessageList({ messages, context, nothingOpen, hasMore, earlier, 
               </li>
             )}
             <Line message={message} text={openingLine(message, { ...context, nothingOpen })} />
-          </div>
+          </Fragment>
         ))}
       </ol>
       <div ref={end} />
