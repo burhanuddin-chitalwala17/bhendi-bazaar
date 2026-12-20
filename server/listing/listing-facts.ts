@@ -415,9 +415,22 @@ export const ORIGIN = {
   DEFAULTS: "defaults",
   /** Filled from a linked marketplace listing (marketplace-facts Q7). */
   MARKETPLACE: "marketplace",
+  /** Read by the chat from the shop's own words and confirmed by the shop (listing-chat D5, Q18). */
+  ASSISTANT: "assistant",
+  /** Copied from another of the shop's products by "Same as…" (listing-chat D5, Q18). */
+  COPY: "copy",
 } as const;
 export const ORIGINS = Object.values(ORIGIN);
 export type Origin = (typeof ORIGINS)[number];
+
+/**
+ * The origins whose answer is the product's own: given by the shop, read from its words or copied from its other product.
+ * A brand's, family's or default's is inherited and is filled again from its level on every save.
+ */
+export const OWN_ORIGINS: readonly Origin[] = [ORIGIN.PRODUCT, ORIGIN.MARKETPLACE, ORIGIN.ASSISTANT, ORIGIN.COPY];
+export const isOwnOrigin = (origin: unknown): boolean => (OWN_ORIGINS as readonly unknown[]).includes(origin);
+/** The own origins a save must keep as they were, because a plain save would make them `product` (listing-chat D5). */
+export const KEPT_ORIGINS: readonly Origin[] = [ORIGIN.ASSISTANT, ORIGIN.COPY];
 
 /**
  * What a marketplace said, kept beside the answer (marketplace-facts Q7, Q31): the marketplace, its

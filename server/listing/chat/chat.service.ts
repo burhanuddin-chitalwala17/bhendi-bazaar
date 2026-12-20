@@ -5,10 +5,11 @@ import { NotFoundError } from "@server/shared/domain-error";
 import { assistService } from "../assist/assist.service";
 import { listingQuestionsService } from "../listing-questions.service";
 import { productMeasureService } from "../product-measure.service";
+import { chatRecordService } from "./chat-record.service";
 import { chatRepository, type ChatRow, type MessageRow } from "./chat.repository";
 import {
-  CHAT_AUTHOR, CHAT_LANGUAGE, CHAT_MESSAGE_KIND, CHAT_PAGE_SIZE, CHAT_SENTENCE, CHAT_TEXT_MAX,
-  type ChatDTO, type ChatMessageDTO, type ChatPageDTO, type ChatReadingDTO, type ChatSentence, type ChatSwitchTo, type RecordMessageInput,
+  CHAT_AUTHOR, CHAT_LANGUAGE, CHAT_MESSAGE_KIND, CHAT_PAGE_SIZE, CHAT_SENTENCE,
+  type ChatDTO, type ChatMessageDTO, type ChatPageDTO, type ChatReadingDTO, type ChatSentence, type ChatSwitchTo,
 } from "./chat.types";
 
 /** Who is reading the chat: their own lines are theirs, another member's carry a name (R14). */
@@ -53,25 +54,8 @@ async function ensure(orgId: string, productId: string, opening: ChatSentence): 
   // The chat is the shop's: a product of another shop reads as missing, and no row is made for it.
   if ((await productService.ownerOf(productId)) !== orgId) throw new NotFoundError("Product not found");
   const { chat, created } = await chatRepository.ensure(productId, orgId);
-  if (created) await recordMessage({ productId, authorKind: CHAT_AUTHOR.CHAT, kind: CHAT_MESSAGE_KIND.CHAT_SENTENCE, sentence: opening });
+  if (created) await chatRecordService.recordMessage({ productId, authorKind: CHAT_AUTHOR.CHAT, kind: CHAT_MESSAGE_KIND.CHAT_SENTENCE, sentence: opening });
   return chat;
-}
-
-/**
- * Written after a command commits, in its own statement, and never failing it (D1): a failure is logged, and a set that
- * saved still shows from the product. A no-op when the product has no chat, and for a `setId` already stored.
- */
-async function recordMessage(input: RecordMessageInput): Promise<string | null> {
-  try {
-    if (input.text !== undefined && input.text.length > CHAT_TEXT_MAX) throw new Error("A chat message is at most 2,000 characters");
-    const chat = await chatRepository.byProduct(input.productId);
-    if (!chat) return null;
-    const { authorKind, authorId, kind, text, sentence, facts, setKind, setId } = input;
-    return await chatRepository.addMessage({ chatId: chat.id, authorKind, authorId: authorId ?? null, kind, text, sentence, facts, setKind, setId });
-  } catch (error) {
-    console.error("[chat] message not recorded", { productId: input.productId, kind: input.kind, error });
-    return null;
-  }
 }
 
 /**
@@ -119,7 +103,7 @@ export const chatService = {
   /** The chat's upsert, for the command that makes a draft and the chat's first opening (D1). Two calls make one chat. */
   ensure: (orgId: string, productId: string) => ensure(orgId, productId, CHAT_SENTENCE.OPENED_NEW),
 
-  recordMessage,
+  recordMessage: chatRecordService.recordMessage,
 
   /** The shop moved between the chat and the form, at this question (R17, D11). Counted in the measure, never failing the move. */
   async switched(orgId: string, productId: string, to: ChatSwitchTo, question: string | null): Promise<void> {

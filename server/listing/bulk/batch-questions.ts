@@ -1,4 +1,4 @@
-import { ANSWER } from "../listing-facts";
+import { ANSWER, isOwnOrigin } from "../listing-facts";
 import { MEASURE_ANSWER, type ListingQuestion } from "../listing-questions.types";
 import { CHANNEL } from "@server/shared/channels";
 import { SALE_ITEM, type SaleItem } from "@server/catalog/product-draft.types";
@@ -119,7 +119,7 @@ export function ownAnswers(stored: StoredAnswers, key?: string, value?: OwnAnswe
   for (const [k, entry] of Object.entries(stored)) {
     if (k === key || !entry) continue;
     const v = entry.value;
-    if ((entry.origin === "product" || entry.origin === "marketplace") && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) own[k] = v;
+    if (isOwnOrigin(entry.origin) && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) own[k] = v;
   }
   if (key !== undefined && value !== null && value !== undefined) own[key] = value;
   return own;
@@ -127,7 +127,7 @@ export function ownAnswers(stored: StoredAnswers, key?: string, value?: OwnAnswe
 
 /** What to send to put an answer back: its own value when the shop had given it, else nothing, so a level fills it again (D7). */
 export const restoredValue = (previous: { value: OwnAnswer; origin: string } | null): OwnAnswer | null =>
-  previous && (previous.origin === "product" || previous.origin === "marketplace") ? previous.value : null;
+  previous && isOwnOrigin(previous.origin) ? previous.value : null;
 
 /** The first `CARDS_SHOWN` cards and how many more wait behind "More questions ({n})". */
 export const shownCards = <T>(cards: readonly T[]): { shown: T[]; more: number } => ({ shown: cards.slice(0, CARDS_SHOWN), more: Math.max(cards.length - CARDS_SHOWN, 0) });
