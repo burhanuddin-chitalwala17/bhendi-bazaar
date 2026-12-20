@@ -166,6 +166,8 @@ describe("the sort and groups bodies (D4, D12)", () => {
     expect(batchGroupsSchema.safeParse({ ...ok, version: 0 }).success).toBe(false);
     expect(batchGroupsSchema.safeParse({ ...ok, groups: [{ ...ok.groups[0], productId: "p" }] }).success).toBe(false);
     expect(batchGroupsSchema.safeParse({ ...ok, groups: [{ ...ok.groups[0], photoAssetIds: [] }] }).success).toBe(false);
+    // Every photo removed is a list with no groups: saved, so the empty state survives a reload (B3 Empty).
+    expect(batchGroupsSchema.safeParse({ ...ok, groups: [] }).success).toBe(true);
     expect(batchGroupsSchema.safeParse({ ...ok, groups: [{ ...ok.groups[0], label: "x".repeat(41) }] }).success).toBe(false);
   });
   it("a sort body carries only the count", () => {

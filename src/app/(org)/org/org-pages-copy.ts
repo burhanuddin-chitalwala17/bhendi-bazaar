@@ -4,6 +4,7 @@
 export const ORG_PAGE_TITLES = {
   look: "Your shop's look",
   products: "Products",
+  bulkPhotos: "Add many products",
   fixProducts: "Fix what is missing",
   listing: "Marketplace listing",
   newListing: "Put on a marketplace",

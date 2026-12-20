@@ -136,7 +136,7 @@ export class ProductService {
     return new Map(rows.map((row) => {
       const onSale = row.putOnSaleAt !== null;
       return [row.id, {
-        id: row.id, name: row.name, thumbnail: row.thumbnail, version: row.version, onSale,
+        id: row.id, name: row.name, thumbnail: row.thumbnail, price: row.price, version: row.version, onSale,
         missing: onSale ? [] : saleMinimum(row, row._count.stockLocations),
       }];
     }));
@@ -151,9 +151,9 @@ export class ProductService {
     return new Map(rows.map((row) => {
       const onSale = row.putOnSaleAt !== null;
       return [row.id, {
-        id: row.id, name: row.name, thumbnail: row.thumbnail, version: row.version, onSale,
+        id: row.id, name: row.name, thumbnail: row.thumbnail, price: row.price, version: row.version, onSale,
         missing: onSale ? [] : saleMinimum(row, row._count.stockLocations),
-        productType: row.productType, kind: row.kind, categoryId: row.categoryId, price: row.price, mrpPaise: row.mrpPaise, weight: row.weight,
+        productType: row.productType, kind: row.kind, categoryId: row.categoryId, mrpPaise: row.mrpPaise, weight: row.weight,
         facts: row.facts, measurements: row.measurements, stock: row.stockLocations,
       }];
     }));

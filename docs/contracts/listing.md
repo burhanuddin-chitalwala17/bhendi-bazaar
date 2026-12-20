@@ -1,6 +1,6 @@
 # Contracts — listing
 
-- **Verified:** 2026-12-19
+- **Verified:** 2026-12-20
 - **Covers:** `server/listing/*.types.ts`, `server/listing/bulk/*.types.ts`, `server/catalog/product-batch.types.ts`
 
 The listing shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -163,8 +163,8 @@ fact. Every route is under `/api/org/[orgId]/listing-batches/`, `{ core: FREE }`
   for the one already open (two creates at once make one). An open batch that reports finished is finished first.
 - `GET current?since={version}` answers `BatchCurrentDTO`: `{ batch: null }`, `{ unchanged: true, version }` (one statement)
   when `since` equals the batch's version, else `{ batch: ListingBatchDTO }`. `ListingBatchDTO` carries `state`, `version`,
-  `photos` (`clientKey`, `state`, `assetId`), `sort` (the request and start times, `failedReason`, `attempts`), `rows`
-  (`BatchRowDTO`: the `group`, its `product` as `BatchProductSummary` from catalog, a `state` of `unmade`, `removed`, `onSale`,
+  `photos` (`clientKey`, `state`, `assetId`, `ref`: the stored URL while the batch is uploading, sorting or grouped, null after), `sort` (the request and start times, `failedReason`, `attempts`), `rows`
+  (`BatchRowDTO`: the `group`, its `product` as `BatchProductSummary` from catalog (`id`, `name`, `thumbnail`, `price` in paise or null, `version`, `onSale`, `missing`), a `state` of `unmade`, `removed`, `onSale`,
   `waiting`, `writing`, `needs` or `ready`, and `missing`), `summary` counted from those rows, `finished` and
   `closeRequested`. A read never finishes a batch; the next command does.
 - `POST [id]/photos` registers up to 50 files `{ clientKey, contentHash? }` before any bytes move; known keys are kept, so a
@@ -190,7 +190,7 @@ Groups are written by sorting (U2) and, once drafts are made (U3), carry their `
 - `PUT [id]/groups` `{ version, groups: [{ label (1-40), notSure, familyKey|null, colours { assetId: name }, photoAssetIds }] }` replaces
   the whole list and answers `{ state, version, groups: BatchGroupDTO[] }`. Only `GROUPED` and only before any draft is made (409
   otherwise); a `version` that moved is 409 "changed on another device". Refused with 400 on `groups`: a photo in two groups, a photo
-  that is not the batch's, more than one Not sure group, more than 20 products (each colour of a family counts as one). A photo left in no
+  that is not the batch's, more than one Not sure group (an empty list is saved: every photo removed, B3's empty state, and Make drafts then refuses "no products to make"), more than 20 products (each colour of a family counts as one). A photo left in no
   group is out of the batch's groups, not out of the library.
 - The sort ends in `GROUPED` with `sort.failedReason` null, or with every photo in one group and a reason: `SERVICE`, `UNUSABLE`,
   `EXHAUSTED` (the job's last attempt), `FEATURE_OFF`, or `PAUSED:<SPEND_REFUSAL>` (a limit; the device says "Sorting is paused").

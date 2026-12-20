@@ -13,6 +13,7 @@ import { OrgSwitcher } from "@/components/org/org-switcher";
 import { toPack } from "@server/analytics/attention.service";
 import { ROUTES } from "@server/shared/routes";
 import { ShopPlanProvider } from "@/components/subscriptions/plan-context";
+import { BatchUploadProvider } from "@/components/listing/bulk/BatchUploadProvider";
 
 /** The Orders tab's badge: parcels paid for and waiting on the shop. A failed read shows none, never a wrong one. */
 async function toPackCount(orgId: string): Promise<number> {
@@ -77,7 +78,9 @@ export default async function OrgLayout({
         />
         {/* Phone: clear the fixed tab bar, so the last row of every page stays tappable. */}
         <main className="min-w-0 flex-1 p-4 pb-tabbar md:p-8">
-          <ShopPlanProvider shop={currentOrg?.name ?? ""} features={features}>{children}</ShopPlanProvider>
+          <ShopPlanProvider shop={currentOrg?.name ?? ""} features={features}>
+            <BatchUploadProvider orgId={orgId} orgCode={currentOrg?.code ?? ""}>{children}</BatchUploadProvider>
+          </ShopPlanProvider>
         </main>
       </div>
     </div>

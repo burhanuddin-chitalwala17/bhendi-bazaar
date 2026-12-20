@@ -4,6 +4,7 @@
  * a product with no draft yet waits under `new:<orgId>` and is moved onto its id when the first save makes one.
  * No package: the browser's own API, wrapped so a refused or missing store loses the queue, never the form.
  */
+import { OFFLINE_STORES, openOfflineDb } from "./offline-db";
 
 export interface WaitingPhoto {
   id: string;
@@ -42,21 +43,10 @@ export function memoryBackend(): DraftBackend {
   };
 }
 
-const DB_NAME = "bhendi-bazaar-drafts";
-const TABLE = "queue";
-/** A spoken note waiting to go (voice-input D3): the second table of the same device database. */
-const VOICE_TABLE = "voiceNotes";
-
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 2);
-    request.onupgradeneeded = () => {
-      for (const table of [TABLE, VOICE_TABLE]) if (!request.result.objectStoreNames.contains(table)) request.result.createObjectStore(table);
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
+const TABLE = OFFLINE_STORES.queue;
+const open = openOfflineDb;
+/** A spoken note waiting to go (voice-input D3): the voice table of the same device database. */
+const VOICE_TABLE = OFFLINE_STORES.voiceNotes;
 
 async function runOn<T>(table: string, mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();

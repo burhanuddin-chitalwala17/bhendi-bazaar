@@ -22,6 +22,7 @@ import { ShareShopSheet } from "@/components/org/share/share-shop-sheet";
 import { ONBOARDING_STEP } from "@server/catalog/org-onboarding.types";
 import type { SalesPeriod } from "@server/analytics/sales.types";
 import { homeDAL } from "@/data-access-layer/org/home.dal";
+import { batchDAL } from "@/data-access-layer/org/batch.dal";
 import { requireOrgMember } from "@/lib/org-auth";
 import { ROUTES } from "@server/shared/routes";
 import { PlanIcon } from "@/components/subscriptions/plan-icon";
@@ -53,9 +54,9 @@ export default async function OrgHome({
 
 async function HomeBody({ orgId, channels, done, period }: { orgId: string; channels: boolean; done: unknown; period: SalesPeriod }) {
   const now = new Date();
-  const home = await homeDAL.forOrg(orgId, now, { channels });
+  const [home, batchLine] = await Promise.all([homeDAL.forOrg(orgId, now, { channels }), batchDAL.line(orgId)]);
   const shelves = home.shelves.ok ? home.shelves.value : null;
-  const lines = attentionLines(orgId, home.attention, now, home.shelves.ok ? { ok: true, value: home.shelves.value.drafts } : { ok: false });
+  const lines = attentionLines(orgId, home.attention, now, home.shelves.ok ? { ok: true, value: home.shelves.value.drafts } : { ok: false }, batchLine);
   const setup = home.setup.ok ? home.setup.value : null;
   const doneStep = parseDoneStep(done);
   const shop = home.shop.ok ? home.shop.value : null;

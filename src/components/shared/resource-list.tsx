@@ -49,6 +49,8 @@ export interface ResourceListProps<T> {
   tableRowHref?: (row: T) => string;
   /** The row the screen is showing beside the list: marked, and announced as current. */
   activeKey?: string;
+  /** An anchor for each row (`data-row`), so a screen can scroll back to the one a person left from. */
+  rowId?: (row: T) => string;
   /** Checkboxes, when the screen has something to do with several rows at once (SelectionBar). */
   selection?: ResourceSelection;
   /** Spoken name of a row's checkbox; defaults to its key. */
@@ -85,6 +87,7 @@ export function ResourceList<T>({
   rowHref,
   tableRowHref,
   activeKey,
+  rowId,
   selection,
   rowLabel,
   state = "ready",
@@ -110,9 +113,9 @@ export function ResourceList<T>({
       <EmptyState className="px-4" {...empty} />
     ) : (
       <>
-        <PhoneRows {...{ rows, keys, columns, label, thumbnail, rowHref, selection, speak }} className={FROM[tableFrom].rows} />
+        <PhoneRows {...{ rows, keys, columns, label, thumbnail, rowHref, rowId, selection, speak }} className={FROM[tableFrom].rows} />
         <Table
-          {...{ rows, keys, columns, label, thumbnail, selection, speak, sort, activeKey }}
+          {...{ rows, keys, columns, label, thumbnail, selection, speak, sort, activeKey, rowId }}
           rowHref={tableRowHref ?? rowHref}
           stay={tableRowHref !== undefined}
           className={FROM[tableFrom].table}
@@ -135,6 +138,7 @@ interface PartProps<T> {
   label: string;
   thumbnail?: (row: T) => ReactNode;
   rowHref?: (row: T) => string;
+  rowId?: (row: T) => string;
   selection?: ResourceSelection;
   speak: (row: T, index: number) => string;
   className: string;
@@ -157,7 +161,7 @@ function RowLink({ href, stay, children }: { href?: string; stay?: boolean; chil
   );
 }
 
-function PhoneRows<T>({ rows, keys, columns, label, thumbnail, rowHref, selection, speak, className }: PartProps<T>) {
+function PhoneRows<T>({ rows, keys, columns, label, thumbnail, rowHref, rowId, selection, speak, className }: PartProps<T>) {
   const title = columns.find((c) => c.phone === "title") ?? columns[0];
   const meta = columns.filter((c) => c.phone === "meta");
   const status = columns.filter((c) => c.phone === "status");
@@ -167,7 +171,7 @@ function PhoneRows<T>({ rows, keys, columns, label, thumbnail, rowHref, selectio
   return (
     <ul aria-label={label} className={cn("divide-y divide-border", className)}>
       {rows.map((row, i) => (
-        <li key={keys[i]} className="relative flex items-center gap-3 px-4 py-3">
+        <li key={keys[i]} data-row={rowId?.(row)} className="relative flex items-center gap-3 px-4 py-3">
           {selection && (
             <div className="relative z-10">
               <Checkbox
@@ -231,6 +235,7 @@ function Table<T>({
   speak,
   sort,
   activeKey,
+  rowId,
   stay,
   className,
 }: PartProps<T> & { sort: UrlSort; activeKey?: string; stay?: boolean }) {
@@ -287,6 +292,7 @@ function Table<T>({
           {rows.map((row, i) => (
             <tr
               key={keys[i]}
+              data-row={rowId?.(row)}
               aria-selected={selection ? selection.selected.has(keys[i]) : undefined}
               aria-current={activeKey === keys[i] ? "true" : undefined}
               className={cn("relative hover:bg-muted/60 aria-selected:bg-primary/5", activeKey === keys[i] && "bg-primary/5")}

@@ -5,6 +5,8 @@ export interface BatchProductSummary {
   id: string;
   name: string | null;
   thumbnail: string | null;
+  /** Paise; null until one is set. A row says it once a price was confirmed (B6, A7). */
+  price: number | null;
   version: number;
   onSale: boolean;
   /** What Put on sale would still refuse for, in programme Q12's order. */
@@ -16,8 +18,6 @@ export interface BatchProductBasis extends BatchProductSummary {
   productType: string | null;
   kind: string | null;
   categoryId: string | null;
-  /** Paise. */
-  price: number | null;
   mrpPaise: number | null;
   /** Kilograms. */
   weight: number | null;

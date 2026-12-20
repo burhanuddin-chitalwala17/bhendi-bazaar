@@ -2,6 +2,7 @@
 export const SHOP_PRODUCTS_COPY = {
   title: "Products",
   description: "Add and edit what you sell",
-  addMany: "Add many at once",
+  addMany: "Add many products",
+  uploadSheet: "Upload a spreadsheet",
   add: "Add a product",
 } as const;

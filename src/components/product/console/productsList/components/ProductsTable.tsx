@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { ListPagination, ResourceList, type ResourceColumn, type ResourceSelection } from "@/components/shared/resource-list";
 import { StatusBadge } from "@/components/shared/badges/StatusBadge";
 import { TeamEditBadge } from "@/components/product/team/team-edit-badge";
-import { formatCount, formatCurrency } from "@/lib/format";
+import { formatCount, formatCurrency, formatDate } from "@/lib/format";
 import type { Pagination } from "@/types/shared";
 import type { ProductForTable } from "../../types";
 import { ProductRowMenu } from "./ProductRowMenu";
@@ -70,6 +70,7 @@ export function ProductsTable({
         <span className="flex flex-col items-start gap-1">
           <span className="line-clamp-2 whitespace-normal break-words">{p.name.trim() || DRAFTS_LIST_COPY.untitled}</span>
           {p.draft?.madeByTeam && <span className="text-caption font-normal text-muted-foreground">{DRAFTS_LIST_COPY.madeByTeam}</span>}
+          {p.batch && <span className="text-caption font-normal text-muted-foreground">{DRAFTS_LIST_COPY.fromBatch(formatDate(p.batch.startedAt, { day: "numeric", month: "short" }))}</span>}
         </span>
       ),
     },

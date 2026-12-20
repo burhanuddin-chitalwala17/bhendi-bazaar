@@ -220,7 +220,7 @@ function writeInstructions(sheet: ExcelJS.Worksheet, ctx: SampleSheetContext, ve
     ["3. Photos: write the folder and file, e.g. emerald-abaya/front.jpg"],
     [`   Video: a ${VIDEO_HELP}`],
     ["4. Save as .xlsx."],
-    ["5. Upload the sheet with your photos on the Add many at once page."],
+    ["5. Upload the sheet with your photos on the Upload a spreadsheet page."],
     [""],
     ["Orange heading = must fill", { bold: true }],
   ];
