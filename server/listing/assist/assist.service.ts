@@ -19,6 +19,8 @@ import { assistSettings } from "../assist-settings";
 import { ASSIST_PROBLEM, ASSIST_REFUSAL, LEDGERED_REFUSALS, SUGGESTION_STATUS, type AssistRefusal, type AssistUsageDTO, type SuggestionResultDTO, type SuggestionStatus } from "../assist.types";
 import { listingQuestionsService } from "../listing-questions.service";
 import { productMeasureService } from "../product-measure.service";
+import { chatRecordService } from "../chat/chat-record.service";
+import { CHAT_AUTHOR, CHAT_MESSAGE_KIND } from "../chat/chat.types";
 
 /**
  * The assistant (ai-listing-assist D16): one ask for a suggestion, from replay to the result the device shows.
@@ -45,6 +47,8 @@ export interface SuggestInput {
   signal: AbortSignal;
   /** A worker's ask, with no request waiting: no signal to honour and no 11-second apply deadline (bulk-photo-drop D5). */
   background?: boolean;
+  /** Who tapped, for the chat's `SUGGESTION` line (listing-chat D9); a worker's ask names no one and the line is the chat's own. */
+  actor?: { userId: string; team: boolean };
 }
 
 const subjectOf = (productId: string) => `product:${productId}`;
@@ -280,6 +284,13 @@ async function suggestFor(purpose: WritingPurpose, input: SuggestInput, options:
     // Whatever happened, the ask ends: a replay must not wait on a row that never settles.
     await assistAskRepository.settle(input.askId, status, applied);
     await productMeasureService.suggested(input.productId, input.orgId, { applied: applied.length > 0, waitMs });
+  }
+  // The chat says what was filled, after the apply committed and never failing it; a no-op when the product has no chat (D1).
+  if (applied.length > 0) {
+    await chatRecordService.recordMessage({
+      productId: input.productId, authorKind: input.actor ? (input.actor.team ? CHAT_AUTHOR.TEAM : CHAT_AUTHOR.SHOP) : CHAT_AUTHOR.CHAT,
+      authorId: input.actor?.userId, kind: CHAT_MESSAGE_KIND.SUGGESTION, facts: applied,
+    });
   }
   return await result(input, { status, writingId, reply, applied, dropped, contactStripped, onSale, photosUsed: basis.photoAssetIds.length, replayed: false });
 }

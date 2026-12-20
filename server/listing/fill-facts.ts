@@ -1,4 +1,4 @@
-import { ORIGIN, type Origin } from "./listing-facts";
+import { isOwnOrigin, KEPT_ORIGINS, ORIGIN, type Origin } from "./listing-facts";
 
 /**
  * Filling a fact the shop left blank, from the family, then the brand, then the shop's defaults
@@ -54,12 +54,14 @@ export function fillFacts<K extends string>(
   own: Answers<K>,
   levels: readonly Level<K>[],
   keys: readonly K[],
+  /** Server-decided origins for answers the chat read or copied; every other own answer is the product's (listing-chat D5). */
+  origins?: Readonly<Partial<Record<string, Origin>>>,
 ): Filled<K> {
   const filled: Filled<K> = {};
   for (const key of keys) {
     const mine = own[key];
     if (answered(mine)) {
-      filled[key] = { value: mine, origin: ORIGIN.PRODUCT };
+      filled[key] = { value: mine, origin: origins?.[key] ?? ORIGIN.PRODUCT };
       continue;
     }
     for (const level of levels) {
@@ -96,13 +98,31 @@ export function takeOwnership<K extends string>(
   // NoInfer so the key set comes from the stored answers, not from whichever handful was edited —
   // otherwise editing one field narrows the returned type to that one field.
   edited: readonly NoInfer<K>[],
+  /** The origin a chat read or copy gives an edited key, in place of `product` (listing-chat D5). */
+  origins?: Readonly<Partial<Record<string, Origin>>>,
 ): Filled<K> {
   const next: Filled<K> = { ...filled };
   for (const key of edited) {
     const current = next[key];
-    if (current) next[key] = { value: current.value, origin: ORIGIN.PRODUCT };
+    if (current) next[key] = { value: current.value, origin: origins?.[key] ?? ORIGIN.PRODUCT };
   }
   return next;
+}
+
+/**
+ * The answers a product gave itself, as values to send back to a save, and the origins a plain save would lose (an assistant's
+ * or a copy's). A family's, brand's or default's are left out so the save fills them again from their level and they keep it.
+ */
+export function ownValues(stored: unknown): { values: Record<string, Answerable>; origins: Record<string, Origin> } {
+  const values: Record<string, Answerable> = {};
+  const origins: Record<string, Origin> = {};
+  for (const [key, entry] of Object.entries((stored ?? {}) as Record<string, { value?: unknown; origin?: unknown } | undefined>)) {
+    const v = entry?.value;
+    if (!entry || !isOwnOrigin(entry.origin) || !(typeof v === "string" || typeof v === "number" || typeof v === "boolean")) continue;
+    values[key] = v;
+    if ((KEPT_ORIGINS as readonly unknown[]).includes(entry.origin)) origins[key] = entry.origin as Origin;
+  }
+  return { values, origins };
 }
 
 /**

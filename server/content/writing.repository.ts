@@ -111,6 +111,12 @@ export class WritingRepository {
     return new Map(rows.map((row) => [row.id, (row.reply as ListingSuggestion | null) ?? {}]));
   }
 
+  /** The reply of a settled, usable row under this key, for this shop's rows only. */
+  async usableReplyByKey(idempotencyKey: string, orgId: string): Promise<unknown | null> {
+    const row = await prisma.writing.findFirst({ where: { idempotencyKey, orgId, purpose: "chat_read", state: { in: [WritingState.DONE, WritingState.PARTLY_DROPPED] } }, select: { reply: true } });
+    return row?.reply ?? null;
+  }
+
   /** How many calls of this purpose a subject has made: the next attempt number, which only server code assigns (trd D12). */
   async countFor(orgId: string, subjectKey: string, purpose: string): Promise<number> {
     return await prisma.writing.count({ where: { orgId, subjectKey, purpose } });

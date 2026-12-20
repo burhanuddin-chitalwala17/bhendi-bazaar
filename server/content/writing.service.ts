@@ -23,4 +23,9 @@ export const writingService = {
   async nextAttempt(orgId: string, subjectKey: string, purpose: string): Promise<number> {
     return (await writingRepository.countFor(orgId, subjectKey, purpose)) + 1;
   },
+
+  /** The usable reply stored under an idempotency key, for this shop only (listing-chat D3: an origin is derived from it). */
+  async usableReplyByKey(key: string, orgId: string): Promise<unknown | null> {
+    return await writingRepository.usableReplyByKey(key, orgId);
+  },
 };

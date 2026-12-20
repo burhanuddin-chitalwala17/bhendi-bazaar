@@ -159,6 +159,31 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
     draftId = null;
   });
 
+  // listing-chat D12: a set is at most 6 statements beyond its product command (the replay read, the undo row, the message, lastMessageAt, the measure).
+  it("a chat set stays within 6 statements beyond the draft save it makes (listing-chat D12)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { productsService } = await import("@server/catalog/admin.product.service");
+    const { chatSetService } = await import("@server/listing/chat/chat-set.service");
+    const { productChangeService } = await import("@server/catalog/product-change.service");
+    const { chatService } = await import("@server/listing/chat/chat.service");
+    const { orgId, userId } = await ensureFixtures();
+    const editor = { userId, team: false };
+    const made = await productsService.createDraft(orgId, { name: `dob-chat-${Date.now()}`, price: 120 }, editor);
+    const bare = await productsService.createDraft(orgId, { name: `dob-chat-bare-${Date.now()}`, price: 120 }, editor);
+    try {
+      await chatService.ensure(orgId, made.id);
+      const command = await countQueries(async () => {
+        const basis = await productChangeService.changeBasis(bare.id, orgId);
+        await productChangeService.saveChange(basis, { seenVersion: bare.version, fields: { name: "dob-chat-renamed" } }, editor);
+      });
+      const set = await countQueries(() => chatSetService.save(orgId, made.id, { setId: crypto.randomUUID(), setKind: "ANSWERS", seenVersion: made.version, fields: { name: "dob-chat-renamed" } }, editor));
+      expect(command, "the product command alone is being counted").toBeGreaterThan(0);
+      expect(set - command).toBeLessThanOrEqual(6);
+    } finally {
+      await prisma.product.deleteMany({ where: { id: { in: [made.id, bare.id] } } });
+    }
+  });
+
   // bulk-photo-drop D6: the device checks every 5 seconds, so the check is one statement and a full read of 20 rows is a handful.
   it("an unchanged batch check is one statement, and a full read of 20 rows stays within 8 (bulk-photo-drop D6, H5)", async () => {
     const { prisma } = await import("@server/shared/prisma");

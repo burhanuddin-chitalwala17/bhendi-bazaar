@@ -12,7 +12,7 @@ export const POST = withOrg<{ orgId: string; id: string }>(
   async (request, scope, params) => {
     const arrivedAt = Date.now();
     const body = suggestRequestSchema.parse(await request.json());
-    return NextResponse.json(await assistService.suggest({ orgId: scope.orgId, productId: params.id, askId: body.askId, notes: body.notes, arrivedAt, signal: request.signal }));
+    return NextResponse.json(await assistService.suggest({ orgId: scope.orgId, productId: params.id, askId: body.askId, notes: body.notes, arrivedAt, signal: request.signal, actor: { userId: scope.userId, team: false } }));
   },
   { feature: FEATURE.AI_LISTING },
 );

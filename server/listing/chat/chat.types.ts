@@ -120,3 +120,126 @@ export interface RecordMessageInput {
 /** `POST …/chat/switch`: the shop moved between the chat and the form (R17, D11). */
 export const CHAT_SWITCH = { TO_FORM: "FORM", TO_CHAT: "CHAT" } as const;
 export type ChatSwitchTo = (typeof CHAT_SWITCH)[keyof typeof CHAT_SWITCH];
+
+/** The words a refused set or undo carries; the device shows them as they are (ux.md "Changes after sign-off"). */
+export const CHAT_MESSAGE = {
+  UNDO_REFUSED: "This changed since — Undo isn't possible now.",
+  NO_PACK_OF: "This kind of product has no 'Pack of'. Give the price for one, or name the set in its name.",
+  NOT_ASKED: "This kind of product doesn't ask that.",
+  UNREADABLE: "That answer isn't one this question takes.",
+  NOTHING_TO_COPY: "None of that product's answers fit this one.",
+  SET_ID_TAKEN: "That set belongs to another chat.",
+  CATEGORY_FIRST: "Choose what it is first, then answer.",
+  STOCK_UNSEEN: "Open the product again to see its current stock first.",
+  OWN_PRODUCT: "Pick a different product to copy from.",
+} as const;
+
+/** What an answer, field or number was read from, which the server checks and never believes (D3, Q18). */
+export interface ChatSetSources {
+  /** The device's id of the read (`CHAT_READ`) that produced this answer; the server decides whether the reply holds it. */
+  askId?: string;
+}
+
+/** A shop's typed fields, changed inline from the suggestion card (C3). */
+export interface ChatSetFields {
+  name?: string;
+  description?: string;
+  keyFeatures?: string[];
+  categoryId?: string;
+}
+
+/** The numbers card's confirmed values (D7): rupees as typed, grams, and each stock row with the count the shop saw. */
+export interface ChatSetNumbers {
+  price?: number;
+  mrp?: number;
+  weightGrams?: number;
+  stock?: Array<{ orgAddressId: string; quantity: number; seenQuantity?: number }>;
+  /** "₹500 for a set of 3": the price stays as typed and "Pack of" becomes 3; a per-piece figure is never sent (Q16). */
+  packQuantity?: number;
+  askId?: string;
+  /** The shop saw "unusual for {category}" and kept the figure. */
+  confirmUnusual?: boolean;
+}
+
+/** `POST …/chat/sets` (D3). Parsed by `chatSetSchema`; the values are untrusted until the server has checked each. */
+export interface ChatSetInput {
+  setId: string;
+  setKind: ChatSetKind;
+  seenVersion: number;
+  answers?: Record<string, string | number | boolean>;
+  /** Per answer key. */
+  sources?: Record<string, ChatSetSources>;
+  fields?: ChatSetFields;
+  numbers?: ChatSetNumbers;
+  /** A COPY set only: the source product, and optionally which of the previewed answers (all by default). */
+  fromProductId?: string;
+  keys?: string[];
+}
+
+/** What a saved set answers: the version the device adopts, what changed, its message and whether Undo is there (D3). */
+export interface ChatSetSavedDTO {
+  status: "saved";
+  version: number;
+  facts: string[];
+  /** Null when the message could not be written: the set still saved and shows from the product, Undo is not available. */
+  messageId: string | null;
+  undoAvailable: boolean;
+  /** A resent set: nothing was written again. */
+  replayed: boolean;
+}
+
+/** A price far outside what the category sells for asks to be typed again; nothing was saved (D7). */
+export interface ChatSetUnusualDTO {
+  status: "unusual";
+  field: "price" | "mrp";
+  category: string | null;
+}
+
+export type ChatSetResult = ChatSetSavedDTO | ChatSetUnusualDTO;
+
+/** `POST …/chat/undo`. */
+export interface ChatUndoInput {
+  messageId: string;
+  seenVersion: number;
+}
+
+export interface ChatUndoResult {
+  version: number;
+  facts: string[];
+  messageId: string | null;
+}
+
+/** `GET …/chat/copy-preview?from=` (D6): what "Copy answers" would do, in the shapes C6 words. Keys, never values. */
+export interface CopyPreviewDTO {
+  from: { id: string; name: string | null; category: string | null };
+  /** The answers that would be copied. */
+  copies: string[];
+  /** Of those, the ones the shop had given that would be replaced. */
+  replaces: string[];
+  /** Questions this product's type asks, unanswered, that the source cannot answer. */
+  lacks: string[];
+  sameCategory: boolean;
+}
+
+/** What `ChatUndo.previous` holds: enough to put each answer, field and number back through the same command. */
+export interface ChatUndoPrevious {
+  onSale: boolean;
+  setKind: ChatSetKind;
+  facts: Record<string, { value: string | number | boolean; origin: string } | null>;
+  measurements: Record<string, { value: string | number | boolean; origin: string } | null>;
+  fields: { name?: string | null; description?: string | null; keyFeatures?: string[]; categoryId?: string | null };
+  /** Paise, only for what the set touched. On a draft the product's columns; on sale what the form shows: `price` what buyers pay, `mrpPaise` the printed maximum, both when either was touched. */
+  money?: { price?: number | null; mrpPaise?: number | null };
+
+  /** Kilograms. */
+  weight?: number | null;
+  /** Every key the set named, for the line Undo writes. */
+  keys: string[];
+}
+
+/** The stock counts a set changed: what each row held and what the set saved, so Undo is a compare-and-set against `saved`. */
+export interface ChatUndoStockRow {
+  orgAddressId: string;
+  previous: number | null;
+  saved: number;
+}

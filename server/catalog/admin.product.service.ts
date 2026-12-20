@@ -22,6 +22,8 @@ import { ProductFlag } from "@server/catalog/product.flags";
 import { onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
 import { rupeesToPaise } from "@server/shared/money";
+import { chatRecordService } from "@server/listing/chat/chat-record.service";
+import type { AnswerOrigins } from "@server/catalog/product-change.types";
 import { SALE_ITEM } from "@server/catalog/product-draft.types";
 import { orgAddressRepository } from "@server/catalog/org.address.repository";
 import { DomainError } from "@server/shared/domain-error";
@@ -232,7 +234,7 @@ export class ProductsService {
   }
 
   /** A person's save, refused when the product moved on since `seenVersion` was read (product-form D6). */
-  async updateProduct(id: string, data: ProductFormInput & { seenVersion: number }, editor: ProductEditor) {
+  async updateProduct(id: string, data: ProductFormInput & { seenVersion: number }, editor: ProductEditor, origins?: AnswerOrigins) {
     await this.checkLocations(data);
     await this.checkSlots(data);
     await this.checkKind(data);
@@ -249,7 +251,7 @@ export class ProductsService {
       before?.price != null ? { price: before.price, mrpPaise: before.mrpPaise, markdownPaise: await promotionService.productMarkdownPaise(id) } : null,
       formPricing(money),
     );
-    const priced = { ...this.withPricing(money, pricing), ...(await this.fill(data, stored)) };
+    const priced = { ...this.withPricing(money, pricing), ...(await this.fill(data, stored, origins)) };
     if (pricing.markdownPaise !== undefined) await this.checkMarkdown(priced, id);
     const product = await adminProductsRepository.updateProduct(id, { ...priced, seenVersion: data.seenVersion }, editor);
     if (!product) {
@@ -283,10 +285,10 @@ export class ProductsService {
   }
 
   /** An autosave: the fields that changed, compared on the version the device holds (D11). */
-  async saveDraft(id: string, orgId: string, input: ProductDraftSave, editor: ProductEditor): Promise<DraftSavedDTO> {
+  async saveDraft(id: string, orgId: string, input: ProductDraftSave, editor: ProductEditor, origins?: AnswerOrigins): Promise<DraftSavedDTO> {
     const { seenVersion, ...fields } = input;
     await marks.checked(orgId, id, fields.suggestionMarks);
-    const write = await this.draftWrite(orgId, fields, id);
+    const write = await this.draftWrite(orgId, fields, id, origins);
     const draft = await adminProductsRepository.patchDraft(id, orgId, seenVersion, write, editor);
     await productMeasureService.draftSaved({ productId: id, orgId, madeAs: editor.team ? MADE_AS.TEAM : MADE_AS.FORM, activeSeconds: input.activeSeconds });
     if (input.stepChanged) await askCompleteness([orgId], [id]);
@@ -326,6 +328,7 @@ export class ProductsService {
     await productMeasureService.putOnSale(id, orgId);
     if (result.status === "onSale" && current) await productMeasureService.suggestionOutcome(id, orgId, clearedMarks, current);
     await askCompleteness([orgId], [id]);
+    if (result.status === "onSale") await chatRecordService.putOnSale(id, editor, Object.keys(clearedMarks));
     return result;
   }
 
@@ -346,7 +349,7 @@ export class ProductsService {
    * category asks for, and the answers filled when anything they depend on changed. Nothing here fills in the
    * minimum (R4): a weight, a price and a category stay as the shop left them.
    */
-  private async draftWrite(orgId: string, fields: Omit<ProductDraftSave, "seenVersion"> | ProductDraftCreate, id: string | null): Promise<DraftWrite> {
+  private async draftWrite(orgId: string, fields: Omit<ProductDraftSave, "seenVersion"> | ProductDraftCreate, id: string | null, origins?: AnswerOrigins): Promise<DraftWrite> {
     const { salePrice, activeSeconds: _seconds, stepChanged: _step, mrp, facts, measurements, copyFrom: _copy, ...rest } = fields as ProductDraftCreate & { copyFrom?: string };
     if (rest.stockLocations?.length) await this.checkLocations({ orgId, stockLocations: rest.stockLocations });
     const write: DraftWrite = { ...rest, price: rest.price === undefined || rest.price === null ? rest.price : rupeesToPaise(rest.price) };
@@ -373,6 +376,7 @@ export class ProductsService {
         facts: (facts ?? undefined) as never,
         measurements: (measurements ?? undefined) as never,
         stored: stored ? { facts: stored.facts as never, measurements: stored.measurements as never } : undefined,
+        answerOrigins: origins,
       });
       write.answers = { facts: filled.facts as never, measurements: filled.measurements as never };
     }
@@ -385,7 +389,7 @@ export class ProductsService {
    * refuses a save: a product with facts unanswered still sells on this storefront and is told
    * what is missing instead (listing-vocabulary spec R5).
    */
-  private async fill(data: ProductFormInput, stored?: { facts?: never; measurements?: never }) {
+  private async fill(data: ProductFormInput, stored?: { facts?: never; measurements?: never }, origins?: AnswerOrigins) {
     const filled = await fillListing({
       categoryId: data.categoryId,
       orgId: data.orgId,
@@ -394,6 +398,7 @@ export class ProductsService {
       facts: data.facts as never,
       measurements: data.measurements as never,
       stored,
+      answerOrigins: origins,
     });
     return {
       productType: filled.productType,

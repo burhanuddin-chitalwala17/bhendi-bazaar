@@ -95,6 +95,22 @@ describe.skipIf(!isDisposableDb)("the assistant's ask (local db)", () => {
     await prisma.mediaAsset.deleteMany({ where: { id: { in: assetIds } } });
   });
 
+  it("writes a SUGGESTION line naming the fields filled when the product has a chat, from the person who tapped, and none without one (listing-chat D9, A1)", async () => {
+    const { chatService } = await import("@server/listing/chat/chat.service");
+    const withChat = await draft({ price: 500 });
+    await chatService.ensure(fixtures.orgId, withChat.id);
+    const withoutChat = await draft({ price: 500 });
+    const result = await ask(withChat.id, { actor: { userId: fixtures.userId, team: false } } as never);
+    const line = await prisma.chatMessage.findFirstOrThrow({ where: { chat: { productId: withChat.id }, kind: "SUGGESTION" } });
+    expect(line).toMatchObject({ authorKind: "SHOP", authorId: fixtures.userId });
+    expect([...line.facts].sort()).toEqual([...result.applied].sort());
+    await ask(withoutChat.id);
+    expect(await prisma.chatMessage.count({ where: { chat: { productId: withoutChat.id } } })).toBe(0);
+    // A replay applies nothing and says nothing again.
+    await ask(withChat.id, { askId: result.askId } as never);
+    expect(await prisma.chatMessage.count({ where: { chat: { productId: withChat.id }, kind: "SUGGESTION" } })).toBe(1);
+  });
+
   it("fills a draft's empty fields, marks them, leaves the rest, and records the ask (spec A3, A7, A14)", async () => {
     const made = await draft({ price: 500, weight: 0.3 });
     const before = await row(made.id);

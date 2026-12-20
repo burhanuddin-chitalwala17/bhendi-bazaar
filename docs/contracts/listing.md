@@ -79,7 +79,7 @@ items first, "What is it?" before the numbers, then the type's other facts.
 `server/listing/chat/` owns `ProductChat` (one per product, `productId` unique, deleted with the product),
 `ChatMessage` (`authorKind` `SHOP`/`TEAM`/`CHAT`; `kind` `SHOP_TEXT`, `CHAT_SENTENCE`, `SAVED_SET`, `UNDONE_SET`,
 `SUGGESTION`, `PUT_ON_SALE`; the shop's own `text` up to 2,000 characters, a `sentence` key, `facts` keys, `setKind`,
-and a unique `setId`) and `ChatUndo` (one row per chat; written by a later unit). A message never stores an answer's value.
+and a unique `setId`) and `ChatUndo` (one row per chat, the last saved set's previous values, written by U2). A message never stores an answer's value.
 Migration `20261224090000_listing_chat` also adds `ProductMeasure.switchesToForm`, `switchesToChat`, `switchQuestions`.
 
 - `GET /api/org/[orgId]/products/[id]/chat` is `{ core: FREE }` and answers `ChatDTO` (`chatId`, `language`, `product`,
@@ -90,6 +90,23 @@ Migration `20261224090000_listing_chat` also adds `ProductMeasure.switchesToForm
 - `GET /api/admin/products/[id]/chat` is the team's twin, guarded as the admin product routes.
 - `chatService.ensure` is the chat's upsert; `chatService.recordMessage` is called by other commands after they commit,
   is a no-op without a chat or for a seen `setId`, and never throws.
+
+### Sets, undo and copy (listing-chat U2)
+
+All `{ core: FREE }` (no model), under `/api/org/[orgId]/products/[id]/chat/`, each with an admin twin under `/api/admin/products/[id]/chat/`
+(the twin's set and undo bodies add `reason`, and its messages are `authorKind: TEAM`).
+- `POST sets` takes `ChatSetInput` (`chatSetSchema`, `.strict()`): `setId` (device uuid), `setKind` `ANSWERS` | `NUMBERS` | `COPY`, `seenVersion`,
+  and per kind `answers` + `sources[key].askId` + `fields`, or `numbers` (`price`, `mrp` in rupees, `weightGrams`, `stock` rows with
+  `seenQuantity`, `packQuantity`, `askId`, `confirmUnusual`), or `fromProductId` + optional `keys`. No origin, no paise. Answers `ChatSetResult`:
+  `saved` (`version` to adopt, `facts` keys, `messageId`, `undoAvailable`, `replayed`) or `unusual` (`field`, `category`; nothing saved).
+  A seen `setId` replays; one used by another chat is a 409.
+- The server decides each answer's origin: `assistant` only when the `CHAT_READ` row stored under `chat:{productId}:{askId}` (this shop's, settled)
+  holds that fact and answer (the pack fact from a read's `perSet` count); `copy` only for answers the server re-read on the source product in the
+  same shop; otherwise `product`. `ORIGIN` gains `assistant` and `copy`; both are own origins (`isOwnOrigin`).
+- `POST undo` takes `{ messageId, seenVersion }` and answers `ChatUndoResult`; refused with `CHAT_MESSAGE.UNDO_REFUSED` (409) unless the id is the
+  one `ChatUndo` holds, the version is the one that set returned, and every stock row still holds what that set saved.
+- `GET copy-preview?from=<id>` answers `CopyPreviewDTO` (keys only: `copies`, `replaces`, `lacks`, `sameCategory`); another shop's product is a 404.
+- `PUT_ON_SALE` (naming the marks left unchecked) and `SUGGESTION` (naming the fields filled) lines are written after those commands commit.
 
 ## Asking for a suggestion
 
