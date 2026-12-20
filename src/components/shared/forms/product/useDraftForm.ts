@@ -67,6 +67,8 @@ interface Args {
   uploadEndpoints?: UploadEndpoints;
   /** Where "Back to drafts" and "Open product" go: the products screen of whichever portal this is. */
   base: string;
+  /** The first save made the draft (listing-chat D10): the header's Back to chat needs its id. */
+  onDraftMade?: (id: string) => void;
   onSold: (product: SoldProduct) => void;
 }
 
@@ -111,6 +113,7 @@ export function useDraftForm(args: Args) {
     canCreate: reasonGiven,
     onCreated: (id) => {
       setDraftId(id);
+      args.onDraftMade?.(id);
       if (typeof window !== "undefined") window.history.replaceState(window.history.state, "", editHref(id));
     },
     stockTouched: touchedNow,

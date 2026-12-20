@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DRAFTS_LIST_COPY, PRODUCT_CONSOLE_COPY } from "../../console-copy";
+import { CHAT_COPY } from "@/components/listing/chat/chat-copy";
+import { ROUTES } from "@server/shared/routes";
 
 /**
  * A draft row's actions (ux.md S1): Continue, which is also its own button, and "Remove draft…". Archive, Delete and
@@ -20,6 +22,7 @@ export function DraftRowMenu({
   onRemove: () => void;
 }) {
   const label = draft.name.trim() || DRAFTS_LIST_COPY.untitled;
+  const team = productsBasePath === ROUTES.admin.products;
   const continueHref = `${productsBasePath}/${draft.id}/edit`;
   return (
     <div className="flex items-center gap-1">
@@ -40,6 +43,12 @@ export function DraftRowMenu({
             <Link prefetch={false} href={continueHref}>
               <Icon name="edit" />
               {DRAFTS_LIST_COPY.continue}
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link prefetch={false} href={`${productsBasePath}/${draft.id}/chat`}>
+              <Icon name="message" />
+              {team ? CHAT_COPY.chatForShop : CHAT_COPY.chat}
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />

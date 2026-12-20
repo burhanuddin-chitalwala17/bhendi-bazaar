@@ -6,6 +6,7 @@ import type { ProductFormInput, ProductDetails } from "@/components/product/cons
 import type { OrgSummary } from "@/domain/org";
 import type { ProductCopySource } from "@server/catalog/admin.product.types";
 import type { LocationOption } from "./ProductOrgShippingFields";
+import type { DraftStep } from "@server/catalog/product-draft.types";
 
 export interface ProductFormProps {
   product?: ProductDetails;
@@ -58,4 +59,8 @@ export interface ProductFormProps {
   returnTo?: string;
   /** A new product was put on sale: the container sends the team or Home's setup list on from here (R18). */
   onSold?: (product: { id: string }) => void;
+  /** The step to open on, from the chat's Switch to form (listing-chat C10); a draft's own last step otherwise. */
+  openAt?: DraftStep;
+  /** The first change made the draft: its id, so a header action can point at the product's chat (listing-chat D10). */
+  onDraftMade?: (id: string) => void;
 }

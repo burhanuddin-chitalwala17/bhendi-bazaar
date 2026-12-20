@@ -18,6 +18,8 @@ import type { ProductTypeRecord } from "@server/listing/product-type.types";
 
 import { PageHeader } from "@/components/shared/page-shell";
 import type { PortalNavKey } from "@/components/layout/portal-nav";
+import { BackToChat } from "@/components/listing/chat/BackToChat";
+import type { DraftStep } from "@server/catalog/product-draft.types";
 import { PRODUCT_CONSOLE_COPY, PRODUCT_EDIT_HEADER_COPY } from "@/components/product/console/console-copy";
 interface ProductEditContainerProps {
   /** The shop portal's "?" key; the admin console passes none. */
@@ -51,6 +53,10 @@ interface ProductEditContainerProps {
   returnOnSave?: boolean;
   /** Names the way back when the page knows better than "Back": "Back to batch" from the queue (bulk-photo-drop R9). */
   backLabel?: string;
+  /** The chat's Switch to form: open at the step holding its open question (listing-chat C10). */
+  openAt?: DraftStep;
+  /** The shop this product belongs to, for Back to chat. */
+  chatOrgId?: string;
 }
 
 export function ProductEditContainer({
@@ -69,6 +75,8 @@ export function ProductEditContainer({
   backHref,
   returnOnSave = false,
   backLabel,
+  openAt,
+  chatOrgId,
   help,
 }: ProductEditContainerProps) {
   const router = useRouter();
@@ -93,6 +101,7 @@ export function ProductEditContainer({
         help={help}
         back={{ href: back, label: backLabel ?? (returnOnSave ? PRODUCT_EDIT_HEADER_COPY.backOpener : team ? PRODUCT_EDIT_HEADER_COPY.backTeam : PRODUCT_EDIT_HEADER_COPY.back) }}
         title={product.isDraft ? PRODUCT_EDIT_HEADER_COPY.draftTitle(product.name) : `Edit Product: ${product.name}`}
+        actions={chatOrgId && !Boolean(product.archivedAt) ? <BackToChat orgId={chatOrgId} productId={product.id} team={!!team} /> : undefined}
       />
 
       {/* Messages */}
@@ -128,6 +137,7 @@ export function ProductEditContainer({
         uploadEndpoints={uploadEndpoints}
         sellsElsewhere={sellsElsewhere}
         team={team}
+        openAt={openAt}
       />
     </div>
   );

@@ -84,6 +84,8 @@ export function ProductForm({
   team,
   returnTo,
   onSold,
+  openAt,
+  onDraftMade,
 }: ProductFormProps) {
   const isDraft = !!product?.isDraft;
   // An existing product on sale is edited; a new product, and a draft, are the five steps and save as they go (listing-drafts D17).
@@ -91,7 +93,7 @@ export function ProductForm({
   const stepped = !isEdit && !readOnly;
   const overview = isEdit && !readOnly;
   const stepsAt = useMemo(
-    () => (isDraft && product ? openingStep(product.draftStep, missingNow(productDefaults(product, null, orgs, []) as ProductFormInput, product.stockLocations.length > 0)) : "photos"),
+    () => (openAt ?? (isDraft && product ? openingStep(product.draftStep, missingNow(productDefaults(product, null, orgs, []) as ProductFormInput, product.stockLocations.length > 0)) : "photos")),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- where it opens is read once
     [],
   );
@@ -329,6 +331,7 @@ export function ProductForm({
     uploadEndpoints,
     marksFor: marks.forSave,
     base: productsHome,
+    onDraftMade,
     onSold: (sold) => {
       setCreated(sold);
       onSold?.(sold);

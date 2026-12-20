@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { CHAT_COPY } from "@/components/listing/chat/chat-copy";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/shared/badges/StatusBadge";
 import { PageHeader } from "@/components/shared/page-shell";
@@ -66,6 +67,12 @@ export function DraftPage({ product, missing, madeByTeam, help }: { product: Pro
             <Button type="button" variant="outline" onClick={removal.show}>
               <Icon name="delete" size="sm" />
               {DRAFTS_LIST_COPY.removeDraft}
+            </Button>
+            <Button asChild variant="outline">
+              <Link href={`${base}/${product.id}/chat`} prefetch={false}>
+                <Icon name="message" size="sm" />
+                {CHAT_COPY.chat}
+              </Link>
             </Button>
             <Button asChild>
               <Link href={`${base}/${product.id}/edit`} prefetch={false}>
