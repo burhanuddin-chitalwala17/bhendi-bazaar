@@ -49,6 +49,8 @@ interface ProductEditContainerProps {
   backHref?: string;
   /** Opened from another screen: a save goes back to `backHref` (navigation-flows Q8). */
   returnOnSave?: boolean;
+  /** Names the way back when the page knows better than "Back": "Back to batch" from the queue (bulk-photo-drop R9). */
+  backLabel?: string;
 }
 
 export function ProductEditContainer({
@@ -66,6 +68,7 @@ export function ProductEditContainer({
   team,
   backHref,
   returnOnSave = false,
+  backLabel,
   help,
 }: ProductEditContainerProps) {
   const router = useRouter();
@@ -88,7 +91,7 @@ export function ProductEditContainer({
     <div className="space-y-8">
       <PageHeader
         help={help}
-        back={{ href: back, label: returnOnSave ? PRODUCT_EDIT_HEADER_COPY.backOpener : team ? PRODUCT_EDIT_HEADER_COPY.backTeam : PRODUCT_EDIT_HEADER_COPY.back }}
+        back={{ href: back, label: backLabel ?? (returnOnSave ? PRODUCT_EDIT_HEADER_COPY.backOpener : team ? PRODUCT_EDIT_HEADER_COPY.backTeam : PRODUCT_EDIT_HEADER_COPY.back) }}
         title={product.isDraft ? PRODUCT_EDIT_HEADER_COPY.draftTitle(product.name) : `Edit Product: ${product.name}`}
       />
 

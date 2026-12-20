@@ -26,6 +26,8 @@ import { RemoveDraftSheet } from "@/components/shared/forms/product/RemoveDraftS
 import { useRemoveDraft } from "@/components/shared/forms/product/useRemoveDraft";
 import { CarryOnNotice } from "@/components/shared/forms/product/CarryOnNotice";
 import { FEATURE } from "@/components/subscriptions/features";
+import { BatchLine } from "@/components/listing/bulk/BatchLine";
+import type { BatchLineDTO } from "@server/listing/bulk/batch.types";
 
 interface ProductsContainerProps {
   readOnly?: boolean;
@@ -43,6 +45,8 @@ interface ProductsContainerProps {
   channelRows?: readonly ChannelSummaryRow[];
   /** The shop's Channels page, for "Where you sell". */
   channelsHref?: string;
+  /** B9: the open batch's line, above the Drafts rows (bulk-photo-drop). */
+  batchLine?: BatchLineDTO | null;
 }
 
 // Filter fields whose URL param is named differently — the pages read the short names.
@@ -68,6 +72,7 @@ export function ProductsContainer({
   addHref,
   channelRows = [],
   channelsHref,
+  batchLine = null,
 }: ProductsContainerProps) {
   const productsBasePath = useProductsBasePath();
   const router = useRouter();
@@ -229,6 +234,7 @@ export function ProductsContainer({
     <div className="space-y-4">
       {!readOnly && <CarryOnNotice />}
       <PageTabs tabs={tabs} current={current} label={PRODUCT_CONSOLE_COPY.list.tabs} />
+      {onDrafts && batchLine && <BatchLine orgId={initialFilters.orgId ?? ""} line={batchLine} />}
       {!onDrafts && <ChannelPills rows={channelRows} current={initialFilters.notReadyOn} hrefFor={channelHref} />}
       <ProductsFilters filters={initialFilters} categories={categories} onFilterChange={updateFilters} />
       {filteredRow && channelsHref && (

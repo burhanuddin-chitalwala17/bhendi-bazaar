@@ -3,10 +3,12 @@ import { CHANNEL_LABELS, type Channel } from "@server/shared/channels";
 import { STOCK_ATTENTION } from "@server/channels/channel-stock.types";
 import { ATTENTION_CAP } from "@server/analytics/attention.types";
 import type { HomeAttentionDto, HomeRead } from "@/data-access-layer/org/home.dal";
+import type { BatchLineDTO } from "@/data-access-layer/org/batch.dal";
 import { TEAM_HISTORY_ANCHOR } from "@/components/product/team/team-edit-copy";
 import { PROBLEMS } from "@/components/channel/platform-listing-copy";
 import { HOME_COPY, LINE_COPY } from "./home-copy";
 import { ROUTES } from "@server/shared/routes";
+import { LINE_SURFACE, batchLineText } from "@/components/listing/bulk/batch-line";
 
 export type AttentionLine =
   | { key: string; ok: true; text: string; href: string }
@@ -17,7 +19,7 @@ export type AttentionLine =
  * hides its line; a failed read keeps it with its own retry, so one broken source never hides the
  * others or pretends there is nothing to do.
  */
-export function attentionLines(orgId: string, a: HomeAttentionDto, now: Date, drafts: HomeRead<number> | number = 0): AttentionLine[] {
+export function attentionLines(orgId: string, a: HomeAttentionDto, now: Date, drafts: HomeRead<number> | number = 0, batch: BatchLineDTO | null = null): AttentionLine[] {
   const failed = (key: string): AttentionLine => ({ key, ok: false, text: HOME_COPY.lineFailed, action: HOME_COPY.tryAgain });
   const lines: AttentionLine[] = [];
 
@@ -73,6 +75,9 @@ export function attentionLines(orgId: string, a: HomeAttentionDto, now: Date, dr
 
   if (!a.photos.ok) lines.push(failed("photos"));
   else if (a.photos.value > 0) lines.push({ key: "photos", ok: true, text: LINE_COPY.photos(a.photos.value), href: ROUTES.org.library(orgId) });
+
+  // The shop's open batch of photos, at its stage (bulk-photo-drop ux.md B9): one line, whole or not shown.
+  if (batch) lines.push({ key: "batch", ok: true, text: batchLineText(batch, LINE_SURFACE.HOME), href: ROUTES.org.bulkPhotos(orgId) });
 
   // Products the shop started and has not put on sale: a count, never the list (listing-drafts ux.md S7).
   if (typeof drafts !== "number" && !drafts.ok) lines.push(failed("drafts"));

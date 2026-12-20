@@ -96,6 +96,8 @@ export interface PurposeSpec {
   maxAudioTokens?: number;
   /** True when the caller reserved the row before the call and a lease, not the reservation, says who calls (voice-input D4). */
   reservedAtCreate?: true;
+  /** True when the caller names the call's idempotency key (listing-chat D4: a device's ask id), instead of it being hashed from the input. */
+  keyedByCaller?: true;
 }
 
 export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
@@ -147,6 +149,16 @@ export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
     maxAudioTokens: 3_840,
     reservedAtCreate: true,
   },
+  // listing-chat D4: the shop waits for it, so the standard tier; one short message and the open questions in, no photo. A shop's own
+  // words are read back and confirmed, so contacts are stripped from what a field would be set to. The caller's ask id is the key.
+  [WRITING_PURPOSE.CHAT_READ]: {
+    tier: WRITING_TIER.STANDARD,
+    maxOutputTokens: 512,
+    mediaResolution: MEDIA_RESOLUTION.MEDIUM,
+    tokensPerPhoto: 0,
+    maxPhotos: 0,
+    keyedByCaller: true,
+  },
 };
 
 /** Each purpose's coded model order; `WRITING_MODEL_<PURPOSE>` in `content/ai-settings.ts` replaces it (trd D10). */
@@ -156,6 +168,7 @@ export const DEFAULT_WRITING_MODELS: Record<WritingPurpose, readonly string[]> =
   [WRITING_PURPOSE.BULK_SUGGEST]: ["gemini-3.8-flash"],
   [WRITING_PURPOSE.ANSWER_READ]: ["gemini-3.8-flash"],
   [WRITING_PURPOSE.VOICE_TRANSCRIBE]: ["gemini-3.8-flash"],
+  [WRITING_PURPOSE.CHAT_READ]: ["gemini-3.8-flash"],
 };
 
 export function writingModelById(id: string): WritingModel | undefined {

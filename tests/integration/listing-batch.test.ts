@@ -116,6 +116,24 @@ describe.skipIf(!isDisposableDb)("listing batch (local db)", () => {
     expect((await prisma.listingBatchPhoto.findFirstOrThrow({ where: { batchId: id, clientKey: "b" } })).assetId).toBeNull();
   });
 
+  it("the read carries each uploaded photo's stored URL while the batch is being uploaded or checked, and none once drafts exist (U5, B1, B3)", async () => {
+    await wipe();
+    const { id } = await service.start(fixtures.orgId);
+    await service.registerPhotos(fixtures.orgId, id, [{ clientKey: "a" }, { clientKey: "b" }]);
+    const one = await asset();
+    await service.reportPhoto(fixtures.orgId, id, "a", { state: "UPLOADED", assetId: one });
+    const read = async () => {
+      const reply = await service.current(fixtures.orgId);
+      if (!("batch" in reply) || !reply.batch) throw new Error("no batch");
+      return reply.batch;
+    };
+    const early = await read();
+    expect(early.photos.map((p) => [p.clientKey, p.ref !== null])).toEqual([["a", true], ["b", false]]);
+    expect(early.photos[0]!.ref).toMatch(/^https:\/\/placehold\.co\/batch-/);
+    await prisma.listingBatch.update({ where: { id }, data: { state: "QUEUE" } });
+    expect((await read()).photos.every((p) => p.ref === null)).toBe(true);
+  });
+
   it("another shop's batch is a 404, never a hint it exists", async () => {
     await wipe();
     const { id } = await service.start(fixtures.orgId);

@@ -130,6 +130,8 @@ export const DRAFTS_LIST_COPY = {
   madeByTeam: "Made by the Bhendi-Bazaar.Com team",
   leftToDo: "Left to do",
   changed: (when: string) => `Changed ${when}`,
+  /** R14: a draft a batch made says which (bulk-photo-drop ux.md B9). */
+  fromBatch: (date: string) => `from batch of ${date}`,
   continue: "Continue",
   removeDraft: "Remove draft…",
   footer: "Drafts are saved as you go and open on any phone or computer you sign in on. Continue picks up where you left off. Buyers see nothing until you tap Put on sale.",

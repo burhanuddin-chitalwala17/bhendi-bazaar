@@ -18,18 +18,24 @@ import { productCompletenessDAL } from "@/data-access-layer/org/product-complete
 import { PageShell } from "@/components/shared/page-shell";
 import { safeReturnPath } from "@/lib/safe-callback-url";
 import { ROUTES } from "@server/shared/routes";
+import { batchDAL } from "@/data-access-layer/org/batch.dal";
+import { BATCH_FROM, backFromBatch } from "@/components/listing/bulk/batch-links";
+import { BULK_COPY } from "@/components/listing/bulk/bulk-copy";
 export default async function OrgEditProductPage({
   params,
   searchParams,
 }: {
   params: Promise<{ orgId: string; id: string }>;
-  searchParams: Promise<{ from?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; row?: string | string[] }>;
 }) {
   const { orgId, id } = await params;
-  const { from } = await searchParams;
+  const { from, row } = await searchParams;
   // Opened from another screen (a listing's Fix), Back and Save return there (navigation-flows R2–R4).
   const productsHref = ROUTES.org.products(orgId);
-  const returnTo = safeReturnPath(from, productsHref);
+  // From the batch's queue: Back returns to the same row while the batch is open, and reads "Back to products" once it has
+  // finished (bulk-photo-drop R9, B4 Stale). `from` is matched against a constant, never read as a path.
+  const batchBack = backFromBatch(orgId, from, row, id, from === BATCH_FROM ? (await batchDAL.line(orgId)) !== null : false);
+  const returnTo = batchBack?.href ?? safeReturnPath(from, productsHref);
   const opener = returnTo === productsHref ? undefined : returnTo;
   // A draft opens here too, in the same five steps (listing-drafts U10); its own page and list are U11's.
   const product = await adminProductsDAL.getEditableById(id);
@@ -96,6 +102,7 @@ export default async function OrgEditProductPage({
           sellsElsewhere={channels.some((channel) => channel.enabled)}
           backHref={opener}
           returnOnSave={Boolean(opener)}
+          backLabel={batchBack ? (batchBack.toBatch ? BULK_COPY.backToBatch : BULK_COPY.queue.backToProducts) : undefined}
         />
       </Suspense>
     </PageShell>

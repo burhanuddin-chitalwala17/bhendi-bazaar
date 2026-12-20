@@ -1,0 +1,200 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { LockedAction } from "@/components/subscriptions/locked-action";
+import type { Feature } from "@/components/subscriptions/features";
+import { cn } from "@/lib/utils";
+import { QUESTION_COPY } from "./question-copy";
+
+/** A question's permitted answer, or the typed one (a text, a number, a yes or no). */
+export type CardAnswer = string | number | boolean;
+
+export interface CardQuestion {
+  key: string;
+  label: string;
+  /** `choice`, `text`, `number`, `boolean` or `measure`: how the answer is given. */
+  answer: string;
+  unit: string | null;
+  options: ReadonlyArray<{ key: string; label: string }>;
+}
+
+/** Across-products mode: the products the one answer goes to, each ticked or not. */
+export interface CardProducts {
+  items: ReadonlyArray<{ id: string; name: string | null }>;
+  ticked: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  untitled: string;
+}
+
+/** One-product mode (listing-chat): where this question sits in the walk. */
+export interface CardDots {
+  index: number;
+  total: number;
+}
+
+export interface CardOther {
+  /** Reads a typed answer as one of the permitted ones; throws an `Error` whose message is shown. */
+  read: (text: string) => Promise<{ key: string; label: string } | null>;
+  /** A paid read goes through its lock. */
+  feature?: Feature;
+}
+
+export interface QuestionCardProps {
+  question: CardQuestion;
+  /** The heading, worded by the caller: "Fabric — asked of 5 products", or the chat's own. */
+  title: ReactNode;
+  value: CardAnswer | null;
+  onValue: (value: CardAnswer | null) => void;
+  /** Present: across-products mode, with a tick list. Absent: one product, optionally with dots. */
+  products?: CardProducts;
+  dots?: CardDots;
+  other?: CardOther;
+  /** "Not sure": the caller decides what it writes (nothing, in both modes). */
+  onNotSure?: () => void;
+  applyLabel: string;
+  busy: boolean;
+  onApply: () => void;
+  /** The caller's failure line under the button. */
+  error?: string | null;
+}
+
+/** More answers than this and a search box sits above the chips (B5 Many items). */
+export const CHIPS_BEFORE_SEARCH = 12;
+/** Product names listed before "+{n} more" (B5 Long content). */
+export const NAMES_SHOWN = 5;
+
+/**
+ * One question and its answers: chips for a choice, a box for a number or text, "Not sure" and "Other", an apply button that is
+ * never dead. Across products it carries a tick list and applies to the ticked ones at once (bulk-photo-drop B5); for one product
+ * it takes dots instead (listing-chat). The words of the heading and button come from the caller.
+ */
+export function QuestionCard({ question, title, value, onValue, products, dots, other, onNotSure, applyLabel, busy, onApply, error }: QuestionCardProps) {
+  const [hint, setHint] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  const choose = (next: CardAnswer | null) => {
+    setHint(null);
+    setReadError(null);
+    onValue(next);
+  };
+
+  const tap = () => {
+    if (value === null) return setHint(QUESTION_COPY.pickFirst);
+    if (products && products.ticked.size === 0) return setHint(QUESTION_COPY.tickOne);
+    setHint(null);
+    onApply();
+  };
+
+  const read = async () => {
+    if (!other || typed.trim() === "") return;
+    setReading(true);
+    setReadError(null);
+    try {
+      const match = await other.read(typed.trim());
+      if (!match) return setReadError(QUESTION_COPY.noMatch(question.label));
+      choose(match.key);
+      setAsking(false);
+      setTyped("");
+    } catch (failure) {
+      setReadError(failure instanceof Error ? failure.message : QUESTION_COPY.readFailed);
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const options = question.options.filter((o) => o.label.toLowerCase().includes(search.trim().toLowerCase()));
+  const names = products ? (showAll ? products.items : products.items.slice(0, NAMES_SHOWN)) : [];
+
+  return (
+    <section className="space-y-3 rounded-card border border-border bg-card p-4" aria-label={question.label}>
+      {dots && (
+        <ol className="flex gap-1.5" aria-label={QUESTION_COPY.dotsOf(dots.index + 1, dots.total)}>
+          {Array.from({ length: dots.total }, (_, i) => (
+            <li key={i} aria-current={i === dots.index ? "step" : undefined} className={cn("size-2 rounded-full", i === dots.index ? "bg-primary" : "bg-muted")} />
+          ))}
+        </ol>
+      )}
+      <h3 className="text-label font-semibold text-foreground">{title}</h3>
+
+      {products && (
+        <ul className="space-y-0.5" aria-label={QUESTION_COPY.products}>
+          {names.map((p) => (
+            <li key={p.id}>
+              <Checkbox label={p.name?.trim() || products.untitled} checked={products.ticked.has(p.id)} onChange={() => { setHint(null); products.onToggle(p.id); }} />
+            </li>
+          ))}
+          {!showAll && products.items.length > NAMES_SHOWN && (
+            <li>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setShowAll(true)}>{QUESTION_COPY.more(products.items.length - NAMES_SHOWN)}</Button>
+            </li>
+          )}
+        </ul>
+      )}
+
+      {question.answer === "choice" && question.options.length > CHIPS_BEFORE_SEARCH && (
+        <Input type="search" aria-label={QUESTION_COPY.searchAnswers} value={search} onChange={(e) => setSearch(e.target.value)} />
+      )}
+      <div className="flex flex-wrap gap-2">
+        {question.answer === "choice" &&
+          options.map((o) => <Chip key={o.key} pressed={value === o.key} disabled={busy} onClick={() => choose(o.key)}>{o.label}</Chip>)}
+        {question.answer === "boolean" && (
+          <>
+            <Chip pressed={value === true} onClick={() => choose(true)}>{QUESTION_COPY.yes}</Chip>
+            <Chip pressed={value === false} onClick={() => choose(false)}>{QUESTION_COPY.no}</Chip>
+          </>
+        )}
+        {onNotSure && <Chip pressed={false} disabled={busy} onClick={onNotSure}>{QUESTION_COPY.notSure}</Chip>}
+        {question.answer === "choice" && other && (
+          other.feature ? (
+            <LockedAction feature={other.feature} label={QUESTION_COPY.other} variant="outline" size="sm" className="min-h-10">
+              <Chip pressed={asking} onClick={() => setAsking((open) => !open)}>{QUESTION_COPY.other}</Chip>
+            </LockedAction>
+          ) : (
+            <Chip pressed={asking} onClick={() => setAsking((open) => !open)}>{QUESTION_COPY.other}</Chip>
+          )
+        )}
+      </div>
+
+      {(question.answer === "text" || question.answer === "number" || question.answer === "measure") && (
+        <div className="flex items-center gap-2">
+          <Input
+            aria-label={QUESTION_COPY.typedAnswer}
+            type={question.answer === "text" ? "text" : "number"}
+            inputMode={question.answer === "text" ? "text" : "decimal"}
+            value={value === null ? "" : String(value)}
+            onChange={(e) => choose(e.target.value === "" ? null : question.answer === "text" ? e.target.value : Number(e.target.value))}
+          />
+          {question.unit && <span className="text-small text-muted-foreground">{question.unit}</span>}
+        </div>
+      )}
+
+      {asking && other && (
+        <div className="space-y-2">
+          <Input aria-label={QUESTION_COPY.otherLabel} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <Button type="button" size="sm" variant="outline" pending={reading} onClick={() => void read()}>{QUESTION_COPY.otherRead}</Button>
+          {readError && <p role="alert" className="text-small text-destructive">{readError}</p>}
+        </div>
+      )}
+
+      {hint && <p role="status" className="text-small text-muted-foreground">{hint}</p>}
+      {error && <p role="alert" className="text-small text-destructive">{error}</p>}
+      <Button type="button" pending={busy} onClick={tap}>{applyLabel}</Button>
+    </section>
+  );
+}
+
+function Chip({ pressed, onClick, disabled, children }: { pressed: boolean; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <Button type="button" size="sm" variant={pressed ? "default" : "outline"} aria-pressed={pressed} className="min-h-10" disabled={disabled} onClick={onClick}>
+      {children}
+    </Button>
+  );
+}

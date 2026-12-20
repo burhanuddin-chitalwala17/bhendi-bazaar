@@ -108,6 +108,19 @@ All `{ core: FREE }` (no model), under `/api/org/[orgId]/products/[id]/chat/`, e
 - `GET copy-preview?from=<id>` answers `CopyPreviewDTO` (keys only: `copies`, `replaces`, `lacks`, `sameCategory`); another shop's product is a 404.
 - `PUT_ON_SALE` (naming the marks left unchecked) and `SUGGESTION` (naming the fields filled) lines are written after those commands commit.
 
+### Reading a typed message (listing-chat U3)
+
+`POST /api/org/[orgId]/products/[id]/chat/read` is `{ feature: AI_LISTING }` (no admin twin: the team taps answers). Body `chatReadSchema`, `.strict()`:
+`{ askId, text (1 to 2,000), factKey? }`. Answers **`ChatReadResult`**: `{ askId, intent, language, fact?, answers?, field?, text?, features?, numbers?, perSet?, replayed }`,
+`intent` one of `ANSWER` (fact key and label, permitted answers with labels), `FIELD` (`name`, `description` or `keyFeatures` with contacts stripped), `NUMBERS`
+(`price`, `mrp`, `stock`, `weight` as numbers in rupees, count or as said, `perSet.count` for "₹500 for 3", never divided), `OFF_TOPIC`, `NONE`. A read saves nothing:
+the confirmed set goes through `sets`, and its origin is decided from the stored read as above.
+- The typed words are kept as a `SHOP_TEXT` message before the model is asked (so a limit or failure does not lose them); an off-topic read also writes the chat's `offTopic` sentence once.
+- The chat's `language` is set to the read's language, if any. `GET chat` still reports English while reading is paused.
+- Refusals use the assistant's: `429` with `details[0].message` one of `FEATURE_OFF` (the route guard), `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`; a provider failure is `503`. A read never takes `SHOP_DAY` or `SHOP_MONTH`: it is not a product.
+- An `askId` whose call failed (or is still running) answers `503` again: the device sends a fresh `askId` for each try. A replay of a read after its answer was saved labels the answers by their keys (the question has left the open list). A reused `askId` answers with the first read, whatever its text.
+- The input is the open question (if a choice) first, then other choice questions, at most 20 questions and 40 answers each, and trimmed to 4,000 input tokens by dropping other questions from the end first.
+
 ## Asking for a suggestion
 
 Since ai-listing-assist U5 (`server/listing/assist.types.ts`; the request is `suggestRequestSchema`, `src/lib/validation/schemas/assist.schema.ts`):
@@ -150,8 +163,8 @@ fact. Every route is under `/api/org/[orgId]/listing-batches/`, `{ core: FREE }`
   for the one already open (two creates at once make one). An open batch that reports finished is finished first.
 - `GET current?since={version}` answers `BatchCurrentDTO`: `{ batch: null }`, `{ unchanged: true, version }` (one statement)
   when `since` equals the batch's version, else `{ batch: ListingBatchDTO }`. `ListingBatchDTO` carries `state`, `version`,
-  `photos` (`clientKey`, `state`, `assetId`), `sort` (the request and start times, `failedReason`, `attempts`), `rows`
-  (`BatchRowDTO`: the `group`, its `product` as `BatchProductSummary` from catalog, a `state` of `unmade`, `removed`, `onSale`,
+  `photos` (`clientKey`, `state`, `assetId`, `ref`: the stored URL while the batch is uploading, sorting or grouped, null after), `sort` (the request and start times, `failedReason`, `attempts`), `rows`
+  (`BatchRowDTO`: the `group`, its `product` as `BatchProductSummary` from catalog (`id`, `name`, `thumbnail`, `price` in paise or null, `version`, `onSale`, `missing`), a `state` of `unmade`, `removed`, `onSale`,
   `waiting`, `writing`, `needs` or `ready`, and `missing`), `summary` counted from those rows, `finished` and
   `closeRequested`. A read never finishes a batch; the next command does.
 - `POST [id]/photos` registers up to 50 files `{ clientKey, contentHash? }` before any bytes move; known keys are kept, so a
@@ -177,7 +190,7 @@ Groups are written by sorting (U2) and, once drafts are made (U3), carry their `
 - `PUT [id]/groups` `{ version, groups: [{ label (1-40), notSure, familyKey|null, colours { assetId: name }, photoAssetIds }] }` replaces
   the whole list and answers `{ state, version, groups: BatchGroupDTO[] }`. Only `GROUPED` and only before any draft is made (409
   otherwise); a `version` that moved is 409 "changed on another device". Refused with 400 on `groups`: a photo in two groups, a photo
-  that is not the batch's, more than one Not sure group, more than 20 products (each colour of a family counts as one). A photo left in no
+  that is not the batch's, more than one Not sure group (an empty list is saved: every photo removed, B3's empty state, and Make drafts then refuses "no products to make"), more than 20 products (each colour of a family counts as one). A photo left in no
   group is out of the batch's groups, not out of the library.
 - The sort ends in `GROUPED` with `sort.failedReason` null, or with every photo in one group and a reason: `SERVICE`, `UNUSABLE`,
   `EXHAUSTED` (the job's last attempt), `FEATURE_OFF`, or `PAUSED:<SPEND_REFUSAL>` (a limit; the device says "Sorting is paused").

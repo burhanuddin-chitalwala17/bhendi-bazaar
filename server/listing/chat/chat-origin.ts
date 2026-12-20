@@ -1,9 +1,9 @@
 import { ORIGIN, type Origin } from "../listing-facts";
 
 /**
- * What a read (`CHAT_READ`, built in unit 3) must hold for the server to call an answer the assistant's (listing-chat D3, Q18):
+ * What a read (`CHAT_READ`) must hold for the server to call an answer the assistant's (listing-chat D3, Q18):
  * an `ANSWER` intent naming the fact and the permitted answers it read, or a `NUMBERS` intent whose set count is the pack.
- * Unit 3's reply parser produces exactly this shape; nothing here trusts the device's word for it.
+ * `parseChatReadReply` (content) stores exactly this shape; nothing here trusts the device's word for it.
  */
 export interface ChatReadReply {
   intent?: unknown;

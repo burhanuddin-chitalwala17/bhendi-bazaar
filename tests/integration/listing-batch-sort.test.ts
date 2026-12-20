@@ -33,6 +33,7 @@ describe.skipIf(!isDisposableDb)("sorting a batch (local db)", () => {
   let batches: typeof import("@server/listing/bulk/batch.service").batchService;
   let sorting: typeof import("@server/listing/bulk/sort.service").sortService;
   let port: typeof import("@server/content/writing/port").writingPort;
+  let makeRequest: typeof import("@server/listing/bulk/make.service").makeService.request;
   let fixtures: Awaited<ReturnType<typeof ensureFixtures>>;
   const fetchMock = vi.fn();
   const savedKey = process.env.WRITING_GEMINI_API_KEY;
@@ -44,6 +45,7 @@ describe.skipIf(!isDisposableDb)("sorting a batch (local db)", () => {
     ({ batchService: batches } = await import("@server/listing/bulk/batch.service"));
     ({ sortService: sorting } = await import("@server/listing/bulk/sort.service"));
     ({ writingPort: port } = await import("@server/content/writing/port"));
+    ({ makeService: { request: makeRequest } } = await import("@server/listing/bulk/make.service"));
     fixtures = await ensureFixtures();
     orgs.push(fixtures.orgId, fixtures.otherOrgId);
     process.env.WRITING_GEMINI_API_KEY = "test-key";
@@ -205,6 +207,17 @@ describe.skipIf(!isDisposableDb)("sorting a batch (local db)", () => {
     await sorting.replaceGroups(c.orgId, c.id, failed.version, [{ label: "Mine", notSure: false, familyKey: null, colours: {}, photoAssetIds: c.assetIds }]);
     expect((await state(c.id)).sortFailedReason).toBeNull();
     await expect(sorting.request(c.orgId, c.id)).rejects.toThrow(/cannot be sorted/);
+  });
+
+  it("every photo removed saves as no groups, and Make drafts then refuses to make nothing (B3 Empty)", async () => {
+    const b = await uploaded(2);
+    fetchMock.mockResolvedValueOnce(gemini({ groups: [g([1, 2], "Kurta")], notSure: [] }));
+    await sortNow(b);
+    const grouped = await state(b.id);
+    const saved = await sorting.replaceGroups(b.orgId, b.id, grouped.version, []);
+    expect(saved.groups).toEqual([]);
+    expect((await state(b.id)).groups).toHaveLength(0);
+    await expect(makeRequest(b.orgId, b.id)).rejects.toThrow(/no products to make/);
   });
 
   it("an unusable reply is one group, not an empty batch (spec A9)", async () => {

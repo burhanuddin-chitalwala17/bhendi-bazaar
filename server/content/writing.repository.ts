@@ -1,6 +1,6 @@
 import { Prisma, WritingState } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import type { ListingSuggestField, ListingSuggestion, WritingReply, WritingUsage } from "@server/content/writing/writing.types";
+import { WRITING_PURPOSE, type ListingSuggestField, type ListingSuggestion, type WritingReply, type WritingUsage } from "@server/content/writing/writing.types";
 
 /**
  * The one reader and writer of `Writing` (ADR-0003; ai-listing-assist trd D2). A row is reserved at
@@ -113,7 +113,7 @@ export class WritingRepository {
 
   /** The reply of a settled, usable row under this key, for this shop's rows only. */
   async usableReplyByKey(idempotencyKey: string, orgId: string): Promise<unknown | null> {
-    const row = await prisma.writing.findFirst({ where: { idempotencyKey, orgId, purpose: "chat_read", state: { in: [WritingState.DONE, WritingState.PARTLY_DROPPED] } }, select: { reply: true } });
+    const row = await prisma.writing.findFirst({ where: { idempotencyKey, orgId, purpose: WRITING_PURPOSE.CHAT_READ, state: { in: [WritingState.DONE, WritingState.PARTLY_DROPPED] } }, select: { reply: true } });
     return row?.reply ?? null;
   }
 
