@@ -101,7 +101,7 @@ export function ProductEditContainer({
         help={help}
         back={{ href: back, label: backLabel ?? (returnOnSave ? PRODUCT_EDIT_HEADER_COPY.backOpener : team ? PRODUCT_EDIT_HEADER_COPY.backTeam : PRODUCT_EDIT_HEADER_COPY.back) }}
         title={product.isDraft ? PRODUCT_EDIT_HEADER_COPY.draftTitle(product.name) : `Edit Product: ${product.name}`}
-        actions={chatOrgId && !product.archivedAt ? <BackToChat orgId={chatOrgId} productId={product.id} team={!!team} /> : undefined}
+        actions={chatOrgId && !Boolean(product.archivedAt) ? <BackToChat orgId={chatOrgId} productId={product.id} team={!!team} /> : undefined}
       />
 
       {/* Messages */}
