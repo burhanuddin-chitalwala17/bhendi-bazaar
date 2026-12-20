@@ -132,6 +132,7 @@ export const CHAT_MESSAGE = {
   CATEGORY_FIRST: "Choose what it is first, then answer.",
   STOCK_UNSEEN: "Open the product again to see its current stock first.",
   OWN_PRODUCT: "Pick a different product to copy from.",
+  READ_FAILED: "Couldn't read that just now. Pick an answer or try again.",
 } as const;
 
 /** What an answer, field or number was read from, which the server checks and never believes (D3, Q18). */
@@ -201,6 +202,35 @@ export type ChatSetResult = ChatSetSavedDTO | ChatSetUnusualDTO;
 export interface ChatUndoInput {
   messageId: string;
   seenVersion: number;
+}
+
+/** One number the shop said, as digits turned into a number; the unit as said. Nothing is saved before the shop confirms (D4, D7). */
+export interface ChatReadNumberDTO {
+  kind: "price" | "mrp" | "stock" | "weight";
+  amount: number;
+  unit: string | null;
+}
+
+/**
+ * `POST …/chat/read` (D4): what the model made of one typed message, to show back and confirm. `intent` is one of `ANSWER`,
+ * `FIELD`, `NUMBERS`, `OFF_TOPIC`, `NONE`; only the parts of that intent are present. Labels come from the product's own
+ * questions, so the device shows "Cotton?" without a second read.
+ */
+export interface ChatReadResult {
+  askId: string;
+  intent: "ANSWER" | "FIELD" | "NUMBERS" | "OFF_TOPIC" | "NONE";
+  /** The language the message was written in; null when the reply was unusable. */
+  language: ChatLanguage | null;
+  fact?: { key: string; label: string };
+  answers?: Array<{ key: string; label: string }>;
+  field?: "name" | "description" | "keyFeatures";
+  text?: string;
+  features?: string[];
+  numbers?: ChatReadNumberDTO[];
+  /** "₹500 for 3": the count of the set; never divided (Q16). */
+  perSet?: { count: number } | null;
+  /** The ask id was seen: nothing was called or charged again. */
+  replayed: boolean;
 }
 
 export interface ChatUndoResult {

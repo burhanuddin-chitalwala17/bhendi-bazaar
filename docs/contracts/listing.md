@@ -108,6 +108,19 @@ All `{ core: FREE }` (no model), under `/api/org/[orgId]/products/[id]/chat/`, e
 - `GET copy-preview?from=<id>` answers `CopyPreviewDTO` (keys only: `copies`, `replaces`, `lacks`, `sameCategory`); another shop's product is a 404.
 - `PUT_ON_SALE` (naming the marks left unchecked) and `SUGGESTION` (naming the fields filled) lines are written after those commands commit.
 
+### Reading a typed message (listing-chat U3)
+
+`POST /api/org/[orgId]/products/[id]/chat/read` is `{ feature: AI_LISTING }` (no admin twin: the team taps answers). Body `chatReadSchema`, `.strict()`:
+`{ askId, text (1 to 2,000), factKey? }`. Answers **`ChatReadResult`**: `{ askId, intent, language, fact?, answers?, field?, text?, features?, numbers?, perSet?, replayed }`,
+`intent` one of `ANSWER` (fact key and label, permitted answers with labels), `FIELD` (`name`, `description` or `keyFeatures` with contacts stripped), `NUMBERS`
+(`price`, `mrp`, `stock`, `weight` as numbers in rupees, count or as said, `perSet.count` for "₹500 for 3", never divided), `OFF_TOPIC`, `NONE`. A read saves nothing:
+the confirmed set goes through `sets`, and its origin is decided from the stored read as above.
+- The typed words are kept as a `SHOP_TEXT` message before the model is asked (so a limit or failure does not lose them); an off-topic read also writes the chat's `offTopic` sentence once.
+- The chat's `language` is set to the read's language, if any. `GET chat` still reports English while reading is paused.
+- Refusals use the assistant's: `429` with `details[0].message` one of `FEATURE_OFF` (the route guard), `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`; a provider failure is `503`. A read never takes `SHOP_DAY` or `SHOP_MONTH`: it is not a product.
+- An `askId` whose call failed (or is still running) answers `503` again: the device sends a fresh `askId` for each try. A replay of a read after its answer was saved labels the answers by their keys (the question has left the open list). A reused `askId` answers with the first read, whatever its text.
+- The input is the open question (if a choice) first, then other choice questions, at most 20 questions and 40 answers each, and trimmed to 4,000 input tokens by dropping other questions from the end first.
+
 ## Asking for a suggestion
 
 Since ai-listing-assist U5 (`server/listing/assist.types.ts`; the request is `suggestRequestSchema`, `src/lib/validation/schemas/assist.schema.ts`):
