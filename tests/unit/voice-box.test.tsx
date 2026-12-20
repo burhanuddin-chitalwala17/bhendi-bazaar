@@ -399,6 +399,14 @@ describe("offline and the phone's own copy (A9)", () => {
     expect(calls).toContain("delivered");
   });
 
+  it("with nobody signed in nothing is asked of the server or delivered (Q11)", async () => {
+    signedIn = "";
+    waiting = [note({ state: "DONE" })];
+    render(<Harness />);
+    await settle(100);
+    expect(calls).toEqual([]);
+  });
+
   it("a note left on the phone by someone else is not sent as this user (Q11)", async () => {
     await store.put({ userId: "someone-else", productId: "p1", box: "NOTES", factKey: null, blob: new Blob(["x"]), mime: "audio/webm", durationMs: 1000 });
     render(<Harness />);

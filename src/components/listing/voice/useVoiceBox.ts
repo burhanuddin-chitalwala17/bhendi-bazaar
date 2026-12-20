@@ -98,8 +98,10 @@ export function useVoiceBox(args: VoiceBoxArgs) {
   useEffect(() => {
     if (recorder.phase !== RECORDER.RECORDING && recorder.phase !== RECORDER.KEPT) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Enter") (event.preventDefault(), send());
-      else if (event.key === "Escape") bin();
+      if (event.key === "Enter") {
+        event.preventDefault();
+        send();
+      } else if (event.key === "Escape") bin();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -127,7 +129,11 @@ export function useVoiceBox(args: VoiceBoxArgs) {
     guardOthers,
     mark: from && markHolds(args.value, from.text) ? from : null,
     leave: asking,
-    typeInstead: () => (notes.close(), recorder.clearProblem(), setTapNotice(null)),
+    typeInstead: () => {
+      notes.close();
+      recorder.clearProblem();
+      setTapNotice(null);
+    },
     blockedNote: notes.view.status === VOICE_STATUS.REFUSED ? `${notes.view.message ?? ""} ${VOICE_COPY.stillTyping}`.trim() : null,
   };
 }

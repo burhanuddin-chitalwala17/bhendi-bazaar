@@ -13,6 +13,7 @@ describe("spoken words in a box (A2, Q7)", () => {
   });
   it("keeps the voice mark while any spoken word remains, drops it once all are retyped away or the box is cleared (V4 Stale)", () => {
     expect(markHolds("cotton kurta block print", "Block print kurta")).toBe(true);
+    expect(markHolds("only kurta left", "block print kurta")).toBe(true);
     expect(markHolds("something else entirely", "block print kurta")).toBe(false);
     expect(markHolds("   ", "block print")).toBe(false);
     expect(markHolds("block print", null)).toBe(false);

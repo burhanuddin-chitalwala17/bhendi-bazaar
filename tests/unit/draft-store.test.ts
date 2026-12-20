@@ -105,7 +105,9 @@ describe("the phone's voice store (voice-input D3, Q11)", () => {
   it("moves a note made before the product had an id onto its new id (A9)", async () => {
     const store = createVoiceStore(memoryVoiceBackend());
     await store.put(note("u1", "new:org-1"));
+    await store.put(note("u1", "p-other"));
     await store.move("u1", "new:org-1", "p9");
+    expect((await store.get("u1", "p-other", "NOTES", null))?.productId).toBe("p-other");
     expect(await store.get("u1", "new:org-1", "NOTES", null)).toBeUndefined();
     expect((await store.get("u1", "p9", "NOTES", null))?.productId).toBe("p9");
   });

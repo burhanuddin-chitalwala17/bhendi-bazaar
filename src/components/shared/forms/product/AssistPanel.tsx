@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -109,8 +108,6 @@ export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: Assist
   const length = flow.notes.length;
   const line = countLine(flow.usage);
   // The notes box has a microphone: what is said lands after what is typed (voice-input Q7), and the box reads as typed words.
-  const typed = React.useRef(flow.notes);
-  typed.current = flow.notes;
   const voice = useVoiceBox({
     orgId: flow.orgId,
     team: flow.team,
@@ -122,7 +119,7 @@ export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: Assist
     usage: flow.usage,
     ensure: flow.prepare,
     onWords: (text) => {
-      flow.setNotes(appendWords(typed.current, text));
+      flow.setNotes((typed) => appendWords(typed, text));
       setReopened(true);
     },
   });
