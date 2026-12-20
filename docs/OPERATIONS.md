@@ -347,11 +347,16 @@ improvements keep working.
 
 ### The voice bucket
 
-A spoken note is personal data, so it never shares the media bucket (voice-input D1; hld.md D12).
+(The private bucket for spoken notes and, from video-input, videos and their frames; the variables keep their `VOICE_R2_*` names.) A spoken note or a video is personal data, so it never shares the media bucket (voice-input D1; hld.md D12, D12a).
 1. Dashboard, R2, *Create bucket*, e.g. `bhendi-bazaar-voice`, the same location hint as the media bucket. **Leave it private: no custom domain, no `r2.dev` access.** That is what keeps a recording out of every public URL.
 2. *Manage R2 API tokens*, a token of its own with *Object Read & Write* on **this bucket only** (not the account). Its key and secret are `VOICE_R2_ACCESS_KEY_ID` and `VOICE_R2_SECRET_ACCESS_KEY`; the bucket name is `VOICE_R2_BUCKET`. `R2_ENDPOINT` is the media bucket's, unchanged: it is the account's.
 3. CORS on the bucket: allow `PUT` from the site's origin with the `content-type` header, or the phone's upload fails `Failed to fetch`.
-4. **Lifecycle rule:** delete objects under the prefix `voice/` after 1 day. The job deletes a recording as soon as it is written out; this rule is the backstop for a note whose job never ran (video-input adds its own prefixes). Check it is on after any bucket change.
+4. **Lifecycle rules, by prefix** (R2 applies a prefix filter, and the earlier expiry wins; video-input D3). Four rules, all on the private bucket, and **check all four are on after any bucket change**:
+   - `voice/`: delete after **1 day**. The job deletes a recording as soon as it is written out; this is the backstop for a note whose job never ran.
+   - `video/`: delete after **1 day**. The same, for a video read for a suggestion. A `FAILED_PASSING` video kept for Try again lives out this one day.
+   - `frames/`: delete after **8 days** (the seven days the words are kept, Q9, and a day).
+   - *Abort incomplete multipart uploads* after **1 day**. An upload the phone abandoned holds its parts, and they are billed, until this rule aborts it; the parts call starts the same read's upload again from the first part.
+   The bucket's CORS (step 3) covers the part links too: `PUT` from the site's origin. The browser never reads a part's `ETag` (the server completes from `ListParts`), so no exposed header is needed.
 5. Set the three variables locally and in `/opt/web/.env`, and as `WORKER_ENV_` secrets for the worker, which reads the recording.
 
 ## Local PostgreSQL via Docker

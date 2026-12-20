@@ -49,6 +49,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
     "category.read.repository",
     // ai-listing-assist D6: the product save's text limits, read by the writing port's reply parser.
     "product-text-limits",
+    // video-input D3, D11: the limits and content types a hosted video is allowed to be; content reads them for a read's create.
+    "video",
   ],
   listing: [
     // ADR-0051/0052: the vocabulary, types and readiness are listing's public answers.
@@ -240,18 +242,27 @@ describe("a domain is reached through its declared public surface", () => {
   });
 });
 
-describe("a voice recording is reachable only through content/voice (voice-input D1)", () => {
-  it("nothing outside server/content/voice imports the private voice store", () => {
+describe("a private recording is reachable only through content/voice and content/video (voice-input D1, video-input D3)", () => {
+  it("nothing outside the two imports the private store", () => {
     // A second import path is how a media-library helper could one day list or link a recording.
     const offenders = [...sourceFiles(SERVER), ...sourceFiles(join(ROOT, "src"))]
-      .filter((f) => !relative(ROOT, f).startsWith("server/content/voice/"))
-      .filter((f) => /voice-object-store/.test(readFileSync(f, "utf8")))
+      .filter((f) => !/^server\/content\/(voice|video|private-media)\//.test(relative(ROOT, f)))
+      .filter((f) => /private-object-store|voice-object-store/.test(readFileSync(f, "utf8")))
       .map((f) => relative(ROOT, f));
     expect(offenders).toEqual([]);
   });
 
-  it("the store is not a public surface of content, and the voice service is (a service always is)", () => {
-    expect(PUBLIC_SURFACE.content.some((entry) => entry.includes("voice-object-store"))).toBe(false);
+  it("the video's side does not import the voice note's wrapper, nor the voice's the video's", () => {
+    const crossed = [...sourceFiles(join(SERVER, "content/video"))].filter((f) => /voice-object-store/.test(readFileSync(f, "utf8"))).map((f) => relative(ROOT, f));
+    expect(crossed).toEqual([]);
+  });
+
+  it("the store is not a public surface of content, and the voice and video services are (a service always is)", () => {
+    expect(PUBLIC_SURFACE.content.some((entry) => entry.includes("object-store") || entry.includes("private-media"))).toBe(false);
+  });
+
+  it("catalog's video limits are a public surface, so content reads them without reaching into catalog", () => {
+    expect(PUBLIC_SURFACE.catalog).toContain("video");
   });
 });
 

@@ -503,6 +503,18 @@ train on what it receives). `POST https://generativelanguage.googleapis.com/v1be
 - **R2:** a signed PUT cannot fix a size (no `Content-Length` signing, no POST policy), so `uploaded` reads the object's HEAD
   and refuses past 3 MB. The voice bucket is separate (`VOICE_R2_*`), private, with a one-day lifecycle rule on `voice/`.
 
+**Videos read for a suggestion: multipart upload to the private R2 bucket (video-input U1).**
+- **Multipart, from the S3 API R2 implements** (developers.cloudflare.com/r2/api/s3/api): `CreateMultipartUpload` (`POST ?uploads`), `UploadPart`
+  (`PUT ?partNumber=&uploadId=`, query-signed for 10 minutes), `ListParts` (`GET ?uploadId=`), `CompleteMultipartUpload` and
+  `AbortMultipartUpload`. Every part but the last must be the same size, so the device sends 8 MB parts and the 200 MB limit is 25 parts.
+- **NOT YET CONFIRMED LIVE (owner-run, no key or bucket was available to the build):** one real upload in parts of 8 MB through the
+  signed links, an interrupted one resumed from `ListParts`, `CompleteMultipartUpload` accepting the ETags as `ListParts` returned them, an
+  upload aborted by the bucket's one-day rule answering `NoSuchUpload` (read as `UploadGone`), and the four lifecycle rules of
+  docs/OPERATIONS.md. Every store call in tests is a `fetch` stub: they prove the request's shape and how each answer is read, not R2.
+- **The reservation's price is the TRD's first check, not measured** (read 2026-12-14, ai.google.dev/gemini-api/docs/media-resolution):
+  70 tokens a frame at one frame a second and 32 a second of audio for 90 seconds, six photos, a 1,000-token prompt and 4,096 tokens out,
+  the Flex call and the one standard call after it (about ₹6.6 at 2027 prices and ₹86). U2's live call confirms the counts.
+
 **fal (the current scene painter, `IMAGE_MODEL_*`).** `POST {endpoint}/fal-ai/bria/product-shot`,
 `Authorization: Key …`. It takes a data URL and answers with an image URL. List prices, unverified since the
 spike: Bria product-shot ≈$0.04, Nano Banana Pro $0.15, Nano Banana 2 $0.08, Seedream 5 Pro $0.0675

@@ -41,6 +41,18 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "src/app/api/admin/products/[id]/video-reads/route.ts": {
+    domains: ["catalog", "content", "listing"],
+    why: "The create is listing's count (video-ask) and the read is content's, the team's twin of the shop's route (video-input D10); catalog names the product's own shop.",
+  },
+  "src/app/api/org/[orgId]/products/[id]/video-reads/route.ts": {
+    domains: ["content", "listing", "subscriptions"],
+    why: "The create is listing's count (video-ask) with the paid feature named, and the newest-read GET is content's: one resource, two owners (video-input D8, D5).",
+  },
+  "server/listing/assist/video-ask.service.ts": {
+    domains: ["catalog", "content", "subscriptions"],
+    why: "A video is one ask: listing counts under the shop's lock, then calls content to check the money and make the read; catalog names the owner, subscriptions the switch (video-input D8, as assist.service.ts is for a photo ask).",
+  },
   "src/app/api/admin/products/[id]/chat/sets/route.ts": {
     domains: ["catalog", "channels", "listing"],
     why:

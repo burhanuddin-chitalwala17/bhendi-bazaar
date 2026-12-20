@@ -3388,6 +3388,77 @@ enum VoiceFailure {
   TOO_LARGE
 }
 
+/// A video read for a suggestion (video-input trd D1): reserved at create, uploaded in parts to the private store, read once by a
+/// worker, held only until used or its seven days end (Q9). `productId` and `writingId` have no foreign key, as the voice note's: a
+/// read is swept by the purge. Written only by `video-read.repository.ts`.
+model VideoRead {
+  id            String         @id
+  orgId         String
+  userId        String
+  productId     String
+  /// The device's id for the tap; a seen one returns the same read.
+  askId         String         @unique
+  showToBuyers  Boolean        @default(false)
+  /// `video/mp4`, `video/quicktime` or `video/webm` (`VIDEO_LIMITS`, catalog's `video.ts`).
+  mime          String
+  durationMs    Int
+  bytes         Int
+  /// The multipart upload's id in the private store; null once completed or aborted.
+  uploadId      String?
+  state         VideoReadState @default(WAITING_UPLOAD)
+  /// The lease of the job reading it (D4).
+  claimedAt     DateTime?      @db.Timestamptz(3)
+  /// Raised only by Try again.
+  attempt       Int            @default(1)
+  failure       VideoFailure?
+  writingId     String?
+  /// What was said, the numbers heard, until used or expired.
+  text          String?
+  numbers       Json?
+  partial       Boolean        @default(false)
+  contactHeard  Boolean        @default(false)
+  /// Up to four `{ n, atMs, caption }`.
+  frames        Json?
+  seen          VideoSeen?
+  /// The photos the read saw (Q11).
+  photoIds      String[]       @default([])
+  /// A hash of the words as read, so `use` can tell whether they were corrected (D6).
+  wordsHash     String?
+  /// The media asset made of the original when it is shown to buyers (D7).
+  shownAssetId  String?
+  usedAt        DateTime?      @db.Timestamptz(3)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  /// Seven days after `DONE`.
+  expiresAt     DateTime?      @db.Timestamptz(3)
+
+  @@index([productId, createdAt(sort: Desc)])
+  @@index([state, createdAt])
+}
+
+enum VideoReadState {
+  WAITING_UPLOAD
+  QUEUED
+  READING
+  DONE
+  FAILED_PASSING
+  FAILED_FINAL
+}
+
+enum VideoFailure {
+  TOO_DARK
+  NOTHING_SHOWN
+  NOTHING_HEARD
+  UNREADABLE
+  UNAVAILABLE
+  TOO_LARGE
+}
+
+enum VideoSeen {
+  CLEAR
+  DARK
+  NOTHING_SHOWN
+}
+
 /// What the AI listing measures M1-M3, M5 and M8 are read from: when a product started, qualified, went on sale or
 /// was removed, how it was made and how long it took (listing-drafts D14). Keyed by `productId` with no foreign key,
 /// so removing a draft keeps its record (Q3). Written after a draft command commits, only by `product-measure.repository.ts`.

@@ -135,3 +135,39 @@ delivered. The routes are under `/api/org/[orgId]/products/[id]/voice-notes` and
   back); clears the words and the ledger reply of a note undelivered after 7 days or delivered but still holding words; deletes rows older than 30
   days. A wrong audio type at `uploaded` is still reported as `TOO_LARGE` (no separate value: a new failure is an enum migration and the device's
   copy is the same).
+
+## Video reads (video-input U1)
+
+`server/content/video/video.types.ts`, the schemas in `src/lib/validation/schemas/video-read.schema.ts`. A video read is a voice note with
+pictures: the video is **never a media asset**. It lives in the private store (`VOICE_R2_*`, shared with spoken notes, now
+`content/private-media/private-object-store.ts`) under the random key `video/{readId}` (frames, a later unit, under `frames/{readId}/{n}.jpg`),
+uploaded in parts, and is deleted once read unless the shop turns on "Also show this video to buyers". The routes are under
+`/api/org/[orgId]/products/[id]/video-reads` and, for the team, `/api/admin/products/[id]/video-reads` (counted against the product's own shop,
+and honouring its switch); a read of another shop or product reads as `404`. The private store gains `startParts`, `presignPart`, `listParts`,
+`completeParts`, `abortParts`, `presignGet`, with `UploadGone` (the store holds no such upload) and `UploadRejected` (it refused to put the parts together).
+
+- **`POST …/video-reads`** (feature `AI_LISTING`) takes **`videoReadCreateSchema`**: `{ askId (uuid, the device's, one per tap), mime: "video/mp4" |
+  "video/quicktime" | "video/webm", durationMs (1 to 90,000), bytes (1 to 200 MB), showToBuyers (default false) }`, strict. Listing opens the transaction
+  (`listing/assist/video-ask.service.ts`, D8): under the shop's lock it refuses a second read in progress (`409` "Your video is still being read."),
+  counts the product as one ask on `product:{id}` (a new product unless it already was, programme Q31), checks the money at the worst case and
+  reserves a `Writing` row (purpose `video_read`, tier `flex`, subject `video:{readId}`, attempt 1; `worstReadPaise`, the Flex call plus the one
+  standard call after it), all before any upload; then begins the multipart upload. A seen `askId` answers the same read before anything is counted.
+  `201` **`VideoUploadDTO`** `{ readId, state, partBytes: 8 MB, partCount, maxBytes }`. A refusal is `429` with `details[0] = { path: "reason", message }`:
+  `FEATURE_OFF`, `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`, `SHOP_DAY`, `SHOP_MONTH` (listing's own words); `503` with no stored rate.
+- **`POST …/video-reads/[readId]/parts`** takes `{ partNumbers: number[] }` (each from 1 to 25, once, strict) and answers **`VideoPartLinksDTO`**
+  `{ links: [{ partNumber, url }] (10 minutes, the part number and upload id signed), received: [{ partNumber, size }], restarted }`. It starts the
+  upload when none is begun, and **again from the first part** (`restarted: true`, nothing received) when the bucket's one-day rule aborted it. `422`
+  for a part past the video's own count; `409` when the read is no longer waiting.
+- **`POST …/video-reads/[readId]/uploaded`** lists the parts the store holds and sums their **real** sizes (never the declared `bytes`): past 200 MB the
+  upload is aborted and the read ends `FAILED_FINAL` `TOO_LARGE`, its reservation released; with a part missing it is `409`; otherwise the upload is
+  completed and the read moves to `QUEUED` with one `content.video-read` job (grouped by shop, priority -7, three retries) in the same transaction. A second call
+  reports where the read is. The job's handler is U2's: until then a queued read waits. Answers a **`VideoReadDTO`**.
+- **`GET …/video-reads/[readId]`** and **`GET …/video-reads?latest`** answer a **`VideoReadDTO`** (or `null` when the product has none): `{ id, productId, state
+  (WAITING_UPLOAD, QUEUED, READING, DONE, FAILED_PASSING, FAILED_FINAL), failure (TOO_DARK, NOTHING_SHOWN, NOTHING_HEARD, UNREADABLE, UNAVAILABLE, TOO_LARGE),
+  attempt, showToBuyers, seen, text, numbers, partial, contactHeard, frames [{ n, atMs, caption, url (5 minutes) }], expiresAt, used, expired }`. The words,
+  numbers, `seen` and frames are present only while the read is `DONE`, unused and unexpired.
+- **`DELETE …/video-reads/[readId]`** (Cancel) answers **`VideoCancelDTO`** `{ cancelled, state }`: a compare-and-set on `WAITING_UPLOAD`, so a racing `uploaded`
+  wins (`cancelled: false`, the read goes on and is paid for). Cancelling aborts the upload, deletes the object and releases the money; the product stays counted for the day.
+- Parts, uploaded, the reads and Cancel are core ("Finishing a video already paid for"): a feature switched off after create still lets the video through.
+  `content.video-read` is in `JOB_FEATURES`. Use, retry, the job and the purge's video sweep are U2 and U3.
+- **The bucket's prefix rules** are in docs/OPERATIONS.md: `voice/` and `video/` one day, `frames/` eight, incomplete multipart uploads aborted after one day.

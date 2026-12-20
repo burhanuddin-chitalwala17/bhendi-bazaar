@@ -138,6 +138,16 @@ Since ai-listing-assist U5 (`server/listing/assist.types.ts`; the request is `su
 - The team's twins: `POST /api/admin/products/[id]/suggest`, `GET /api/admin/products/[id]/questions` and `GET /api/admin/orgs/[id]/assist/usage`
   take the same shapes and count against the product's own shop.
 
+## A video as one ask (video-input U1)
+
+`listing/assist/video-ask.service.ts`. `POST /api/org/[orgId]/products/[id]/video-reads` (and its admin twin) is listing's: the body, the replies and the
+refusals are content's (docs/contracts/content.md, "Video reads"). What listing adds is the count. In one transaction under the shop's lock it refuses a second
+read in progress on the product, writes an `AssistAsk` row for the product (`subjectKey` `product:{id}`, the device's `askId`; a new product against the
+day and month unless the product was already asked about, programme Q31) and calls content's `videoReadService.create(tx, …)`, which checks the money and
+reserves. A refusal rolls all of it back and is recorded as any ask's is (`SHOP_DAY`, `SHOP_MONTH`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`, `PLATFORM_OFF`; `FEATURE_OFF`
+is not recorded). The ask row is left without a `status`: a video's result is the read's own, never a suggestion's. Cancel keeps the count; Try again, Use and
+`DraftRowDTO.videoRead` are U3.
+
 ## The measure row (internal)
 
 Since listing-drafts U9, `ProductMeasure` (`server/listing/product-measure.repository.ts`) holds what the AI listing
