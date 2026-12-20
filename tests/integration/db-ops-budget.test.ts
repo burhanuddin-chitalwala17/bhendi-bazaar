@@ -232,6 +232,28 @@ describe.skipIf(!isDisposableDb)("db ops budgets", () => {
     await prisma.listingBatch.deleteMany({ where: { orgId } });
   });
 
+  // sale-preview D1: the device asks again when the draft's version changes, at most once in 5 seconds, so the read is a handful of statements.
+  it("where it will sell stays within 8 statements (7 today) for a draft with two marketplaces and a feed on (sale-preview D1)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { sellPlacesService } = await import("@server/channels/sell-places.service");
+    const { makeDraft } = await import("../helpers/draft-fixture");
+    const { orgId } = await ensureFixtures();
+    const made = await makeDraft(orgId, { name: `dob-sell-${Date.now()}`, description: "Soft nida." });
+    const connections = await Promise.all((["amazon", "flipkart"] as const).map((channel) =>
+      prisma.channelConnection.upsert({ where: { orgId_channel: { orgId, channel } }, create: { orgId, channel, state: "CONNECTED", externalAccountId: `dob-${channel}`, refreshToken: "sealed-test" }, update: { state: "CONNECTED" }, select: { id: true } })));
+    await prisma.orgChannel.upsert({ where: { orgId_channel: { orgId, channel: "google" } }, create: { orgId, channel: "google", enabled: true }, update: { enabled: true } });
+    try {
+      await sellPlacesService.forProduct(orgId, made.id);
+      const read = await countQueries(() => sellPlacesService.forProduct(orgId, made.id));
+      expect(read, "the read is being counted").toBeGreaterThan(0);
+      expect(read).toBeLessThanOrEqual(8);
+    } finally {
+      await prisma.channelConnection.deleteMany({ where: { id: { in: connections.map((c) => c.id) } } });
+      await prisma.orgChannel.deleteMany({ where: { orgId, channel: "google" } });
+      await prisma.product.deleteMany({ where: { id: made.id } });
+    }
+  });
+
   // The query event fires only once a statement has run, so a refusal that counts zero statements never reached the database.
   it("with no listener, the quiet scope refuses another table and an asset update before either runs (listing-drafts D9)", async () => {
     const { prisma } = await import("@server/shared/prisma");

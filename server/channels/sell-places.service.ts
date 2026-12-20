@@ -1,0 +1,135 @@
+import { CHANNEL_LABELS } from "@server/shared/channels";
+import { NotFoundError } from "@server/shared/domain-error";
+import { productService } from "@server/catalog/product.service";
+import type { ProductSellBasis } from "@server/catalog/product-sell.types";
+import { channelReadinessService, reasonsOf, type ChannelVerdict, type ReadinessSubject } from "@server/listing/channel-readiness.service";
+import { channelSetupService } from "@server/listing/channel-setup.service";
+import { shopfrontFeedService, type FeedSubject } from "@server/listing/shopfront-feed.service";
+
+import { CONNECTION_STATE, isMarketplaceChannel, type MarketplaceChannel } from "./channel-connection.types";
+import { channelConnectionRepository } from "./channel-connection.repository";
+import { channelPlan } from "./channel-plan";
+import { platformListingService } from "./platform-listing.service";
+import type { PlaceStatus } from "./platform-listing.types";
+import { providerFor } from "./providers";
+import { hardReasonOf, needsOf } from "./sell-places";
+import {
+  SELL_STATE,
+  type KeptChannelsDTO,
+  type MarketplacePlaceDTO,
+  type SellPlacesDTO,
+  type SellPlacesPreviewInput,
+} from "./sell-places.types";
+
+/**
+ * "Where it will sell" (sale-preview D1): one read that joins readiness per channel, whether a listing can be made from
+ * here, the family rule, the Channels plan and the shop's feeds. It writes nothing and calls no marketplace; a state it
+ * cannot read comes back `unread` and never stops the other rows. Advice, never permission (ADR-0053): only `keep`
+ * drops a channel, and only for a hard reason.
+ */
+
+/** A connected marketplace's connection row, reduced to what a place needs. */
+const connectedMarketplaces = async (orgId: string) =>
+  (await channelConnectionRepository.forOrg(orgId)).filter((c) => isMarketplaceChannel(c.channel) && c.state !== CONNECTION_STATE.DISCONNECTED);
+
+async function basisOf(orgId: string, productId: string): Promise<ProductSellBasis> {
+  const basis = (await productService.sellBases(orgId, [productId])).get(productId);
+  if (!basis) throw new NotFoundError("Product");
+  return basis;
+}
+
+/** The marketplace type each channel publishes this product's type and kind to, or null (readiness picks the same row). */
+async function categoriesOf(channels: readonly MarketplaceChannel[], bases: readonly ProductSellBasis[]): Promise<Map<string, string | null>> {
+  const types = [...new Set(bases.flatMap((b) => (b.productType ? [b.productType] : [])))];
+  const out = new Map<string, string | null>();
+  for (const channel of channels) {
+    const rows = await channelSetupService.publishing(channel, types);
+    for (const b of bases) out.set(`${channel}:${b.id}`, channelSetupService.publishingOf(rows, b.productType, b.kind));
+  }
+  return out;
+}
+
+/** The feeds' view of a product: the saved one, or the device's unsaved words and photographs (Q12). */
+const feedSubject = (basis: ProductSellBasis, subject: ReadinessSubject, unsaved?: SellPlacesPreviewInput): FeedSubject => ({
+  id: basis.id, productType: subject.productType, kind: subject.kind,
+  description: unsaved?.description ?? basis.description, photoRefs: unsaved?.photos ?? basis.photoRefs,
+  stock: basis.stock, biddingHeld: basis.biddingHeld,
+});
+
+async function read(orgId: string, basis: ProductSellBasis, subject: ReadinessSubject, familyId: string | null, unsaved?: SellPlacesPreviewInput): Promise<SellPlacesDTO> {
+  const plan = await channelPlan.can(orgId);
+  const connections = await connectedMarketplaces(orgId);
+  const channels = connections.map((c) => c.channel as MarketplaceChannel);
+  const withSubject = { ...basis, productType: subject.productType, kind: subject.kind };
+
+  // The rows read independently, so one failing leaves the rest (P3 Retryable).
+  const [statuses, categories, verdicts, feeds] = await Promise.all([
+    platformListingService.placeStatuses(orgId, basis.id, basis.onSale && !basis.archived).catch((): null => null),
+    categoriesOf(channels, [withSubject]),
+    channels.length === 0 ? new Map() : channelReadinessService.forProductsOn(channels, [{ id: basis.id, ...subject }]).catch((): null => null),
+    shopfrontFeedService.placesFor(orgId, plan, [feedSubject(basis, subject, unsaved)]),
+  ]);
+
+  const marketplaces = connections.map((connection): MarketplacePlaceDTO => {
+    const channel = connection.channel as MarketplaceChannel;
+    const status: PlaceStatus | undefined = statuses?.find((s) => s.channel === channel);
+    const place = { channel, label: CHANNEL_LABELS[channel], needs: [], moreNeeds: 0, status: status?.status ?? null };
+    const hard = hardReasonOf({
+      plan, connected: connection.state === CONNECTION_STATE.CONNECTED, canCreate: providerFor(channel).listingRules.canCreate,
+      inFamily: familyId !== null, category: categories.get(`${channel}:${basis.id}`) ?? null,
+    });
+    if (hard) return { ...place, state: hard };
+    if (!statuses || status?.unread || !verdicts) return { ...place, state: SELL_STATE.UNREAD };
+    const report = verdicts.get(basis.id)?.find((v: ChannelVerdict) => v.channel === channel)?.report;
+    const asked = report ? needsOf(reasonsOf(report.problems)) : { needs: [], more: 0 };
+    return asked.needs.length > 0 ? { ...place, state: SELL_STATE.NEEDS, needs: asked.needs, moreNeeds: asked.more } : { ...place, state: SELL_STATE.READY };
+  });
+  return { productId: basis.id, marked: basis.suggestionMarks, marketplaces, feeds: feeds.get(basis.id) ?? [] };
+}
+
+export const sellPlacesService = {
+  /** The product as saved (D1). Another shop's product is not found. */
+  async forProduct(orgId: string, productId: string): Promise<SellPlacesDTO> {
+    const basis = await basisOf(orgId, productId);
+    const subject: ReadinessSubject = { productType: basis.productType, kind: basis.kind, facts: basis.facts };
+    return await read(orgId, basis, subject, basis.familyId);
+  },
+
+  /** The product with the device's unsaved values (Q12): filled as a save fills them, nothing written. */
+  async preview(orgId: string, productId: string, input: SellPlacesPreviewInput): Promise<SellPlacesDTO> {
+    const basis = await basisOf(orgId, productId);
+    const subject = await channelReadinessService.unsavedSubject(orgId, input);
+    return await read(orgId, basis, subject, input.familyId ?? null, input);
+  },
+
+  /**
+   * Which of the asked-for channels each product keeps at Put on sale (D2): only a hard reason drops one, never missing facts
+   * (ADR-0053). Reads the shop's plan, connections and categories once for all the products; a product that is not the shop's
+   * is not found.
+   */
+  async keep(orgId: string, productIds: readonly string[], channels: readonly MarketplaceChannel[]): Promise<KeptChannelsDTO[]> {
+    const bases = await productService.sellBases(orgId, productIds);
+    const asked = [...new Set(channels)];
+    const listed = productIds.map((id) => bases.get(id) ?? null);
+    if (listed.includes(null)) throw new NotFoundError("Product");
+    if (asked.length === 0) return productIds.map((productId) => ({ productId, kept: [], dropped: [] }));
+
+    const plan = await channelPlan.can(orgId);
+    const connections = new Map((await connectedMarketplaces(orgId)).map((c) => [c.channel, c]));
+    const categories = await categoriesOf(asked, listed as ProductSellBasis[]);
+    return (listed as ProductSellBasis[]).map((basis) => {
+      const kept: MarketplaceChannel[] = [];
+      const dropped: KeptChannelsDTO["dropped"] = [];
+      for (const channel of asked) {
+        const connection = connections.get(channel);
+        const reason = hardReasonOf({
+          plan, connected: connection?.state === CONNECTION_STATE.CONNECTED, canCreate: providerFor(channel).listingRules.canCreate,
+          inFamily: basis.familyId !== null, category: categories.get(`${channel}:${basis.id}`) ?? null,
+        });
+        if (reason) dropped.push({ channel, reason });
+        else kept.push(channel);
+      }
+      return { productId: basis.id, kept, dropped };
+    });
+  },
+};

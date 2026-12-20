@@ -22,6 +22,9 @@ import {
 import { DomainError } from "@server/shared/domain-error";
 import type { DraftSavedDTO } from "@server/catalog/product-draft.types";
 import type { SuggestionField, SuggestionFill } from "@server/catalog/suggestion-marks.types";
+import { asMarks } from "@server/catalog/suggestion-marks";
+import type { ProductSellBasis } from "@server/catalog/product-sell.types";
+import { lockedAmong } from "@server/bidding/bidding-lock";
 
 export class ProductService {
   /**
@@ -120,6 +123,24 @@ export class ProductService {
     // full include tree and no row cap, so it answered a dropdown with the
     // entire matching catalogue at detail-page cost.
     return await productsRepository.searchProducts(query, limit);
+  }
+
+  /**
+   * What "Where it will sell" reads of the shop's own products, drafts and archived included (sale-preview D1). A product that is
+   * not this shop's is absent from the answer, so the caller can refuse it.
+   */
+  async sellBases(orgId: string, ids: readonly string[]): Promise<Map<string, ProductSellBasis>> {
+    const [rows, held] = await Promise.all([
+      productLookupRepository.sellBasis(orgId, ids),
+      ids.length === 0 ? new Set<string>() : lockedAmong([...ids], new Date()),
+    ]);
+    return new Map(rows.map((row) => [row.id, {
+      id: row.id, onSale: row.putOnSaleAt !== null, archived: row.archivedAt !== null,
+      productType: row.productType, kind: row.kind, familyId: row.familyId, facts: row.facts,
+      description: row.description ?? "", photoRefs: row.media.map((m) => m.ref),
+      stock: row.stockLocations.reduce((sum, r) => sum + r.quantity, 0), biddingHeld: held.has(row.id),
+      suggestionMarks: Object.keys(asMarks(row.suggestionMarks)).length,
+    }]));
   }
 
   /** Names of some products, across shops (setup-requests Q22); null for a draft not yet named. */

@@ -135,6 +135,20 @@ export class ProductLookupRepository {
     });
   }
 
+  /** What "Where it will sell" reads of the shop's products, drafts too (sale-preview D1): type, answers, a description, the photographs, the stock. */
+  async sellBasis(orgId: string, ids: readonly string[]) {
+    if (ids.length === 0) return [];
+    const rows = await prisma.product.findMany({
+      where: { orgId, id: { in: [...ids] } },
+      relationLoadStrategy: "join",
+      select: {
+        id: true, description: true, productType: true, kind: true, familyId: true, putOnSaleAt: true, archivedAt: true, suggestionMarks: true,
+        stockLocations: { select: { quantity: true } }, media: { where: { kind: "IMAGE" }, select: { ref: true }, orderBy: { position: "asc" } },
+      },
+    });
+    return await withAnswers(rows);
+  }
+
   /** What a batch's queue row shows of each product it made (bulk-photo-drop D6): one read for all of them, scoped to the shop. */
   async batchRows(orgId: string, ids: readonly string[]) {
     if (ids.length === 0) return [];

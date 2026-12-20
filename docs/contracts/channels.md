@@ -1,6 +1,6 @@
 # Contracts — channels
 
-- **Verified:** 2026-11-24
+- **Verified:** 2026-12-20
 - **Covers:** `server/channels/*.types.ts`
 
 The channels shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -230,6 +230,28 @@ Routes, all `withOrg`; bodies in `platform-listing.schema.ts`:
   `{ id, members }`.
 
 The product form gains `mrp` (rupees), `barcode` (8–14 digits or blank) and `keyFeatures` (up to five).
+
+## Where it will sell (sale-preview U1)
+
+`server/channels/sell-places.types.ts`, read by `sellPlacesService` (`server/channels/sell-places.service.ts`; the pure rules in `sell-places.ts`). **`SellPlacesDTO`**
+`{ productId, marked, marketplaces, feeds }`: `marked` is how many of name, description, key features and category still hold a suggestion nobody has checked
+(`suggestionMarks`, ai-listing-assist D15); Bhendi-Bazaar.Com is always on and has no row. Each **`MarketplacePlaceDTO`** (a connected marketplace; Meesho, which
+cannot be connected, is absent) is `{ channel, label, state, needs, moreNeeds, status }` with `state` one of **`SELL_STATE`**: `ready`, `needs` (the facts it asks, as
+readiness words them: `needs` holds at most five, `moreNeeds` the rest), or a reason it cannot take the product from here: `made_in_hub` (Flipkart,
+`listingRules.canCreate` false), `family`, `no_category`, `locked` (no Channels plan), `reconnect`; or `unread` (its state could not be read just now, the other rows still
+return). `status` is the listing's `ListingStatusDTO` once there is one (a draft has none). `feeds` is one **`FeedPlace`** per shopfront channel
+(`server/listing/shopfront-feed.types.ts`): `{ channel, state: included | not_in_feed | off | locked, gap, outOfStock }`, `gap` one of `FEED_GAP` (`not_sold`, `no_photo`,
+`no_description`, `no_category`) set only for `not_in_feed`. Advice, never permission (ADR-0053): a row's state never refuses a publish.
+
+**`sellPlacesService.keep(orgId, productIds, channels)`** answers one **`KeptChannelsDTO`** `{ productId, kept, dropped: [{ channel, reason }] }` per product, in order. It drops
+a channel only for a `HARD_REASONS` state (`made_in_hub`, `family`, `no_category`, `locked`, `reconnect`), never for `needs` or `unread`, and refuses (404) a product that is not
+the shop's. It is composed in the route layer: catalog and listing import nothing of channels. `[CONTRACT]` (2026-12-20).
+
+Routes (`{ core: FREE }`; reads, no marketplace call, nothing written; each answers `Cache-Control: no-store`; a product of another shop is a 404):
+- `GET /api/org/[orgId]/products/[id]/sell-places` — the product as saved. Admin twin `GET /api/admin/products/[id]/sell-places`, for the product's own shop.
+- `POST /api/org/[orgId]/products/[id]/sell-places/preview` — `sellPlacesPreviewSchema` (`sell-places.schema.ts`, `strict()`): `{ categoryId, kind?, familyId?, brandId?,
+  facts?, description?, photos? }`, the device's unsaved values (Q12), filled as a save fills them. A price, stock, org or channel list is a 400. Admin twin
+  `POST /api/admin/products/[id]/sell-places/preview`.
 
 ## Readiness gaps and fixing them
 

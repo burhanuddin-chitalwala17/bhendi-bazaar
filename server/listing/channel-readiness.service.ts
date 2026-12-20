@@ -83,6 +83,41 @@ async function verdictsOn(channels: Channel[], subject: ReadinessSubject): Promi
   return readinessByChannel(subjectOf(subject), registers);
 }
 
+async function verdictsForMany(
+  channels: Channel[],
+  subjects: readonly (ReadinessSubject & { id: string })[],
+): Promise<Map<string, ChannelVerdict[]>> {
+  const out = new Map<string, ChannelVerdict[]>();
+  if (channels.length === 0) return out;
+
+  const byType = new Map<string, (ReadinessSubject & { id: string })[]>();
+  for (const subject of subjects) {
+    if (!subject.productType) {
+      out.set(subject.id, []);
+      continue;
+    }
+    const group = byType.get(subject.productType) ?? [];
+    group.push(subject);
+    byType.set(subject.productType, group);
+  }
+  if (byType.size === 0) return out;
+
+  const types = await productTypeRepository.byKeys([...byType.keys()]);
+  const registersByType = await registersForTypes(channels, [...types.values()]);
+
+  for (const [key, group] of byType) {
+    const registers = registersByType.get(key);
+    if (!registers) {
+      for (const subject of group) out.set(subject.id, []);
+      continue;
+    }
+    for (const subject of group) {
+      out.set(subject.id, readinessByChannel(subjectOf(subject), registers));
+    }
+  }
+  return out;
+}
+
 export const channelReadinessService = {
   /**
    * How every channel this shop sells on would receive this product.
@@ -106,6 +141,11 @@ export const channelReadinessService = {
     // A shop selling nowhere else has nothing to be told; checked before the fill's reads.
     const channels = enabledChannels(await orgChannelRepository.forOrg(orgId));
     if (channels.length === 0) return [];
+    return verdictsOn(channels, await this.unsavedSubject(orgId, input));
+  },
+
+  /** What a save would store of the unsaved answers, filled exactly as a save fills them; nothing is written (sale-preview D1). */
+  async unsavedSubject(orgId: string, input: UnsavedReadinessInput): Promise<ReadinessSubject> {
     const filled = await fillListing({
       categoryId: input.categoryId,
       orgId,
@@ -113,7 +153,7 @@ export const channelReadinessService = {
       brandId: input.brandId ?? null,
       facts: input.facts as Answers<FactKey> | undefined,
     });
-    return verdictsOn(channels, { productType: filled.productType, kind: input.kind ?? null, facts: filled.facts });
+    return { productType: filled.productType, kind: input.kind ?? null, facts: filled.facts };
   },
 
   /**
@@ -127,36 +167,12 @@ export const channelReadinessService = {
     orgId: string,
     subjects: readonly (ReadinessSubject & { id: string })[],
   ): Promise<Map<string, ChannelVerdict[]>> {
-    const out = new Map<string, ChannelVerdict[]>();
-    const channels = enabledChannels(await orgChannelRepository.forOrg(orgId));
-    if (channels.length === 0) return out;
+    return await verdictsForMany(enabledChannels(await orgChannelRepository.forOrg(orgId)), subjects);
+  },
 
-    const byType = new Map<string, (ReadinessSubject & { id: string })[]>();
-    for (const subject of subjects) {
-      if (!subject.productType) {
-        out.set(subject.id, []);
-        continue;
-      }
-      const group = byType.get(subject.productType) ?? [];
-      group.push(subject);
-      byType.set(subject.productType, group);
-    }
-    if (byType.size === 0) return out;
-
-    const types = await productTypeRepository.byKeys([...byType.keys()]);
-    const registersByType = await registersForTypes(channels, [...types.values()]);
-
-    for (const [key, group] of byType) {
-      const registers = registersByType.get(key);
-      if (!registers) {
-        for (const subject of group) out.set(subject.id, []);
-        continue;
-      }
-      for (const subject of group) {
-        out.set(subject.id, readinessByChannel(subjectOf(subject), registers));
-      }
-    }
-    return out;
+  /** The same for the channels the caller names, whether or not the shop switched them on: a connected marketplace (sale-preview D1). */
+  async forProductsOn(channels: readonly Channel[], subjects: readonly (ReadinessSubject & { id: string })[]): Promise<Map<string, ChannelVerdict[]>> {
+    return await verdictsForMany([...channels], subjects);
   },
 
   /**
@@ -235,7 +251,7 @@ function summarise(channels: readonly Channel[], verdicts: Iterable<ChannelVerdi
 }
 
 /** The problems that keep it off (`keepsItOff`), worded by their fact where they have one. */
-function reasonsOf(problems: ListingReadinessReport["problems"]): NotReadyReason[] {
+export function reasonsOf(problems: ListingReadinessReport["problems"]): NotReadyReason[] {
   return problems.flatMap((p): NotReadyReason[] => {
     if (!keepsItOff(p.problem)) return [];
     if (p.problem === LISTING_PROBLEM.NO_CATEGORY) return [{ kind: LISTING_PROBLEM.NO_CATEGORY }];

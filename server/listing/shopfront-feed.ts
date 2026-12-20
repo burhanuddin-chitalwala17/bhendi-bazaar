@@ -1,6 +1,7 @@
 import { CHANNEL } from "@server/shared/channels";
 import type { CategoryMapRow } from "./channel-map.repository";
 import type { BuiltField } from "./field-map.types";
+import { FEED_GAP, type FeedGap } from "./shopfront-feed.types";
 
 /**
  * A shopfront channel's product feed, as RSS 2.0 with the `g:` namespace — the format Google
@@ -11,6 +12,10 @@ import type { BuiltField } from "./field-map.types";
  */
 
 export type ShopfrontChannel = typeof CHANNEL.GOOGLE | typeof CHANNEL.META;
+export const SHOPFRONT_CHANNELS: readonly ShopfrontChannel[] = [CHANNEL.GOOGLE, CHANNEL.META];
+
+/** A photo address a feed can carry: ours (root-relative) or an absolute one; anything else is dropped (shopfront-feeds D8). */
+export const isFetchableRef = (ref: string): boolean => ref.startsWith("/") || /^https?:\/\//.test(ref);
 
 /** Each channel's words for the same two states — the documented disagreement (spec hazard 4). */
 const AVAILABILITY: Record<ShopfrontChannel, { inStock: string; outOfStock: string }> = {
@@ -119,10 +124,25 @@ function item(channel: ShopfrontChannel, c: FeedCandidate): string {
   return `<item>\n${lines.map((line) => `  ${line}`).join("\n")}\n</item>`;
 }
 
+/**
+ * Why a channel leaves a product out of its feed, or null when it goes (D8). The feed and "Where it will sell"
+ * (sale-preview D1) both ask this, so what the shop is told is what the feed does.
+ */
+export function feedGap(
+  channel: ShopfrontChannel,
+  c: { sold: boolean; category: string | null; photos: number; description: string },
+): FeedGap | null {
+  if (!c.sold) return FEED_GAP.NOT_SOLD;
+  if (c.photos === 0) return FEED_GAP.NO_PHOTO;
+  if (c.description.trim().length === 0) return FEED_GAP.NO_DESCRIPTION;
+  // Meta requires a category where Google infers one (field-maps proof run, 2026-11-08).
+  if (channel === CHANNEL.META && c.category === null) return FEED_GAP.NO_CATEGORY;
+  return null;
+}
+
 /** What a channel would reject is left out rather than sent (D8). */
-// Meta requires a category where Google infers one (field-maps proof run, 2026-11-08).
 const sendable = (channel: ShopfrontChannel, c: FeedCandidate) =>
-  c.images.length > 0 && c.description.trim().length > 0 && (channel !== CHANNEL.META || c.category !== null);
+  feedGap(channel, { sold: true, category: c.category, photos: c.images.length, description: c.description }) === null;
 
 export function buildFeed(
   channel: ShopfrontChannel,

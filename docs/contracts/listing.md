@@ -1,6 +1,6 @@
 # Contracts — listing
 
-- **Verified:** 2026-12-19
+- **Verified:** 2026-12-20
 - **Covers:** `server/listing/*.types.ts`, `server/listing/bulk/*.types.ts`, `server/catalog/product-batch.types.ts`
 
 The listing shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -215,3 +215,10 @@ elsewhere is refused (`changed`) and the rest still change. A product on sale is
   shop has several. Never puts anything on sale.
 - `POST [id]/put-on-sale` `{ products }` answers `{ onSale, missing, failed, products: SaleOutcomeDTO[], finished, state, version }`; Bhendi-Bazaar.Com only.
 - `batchService.batchOf` marks the Drafts list (R14); `queries/ai-listing-measures.sql` M4 reads the batch's active minutes, products made and on sale, and spend.
+
+## Shopfront feeds, per product (sale-preview U1)
+
+`server/listing/shopfront-feed.types.ts`: **`FeedPlace`** `{ channel, state, gap, outOfStock }` (`FEED_STATE`: `included`, `not_in_feed`, `off`, `locked`) and `FEED_GAP`
+(`not_sold`, `no_photo`, `no_description`, `no_category`), read by channels' "Where it will sell". `shopfrontFeedService.placesFor(orgId, plan, subjects)` answers it from
+the shop's setting and `feedGap`, the one rule `buildFeed` also asks, so the words the shop reads and what the feed does cannot differ. `channelReadinessService` gains
+`unsavedSubject` and `forProductsOn(channels, subjects)`. `[CONTRACT]`.

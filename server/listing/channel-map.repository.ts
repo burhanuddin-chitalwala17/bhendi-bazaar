@@ -206,6 +206,15 @@ export const channelMapRepository = {
     return { categories, attributes, values };
   },
 
+  /** The category rows of these types on one channel, publishing or read-only, as the feed's rule reads them (sale-preview D1). */
+  async categoryRulesFor(channel: Channel, productTypes: readonly string[]): Promise<Array<Pick<CategoryMapRow, "productType" | "kind" | "theirCategory" | "notSold">>> {
+    if (productTypes.length === 0) return [];
+    return await prisma.channelCategoryMap.findMany({
+      where: { channel, productType: { in: [...new Set(productTypes)] } },
+      select: { productType: true, kind: true, theirCategory: true, notSold: true },
+    });
+  },
+
   /** One channel's whole dictionary, for the admin register. Paged by nothing: it is one screen. */
   async byChannel(channel: Channel): Promise<{
     categories: CategoryMapRow[];

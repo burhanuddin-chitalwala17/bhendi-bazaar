@@ -178,6 +178,18 @@ export interface ProductListingSummaryDTO {
   canCreate: boolean;
 }
 
+/** A connected marketplace as "Where it will sell" reads it (sale-preview D1). Server-side only; the screen is handed `MarketplacePlaceDTO`. */
+export interface PlaceStatus {
+  channel: MarketplaceChannel;
+  /** The connection holds (not lapsed). */
+  connected: boolean;
+  canCreate: boolean;
+  /** Null for a draft, a product never sent there, or one that could not be read. */
+  status: ListingStatusDTO | null;
+  /** Its listing could not be read just now. */
+  unread: boolean;
+}
+
 /** A value as the review shows it: text, a price in paise, photo addresses, points, on sale. */
 export type ReviewValue = string | number | boolean | string[];
 

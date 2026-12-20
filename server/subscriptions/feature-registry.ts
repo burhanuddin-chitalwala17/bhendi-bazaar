@@ -106,6 +106,9 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/products/[id]/chat/sets": { core: FREE },
   "POST /api/org/[orgId]/products/[id]/chat/undo": { core: FREE },
   "GET /api/org/[orgId]/products/[id]/chat/copy-preview": { core: FREE },
+  // sale-preview D1: "Where it will sell" reads readiness, the plan and the feeds and calls no marketplace, so a shop without Channels still sees its places locked (Q3).
+  "GET /api/org/[orgId]/products/[id]/sell-places": { core: FREE },
+  "POST /api/org/[orgId]/products/[id]/sell-places/preview": { core: FREE },
   // voice-input D5: only the create reserves money; the rest finish what it paid for, so a feature switched off between the two still lets the note through.
   "POST /api/org/[orgId]/products/[id]/voice-notes": AI,
   "GET /api/org/[orgId]/products/[id]/voice-notes": { core: "Finishing a note already paid for." },
