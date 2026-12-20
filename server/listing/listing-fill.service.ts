@@ -1,7 +1,7 @@
 import { brandRepository } from "@server/catalog/brand.repository";
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { fillFacts, keepMarketplace, levelsOf, type Answers, type Filled, type FilledAnswer } from "./fill-facts";
-import { FACT_DECLARATIONS, ORIGIN, type FactKey, type MeasureKey } from "./listing-facts";
+import { FACT_DECLARATIONS, ORIGIN, type FactKey, type MeasureKey, type Origin } from "./listing-facts";
 import { INHERITED_ANSWERS } from "@server/shared/brand-party";
 import { orgListingDefaultsRepository } from "./org-listing-defaults.repository";
 import { productFamilyRepository } from "./product-family.repository";
@@ -30,6 +30,8 @@ export interface ListingFillInput {
   /** What the shop answered on the product itself. Anything blank is filled from the levels. */
   facts?: Answers<FactKey>;
   measurements?: Answers<MeasureKey>;
+  /** Origins the chat decided for answers it read or copied (listing-chat D5); server-only, never from a request. */
+  answerOrigins?: Readonly<Partial<Record<string, Origin>>>;
   /** What the product stored before this save, so a marketplace's answers keep their mark (Q31). */
   stored?: { facts?: Partial<Record<string, FilledAnswer>> | null; measurements?: Partial<Record<string, FilledAnswer>> | null };
 }
@@ -100,11 +102,11 @@ export async function fillListing(input: ListingFillInput): Promise<ListingFillR
     return {
       productType,
       facts: keepMarketplace<FactKey>(
-        fillFacts<FactKey>(input.facts ?? {}, [], Object.keys(input.facts ?? {}) as FactKey[]),
+        fillFacts<FactKey>(input.facts ?? {}, [], Object.keys(input.facts ?? {}) as FactKey[], input.answerOrigins),
         input.stored?.facts as Partial<Record<FactKey, FilledAnswer>> | undefined,
       ),
       measurements: keepMarketplace<MeasureKey>(
-        fillFacts<MeasureKey>(input.measurements ?? {}, [], Object.keys(input.measurements ?? {}) as MeasureKey[]),
+        fillFacts<MeasureKey>(input.measurements ?? {}, [], Object.keys(input.measurements ?? {}) as MeasureKey[], input.answerOrigins),
         input.stored?.measurements as Partial<Record<MeasureKey, FilledAnswer>> | undefined,
       ),
       unanswered: [],
@@ -134,15 +136,17 @@ export async function fillListing(input: ListingFillInput): Promise<ListingFillR
       defaultAnswers as Answers<FactKey> | null,
     ),
     type.facts,
+    input.answerOrigins,
   );
 
   const measurements = fillFacts<MeasureKey>(
     input.measurements ?? {},
     levelsOf<MeasureKey>(familyMeasures, null, null),
     type.measures.map((m) => m.key),
+    input.answerOrigins,
   );
 
-  const keptFacts = keepMarketplace<FactKey>({ ...facts, ...ownOverrides(input.facts) }, input.stored?.facts as Partial<Record<FactKey, FilledAnswer>> | undefined);
+  const keptFacts = keepMarketplace<FactKey>({ ...facts, ...ownOverrides(input.facts, input.answerOrigins) }, input.stored?.facts as Partial<Record<FactKey, FilledAnswer>> | undefined);
   return {
     productType,
     facts: keptFacts,
@@ -155,11 +159,11 @@ export async function fillListing(input: ListingFillInput): Promise<ListingFillR
  * What the product set for itself over its brand (A4): country, maker, packer, importer, each its own answer.
  * Blank is "use the brand's", so it is not kept.
  */
-function ownOverrides(sent: ListingFillInput["facts"]): Filled<FactKey> {
+function ownOverrides(sent: ListingFillInput["facts"], origins?: ListingFillInput["answerOrigins"]): Filled<FactKey> {
   const out: Record<string, FilledAnswer> = {};
   for (const key of INHERITED_ANSWERS) {
     const value = (sent as Record<string, unknown> | undefined)?.[key];
-    if (typeof value === "string" && value.trim() !== "") out[key] = { value: value.trim(), origin: ORIGIN.PRODUCT };
+    if (typeof value === "string" && value.trim() !== "") out[key] = { value: value.trim(), origin: origins?.[key] ?? ORIGIN.PRODUCT };
   }
   return out as Filled<FactKey>;
 }

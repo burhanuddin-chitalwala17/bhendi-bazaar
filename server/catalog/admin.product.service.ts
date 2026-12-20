@@ -21,12 +21,18 @@ import {
 import { ProductFlag } from "@server/catalog/product.flags";
 import { onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
-import { rupeesToPaise } from "@server/shared/money";
+import { ARCHIVED_REFUSAL } from "@server/catalog/product-team";
+import { paiseToRupees, rupeesToPaise } from "@server/shared/money";
+import { ownValues } from "@server/listing/fill-facts";
+import type { Origin } from "@server/listing/listing-facts";
+import { chatRecordService } from "@server/listing/chat/chat-record.service";
+import { CHAT_AUTHOR, CHAT_MESSAGE_KIND } from "@server/listing/chat/chat.types";
+import type { ProductChange, ProductChangeBasis } from "@server/catalog/product-change.types";
 import { SALE_ITEM } from "@server/catalog/product-draft.types";
 import { orgAddressRepository } from "@server/catalog/org.address.repository";
 import { DomainError } from "@server/shared/domain-error";
 import { promotionService } from "@server/promotions/promotion.service";
-import { formPricing, resolvePricing, type PricingWrite } from "@server/catalog/product-pricing.types";
+import { formPricing, pricingForForm, resolvePricing, type PricingWrite } from "@server/catalog/product-pricing.types";
 import { lockedAmong } from "@server/bidding/bidding-lock";
 import { askCompleteness } from "@server/listing/completeness.queue";
 import { DRAFT_MESSAGE, type DraftSavedDTO, type ProductDraftCreate, type ProductDraftSave, type PutOnSaleInput, type PutOnSaleResult, PUT_ON_SALE_REASON } from "@server/catalog/product-draft.types";
@@ -55,6 +61,9 @@ export type ProductActor = { orgId: string; userId: string };
 
 export { describeDeleteBlockers, type DeleteBlockers } from "@server/catalog/delete-blockers";
 import { describeDeleteBlockers, type DeleteBlockers } from "@server/catalog/delete-blockers";
+
+/** The origins the chat decided for answers it read or copied; server-only, never a field of any request (listing-chat D5). */
+type AnswerOrigins = Readonly<Partial<Record<string, Origin>>>;
 
 export class ProductsService {
   async getProducts(filters: ProductFilters) {
@@ -232,7 +241,7 @@ export class ProductsService {
   }
 
   /** A person's save, refused when the product moved on since `seenVersion` was read (product-form D6). */
-  async updateProduct(id: string, data: ProductFormInput & { seenVersion: number }, editor: ProductEditor) {
+  async updateProduct(id: string, data: ProductFormInput & { seenVersion: number }, editor: ProductEditor, answerOrigins?: AnswerOrigins) {
     await this.checkLocations(data);
     await this.checkSlots(data);
     await this.checkKind(data);
@@ -249,7 +258,7 @@ export class ProductsService {
       before?.price != null ? { price: before.price, mrpPaise: before.mrpPaise, markdownPaise: await promotionService.productMarkdownPaise(id) } : null,
       formPricing(money),
     );
-    const priced = { ...this.withPricing(money, pricing), ...(await this.fill(data, stored)) };
+    const priced = { ...this.withPricing(money, pricing), ...(await this.fill(data, stored, answerOrigins)) };
     if (pricing.markdownPaise !== undefined) await this.checkMarkdown(priced, id);
     const product = await adminProductsRepository.updateProduct(id, { ...priced, seenVersion: data.seenVersion }, editor);
     if (!product) {
@@ -283,14 +292,108 @@ export class ProductsService {
   }
 
   /** An autosave: the fields that changed, compared on the version the device holds (D11). */
-  async saveDraft(id: string, orgId: string, input: ProductDraftSave, editor: ProductEditor): Promise<DraftSavedDTO> {
+  async saveDraft(id: string, orgId: string, input: ProductDraftSave, editor: ProductEditor, answerOrigins?: AnswerOrigins): Promise<DraftSavedDTO> {
     const { seenVersion, ...fields } = input;
     await marks.checked(orgId, id, fields.suggestionMarks);
-    const write = await this.draftWrite(orgId, fields, id);
+    const write = await this.draftWrite(orgId, fields, id, answerOrigins);
     const draft = await adminProductsRepository.patchDraft(id, orgId, seenVersion, write, editor);
     await productMeasureService.draftSaved({ productId: id, orgId, madeAs: editor.team ? MADE_AS.TEAM : MADE_AS.FORM, activeSeconds: input.activeSeconds });
     if (input.stepChanged) await askCompleteness([orgId], [id]);
     return draft;
+  }
+
+  /**
+   * The product as one change needs it (listing-chat D3): this shop's own, a draft or on sale, with its answers, stock, gallery
+   * and the markdown it runs. Another shop's is not found.
+   */
+  async changeBasis(id: string, orgId: string): Promise<ProductChangeBasis> {
+    const p = await productLookupRepository.getProductById(id);
+    if (!p || p.org.id !== orgId) throw new NotFoundError("Product not found");
+    const onSale = p.putOnSaleAt !== null;
+    return {
+      id: p.id, orgId, onSale, archived: p.archivedAt !== null, version: p.version,
+      name: p.name, description: p.description, keyFeatures: p.keyFeatures, categoryId: p.categoryId,
+      productType: p.productType, kind: p.kind, price: p.price, mrpPaise: p.mrpPaise,
+      markdownPaise: onSale ? await promotionService.productMarkdownPaise(id) : null,
+      weight: p.weight, facts: p.facts, measurements: p.measurements,
+      stock: p.stockLocations.map((row) => ({ orgAddressId: row.orgAddressId, quantity: row.quantity })),
+      tags: p.tags, flags: p.flags as ProductFlag[],
+      media: p.media.map((m) => ({ kind: m.kind, ref: m.ref, description: m.description ?? undefined, isThumbnail: m.isThumbnail, slot: m.slot ?? null })),
+      sku: p.sku, barcode: p.barcode, currency: p.currency, lowStockThreshold: p.lowStockThreshold, familyId: p.familyId, brandId: p.brandId,
+    };
+  }
+
+  /**
+   * One change of the product's own fields, as the chat's sets and undo make it (listing-chat D3, D7). A draft goes through the
+   * draft save, a product on sale through today's whole-form save, each a compare-and-set on `seenVersion`; stock on a product
+   * on sale is compared row by row (Invariant 6). What is not named is left as it stands.
+   */
+  async saveChange(basis: ProductChangeBasis, change: ProductChange, editor: ProductEditor): Promise<{ version: number }> {
+    if (basis.archived) throw new ConflictError(ARCHIVED_REFUSAL);
+    const own = ownValues(basis.facts);
+    const ownMeasures = ownValues(basis.measurements);
+    const merged = <T extends string | number | boolean>(held: Record<string, T>, patch: Record<string, T | null> | undefined) => {
+      const out: Record<string, T> = { ...held };
+      for (const [key, value] of Object.entries(patch ?? {})) {
+        if (value === null) delete out[key];
+        else out[key] = value;
+      }
+      return out;
+    };
+    // A category change fills every answer again, so the product's own answers travel with it or the fill would drop them.
+    const answering = change.facts !== undefined || change.measurements !== undefined || change.fields?.categoryId !== undefined;
+    const facts = merged(own.values, change.facts);
+    const measurements = merged(ownMeasures.values as Record<string, number>, change.measurements);
+    // What stays as it was keeps its origin; a changed answer takes the one the caller decided, else it is the product's own.
+    const origins: Partial<Record<string, Origin>> = { ...own.origins, ...ownMeasures.origins };
+    for (const key of [...Object.keys(change.facts ?? {}), ...Object.keys(change.measurements ?? {})]) delete origins[key];
+    Object.assign(origins, change.answerOrigins);
+
+    if (!basis.onSale) {
+      const rows = change.stock && [...basis.stock.filter((r) => !change.stock!.some((c) => c.orgAddressId === r.orgAddressId)), ...change.stock.map(({ orgAddressId, quantity }) => ({ orgAddressId, quantity }))];
+      const input: ProductDraftSave = {
+        seenVersion: change.seenVersion,
+        ...change.fields,
+        ...(change.price !== undefined ? { price: change.price } : {}),
+        ...(change.mrp !== undefined ? { mrp: change.mrp } : {}),
+        ...(change.weightKg !== undefined ? { weight: change.weightKg } : {}),
+        ...(rows ? { stockLocations: rows } : {}),
+        ...(answering ? { facts, measurements } : {}),
+      };
+      const saved = await this.saveDraft(basis.id, basis.orgId, input, editor, origins);
+      return { version: saved.version };
+    }
+
+    // On sale: MRP and what buyers pay are the form's two figures; naming neither sends them as shown, which writes nothing.
+    const shown = pricingForForm({ price: basis.price ?? 0, mrpPaise: basis.mrpPaise, markdownPaise: basis.markdownPaise });
+    const selling = change.price != null ? rupeesToPaise(change.price) : (shown.sale ?? shown.mrp);
+    const mrp = Math.max(change.mrp != null ? rupeesToPaise(change.mrp) : shown.mrp, selling);
+    const form: ProductFormInput & { seenVersion: number } = {
+      seenVersion: change.seenVersion,
+      name: change.fields?.name ?? basis.name ?? "",
+      description: change.fields?.description ?? basis.description ?? "",
+      price: paiseToRupees(mrp),
+      salePrice: selling < mrp ? paiseToRupees(selling) : undefined,
+      currency: basis.currency,
+      orgId: basis.orgId,
+      categoryId: change.fields?.categoryId ?? basis.categoryId ?? "",
+      tags: basis.tags,
+      flags: basis.flags,
+      media: basis.media,
+      stockLocations: change.stock ?? [],
+      sku: basis.sku ?? undefined,
+      barcode: basis.barcode ?? undefined,
+      keyFeatures: change.fields?.keyFeatures ?? basis.keyFeatures,
+      lowStockThreshold: basis.lowStockThreshold,
+      weight: change.weightKg ?? basis.weight ?? 0,
+      kind: basis.kind,
+      familyId: basis.familyId,
+      brandId: basis.brandId,
+      facts,
+      measurements,
+    };
+    const saved = await this.updateProduct(basis.id, form, editor, origins);
+    return { version: saved.version };
   }
 
   async removeDraft(id: string, orgId: string) {
@@ -326,6 +429,13 @@ export class ProductsService {
     await productMeasureService.putOnSale(id, orgId);
     if (result.status === "onSale" && current) await productMeasureService.suggestionOutcome(id, orgId, clearedMarks, current);
     await askCompleteness([orgId], [id]);
+    // The chat says it too, after the command committed and never failing it; the marks left unchecked are named (listing-chat D9).
+    if (result.status === "onSale") {
+      await chatRecordService.recordMessage({
+        productId: id, authorKind: editor.team ? CHAT_AUTHOR.TEAM : CHAT_AUTHOR.SHOP, authorId: editor.userId,
+        kind: CHAT_MESSAGE_KIND.PUT_ON_SALE, facts: Object.keys(clearedMarks),
+      });
+    }
     return result;
   }
 
@@ -346,7 +456,7 @@ export class ProductsService {
    * category asks for, and the answers filled when anything they depend on changed. Nothing here fills in the
    * minimum (R4): a weight, a price and a category stay as the shop left them.
    */
-  private async draftWrite(orgId: string, fields: Omit<ProductDraftSave, "seenVersion"> | ProductDraftCreate, id: string | null): Promise<DraftWrite> {
+  private async draftWrite(orgId: string, fields: Omit<ProductDraftSave, "seenVersion"> | ProductDraftCreate, id: string | null, answerOrigins?: AnswerOrigins): Promise<DraftWrite> {
     const { salePrice, activeSeconds: _seconds, stepChanged: _step, mrp, facts, measurements, copyFrom: _copy, ...rest } = fields as ProductDraftCreate & { copyFrom?: string };
     if (rest.stockLocations?.length) await this.checkLocations({ orgId, stockLocations: rest.stockLocations });
     const write: DraftWrite = { ...rest, price: rest.price === undefined || rest.price === null ? rest.price : rupeesToPaise(rest.price) };
@@ -373,6 +483,7 @@ export class ProductsService {
         facts: (facts ?? undefined) as never,
         measurements: (measurements ?? undefined) as never,
         stored: stored ? { facts: stored.facts as never, measurements: stored.measurements as never } : undefined,
+        answerOrigins,
       });
       write.answers = { facts: filled.facts as never, measurements: filled.measurements as never };
     }
@@ -385,7 +496,7 @@ export class ProductsService {
    * refuses a save: a product with facts unanswered still sells on this storefront and is told
    * what is missing instead (listing-vocabulary spec R5).
    */
-  private async fill(data: ProductFormInput, stored?: { facts?: never; measurements?: never }) {
+  private async fill(data: ProductFormInput, stored?: { facts?: never; measurements?: never }, answerOrigins?: AnswerOrigins) {
     const filled = await fillListing({
       categoryId: data.categoryId,
       orgId: data.orgId,
@@ -394,6 +505,7 @@ export class ProductsService {
       facts: data.facts as never,
       measurements: data.measurements as never,
       stored,
+      answerOrigins,
     });
     return {
       productType: filled.productType,
