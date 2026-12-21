@@ -783,12 +783,9 @@ export function ProductMediaManager({
         }
       />
 
-      <p className="text-caption text-muted-foreground">
-        {photographCount === 0
-          ? MEDIA_MANAGER_NOTICE_COPY.needPhoto
-          : MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT)}{" "}
-        {MEDIA_MANAGER_NOTICE_COPY.resizeNote}
-      </p>
+      {photographCount > 0 && (
+        <p className="text-caption text-muted-foreground">{MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT)}</p>
+      )}
     </div>
   );
 }

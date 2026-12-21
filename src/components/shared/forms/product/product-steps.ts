@@ -179,7 +179,9 @@ export function stepLine(
   const mine = step === "review" ? problems.filter((p) => visible.includes(p.step)) : problems.filter((p) => p.step === step);
   if (mine.length === 0) return step === "review" ? PRODUCT_STEP_COPY.lineAllSet : PRODUCT_STEP_COPY.lineLooksGood;
   if (step === "review") return PRODUCT_STEP_COPY.thingsToFix(mine.length);
-  return mine.length === 1 ? mine[0].message : PRODUCT_STEP_COPY.thingsLeftHere(mine.length);
+  // A field's own message is already inline; the footer repeats only what has no inline home (photos).
+  const onlyMedia = mine.length === 1 && mine[0].path.split(".")[0] === "media";
+  return onlyMedia ? mine[0].message : PRODUCT_STEP_COPY.thingsLeftHere(mine.length);
 }
 
 /**

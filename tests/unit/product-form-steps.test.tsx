@@ -129,7 +129,8 @@ describe("stepLine and fieldsOfStep (smooth-listing)", () => {
   const problem = (step: ProductStepKey, message: string) => ({ path: message, message, step });
 
   it("says the single problem in its own words, a count for several, and looks good for none", () => {
-    expect(stepLine("what", [problem("what", "Pick a category")], ["what", "review"])).toBe("Pick a category");
+    expect(stepLine("what", [problem("what", "Pick a category")], ["what", "review"])).toBe("1 thing left here");
+    expect(stepLine("photos", [{ path: "media", message: "At least one photo is required", step: "photos" }], ["photos", "review"])).toBe("At least one photo is required");
     expect(stepLine("what", [problem("what", "a"), problem("what", "b")], ["what", "review"])).toBe("2 things left here");
     expect(stepLine("what", [problem("price", "x")], ["what", "review"])).toBe("Looks good");
   });
@@ -189,7 +190,7 @@ describe("Price & stock (smooth-listing unit 6)", () => {
     renderCreate();
     openPrice();
     expect(screen.getByLabelText(/^Weight after packaging \(kg\)/)).toBeInTheDocument();
-    expect(screen.getByText("Include the box or wrapping.")).toBeInTheDocument();
+    expect(screen.getByText("In kg. Example: 0.6 = 600 g")).toBeInTheDocument();
     expect(screen.queryByLabelText(/Packed weight/)).toBeNull();
   });
 
