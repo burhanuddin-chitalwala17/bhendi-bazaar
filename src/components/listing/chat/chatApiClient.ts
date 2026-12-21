@@ -6,8 +6,8 @@ const base = (orgId: string, productId: string) => `/api/org/${encodeURIComponen
 /** The chat's calls from the browser (listing-chat D12). Literal paths, so the reachability guard sees its callers; units 2 and 3 add the sets and the read. */
 export const chatApiClient = {
   /** The chat as it opens: the latest page, the questions and the product's state. */
-  open(orgId: string, productId: string, signal?: AbortSignal): Promise<ChatDTO> {
-    return apiRequest<ChatDTO>(base(orgId, productId), { signal });
+  open(orgId: string, productId: string, signal?: AbortSignal, fresh = false): Promise<ChatDTO> {
+    return apiRequest<ChatDTO>(`${base(orgId, productId)}${fresh ? "?fresh=1" : ""}`, { signal });
   },
 
   /** Earlier messages while scrolling up (R15). */
@@ -35,8 +35,8 @@ export const chatApiClient = {
   },
 
   /** One typed message read as an answer, a field, numbers or neither; shown back, never saved by this call (D4). */
-  read(orgId: string, productId: string, body: { askId: string; text: string; factKey: string | null }, signal?: AbortSignal): Promise<ChatReadResult> {
-    return apiRequest<ChatReadResult>(`${base(orgId, productId)}/read`, { method: "POST", body, signal });
+  read(orgId: string, productId: string, body: { askId: string; text: string; factKey: string | null }, signal?: AbortSignal, timeoutMs?: number): Promise<ChatReadResult> {
+    return apiRequest<ChatReadResult>(`${base(orgId, productId)}/read`, { method: "POST", body, signal, timeoutMs });
   },
 
   /** What Same as… would copy from one of the shop's products (D6). */

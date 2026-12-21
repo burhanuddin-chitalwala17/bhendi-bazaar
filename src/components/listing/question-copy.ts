@@ -15,5 +15,8 @@ export const QUESTION_COPY = {
   readFailed: "Couldn't read that just now. Try again.",
   products: "Products this applies to",
   typedAnswer: "Your answer",
+  back: "‹ Back",
+  skip: "Skip ›",
+  next: "Next ›",
   dotsOf: (i: number, n: number) => `Question ${i} of ${n}`,
 } as const;
