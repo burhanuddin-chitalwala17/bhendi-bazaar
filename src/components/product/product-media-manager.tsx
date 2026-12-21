@@ -632,7 +632,7 @@ export function ProductMediaManager({
                 <SourceTile
                   name={slot.label}
                   label={MEDIA_COPY.tiles.addTitle(slot.label.toLowerCase())}
-                  hint={slot.hint ?? MEDIA_COPY.tiles.tapToAdd}
+                  hint={undefined}
                   description={slot.hint}
                   visual={<SlotSilhouette role={slot.role} className="size-10" />}
                   open={menuFor === slot.key}
@@ -785,12 +785,9 @@ export function ProductMediaManager({
         }
       />
 
-      <p className="text-caption text-muted-foreground">
-        {photographCount === 0
-          ? MEDIA_MANAGER_NOTICE_COPY.needPhoto
-          : MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT)}{" "}
-        {MEDIA_MANAGER_NOTICE_COPY.resizeNote}
-      </p>
+      {photographCount > 0 && (
+        <p className="text-caption text-muted-foreground">{MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT)}</p>
+      )}
     </div>
   );
 }
