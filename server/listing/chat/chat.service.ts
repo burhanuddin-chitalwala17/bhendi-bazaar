@@ -67,8 +67,8 @@ export const chatService = {
    * The chat as it opens (D12): its latest 30 messages, the product's state, the questions the chat walks and whether a typed
    * message can be read. The chat is made here on first opening an existing product (R11).
    */
-  async open(orgId: string, productId: string, viewer: ChatViewer): Promise<ChatDTO> {
-    const chat = await ensure(orgId, productId, CHAT_SENTENCE.OPENED_EXISTING);
+  async open(orgId: string, productId: string, viewer: ChatViewer, opening: ChatSentence = CHAT_SENTENCE.OPENED_EXISTING): Promise<ChatDTO> {
+    const chat = await ensure(orgId, productId, opening);
     const [summaries, rows, read] = await Promise.all([productService.batchSummaries(orgId, [productId]), chatRepository.latest(chat.id), reading(orgId)]);
     const product = summaries.get(productId);
     if (!product) throw new NotFoundError("Product not found");

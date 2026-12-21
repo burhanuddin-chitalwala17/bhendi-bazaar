@@ -4,6 +4,7 @@
  * a product with no draft yet waits under `new:<orgId>` and is moved onto its id when the first save makes one.
  * No package: the browser's own API, wrapped so a refused or missing store loses the queue, never the form.
  */
+import type { ChatSetInput } from "@server/listing/chat/chat.types";
 import { OFFLINE_STORES, openOfflineDb } from "./offline-db";
 
 export interface WaitingPhoto {
@@ -263,3 +264,105 @@ export function createDraftStore(backend: DraftBackend | null) {
 }
 
 export type DraftStore = ReturnType<typeof createDraftStore>;
+
+/** One card's picks held on the phone until Save answers (listing-chat D3, Q14). */
+export interface CardWork {
+  answers: Record<string, string | number | boolean>;
+  skipped: string[];
+  notSure: string[];
+  /** The read that produced an answer the shop confirmed: sent as that answer's source, never believed without the server's check (D3). */
+  asks?: Record<string, string>;
+  /** "Not sure" from an earlier saved card: never asked again here (C4 Partial). */
+  muted: string[];
+  /** Made once for the card's Save and kept until it lands, so a lost reply is resent and replayed, never saved twice. */
+  setId?: string;
+  /** The questions the walk last showed, so a return can say which the form answered meanwhile (C10 Stale). */
+  seen?: string[];
+}
+
+/** A set that has not been taken yet: sent in order, each rebased on the version the one before returned (D3, C9). */
+export interface QueuedSet {
+  key: string;
+  productId: string;
+  input: Omit<ChatSetInput, "seenVersion">;
+  /** What the product was when the set was made: a draft put on sale meanwhile asks Send or Discard. */
+  wasOnSale: boolean;
+  at: number;
+}
+
+export interface ChatBackend<T> {
+  get(key: string): Promise<T | undefined>;
+  put(key: string, value: T): Promise<void>;
+  delete(key: string): Promise<void>;
+  all(): Promise<Array<{ key: string; value: T }>>;
+}
+
+export function memoryChatBackend<T>(): ChatBackend<T> {
+  const rows = new Map<string, T>();
+  return {
+    get: async (key) => rows.get(key),
+    put: async (key, value) => void rows.set(key, value),
+    delete: async (key) => void rows.delete(key),
+    all: async () => [...rows.entries()].map(([key, value]) => ({ key, value })),
+  };
+}
+
+function browserChatBackend<T>(table: string): ChatBackend<T> | null {
+  if (typeof indexedDB === "undefined") return null;
+  const run = <R>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<R>) => runOn(table, mode, act);
+  return {
+    get: (key) => run("readonly", (store) => store.get(key) as IDBRequest<T | undefined>),
+    put: async (key, value) => void (await run("readwrite", (store) => store.put(value, key))),
+    delete: async (key) => void (await run("readwrite", (store) => store.delete(key))),
+    all: async () => {
+      const [keys, values] = await Promise.all([run("readonly", (store) => store.getAllKeys()), run("readonly", (store) => store.getAll() as IDBRequest<T[]>)]);
+      return keys.map((key, i) => ({ key: String(key), value: values[i] }));
+    },
+  };
+}
+export const browserPicksBackend = () => browserChatBackend<CardWork>(OFFLINE_STORES.chatPicks);
+export const browserSetsBackend = () => browserChatBackend<QueuedSet>(OFFLINE_STORES.chatSets);
+
+const EMPTY_WORK = (): CardWork => ({ answers: {}, skipped: [], notSure: [], muted: [] });
+const picksKey = (productKey: string, cardKey: string) => `${productKey}|${cardKey}`;
+const setKey = (productKey: string, setId: string) => `${productKey}|${setId}`;
+
+/**
+ * The chat's own device state: a card's picks, and the sets waiting to go. A refused or missing store loses what it held,
+ * never the chat (as the draft store); every call is one writer at a time.
+ */
+export function createChatStore(picks: ChatBackend<CardWork> | null, sets: ChatBackend<QueuedSet> | null) {
+  let chain: Promise<unknown> = Promise.resolve();
+  const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = chain.then(work, work);
+    chain = next.catch(() => undefined);
+    return next;
+  };
+  const safe = async <T>(fallback: T, work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch {
+      return fallback;
+    }
+  };
+  return {
+    loadPicks: (productKey: string, cardKey: string) =>
+      exclusive(() => safe(EMPTY_WORK(), async () => {
+        const held = await picks?.get(picksKey(productKey, cardKey));
+        return held ? { ...EMPTY_WORK(), ...held } : EMPTY_WORK();
+      })),
+    savePicks: (productKey: string, cardKey: string, work: CardWork) =>
+      exclusive(() => safe(undefined, async () => {
+        const empty = Object.keys(work.answers).length === 0 && work.skipped.length === 0 && work.notSure.length === 0 && work.muted.length === 0 && !work.setId && !work.asks && !work.seen;
+        if (empty) await picks?.delete(picksKey(productKey, cardKey));
+        else await picks?.put(picksKey(productKey, cardKey), work);
+      })),
+    queue: (productKey: string, set: Omit<QueuedSet, "key">) =>
+      exclusive(() => safe(undefined, async () => void (await sets?.put(setKey(productKey, set.input.setId), { ...set, key: setKey(productKey, set.input.setId) })))),
+    /** In the order they were made. */
+    queued: (productKey: string) =>
+      exclusive(() => safe<QueuedSet[]>([], async () => ((await sets?.all()) ?? []).map((row) => row.value).filter((set) => set.key.startsWith(`${productKey}|`)).sort((a, b) => a.at - b.at))),
+    unqueue: (productKey: string, setId: string) => exclusive(() => safe(undefined, async () => void (await sets?.delete(setKey(productKey, setId))))),
+  };
+}
+export type ChatStore = ReturnType<typeof createChatStore>;

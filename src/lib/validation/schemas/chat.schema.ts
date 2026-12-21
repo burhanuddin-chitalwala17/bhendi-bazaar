@@ -9,9 +9,10 @@ const messageId = z.string().trim().min(1).max(64);
 
 /** `GET …/chat?before=<id>` or `?after=<id>`: a page beside a message the device holds; neither is the latest page (R15). */
 export const chatPageQuerySchema = z
-  .object({ before: messageId.optional(), after: messageId.optional() })
+  .object({ before: messageId.optional(), after: messageId.optional(), fresh: z.literal("1").optional() })
   .strict()
-  .refine((q) => !(q.before && q.after), { message: "Ask for earlier or newer messages, not both" });
+  .refine((q) => !(q.before && q.after), { message: "Ask for earlier or newer messages, not both" })
+  .refine((q) => !(q.fresh && (q.before || q.after)), { message: "A fresh open is the first page" });
 
 /** `POST …/chat/switch`: where the shop went and the fact key open at that moment (R17, D11). */
 export const chatSwitchSchema = z

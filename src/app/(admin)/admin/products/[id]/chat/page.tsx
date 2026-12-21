@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { ChatScreen } from "@/components/listing/chat/ChatScreen";
 import { chatSummary } from "@/components/listing/chat/chat-summary";
-import { adminChatDAL } from "@/data-access-layer/admin/chat.dal";
+import { adminChatDAL, chatCardInputs } from "@/data-access-layer/admin/chat.dal";
 import { adminProductsDAL } from "@/data-access-layer/admin/products.dal";
 import { requirePlatformAdminId } from "@/lib/admin-auth";
 import { NotFoundError } from "@server/shared/domain-error";
@@ -17,5 +17,6 @@ export default async function AdminProductChatPage({ params }: { params: Promise
     throw error;
   });
   if (!product) notFound();
-  return <ChatScreen orgId={opened.orgId} productId={id} team initial={opened.chat} summary={chatSummary(product)} />;
+  const inputs = await chatCardInputs(opened.orgId);
+  return <ChatScreen orgId={opened.orgId} productId={id} team initial={opened.chat} summary={chatSummary(product)} categories={inputs.categories} orgCode={inputs.orgCode} />;
 }

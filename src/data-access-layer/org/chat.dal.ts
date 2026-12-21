@@ -1,5 +1,6 @@
 // DATA ACCESS LAYER FOR A PRODUCT'S CHAT, as the shop reads it (listing-chat D10)
 
+import { chatCardInputs } from "@/data-access-layer/admin/chat.dal";
 import { chatService } from "@server/listing/chat/chat.service";
 import type { ChatDTO } from "@server/listing/chat/chat.types";
 import { NotFoundError } from "@server/shared/domain-error";
@@ -15,3 +16,5 @@ export const orgChatDAL = {
     }
   },
 };
+
+export { chatCardInputs };

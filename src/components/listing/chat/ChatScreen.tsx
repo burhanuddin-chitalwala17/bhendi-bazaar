@@ -1,8 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
-import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,9 +16,11 @@ import { ROUTES } from "@server/shared/routes";
 import { CHAT_AUTHOR, CHAT_LANGUAGE, CHAT_MESSAGE_KIND, CHAT_SENTENCE, type ChatDTO, type ChatMessageDTO } from "@server/listing/chat/chat.types";
 import { CHAT_COPY } from "./chat-copy";
 import { MessageList } from "./MessageList";
-import { chatSource } from "./chatSource";
-import { CHAT_STATUS, useChat } from "./useChat";
-import { useChatSwitch } from "./useChatSwitch";
+import { ChatCards } from "./ChatCards";
+import { PendingSets, UndoButton, UndoError, WaitingLine } from "./SetNotices";
+import type { CategoryOption } from "./chat-categories";
+import { CHAT_STATUS } from "./useChat";
+import { useChatScreen } from "./useChatScreen";
 
 /** What the product page already knows, for the header and the summary panel; the chat itself never carries a value. */
 export interface ChatSummary {
@@ -42,6 +42,10 @@ interface Props {
   returnFrom?: string | null;
   /** The shop portal's "?" key; the team passes none. */
   help?: PortalNavKey;
+  /** The categories a card may pick from, read by the page. */
+  categories: CategoryOption[];
+  /** The shop's code, which its photographs are stored under. */
+  orgCode: string | null;
 }
 
 /** The first message of a product that does not exist yet: the chat writes it when the draft is made, and says the same. */
@@ -93,17 +97,18 @@ function SummaryPanel({ summary, left }: { summary: ChatSummary | null; left: nu
 }
 
 /**
- * The chat frame (listing-chat C1): header with Switch to form, the line under it, the messages with paging, and the states
- * round them. Cards, the photo sheet and typed reading are the next units' (U5, U6); this is the second face on the same product (D10).
+ * The chat frame (listing-chat C1): header with Switch to form, the line under it, the messages with paging, the cards under
+ * them (C2-C4, C9) and the states round them. Typed reading and the numbers card are unit 6's; this is the second face on the same
+ * product (D10).
  */
-export function ChatScreen({ orgId, productId, team, initial, summary, returnFrom = null, help }: Props) {
-  const source = useMemo(() => (productId ? chatSource(orgId, productId, team) : null), [orgId, productId, team]);
-  const { chat, status, earlier, newSinceId, loadEarlier, retryOpen } = useChat(source, initial);
-  const questions = chat?.questions ?? [];
-  const toForm = useChatSwitch({ orgId, productId, team, questions, returnFrom });
+export function ChatScreen({ orgId, productId: startId, team, initial, summary, returnFrom = null, help, categories, orgCode }: Props) {
+  const screen = useChatScreen({ orgId, orgCode, productId: startId, team, initial, returnFrom });
+  const { chat: conversation, dto: chat, questions, sets, toForm } = screen;
+  const { status, earlier, newSinceId, loadEarlier, retryOpen } = conversation;
+  const productId = screen.draft.productId;
   const base = team ? ROUTES.admin.products : ROUTES.org.products(orgId);
 
-  const onSale = chat?.product.onSale ?? false;
+  const onSale = screen.onSale;
   const title = productId ? (chat?.product.name ?? summary?.name ?? "").trim() || CHAT_COPY.untitled : CHAT_COPY.newTitle;
   const messages = chat?.messages ?? (productId ? [] : [FIRST]);
 
@@ -138,6 +143,7 @@ export function ChatScreen({ orgId, productId, team, initial, summary, returnFro
           <p className="flex items-center gap-2 text-small text-muted-foreground">
             <StatusBadge tone={onSale ? "success" : "info"}>{onSale ? CHAT_COPY.onSaleLine : CHAT_COPY.draftLine}</StatusBadge>
           </p>
+          <WaitingLine sets={sets} />
           {productId && summary?.archived && <ArchivedLine productId={productId} team={team} />}
           {status === CHAT_STATUS.OPENING && <Opening />}
           {status === CHAT_STATUS.FAILED && (
@@ -158,15 +164,13 @@ export function ChatScreen({ orgId, productId, team, initial, summary, returnFro
                 earlier={earlier}
                 newSinceId={newSinceId}
                 onLoadEarlier={() => void loadEarlier()}
+                after={(message) =>
+                  sets.undoable?.messageId === message.id ? <UndoButton sets={sets} /> : null
+                }
               />
-              {!productId && (
-                <Button asChild variant="outline" className="min-h-10">
-                  <Link href={ROUTES.org.newProductForm(orgId, returnFrom ?? undefined)} prefetch={false}>
-                    <Icon name="photo" size="sm" />
-                    {CHAT_COPY.addPhotos}
-                  </Link>
-                </Button>
-              )}
+              <UndoError sets={sets} />
+              <PendingSets sets={sets} questions={questions} onSale={onSale} />
+              <ChatCards screen={screen} categories={categories} team={team} />
             </>
           )}
         </div>
