@@ -44,16 +44,18 @@ export function useHeardNumbers({ fill, places, packOf }: Args) {
   const [as, setAs] = useState<"set" | "each" | null>(null);
   const [placeId, setPlaceId] = useState<string | null>(null);
   /** The unusual price asked to be typed again, and what was typed. */
-  const [unusual, setUnusual] = useState<{ figure: number; typed: string } | null>(null);
+  const [unusual, setUnusual] = useState<{ figure: number; typed: string; pack: number | null } | null>(null);
   const [hold, setHold] = useState<Hold | null>(null);
 
   const take = useCallback((numbers: HeardNumber[]) => {
     const found = rowsFromHeard(numbers);
+    // With no active pickup location a stock figure has nowhere to go: it is left to the shop to type.
+    if (places.length === 0) found.rows = found.rows.filter((r) => r.kind !== HEARD.STOCK);
     setHeard(found.rows.length > 0 || found.twoPrices ? found : null);
     setAs(null);
     setUnusual(null);
     setHold(null);
-  }, []);
+  }, [places.length]);
 
   const place = places.length === 1 ? places[0] : (places.find((p) => p.id === placeId) ?? null);
 
@@ -76,7 +78,7 @@ export function useHeardNumbers({ fill, places, packOf }: Args) {
       if (row.kind === HEARD.PRICE) {
         const asked = row.count !== null && packOf;
         if (asked && as === null) return setHold(HOLD.SET);
-        if (isUnusualPrice(rupeesToPaise(row.figure), null)) return setUnusual({ figure: row.figure, typed: "" });
+        if (isUnusualPrice(rupeesToPaise(row.figure), null)) return setUnusual({ figure: row.figure, typed: "", pack: asked && as === "set" ? row.count : null });
         fill.price(row.figure);
         if (asked && as === "set" && row.count !== null) fill.pack(row.count);
       } else if (row.kind === HEARD.STOCK) {
@@ -95,6 +97,7 @@ export function useHeardNumbers({ fill, places, packOf }: Args) {
     if (rupees === null) return;
     if (rupees !== unusual.figure && isUnusualPrice(rupeesToPaise(rupees), null)) return setUnusual({ ...unusual, typed: "" });
     fill.price(rupees);
+    if (unusual.pack !== null) fill.pack(unusual.pack);
     settle(HEARD.PRICE);
   }, [unusual, fill, settle]);
 
@@ -113,6 +116,8 @@ export function useHeardNumbers({ fill, places, packOf }: Args) {
     yes,
     /** Type it / Change: the row goes and its field is the shop's to fill. */
     leave: settle,
+    /** The two-prices line is read: it goes. */
+    dismiss: () => setHeard((now) => (now && now.rows.length > 0 ? { ...now, twoPrices: null } : null)),
     packOf,
   };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { VOICE_BOX } from "@server/content/voice/voice.constants";
 import type { ChatReadingDTO } from "@server/listing/chat/chat.types";
 import { VoiceBox } from "@/components/listing/voice/VoiceBox";
@@ -24,12 +25,15 @@ export interface CardVoiceArgs {
  * card's own "Use this answer" reads them as the answer, shown back to confirm. Numbers heard are not used here (D6).
  */
 export function CardVoiceBox({ args, value, onChange }: { args: CardVoiceArgs; value: string; onChange: (value: string) => void }) {
+  // The words are placed after whatever is in the box when they land, which may be later than this render.
+  const latest = useRef(value);
+  latest.current = value;
   const voice = useVoiceBox({
     orgId: args.orgId, team: false, online: args.online, enabled: true,
     box: VOICE_BOX.ANSWER, factKey: args.factKey, productId: args.productId, value, usage: null,
     refusal: args.reading ? unreadableWords(args.reading) : null,
     ensure: ensuredOf(args.ensure, args.online),
-    onWords: (words) => onChange(appendWords(value, words)),
+    onWords: (words) => onChange(appendWords(latest.current, words)),
   });
   return <VoiceBox voice={voice} value={value} onChange={onChange} label={QUESTION_COPY.otherLabel} rows={1} />;
 }

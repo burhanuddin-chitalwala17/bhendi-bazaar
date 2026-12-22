@@ -137,6 +137,23 @@ describe("the heard numbers' rules (V4, Q9, D6)", () => {
     expect(view.result.current.heard).toBeNull();
   });
 
+  it("a set price that is unusual keeps its pack count when typed again to be sure (money, review)", () => {
+    const { fill, view } = setup();
+    act(() => view.result.current.take([price("9", 3)]));
+    act(() => view.result.current.chooseSet("set"));
+    act(() => view.result.current.yes(view.result.current.heard!.rows[0]));
+    act(() => view.result.current.typeUnusual("9"));
+    act(() => view.result.current.confirmTyped());
+    expect(fill.price).toHaveBeenCalledWith(9);
+    expect(fill.pack).toHaveBeenCalledWith(3);
+  });
+
+  it("with no active location a stock figure makes no row, so no dead Yes (review)", () => {
+    const { view } = setup({ places: [] });
+    act(() => view.result.current.take([{ kind: "stock", amount: "12", unit: null, perSet: null }]));
+    expect(view.result.current.heard).toBeNull();
+  });
+
   it("a number that is not a price, stock or weight, or no number at all, makes no rows", () => {
     const { view } = setup();
     act(() => view.result.current.take([{ kind: "mrp", amount: "900", unit: null, perSet: null }]));

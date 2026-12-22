@@ -22,7 +22,7 @@ export const unreadableWords = (reading: ChatReadingDTO): string | null => (read
  * fresh `askId` for every try, since a failed read is not replayed as usable (U3). The shop's message box, which reads whatever
  * is typed anywhere, is unit 6's (`useChatRead`); this is only the card's own box. The team taps answers: it has no read (R14).
  */
-export function useCardRead(args: { orgId: string; productId: string | null; team: boolean; reading: ChatReadingDTO | null; factKey: string | null; accept: (match: CardMatch) => void}): CardOther | undefined {
+export function useCardRead(args: { orgId: string; productId: string | null; team: boolean; reading: ChatReadingDTO | null; factKey: string | null; accept: (match: CardMatch) => void }): CardOther | undefined {
   const { orgId, productId, team, reading, factKey, accept } = args;
   const read = useCallback(
     async (text: string): Promise<CardMatch | null> => {
