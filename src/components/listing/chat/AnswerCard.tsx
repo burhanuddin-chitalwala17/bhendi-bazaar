@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 import { QuestionCard, type CardAnswer } from "@/components/listing/QuestionCard";
 import { CARD_COPY } from "./chat-copy";
+import { CardVoiceBox, type CardVoiceArgs } from "./CardVoiceBox";
 import type { ListingQuestion } from "@server/listing/listing-questions.types";
 import { answerWords, asCardQuestion } from "./chat-walk";
 import type { AnswerCard as AnswerCardState } from "./useAnswerCard";
@@ -15,8 +16,10 @@ const MOVES_ON = new Set(["choice", "boolean"]);
  * One question at a time with dots, then the list of every answer and Save answers (listing-chat C4, journey 1). The card is
  * bulk-photo-drop's, in its one-product mode; this owns only what the chat adds round it.
  */
-export function AnswerCard({ card, onSale, lead = CARD_COPY.lead, titleOf, under }: {
+export function AnswerCard({ card, onSale, lead = CARD_COPY.lead, titleOf, under, voice }: {
   card: AnswerCardState;
+  /** Gives the card's "Other" box its microphone (voice-input V1); absent for the team, who tap answers. */
+  voice?: Omit<CardVoiceArgs, "factKey">;
   onSale: boolean;
   /** The line above the dots: "Buyers will want to know", or "For the marketplaces" (C8). */
   lead?: string;
@@ -79,7 +82,7 @@ export function AnswerCard({ card, onSale, lead = CARD_COPY.lead, titleOf, under
         value={value}
         onValue={move}
         dots={{ index: walk.index, total: walk.walk.length }}
-        other={card.other}
+        other={card.other && voice ? { ...card.other, renderBox: (box) => <CardVoiceBox args={{ ...voice, factKey: question.key }} {...box} /> } : card.other}
         nav={{
           onBack: walk.back,
           onForward: () => {

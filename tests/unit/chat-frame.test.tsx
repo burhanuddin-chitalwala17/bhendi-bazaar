@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/org/org-1/products/p-1/chat",
 }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null, status: "unauthenticated" }) }));
+vi.mock("@/components/listing/voice/useSignedInUser", () => ({ useSignedInUserId: () => "" }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 const api = vi.hoisted(() => ({ calls: [] as Array<{ url: string; method: string; body?: unknown }>, replies: [] as Array<unknown | ((url: string) => unknown)> }));
 vi.mock("@/lib/api-client", async (original) => ({

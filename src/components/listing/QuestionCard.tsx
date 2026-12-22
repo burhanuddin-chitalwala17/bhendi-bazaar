@@ -59,6 +59,8 @@ export interface CardOther {
   confirm?: { words: (match: CardMatch, question: string) => string; yes: string; no: string; reading: string; miss: (question: string) => string };
   /** What Yes does with a confirmed answer, whichever question it fits; absent, the answer is taken for this one. */
   accept?: (match: CardMatch) => void;
+  /** The box the typed answer goes in, when it has more than a field (the chat's microphone, voice-input V1); absent, a plain input. */
+  renderBox?: (box: { value: string; onChange: (value: string) => void }) => ReactNode;
 }
 
 export interface QuestionCardProps {
@@ -223,7 +225,7 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
 
       {asking && other && (
         <div className="space-y-2">
-          <Input aria-label={QUESTION_COPY.otherLabel} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          {other.renderBox ? other.renderBox({ value: typed, onChange: setTyped }) : <Input aria-label={QUESTION_COPY.otherLabel} value={typed} onChange={(e) => setTyped(e.target.value)} />}
           {backed && other.confirm ? (
             <div className="space-y-2">
               <p role="status" className="text-body text-foreground">{other.confirm.words(backed, question.label)}</p>

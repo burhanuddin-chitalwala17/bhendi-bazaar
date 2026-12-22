@@ -177,7 +177,7 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
               <UndoError sets={sets} />
               <PendingSets sets={sets} questions={questions} onSale={onSale} language={language} />
               <ChatCards screen={screen} categories={categories} team={team} />
-              {!team && <MessageBox read={screen.read} language={language} />}
+              {!team && <MessageBox read={screen.read} language={language} voice={screen.voice} />}
             </>
           )}
         </div>

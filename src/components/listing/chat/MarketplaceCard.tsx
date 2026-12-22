@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { LockedAction } from "@/components/subscriptions/locked-action";
 import { FEATURE } from "@/components/subscriptions/features";
@@ -23,6 +23,8 @@ interface Props {
   ready: boolean;
   /** The marketplaces whose questions were just saved, for the line that follows (C8 Success). */
   saved: readonly string[] | null;
+  /** Gives each card's Other box its microphone (voice-input V1). */
+  voice?: ComponentProps<typeof AnswerCard>["voice"];
 }
 
 /**
@@ -30,7 +32,7 @@ interface Props {
  * card. On a draft they are saved and ticked when the shop puts it on sale (Q13); on a product on sale they are saved with the
  * interim words of ux.md's "Changes after sign-off", because sending is sale-preview's (Q17).
  */
-export function MarketplaceCard({ card, language, onSale, ready, saved }: Props) {
+export function MarketplaceCard({ card, language, onSale, ready, saved, voice }: Props) {
   const [asking, setAsking] = useState(false);
   const [later, setLater] = useState(false);
   const { features } = useShopPlan();
@@ -71,6 +73,7 @@ export function MarketplaceCard({ card, language, onSale, ready, saved }: Props)
         <AnswerCard
           card={card}
           onSale={onSale}
+          voice={voice}
           lead={MARKET_COPY.title}
           titleOf={(q: ListingQuestion) => (
             <>

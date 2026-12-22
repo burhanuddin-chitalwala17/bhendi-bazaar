@@ -100,3 +100,12 @@ describe("W8 — the privacy notice (A16)", () => {
     expect(container.querySelector("#privacy")).toContainElement(notice);
   });
 });
+
+describe("V6 — the privacy notice names spoken notes (voice-input A12)", () => {
+  it("adds the signed-off sentence on spoken notes right after the suggestions paragraph, inside the privacy section (A12)", () => {
+    const { container } = render(<StorePolicies holdMinutes={30} updatedOn="19 December 2026" />);
+    const sentence = "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be.";
+    const paragraph = screen.getByText((text) => text.includes(sentence));
+    expect(container.querySelector("#privacy")).toContainElement(paragraph);
+  });
+});

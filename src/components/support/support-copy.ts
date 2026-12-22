@@ -44,6 +44,8 @@ export const STORE_POLICIES_COPY = {
   weShareDataOnly: "We share data only with the services that run the store, and only what each one needs:",
   // The no-training sentence stands only once the provider's terms are confirmed (ai-listing-assist R15, Q28).
   writingNotice: "To write product suggestions for you, the photos and notes you add to a product are sent to our AI provider. The provider uses them only to write the suggestion, does not use them to train its models, and does not show them to anyone else. You can always write a listing yourself instead.",
+  // voice-input V6 (R12): the sentence waits on the owner's wording and on what the provider's confirmed terms allow it to say.
+  voiceNotice: "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be.",
   weDoNotSell: "We do not sell your personal data. We set no advertising cookies; the only cookie keeps you signed in. Checkout remembers what you typed in your browser's own storage so a refresh does not lose it.",
   seeCorrectCloseAccount: "To see, correct or close your account, ",
   ifWeHaveNot: "If we have not resolved a complaint, write to our Grievance Officer, as provided by the Consumer Protection (E-Commerce) Rules, 2020:",

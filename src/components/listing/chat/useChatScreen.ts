@@ -15,6 +15,8 @@ import { askersOf } from "./chat-market";
 import { CHANNEL_LABELS } from "@server/shared/channels";
 import type { ChatLocation } from "./chat-categories";
 import { useChatRead } from "./useChatRead";
+import { useChatVoice } from "./useChatVoice";
+import type { CardVoiceArgs } from "./CardVoiceBox";
 import { useCopyAnswers } from "./useCopyAnswers";
 import { useNumbersCard } from "./useNumbersCard";
 import { usePutFromChat } from "./usePutFromChat";
@@ -124,6 +126,10 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
     append,
   });
 
+  // The microphone in the message box, and in each card's Other box (voice-input V1): the words land there to correct.
+  const voice = useChatVoice({ orgId, team, online, productId: draft.productId, ensure: () => draft.ensure({ tags: [] }), reading, text: read.text, setText: read.setText });
+  const cardVoice: Omit<CardVoiceArgs, "factKey"> | undefined = team ? undefined : { orgId, productId: draft.productId, online, reading, ensure: () => draft.ensure({ tags: [] }) };
+
   const toForm = useChatSwitch({
     orgId, productId: draft.productId, team, questions, returnFrom,
     before: () =>
@@ -138,7 +144,7 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   const numbersLeft = open.some((item) => !ASKED_HERE.includes(item) && item !== SALE_ITEM.PHOTO);
   const here = ASKED_HERE.find((item) => open.includes(item)) ?? null;
   return {
-    online, draft, chat, dto, questions, onSale, sets, card, market, marketSaved, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
+    online, draft, chat, dto, voice, cardVoice, questions, onSale, sets, card, market, marketSaved, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
     reason, setReason,
     sheet, setSheet, askFirst, write,
     myself, chooseMyself: () => { setSheet(false); setMyself(true); },

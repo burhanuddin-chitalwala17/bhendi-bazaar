@@ -10,6 +10,8 @@ import type { ProductDetails } from "@/components/product/console/types";
 import type { AssistUsageDTO, SuggestionResultDTO } from "@server/listing/assist.types";
 import { draftApi } from "../helpers/draft-api";
 import { ASSIST_COPY } from "@/components/shared/forms/product/assist-copy";
+import { VOICE_COPY } from "@/components/listing/voice/voice-copy";
+import { blocked, installMicrophone, microphone } from "../helpers/fake-microphone";
 
 const router = { push: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({
@@ -19,6 +21,18 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/listing/voice/useSignedInUser", () => ({ useSignedInUserId: () => "user-1" }));
 const toast = { error: vi.fn(), success: vi.fn() };
+const voiceCreates: Array<{ team: boolean }> = [];
+let voiceDelivery: Record<string, unknown> = { delivered: true, text: "", numbers: [], partial: false, contactHeard: false };
+vi.mock("@/components/listing/voice/voiceApiClient", () => ({
+  voiceApiClient: {
+    create: vi.fn(async (...args: unknown[]) => (voiceCreates.push({ team: args[3] as boolean }), { noteId: "n1", uploadUrl: "https://private.example/put", contentType: "audio/webm", expiresInSeconds: 600, maxBytes: 3_000_000 })),
+    upload: vi.fn(async () => undefined),
+    uploaded: vi.fn(async () => ({ id: "n1", box: "NOTES", factKey: null, state: "QUEUED", failure: null })),
+    state: vi.fn(async () => ({ id: "n1", box: "NOTES", factKey: null, state: "DONE", failure: null })),
+    delivered: vi.fn(async () => voiceDelivery),
+    undelivered: vi.fn(async () => []),
+  },
+}));
 vi.mock("sonner", () => ({ toast }));
 let uploadingNow: ((busy: boolean) => void) | undefined;
 vi.mock("@/components/product/product-media-manager", () => ({
@@ -109,6 +123,7 @@ const nameBox = () => screen.getByLabelText(/^Name/) as HTMLInputElement;
 const descBox = () => screen.getByLabelText(/^Description/) as HTMLTextAreaElement;
 
 beforeEach(() => {
+  installMicrophone();
   vi.useFakeTimers({ shouldAdvanceTime: true });
   api.reset();
   assistCalls.length = 0;
@@ -121,7 +136,10 @@ beforeEach(() => {
   localStorage.clear();
   Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("the microphone in the form's notes box (voice-input A1)", () => {
   it("sits inside the notes box of Write it for me, and Write it for me still uses the typed words (A1)", async () => {
@@ -130,6 +148,147 @@ describe("the microphone in the form's notes box (voice-input A1)", () => {
     fireEvent.change(screen.getByPlaceholderText(ASSIST_COPY.notesPlaceholder), { target: { value: "cotton kurta" } });
     await tap();
     await waitFor(() => expect(assistCalls[0]?.body.notes).toBe("cotton kurta"));
+  });
+});
+
+describe("a spoken note's numbers in the form's notes box (voice-input A5, A8, A11, V4, V5)", () => {
+  const spoken = (text: string, numbers: unknown[]) => {
+    voiceDelivery = { delivered: true, text, numbers, partial: false, contactHeard: false };
+  };
+  const speak = async () => {
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Speak instead of typing" })));
+    const recorder = await screen.findByTestId("voice-recorder");
+    await act(async () => void fireEvent.click(within(recorder).getByRole("button", { name: "Send" })));
+  };
+  const priceBox = () => screen.getByLabelText(/^MRP/) as HTMLInputElement;
+
+  it("'price dedh sau' is shown back as a row of 150 rupees, and nothing is filled until Yes (A5, Q18)", async () => {
+    spoken("price dedh sau", [{ kind: "price", amount: "150", unit: null, perSet: null }]);
+    renderForm();
+    await speak();
+    const rows = await screen.findByTestId("heard-numbers");
+    expect(within(rows).getByText(VOICE_COPY.heardTitle)).toBeInTheDocument();
+    expect(rows).toHaveTextContent("Price, per piece · ₹150");
+    fireEvent.click(chip("Price"));
+    expect(priceBox().value).not.toBe("150");
+  });
+
+  it("Yes puts it in the price field, and the row is gone; the form's own save then carries it (A5, Q9)", async () => {
+    spoken("price dedh sau", [{ kind: "price", amount: "150", unit: null, perSet: null }]);
+    renderForm();
+    await speak();
+    const rows = await screen.findByTestId("heard-numbers");
+    fireEvent.click(within(rows).getByRole("button", { name: "Yes" }));
+    expect(screen.queryByTestId("heard-numbers")).toBeNull();
+    fireEvent.click(chip("Price"));
+    expect(priceBox()).toHaveValue(150);
+  });
+
+  it("Type it leaves the field alone and removes the row (V4)", async () => {
+    spoken("price dedh sau", [{ kind: "price", amount: "150", unit: null, perSet: null }]);
+    renderForm();
+    await speak();
+    const rows = await screen.findByTestId("heard-numbers");
+    fireEvent.click(within(rows).getByRole("button", { name: "Type it" }));
+    expect(screen.queryByTestId("heard-numbers")).toBeNull();
+    fireEvent.click(chip("Price"));
+    expect(priceBox().value).not.toBe("150");
+  });
+
+  it("the rows stay whatever is edited in the box: they say what was heard (V4 Partial)", async () => {
+    spoken("price dedh sau", [{ kind: "price", amount: "150", unit: null, perSet: null }]);
+    renderForm();
+    await speak();
+    await screen.findByTestId("heard-numbers");
+    fireEvent.change(screen.getByPlaceholderText(ASSIST_COPY.notesPlaceholder), { target: { value: "something else" } });
+    expect(screen.getByTestId("heard-numbers")).toBeInTheDocument();
+  });
+
+  it("two prices heard are not a row: 'We heard two prices, ₹150 and ₹500. Type the price.' (V4 Many items)", async () => {
+    spoken("150 ya 500", [{ kind: "price", amount: "150", unit: null, perSet: null }, { kind: "price", amount: "500", unit: null, perSet: null }]);
+    renderForm();
+    await speak();
+    expect(await screen.findByText("We heard two prices, ₹150 and ₹500. Type the price.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
+  });
+
+  it("an unusual price asks to be typed again, and fills nothing until it is (V4, D7's rule)", async () => {
+    spoken("price 9", [{ kind: "price", amount: "9", unit: null, perSet: null }]);
+    renderForm();
+    await speak();
+    const rows = await screen.findByTestId("heard-numbers");
+    fireEvent.click(within(rows).getAllByRole("button", { name: "Yes" })[0]);
+    expect(within(rows).getByText("₹9 is unusual for this kind of product. Type it again to be sure.")).toBeInTheDocument();
+    fireEvent.click(chip("Price"));
+    expect(priceBox().value).not.toBe("9");
+    fireEvent.click(chip("What it is"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Price (₹)" }), { target: { value: "9" } });
+    fireEvent.click(within(screen.getByTestId("heard-numbers")).getAllByRole("button", { name: "Yes" })[1]);
+    fireEvent.click(chip("Price"));
+    expect(priceBox()).toHaveValue(9);
+  });
+
+  it("stock names the place and fills that location's count on Yes (V4, D6)", async () => {
+    spoken("12 pieces", [{ kind: "stock", amount: "12", unit: null, perSet: null }]);
+    renderForm();
+    await speak();
+    const rows = await screen.findByTestId("heard-numbers");
+    expect(rows).toHaveTextContent("In stock · 12 pieces");
+    fireEvent.click(within(rows).getByRole("button", { name: "Yes" }));
+    fireEvent.click(chip("Price"));
+    expect(screen.getByLabelText("Stock at Shop")).toHaveValue(12);
+  });
+
+  it("packed weight is shown in grams and filled in kilograms, as the form's field is (V4)", async () => {
+    spoken("500 gram", [{ kind: "weight", amount: "500", unit: "g", perSet: null }]);
+    renderForm();
+    await speak();
+    const rows = await screen.findByTestId("heard-numbers");
+    expect(rows).toHaveTextContent("Packed weight · 500 g");
+    fireEvent.click(within(rows).getByRole("button", { name: "Yes" }));
+    fireEvent.click(chip("Price"));
+    expect(screen.getByLabelText(/^Weight after packaging/)).toHaveValue(0.5);
+  });
+
+  it("the team's form has the same microphone, and its note goes to the admin twin (D7)", async () => {
+    voiceCreates.length = 0;
+    spoken("cotton", []);
+    renderForm(draftProduct(), { team: { shopName: "Noor Attar House" } });
+    await speak();
+    await waitFor(() => expect(voiceCreates).toEqual([{ team: true }]));
+  });
+
+  it("a shop member's note goes to the shop's own route (D7)", async () => {
+    voiceCreates.length = 0;
+    spoken("cotton", []);
+    renderForm();
+    await speak();
+    await waitFor(() => expect(voiceCreates).toEqual([{ team: false }]));
+  });
+
+  it("a blocked microphone opens the sheet with the browser's steps and typing still works (A8)", async () => {
+    microphone.next = blocked;
+    renderForm();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Speak instead of typing" })));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByText(VOICE_COPY.allowTitle)).toBeInTheDocument();
+    expect(within(sheet).getByText(VOICE_COPY.blocked)).toBeInTheDocument();
+    expect(within(sheet).getByText(VOICE_COPY.stillTyping)).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole("button", { name: VOICE_COPY.tryAgain }));
+    expect(await within(await screen.findByRole("dialog")).findByText(VOICE_COPY.stillBlocked)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: VOICE_COPY.typeInstead }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.change(screen.getByPlaceholderText(ASSIST_COPY.notesPlaceholder), { target: { value: "cotton kurta" } });
+    expect(screen.getByPlaceholderText(ASSIST_COPY.notesPlaceholder)).toHaveValue("cotton kurta");
+  });
+
+  it("with suggestions paused the microphone says so, and typing works (A11)", async () => {
+    usageReply = usage({ standing: { reason: "CEILING", until: "2027-01-01T00:00:00.000Z" } as never });
+    renderForm();
+    await act(async () => void vi.advanceTimersByTime(50));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Speak instead of typing" })));
+    expect(await screen.findByText(/Write it for me is paused until 1 January\. You can still type, or use your keyboard's own microphone\./)).toBeInTheDocument();
+    expect(screen.queryByTestId("voice-recorder")).toBeNull();
   });
 });
 

@@ -69,6 +69,7 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
         <AnswerCard
           card={card}
           onSale={onSale}
+          voice={screen.cardVoice}
           under={(question) =>
             question.section === QUESTION_SECTION.TYPE && !team ? <SameAsPicker copy={screen.copy} questions={screen.questions} category={category} /> : null
           }
@@ -78,7 +79,7 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
         <ReadyCard put={screen.put} language={screen.language} unchecked={dto?.product.marked ?? 0} />
       )}
       {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && (
-        <MarketplaceCard card={screen.market} language={screen.language} onSale={onSale} ready={screen.ready} saved={screen.marketSaved} />
+        <MarketplaceCard card={screen.market} voice={screen.cardVoice} language={screen.language} onSale={onSale} ready={screen.ready} saved={screen.marketSaved} />
       )}
       {reasonMissing && <p className="sr-only">{CARD_COPY.teamReason}</p>}
       <PhotoSheet
