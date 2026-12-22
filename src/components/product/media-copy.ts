@@ -15,7 +15,6 @@ export const MEDIA_COPY = {
   },
   tiles: {
     addMore: "Add more",
-    addMoreHint: "Photos or a video",
     addTitle: (name: string) => `Add ${name}`,
     takePhoto: "Take a photo",
     chooseDevice: "Choose from device",
@@ -23,7 +22,6 @@ export const MEDIA_COPY = {
     makeCover: "Make cover",
     moreFor: (name: string) => `More for ${name}`,
     requiredPhoto: "At least one photo is required",
-    tapToAdd: "Tap to add",
     describeSheetTitle: (name: string) => `More for ${name}`,
   },
   rows: {
@@ -110,11 +108,9 @@ export const MEDIA_MANAGER_NOTICE_COPY = {
   failed: "Upload failed",
   notYouTube: "That does not look like a YouTube link",
   duplicateVideo: "That video is already in this gallery",
-  needPhoto: "At least one photograph is required. Video is optional.",
   reusedMany: (count: number) => `${count} photos were already in your library and were added from there.`,
   progress: (items: number, max: number) =>
     `${items} of ${max} items. The first photo is the cover; tap "Make cover" on another to change it.`,
-  resizeNote: "Photos are resized in your browser before upload, so large files are fine. A video is sent as it is and made playable in the background.",
 } as const;
 
 export const LIBRARY_PICKER_COPY = {

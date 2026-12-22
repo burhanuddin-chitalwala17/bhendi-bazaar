@@ -635,7 +635,6 @@ export function ProductMediaManager({
                 <SourceTile
                   name={slot.label}
                   label={MEDIA_COPY.tiles.addTitle(slot.label.toLowerCase())}
-                  hint={slot.hint ?? MEDIA_COPY.tiles.tapToAdd}
                   description={slot.hint}
                   visual={<SlotSilhouette role={slot.role} className="size-10" />}
                   open={menuFor === slot.key}
@@ -670,7 +669,6 @@ export function ProductMediaManager({
           <SourceTile
             name={MEDIA_COPY.tiles.addMore}
             label={MEDIA_COPY.tiles.addMore}
-            hint={MEDIA_COPY.tiles.addMoreHint}
             visual={<Icon name="add" size="lg" />}
             open={menuFor === EXTRA_TILE}
             onOpenChange={(open) => openMenu(EXTRA_TILE, open)}
@@ -788,12 +786,9 @@ export function ProductMediaManager({
         }
       />
 
-      <p className="text-caption text-muted-foreground">
-        {photographCount === 0
-          ? MEDIA_MANAGER_NOTICE_COPY.needPhoto
-          : MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT)}{" "}
-        {MEDIA_MANAGER_NOTICE_COPY.resizeNote}
-      </p>
+      {photographCount > 0 && (
+        <p className="text-caption text-muted-foreground">{MEDIA_MANAGER_NOTICE_COPY.progress(media.length, MAX_MEDIA_PER_PRODUCT)}</p>
+      )}
     </div>
   );
 }

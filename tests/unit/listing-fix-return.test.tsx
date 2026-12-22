@@ -17,7 +17,7 @@ const listingScreen = withFrom("/org/o1/products/p1/listings/amazon", listings);
 
 describe("a screen's start", () => {
   it("round-trips a filtered Listings address through two hops", () => {
-    const editHref = withFrom("/org/o1/products/p1/edit?section=details#brand", listingScreen);
+    const editHref = withFrom("/org/o1/products/p1/edit?section=more#brand", listingScreen);
     const editFrom = new URL(editHref, "https://x.test").searchParams.get("from");
     expect(editHref.endsWith("#brand")).toBe(true);
     expect(editFrom).toBe(listingScreen);
