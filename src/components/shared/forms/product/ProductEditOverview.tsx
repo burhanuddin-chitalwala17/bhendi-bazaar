@@ -1,27 +1,22 @@
 "use client";
 
 import type { BrandDto } from "@server/catalog/brand.types";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Icon } from "@/components/ui/icon";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ActionBar } from "@/components/shared/action-bar";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import type { ProductMediaInput } from "@server/catalog/media";
 import type { ProductTypeRecord } from "@server/listing/product-type.types";
 import type { OrgSummary } from "@/domain/org";
 import type { ProductDetails } from "@/components/product/console/types";
 import { BuyerPreview } from "./BuyerPreview";
 import type { LocationOption } from "./ProductOrgShippingFields";
-import { ProductSections, ReviewReadiness, type ProductForm, type ProductSectionsProps, type SectionKey } from "./ProductSections";
+import { ProductSections, ReviewReadiness, type ProductForm, type ProductSectionsProps } from "./ProductSections";
+import { StepTabs } from "./StepTabs";
 import { useProductSections } from "./useProductSections";
-import { FIELD_LABEL, FIELD_STEP, PRODUCT_STEPS, errorCountsByStep, formFieldsIn, type ProductStepKey } from "./product-steps";
-import { sectionSummary, willAsk } from "./edit-overview";
-import { PRODUCT_EDIT_OVERVIEW_COPY } from "./product-copy";
-import { PRODUCT_EDIT_OVERVIEW_SAVE_COPY } from "@/components/shared/forms/product/product-copy";
-
-/** Five cards (ux Edit overview); Review holds no fields, so a failed save never opens it. */
-const CARDS = PRODUCT_STEPS as ReadonlyArray<{ key: ProductStepKey; label: string }>;
-const SECTIONS = CARDS.filter((step) => step.key !== "review") as ReadonlyArray<{ key: SectionKey; label: string }>;
+import { useProductSteps } from "./useProductSteps";
+import { useStepProblems } from "./useStepProblems";
+import { FIELD_LABEL, FIELD_STEP, PRODUCT_STEPS, formFieldsIn, sectionFromLink, stepLine, thingsToFix, type ProductStepKey } from "./product-steps";
+import { PRODUCT_EDIT_OVERVIEW_COPY, PRODUCT_EDIT_OVERVIEW_SAVE_COPY } from "./product-copy";
 
 interface ProductEditOverviewProps {
   form: ProductForm;
@@ -40,19 +35,21 @@ interface ProductEditOverviewProps {
   onLocationAdded?: (location: LocationOption) => void;
   uploadEndpoints?: ProductSectionsProps["uploadEndpoints"];
   sellsElsewhere: boolean;
-  /** The kept-draft line (D9), above the cards. */
+  /** The kept-draft line (D9), above the tabs. */
   draft?: ReactNode;
   /** "{Who} changed this product {when}…" or "2 sold while you were editing…" (D8). */
   conflict: string | null;
-  /** Fields re-applied over the latest product after a refusal, marked on their cards (R9). */
+  /** Fields re-applied over the latest product after a refusal, marked on their tabs (R9). */
   kept: ReadonlySet<string>;
   /** The save's words; the team's reads "Save for shop" (ux.md copy deck, Admin). */
   saveLabel?: string;
 }
 
 /**
- * Editing a product (product-form R7): one card per section with a summary and its hints; a card
- * opens that section alone, and one PRODUCT_EDIT_OVERVIEW_SAVE_COPY.save saves the whole product.
+ * Editing a product: the same breadcrumb page, pinned section tabs and pinned bar as a new one, with one
+ * "Save changes" for the whole product (product-form R7; smooth-listing R12). The tabs are free to move
+ * between, the sections stay mounted so an upload survives a move, and Details is not a tab for a category
+ * with no product type.
  */
 export function ProductEditOverview({
   form,
@@ -74,26 +71,26 @@ export function ProductEditOverview({
   kept,
   saveLabel = PRODUCT_EDIT_OVERVIEW_SAVE_COPY.save,
 }: ProductEditOverviewProps) {
-  // A link may open one section and its field, e.g. "Choose a brand" → Details (marketplace-publish Q24).
-  const [open, setOpen] = useState<ProductStepKey | null>(null);
-  useEffect(() => {
-    // After mount, so the server's render and the first client render agree.
-    const section = initialSection();
-    if (!section) return;
-    setOpen(section);
-    const field = window.location.hash.slice(1);
-    if (field) requestAnimationFrame(() => document.getElementById(field)?.scrollIntoView({ block: "center" }));
-  }, []);
+  const steps = useProductSteps();
   const {
     watch,
     formError,
     clearFormError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = form;
-  const counts = errorCountsByStep(errors);
-  const { hints, readiness, categoryChange } = useProductSections(form, categories, productTypes, sellsElsewhere, open ?? "review");
-  const values = watch();
-  const categoryName = categories.find((category) => category.id === values.categoryId)?.name;
+  const { productType, hints, readiness, categoryChange } = useProductSections(form, categories, productTypes, sellsElsewhere, steps.current);
+  const { problems, status, marks, errorTotal, shown } = useStepProblems(form, steps, productType);
+
+  // A link may open one tab and its field, e.g. "Choose a brand" → More options (marketplace-publish Q24).
+  const { start } = steps;
+  useEffect(() => {
+    // After mount, so the server's render and the first client render agree.
+    const section = sectionFromLink(window.location.search, window.location.hash);
+    if (!section) return;
+    start(section);
+    const field = window.location.hash.slice(1);
+    if (field) requestAnimationFrame(() => document.getElementById(field)?.scrollIntoView({ block: "center" }));
+  }, [start]);
 
   // A ref, not isSubmitting: two taps inside one render would both read the old state (A8).
   const saving = useRef(false);
@@ -102,27 +99,37 @@ export function ProductEditOverview({
     saving.current = true;
     try {
       await form.onSubmit();
-      setOpen(null);
     } catch {
-      // A field error opens its section; a refusal is the conflict line; a failure is formError.
-      const first = SECTIONS.find((section) => errorCountsByStep(form.formState.errors)[section.key] > 0);
-      if (first) setOpen(first.key);
+      // Handled below: the errors are not in this render's formState yet.
     } finally {
       saving.current = false;
     }
   };
 
+  // After each save attempt, open the tab holding the first problem — client rules and a server refusal
+  // on a field alike. Keyed on the attempt, so typing a fix never pulls the shop to another tab. Review
+  // holds no field, so it is never where an error is sent.
+  const handled = useRef(0);
+  const { showFirstError } = steps;
+  useEffect(() => {
+    if (submitCount === handled.current || isSubmitting) return;
+    if (Object.keys(errors).length === 0) return;
+    handled.current = submitCount;
+    showFirstError(errors, ["review"]);
+  }, [submitCount, isSubmitting, errors, showFirstError]);
+
+  const current = steps.current;
+  const keptHere = formFieldsIn(kept).filter((field) => FIELD_STEP[field] === current);
+  const stepLabel = steps.visible[steps.index]?.label ?? "";
   const preview = (
     <BuyerPreview
-      name={values.name ?? ""}
-      description={values.description ?? ""}
-      price={Number(values.price)}
-      salePrice={values.salePrice as number | undefined}
-      media={(values.media ?? []) as ProductMediaInput[]}
+      name={watch("name") ?? ""}
+      description={watch("description") ?? ""}
+      price={Number(watch("price"))}
+      salePrice={watch("salePrice") as number | undefined}
+      media={(watch("media") ?? []) as ProductMediaInput[]}
     />
   );
-  const asking = hints.filter((hint) => hint.asks.length > 0);
-  const openLabel = CARDS.find((section) => section.key === open)?.label;
 
   return (
     <form
@@ -132,7 +139,7 @@ export function ProductEditOverview({
         if (event.target !== event.currentTarget) return;
         void save();
       }}
-      className="space-y-4"
+      className="flex min-h-stepform flex-col gap-4"
       noValidate
     >
       {draft}
@@ -142,95 +149,85 @@ export function ProductEditOverview({
         </p>
       )}
 
-      <div className="md:grid md:grid-cols-5 md:gap-6 lg:grid-cols-12">
-        <div className={cn("space-y-3 md:col-span-2 lg:col-span-4", open && "hidden md:block")}>
-          <p className="text-sm text-muted-foreground">{PRODUCT_EDIT_OVERVIEW_COPY.tapASectionToChange}</p>
-          <ul className="space-y-2" aria-label={PRODUCT_EDIT_OVERVIEW_COPY.sections}>
-            {CARDS.map((section) => {
-              const count = counts[section.key];
-              const hint = section.key === "details" ? asking.map(willAsk).join(" · ") : "";
-              const keptHere = formFieldsIn(kept).filter((field) => FIELD_STEP[field] === (section.key as string));
-              return (
-                <li key={section.key}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-current={open === section.key ? "true" : undefined}
-                    className={cn(
-                      "h-auto w-full justify-between gap-3 whitespace-normal rounded-card px-4 py-3 text-left",
-                      open === section.key && "border-primary",
-                    )}
-                    onClick={() => setOpen(section.key)}
-                  >
-                    <span className="min-w-0 space-y-0.5">
-                      <span className="block font-medium text-foreground">
-                        {count > 0 ? `${section.label} · ${count}` : section.label}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {sectionSummary(section.key, values, categoryName)}
-                      </span>
-                      {hint && (
-                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
-                          {hint}
-                        </span>
-                      )}
-                      {keptHere.length > 0 && (
-                        <span className="block text-xs text-primary">
-                          Your change kept: {keptHere.map((field) => FIELD_LABEL[field]).join(", ")}
-                        </span>
-                      )}
-                    </span>
-                    <Icon name="next" tone="muted" />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+      {/* Pinned under the page bar on every form factor; only the section below scrolls. */}
+      <StepTabs steps={steps.visible} current={current} marks={marks} onSelect={steps.goTo} />
 
-        <div className={cn("min-w-0 space-y-4 md:col-span-3 lg:col-span-5", !open && "hidden md:block")}>
-          {open && (
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="ghost" size="sm" className="md:hidden" onClick={() => setOpen(null)}>
-                <Icon name="previous" />
-                {PRODUCT_EDIT_OVERVIEW_COPY.allSections}
-              </Button>
-              <h2 data-testid="section-title" className="text-lg font-semibold text-foreground">
-                {openLabel}
-              </h2>
-            </div>
-          )}
+      <div className="md:grid md:grid-cols-4 md:gap-6 lg:grid-cols-12">
+        <div className="min-w-0 space-y-4 md:col-span-3 lg:col-span-6">
+          <div>
+            <h2 data-testid="step-title" className="text-lg font-semibold text-foreground">
+              {stepLabel}
+            </h2>
+            {keptHere.length > 0 && (
+              <p className="text-small text-primary">
+                {PRODUCT_EDIT_OVERVIEW_COPY.changeKept(keptHere.map((field) => FIELD_LABEL[field]).join(", "))}
+              </p>
+            )}
+          </div>
+
           {/* Every section stays mounted, so an upload or the crop sheet survives a move (ux "Slow"). */}
           <ProductSections
             form={form}
-            current={open ?? "review"}
+            current={current}
             categories={categories}
             productTypes={productTypes}
             listingValues={listingValues}
             origins={origins}
             families={families}
             brands={brands}
-          shopCountry={shopCountry}
+            shopCountry={shopCountry}
             orgs={orgs}
             locations={locations}
             onLocationAdded={onLocationAdded}
             uploadEndpoints={uploadEndpoints}
             savedMedia={product.media}
+            photoRequired={status.photos === "todo"}
             categoryChange={categoryChange}
             hints={hints}
           />
-          {open === "review" && (
-            <section className="space-y-4">
-              <p className="text-sm text-muted-foreground">{PRODUCT_EDIT_OVERVIEW_COPY.thisIsHowBuyersWill}</p>
-              <div className="lg:hidden">{preview}</div>
-              <ReviewReadiness
-                hints={hints}
-                checking={readiness.loading}
-                storeReady={Object.keys(errors).length === 0}
-                onOpenDetails={() => setOpen("details")}
-              />
-            </section>
+          <section hidden={current !== "review"} className="space-y-4">
+            <p className="text-sm text-muted-foreground">{PRODUCT_EDIT_OVERVIEW_COPY.thisIsHowBuyersWill}</p>
+            <div className="lg:hidden">{preview}</div>
+            <ReviewReadiness
+              hints={hints}
+              checking={readiness.loading}
+              storeReady={problems.length === 0}
+              onOpenDetails={() => steps.goTo("details")}
+            />
+            {current === "review" && problems.length > 0 && (
+              <ul className="space-y-2" aria-label={PRODUCT_EDIT_OVERVIEW_COPY.stillToFix}>
+                {problems.map((problem) => (
+                  <li key={`${problem.path}-${problem.message}`}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-auto w-full justify-start whitespace-normal py-2 text-left"
+                      onClick={() => steps.goTo(problem.step)}
+                    >
+                      <span className="text-muted-foreground">{PRODUCT_STEPS.find((step) => step.key === problem.step)?.label}:</span>{" "}
+                      <span className="text-destructive">{problem.message}</span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {formError && (
+            <div role="alert" className="flex flex-col gap-2 rounded-card border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between">
+              <span>{formError}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  clearFormError();
+                  void save();
+                }}
+              >
+                {PRODUCT_EDIT_OVERVIEW_COPY.tryAgain}
+              </Button>
+            </div>
           )}
         </div>
 
@@ -239,35 +236,31 @@ export function ProductEditOverview({
         </aside>
       </div>
 
-      {formError && (
-        <div role="alert" className="flex flex-col gap-2 rounded-card border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between">
-          <span>{formError}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              clearFormError();
-              void save();
-            }}
-          >
-            {PRODUCT_EDIT_OVERVIEW_COPY.tryAgain}
-          </Button>
-        </div>
-      )}
-
-      <ActionBar dock="edge" className="-mx-4 md:mx-0">
-        <Button type="button" size="lg" className="w-full md:w-auto" pending={isSubmitting} onClick={() => void save()}>
-          {isSubmitting ? "Saving…" : saveLabel}
+      {/* Pinned on every form factor, above the phone tab bar; the same bar for every tab. */}
+      <ActionBar
+        pinned
+        dock="tabbar"
+        className="-mx-4 mt-auto md:-mx-8"
+        status={
+          errorTotal > 0 && (current === "review" || submitCount > 0) ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full justify-between text-destructive"
+              onClick={() => steps.showFirstError(errors, ["review"])}
+            >
+              <span>{thingsToFix(errorTotal)} · {PRODUCT_EDIT_OVERVIEW_COPY.show}</span>
+            </Button>
+          ) : (
+            <span aria-live="polite">{stepLine(current as ProductStepKey, problems, shown)}</span>
+          )
+        }
+      >
+        <Button type="button" pending={isSubmitting} onClick={() => void save()}>
+          {isSubmitting ? PRODUCT_EDIT_OVERVIEW_COPY.saving : saveLabel}
         </Button>
       </ActionBar>
     </form>
   );
-}
-
-/** The section a link asks for (`?section=details`), when it names one this form has. */
-function initialSection(): ProductStepKey | null {
-  if (typeof window === "undefined") return null;
-  const asked = new URLSearchParams(window.location.search).get("section");
-  return PRODUCT_STEPS.some((step) => step.key === asked && step.key !== "review") ? (asked as ProductStepKey) : null;
 }

@@ -111,11 +111,6 @@ export function ProductSections({
                   )}
                 />
               ) : null}
-              {errors.media && (
-                <p role="alert" className="text-sm text-destructive">
-                  {errors.media.message ?? errors.media.root?.message}
-                </p>
-              )}
           </section>
 
           <section hidden={current !== "what"} className="space-y-4">

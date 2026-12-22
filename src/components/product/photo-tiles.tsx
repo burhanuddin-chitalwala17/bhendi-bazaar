@@ -22,7 +22,6 @@ interface SourceTileProps {
   name: string;
   /** The accessible name and the menu's title; "Add front". Swapped for the progress text while uploading. */
   label: string;
-  hint?: string;
   /** Said in the menu on a phone, where the sheet has room for it. */
   description?: string;
   visual: ReactNode;
@@ -41,7 +40,7 @@ interface SourceTileProps {
  * An empty tile, or the "Add more" tile: tapping it opens a small menu of sources, and whatever
  * is chosen lands on this tile (a slot fills; "Add more" adds one more).
  */
-export function SourceTile({ name, label, hint, description, visual, open, onOpenChange, onChoose, canUseLibrary, busyText = null, required = false, accent = false }: SourceTileProps) {
+export function SourceTile({ name, label, description, visual, open, onOpenChange, onChoose, canUseLibrary, busyText = null, required = false, accent = false }: SourceTileProps) {
   const sources: Array<{ source: PhotoSource; icon: "camera" | "upload" | "photos"; text: string }> = [
     { source: "camera", icon: "camera", text: MEDIA_COPY.tiles.takePhoto },
     { source: "device", icon: "upload", text: MEDIA_COPY.tiles.chooseDevice },
@@ -69,7 +68,6 @@ export function SourceTile({ name, label, hint, description, visual, open, onOpe
         >
           {busyText ? <Spinner /> : visual}
           <span className="text-small font-medium">{busyText ?? name}</span>
-          {hint && !busyText && <span className="line-clamp-2 text-caption font-normal text-muted-foreground">{hint}</span>}
         </Button>
       }
     >

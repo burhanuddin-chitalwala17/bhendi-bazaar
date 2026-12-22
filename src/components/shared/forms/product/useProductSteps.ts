@@ -35,10 +35,13 @@ export function useProductSteps() {
     if (previous) goTo(previous.key);
   }, [goTo, index, visible]);
 
-  /** Opens the first step holding an error; returns it, or null when there is none. */
+  /**
+   * Opens the first step holding an error; returns it, or null when there is none. `except` names steps
+   * that never open (an edit's Review holds no field, so a refusal that is no field's stays where it is).
+   */
   const showFirstError = useCallback(
-    (errors: FieldErrors) => {
-      const step = listProblems(errors).find((problem) => visible.some((shown) => shown.key === problem.step))?.step;
+    (errors: FieldErrors, except: readonly ProductStepKey[] = []) => {
+      const step = listProblems(errors).find((problem) => !except.includes(problem.step) && visible.some((shown) => shown.key === problem.step))?.step;
       if (!step) return null;
       goTo(step);
       // The field was hidden when the form tried to focus it; focus it once its step shows (Q5).
@@ -52,11 +55,14 @@ export function useProductSteps() {
     [goTo, visible],
   );
 
+  /** Opens a step a link asked for. Not a "leave": nothing is validated on a step never seen. */
+  const start = useCallback((step: ProductStepKey) => setCurrent(step), []);
+
   /** A fresh product: the first step, no ticks. */
   const reset = useCallback(() => {
     setCurrent("photos");
     setVisited(new Set());
   }, []);
 
-  return { current, index, visible, setHidden, visited, goTo, next, back, reset, showFirstError, isFirst: index === 0, isReview: current === "review" };
+  return { current, index, visible, setHidden, visited, goTo, start, next, back, reset, showFirstError, isFirst: index === 0, isReview: current === "review" };
 }

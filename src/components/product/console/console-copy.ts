@@ -92,9 +92,11 @@ export const PRODUCT_ADD_HEADER_COPY = {
 } as const;
 
 export const PRODUCT_EDIT_HEADER_COPY = {
-  backTeam: "Back to product",
-  backOpener: "Back",
-  back: "Back to products",
+  /** The parent the breadcrumb names, by where the edit was opened from. */
+  parent: "Products",
+  parentTeam: "Product",
+  parentOpener: "Back",
+  title: (name: string) => `Edit: ${name}`,
 } as const;
 
 export const REVIEW_STATE_COPY = {

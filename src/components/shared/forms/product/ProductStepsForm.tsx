@@ -1,11 +1,10 @@
 "use client";
 
 import type { BrandDto } from "@server/catalog/brand.types";
-import { useDeferredValue, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/icon";
 import { ActionBar } from "@/components/shared/action-bar";
-import type { FieldErrors } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import type { ProductMediaManager } from "@/components/product/product-media-manager";
 import { useProductsBasePath } from "@/components/product/console/useProductsBasePath";
@@ -13,28 +12,15 @@ import type { ProductMediaInput } from "@server/catalog/media";
 import type { ProductTypeRecord } from "@server/listing/product-type.types";
 import type { OrgSummary } from "@/domain/org";
 import type { ProductDetails, ProductFormInput } from "@/components/product/console/types";
-import { productFormSchema } from "@/lib/validation/schemas/product.schema";
 import type { useServerForm } from "@/hooks/core/useServerForm";
-import { keepAsked } from "./category-change";
 import { BuyerPreview } from "./BuyerPreview";
 import type { LocationOption } from "./ProductOrgShippingFields";
 import type { useProductSteps } from "./useProductSteps";
 import { ProductSections, ReviewReadiness } from "./ProductSections";
 import { useProductSections } from "./useProductSections";
-import {
-  FIELD_STEP,
-  PRODUCT_STEPS,
-  errorCountsByStep,
-  listProblems,
-  stepStatuses,
-  stepLine,
-  fieldsOfStep,
-  collapseMedia,
-  unansweredRequired,
-  thingsToFix,
-  type ProductProblem,
-  type ProductStepKey,
-} from "./product-steps";
+import { useStepProblems } from "./useStepProblems";
+import { StepTabs } from "./StepTabs";
+import { PRODUCT_STEPS, stepLine, thingsToFix, type ProductStepKey } from "./product-steps";
 import { PRODUCT_STEPS_FORM_COPY } from "./product-copy";
 import { ROUTES } from "@server/shared/routes";
 
@@ -74,40 +60,6 @@ const STEP_INTRO: Partial<Record<ProductStepKey, string>> = {
   review: PRODUCT_STEPS_FORM_COPY.introReview,
 };
 
-/** Problems from the unsaved values and from the last save, one line each (Review, R3). */
-function useProblems(
-  form: Form,
-  errors: FieldErrors<ProductFormInput>,
-  active: boolean,
-  productType: ProductTypeRecord | null,
-): ProductProblem[] {
-  // The footer names what is left on the step on screen, so this parses as values change (memoised on them).
-  // Parsed as the save parses it: an answer the chosen type does not ask is no problem (D5).
-  const live = active ? keepAsked(form.getValues(), productType) : null;
-  // Deferred: the parse may lag a keystroke, but typing never waits on it (low-end phones).
-  const values = useDeferredValue(live);
-  return useMemo(() => {
-    if (!values) return [];
-    const parsed = productFormSchema.safeParse(values);
-    const fromValues: ProductProblem[] = parsed.success
-      ? []
-      : collapseMedia(
-          parsed.error.issues.map((issue) => ({
-            path: issue.path.join("."),
-            message: issue.message,
-            step: FIELD_STEP[String(issue.path[0]) as keyof typeof FIELD_STEP] ?? "review",
-          })),
-          values.media?.length ?? 0,
-        );
-    // A server refusal (a SKU already used) is not in the schema; it arrives as a field error.
-    const seen = new Set(fromValues.map((problem) => `${problem.path}|${problem.message}`));
-    const fromSave = listProblems(errors).filter((problem) => !seen.has(`${problem.path}|${problem.message}`));
-    const order = PRODUCT_STEPS.map((step) => step.key);
-    return [...fromValues, ...fromSave].sort((a, b) => order.indexOf(a.step) - order.indexOf(b.step));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- values is a fresh object each render
-  }, [JSON.stringify(values), errors]);
-}
-
 /**
  * A new product in five short steps (product-form R1–R4, D1–D3). One form, one schema, one save:
  * the steps only choose which fields are on screen. "Next" never validates; PRODUCT_STEPS_FORM_COPY.save submits.
@@ -138,9 +90,7 @@ export function ProductStepsForm({
     clearFormError,
     formState: { errors, isSubmitting, submitCount },
   } = form;
-  const counts = errorCountsByStep(errors, steps.visible.map((step) => step.key));
-  const errorTotal = Object.values(counts).reduce((sum, n) => sum + n, 0);
-  // Readiness hints (D4) and the category-change sheet (D5), shared with the edit overview.
+  // Readiness hints (D4) and the category-change sheet (D5), shared with the edit form.
   const { productType, readiness, hints, categoryChange } = useProductSections(
     form,
     categories,
@@ -148,42 +98,7 @@ export function ProductStepsForm({
     sellsElsewhere,
     steps.current,
   );
-  // A tab's mark and the footer line come from the schema, never from having been visited.
-  // Details has nothing to ask of a category with no product type, so it is not a tab at all.
-  const hasDetails = productType !== null;
-  const { setHidden } = steps;
-  useEffect(() => setHidden(hasDetails ? [] : ["details"]), [hasDetails, setHidden]);
-  // Leaving a step validates its own fields, so what is missing shows red on that step (never blocks Next).
-  const validated = useRef<ReadonlySet<ProductStepKey>>(new Set());
-  const { trigger } = form;
-  useEffect(() => {
-    for (const key of steps.visited) {
-      if (validated.current.has(key) || key === "review") continue;
-      validated.current = new Set(validated.current).add(key);
-      const fields = fieldsOfStep(key);
-      if (fields.length) void trigger(fields as never);
-    }
-  }, [steps.visited, trigger]);
-  // Changing a field of a step already left re-checks that step, so fixing it clears the red at once
-  // instead of waiting for the next save attempt. A nested change reports "facts.colour"; the step
-  // is found through its top-level field.
-  useEffect(() => {
-    const subscription = form.watch((_values, { name }) => {
-      if (!name) return;
-      const top = name.split(".")[0] as keyof typeof FIELD_STEP;
-      const step = FIELD_STEP[top];
-      if (!step || !validated.current.has(step)) return;
-      void trigger(fieldsOfStep(step) as never);
-    });
-    return () => subscription.unsubscribe();
-  }, [form, trigger]);
-  const problems = useProblems(form, errors, true, productType);
-  const required = unansweredRequired(productType, watch("measurements") as Record<string, unknown> | undefined);
-  const status = stepStatuses(
-    [...problems, ...required.map((key) => ({ path: `measurements.${key}`, step: "details" as const }))],
-    steps.visited,
-    steps.current,
-  );
+  const { problems, status, marks, errorTotal } = useStepProblems(form, steps, productType);
 
   // A ref, not isSubmitting: two taps inside one render would both read the old state.
   const saving = useRef(false);
@@ -239,33 +154,8 @@ export function ProductStepsForm({
       noValidate
     >
       {draft}
-      {/* Pinned under the portal header on every form factor; only the section below scrolls. */}
-      <nav
-        aria-label={PRODUCT_STEPS_FORM_COPY.steps}
-        role="tablist"
-        className="no-scrollbar sticky top-pagebar z-20 -mx-4 flex overflow-x-auto border-b border-border bg-background px-4 md:-mx-8 md:px-8"
-      >
-        {steps.visible.map((step) => {
-          const count = counts[step.key];
-          const mark = count > 0 ? "todo" : status[step.key];
-          const active = step.key === current;
-          return (
-            <Button
-              key={step.key}
-              type="button"
-              role="tab"
-              variant="tab"
-              size="tab"
-              aria-selected={active}
-              onClick={() => steps.goTo(step.key)}
-              className="shrink-0"
-            >              {step.label}
-              {mark === "ok" && <Icon name="success" size="sm" tone="success" label={PRODUCT_STEPS_FORM_COPY.stepDone} />}
-              {mark === "todo" && <span className="size-2 rounded-full bg-warning" role="img" aria-label={PRODUCT_STEPS_FORM_COPY.stepPending} />}
-            </Button>
-          );
-        })}
-      </nav>
+      {/* Pinned under the page bar on every form factor; only the section below scrolls. */}
+      <StepTabs steps={steps.visible} current={current} marks={marks} onSelect={steps.goTo} />
 
       <div className="md:grid md:grid-cols-4 md:gap-6 lg:grid-cols-12">
         <div className="min-w-0 space-y-4 md:col-span-3 lg:col-span-6">
