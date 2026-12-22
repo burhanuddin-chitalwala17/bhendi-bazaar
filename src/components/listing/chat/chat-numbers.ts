@@ -66,9 +66,9 @@ export function gramsOfBox(text: string): number | null {
 /** "₹150", from rupees as typed; the money seam is the server's, so this only shows. */
 export const showRupees = (rupees: number): string => formatCurrency(rupeesToPaise(rupees));
 
-/** The per-piece guide for a set: shown beside the set, never sent and never saved (Q16). */
+/** The per-piece guide for a set ("₹500 for 3 = ₹167 each", R6): whole rupees, shown beside the set, never sent and never saved (Q16). */
 export function guideEach(rupees: number, count: number): string {
-  return formatCurrency(Math.round(rupeesToPaise(rupees) / count));
+  return showRupees(Math.round(rupees / count));
 }
 
 export interface NumbersChoice {

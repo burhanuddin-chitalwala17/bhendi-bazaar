@@ -142,7 +142,6 @@ export function NumbersCard({ card, reading, orgId, language, category, team }: 
         <h3 className="text-label font-semibold text-foreground">{NUMBERS_COPY.title}</h3>
         <p className="text-small text-muted-foreground">{NUMBERS_COPY.hint}</p>
         {reading.busy && reading.slow && <p role="status" className="text-small text-muted-foreground">{NUMBERS_COPY.reading}</p>}
-        {card.misses > 0 && !card.plainDigits && <p role="status" className="text-small text-muted-foreground">{sentenceFor(DEVICE_SENTENCE.NUMBERS_NONE, language)}</p>}
         {card.plainDigits && <p role="alert" className="text-small text-destructive">{sentenceFor(DEVICE_SENTENCE.NUMBERS_DIGITS, language)}</p>}
         <Button type="button" variant={card.plainDigits ? "default" : "ghost"} size="sm" className="min-h-10" onClick={card.toBoxes}>{NUMBERS_COPY.typeIt}</Button>
       </section>
