@@ -14,6 +14,8 @@ import type { ProductTypeRecord } from "@server/listing/product-type.types";
 import type { OrgSummary } from "@/domain/org";
 import type { ProductFormInput } from "@/components/product/console/types";
 import type { useServerForm } from "@/hooks/core/useServerForm";
+import { resolveProductType } from "@server/listing/product-type";
+import { FACT } from "@server/listing/listing-facts";
 import { CategoryPicker, categoryPathOf } from "./CategoryPicker";
 import { AssistPanel } from "./AssistPanel";
 import { AssistOffer, assistAside, useDescriptionClamp } from "./AssistFields";
@@ -107,6 +109,10 @@ export function ProductSections({
   const orgId = watch("orgId") || "";
   const categoryId = watch("categoryId") || "";
   const descriptionClamp = useDescriptionClamp(assist, watch("description") ?? "");
+  // What a spoken note's numbers may fill: the stock rows mirror the offered locations, in order (voice-input Q9).
+  const heardPlaces = locations.flatMap((location, index) => (location.isActive ? [{ id: location.id, name: location.name, index }] : []));
+  const heardType = productTypes.find((candidate) => candidate.key === resolveProductType(categoryId, categories));
+  const packOf = !!heardType?.facts.includes(FACT.PACK_QUANTITY);
 
   return (
     <>
@@ -137,7 +143,7 @@ export function ProductSections({
           <section hidden={current !== "what"} className="space-y-4">
               {assist && (
                 <>
-                  <AssistPanel flow={assist} onGoToPhotos={() => onStep?.("photos")} onFillMyself={() => { assist.close(); focusAssistField("name"); }} />
+                  <AssistPanel flow={assist} places={heardPlaces} packOf={packOf} onGoToPhotos={() => onStep?.("photos")} onFillMyself={() => { assist.close(); focusAssistField("name"); }} />
                   {assist.questionsOpen && (
                   <BuyersWillAsk
                     items={buyersItems(assist, watch("categoryId"), form.getValues(), assist.stockRecorded())}

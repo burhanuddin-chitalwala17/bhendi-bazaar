@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { FormDialog } from "@/components/shared/overlays/form-dialog";
 import { cn } from "@/lib/utils";
+import { AllowMicrophone } from "./AllowMicrophone";
 import { RECORDER } from "./useVoiceRecorder";
 import { VOICE_STATUS } from "./useVoiceNotes";
 import type { VoiceBoxView } from "./useVoiceBox";
@@ -113,18 +114,7 @@ export function VoiceBox({ voice, value, onChange, label, placeholder, hint, row
       {recorder.problem === MIC_PROBLEM.UNSUPPORTED && (
         <Line action={<Button type="button" size="sm" variant="ghost" onClick={voice.typeInstead}>{VOICE_COPY.close}</Button>}>{VOICE_COPY.micUnsupported}</Line>
       )}
-      {recorder.problem === MIC_PROBLEM.BLOCKED && (
-        <Line
-          action={
-            <>
-              <Button type="button" size="sm" variant="outline" onClick={() => void recorder.start()}>{VOICE_COPY.tryAgain}</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={voice.typeInstead}>{VOICE_COPY.typeInstead}</Button>
-            </>
-          }
-        >
-          {VOICE_COPY.blocked} {VOICE_COPY.blockedSteps} {VOICE_COPY.stillTyping}
-        </Line>
-      )}
+      <AllowMicrophone open={voice.allowOpen} still={voice.stillBlocked} onTryAgain={voice.tryAllowAgain} onTypeInstead={voice.typeInstead} />
 
       {status === VOICE_STATUS.WRITING && (
         <div role="status" className="space-y-2 rounded-field border border-border bg-muted/40 p-3">

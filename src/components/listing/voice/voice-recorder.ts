@@ -40,3 +40,13 @@ export const WARN_AT_MS = 105_000;
 /** Five seconds without sound says so (ux.md V2 Empty). */
 export const SILENT_AFTER_MS = 5_000;
 export const SOUND_LEVEL = 0.02;
+
+/** Which steps the blocked-microphone sheet shows (V5): Chrome's, Safari's, or the general line for any other browser. */
+export const BROWSER = { CHROME: "chrome", SAFARI: "safari", OTHER: "other" } as const;
+export type BrowserKind = (typeof BROWSER)[keyof typeof BROWSER];
+
+export function browserOf(userAgent: string): BrowserKind {
+  if (/CriOS|Chrome|Chromium|Edg\//.test(userAgent)) return BROWSER.CHROME;
+  if (/Safari/.test(userAgent) && !/Android|Firefox|FxiOS/.test(userAgent)) return BROWSER.SAFARI;
+  return BROWSER.OTHER;
+}

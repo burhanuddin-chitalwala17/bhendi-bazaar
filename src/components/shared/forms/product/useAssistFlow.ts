@@ -244,6 +244,8 @@ export function useAssistFlow(args: AssistFlowArgs) {
     enabled: args.enabled,
     online: args.online,
     prepare,
+    /** A number the shop confirmed from a spoken note, put in its own field: the form's save carries it (voice-input Q9). */
+    fillField: (name: string, value: unknown) => form.setValue(name as never, value as never, { shouldDirty: true }),
     setManagerBusy,
     asked,
     marksHandle: marks,

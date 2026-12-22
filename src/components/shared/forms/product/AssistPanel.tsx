@@ -6,6 +6,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { ASSIST_COPY } from "./assist-copy";
 import { NOTES_COUNTER_FROM, NOTES_MAX_CHARS, PANEL, type PanelState } from "./assist-panel";
 import type { AssistFlow } from "./useAssistFlow";
+import { HeardNumbers } from "@/components/listing/voice/HeardNumbers";
+import { useHeardNumbers, type HeardFill, type HeardPlace } from "@/components/listing/voice/useHeardNumbers";
+import { FACT } from "@server/listing/listing-facts";
 import { VoiceBox } from "@/components/listing/voice/VoiceBox";
 import { useVoiceBox } from "@/components/listing/voice/useVoiceBox";
 import { VOICE_BOX } from "@server/content/voice/voice.constants";
@@ -100,13 +103,21 @@ function Writing({ photos, slow }: { photos: number; slow: boolean }) {
  * last tap came to. The button keeps its look in every state and answers by explaining (R1); its tap is a busy
  * button while writing, never disabled. After a suggestion it folds to one line.
  */
-export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: AssistFlow; onGoToPhotos: () => void; onFillMyself: () => void }) {
+export function AssistPanel({ flow, places, packOf, onGoToPhotos, onFillMyself }: { flow: AssistFlow; places: readonly HeardPlace[]; packOf: boolean; onGoToPhotos: () => void; onFillMyself: () => void }) {
   const [reopened, setReopened] = useState(false);
   const { panel } = flow;
   const written = panel.kind === PANEL.DONE || (flow.result?.status === "written" && panel.kind === PANEL.IDLE);
   const folded = written && !reopened;
   const length = flow.notes.length;
   const line = countLine(flow.usage);
+  // Numbers heard in a note are rows to check, in this box only; only Yes fills a field, and the form's save carries it (Q9).
+  const fill: HeardFill = {
+    price: (rupees) => flow.fillField("price", rupees),
+    stock: (index, pieces) => flow.fillField(`stockLocations.${index}.quantity`, pieces),
+    weightKg: (kilograms) => flow.fillField("weight", kilograms),
+    pack: (count) => flow.fillField(`facts.${FACT.PACK_QUANTITY}`, count),
+  };
+  const heard = useHeardNumbers({ fill, places, packOf });
   // The notes box has a microphone: what is said lands after what is typed (voice-input Q7), and the box reads as typed words.
   const voice = useVoiceBox({
     orgId: flow.orgId,
@@ -118,8 +129,9 @@ export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: Assist
     value: flow.notes,
     usage: flow.usage,
     ensure: flow.prepare,
-    onWords: (text) => {
+    onWords: (text, numbers) => {
       flow.setNotes((typed) => appendWords(typed, text));
+      heard.take(numbers);
       setReopened(true);
     },
   });
@@ -153,6 +165,7 @@ export function AssistPanel({ flow, onGoToPhotos, onFillMyself }: { flow: Assist
                 </>
               }
             />
+            <HeardNumbers state={heard} />
           </div>
           <Button
             type="button"

@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { assistRefusalMessage } from "@server/listing/assist-counts";
 import type { AssistUsageDTO } from "@server/listing/assist.types";
+import type { HeardNumber } from "@server/content/voice/voice.types";
 import { VOICE_BOX, type VoiceBox } from "@server/content/voice/voice.constants";
 import { useRecordingLeaveGuard } from "./useRecordingLeaveGuard";
 import { useSignedInUserId } from "./useSignedInUser";
 import type { VoiceStore } from "@/lib/offline/draft-store";
 import { useVoiceNotes, VOICE_STATUS, type EnsuredProduct } from "./useVoiceNotes";
 import { RECORDER, useVoiceRecorder } from "./useVoiceRecorder";
-import { STOPPED_BY, WARN_AT_MS } from "./voice-recorder";
+import { MIC_PROBLEM, STOPPED_BY, WARN_AT_MS } from "./voice-recorder";
 import { VOICE_COPY } from "./voice-copy";
 import { clock, markHolds } from "./voice-text";
 
@@ -26,10 +27,12 @@ export interface VoiceBoxArgs {
   value: string;
   /** Makes the product exist (the form's autosave) and says whether it does. */
   ensure: () => Promise<EnsuredProduct>;
-  /** The spoken words, to be placed in the box (after what is typed, Q7). */
-  onWords: (text: string) => void;
+  /** The spoken words, to be placed in the box (after what is typed, Q7), and the numbers heard in them (only the form uses those, Q9). */
+  onWords: (text: string, numbers: HeardNumber[]) => void;
   /** The assistant's standing: when the box's words cannot be read, the mic says why (Q8). */
   usage: AssistUsageDTO | null;
+  /** The chat's and a card's own refusal words, where they are not the assistant's: they say why typed words cannot be read (Q8). */
+  refusal?: string | null;
   /** For a test: the phone's store. */
   store?: VoiceStore;
 }
@@ -44,6 +47,8 @@ export function useVoiceBox(args: VoiceBoxArgs) {
   const [sentByLimit, setSentByLimit] = useState(false);
   const [announce, setAnnounce] = useState("");
   const [tapNotice, setTapNotice] = useState<string | null>(null);
+  /** The person has been through V5 once and tried again: a second block says "Still blocked". */
+  const [triedAgain, setTriedAgain] = useState(false);
 
   const notes = useVoiceNotes({
     orgId: args.orgId,
@@ -58,7 +63,7 @@ export function useVoiceBox(args: VoiceBoxArgs) {
     onWords: (words) => {
       setFrom({ text: words.text, partial: words.partial });
       setSentByLimit(false);
-      args.onWords(words.text);
+      args.onWords(words.text, words.numbers);
       setAnnounce(VOICE_COPY.writtenOut);
     },
   });
@@ -78,13 +83,15 @@ export function useVoiceBox(args: VoiceBoxArgs) {
   }, [asking.asking]);
 
   const standing = args.usage?.standing ?? null;
-  const refusal = standing ? `${assistRefusalMessage(standing.reason, { dailyProducts: args.usage?.dailyLimit ?? 0, until: standing.until ? new Date(standing.until) : null })} ${VOICE_COPY.stillTyping}` : null;
+  const own = args.refusal ?? (standing ? assistRefusalMessage(standing.reason, { dailyProducts: args.usage?.dailyLimit ?? 0, until: standing.until ? new Date(standing.until) : null }) : null);
+  const refusal = own ? `${own} ${VOICE_COPY.stillTyping}` : null;
 
   /** The microphone, tapped: the box's own refusal first, then a note still on its way, then the recorder. */
   const tap = useCallback(() => {
     if (notes.holding) return setTapNotice(VOICE_COPY.stillWriting);
     if (refusal) return setTapNotice(refusal);
     setTapNotice(null);
+    setTriedAgain(false);
     notes.close();
     setSentByLimit(false);
     void recorder.start();
@@ -142,6 +149,14 @@ export function useVoiceBox(args: VoiceBoxArgs) {
       notes.close();
       recorder.clearProblem();
       setTapNotice(null);
+      setTriedAgain(false);
+    },
+    /** V5's sheet stays up while the retry starts, so it does not flash shut and open again. */
+    allowOpen: recorder.problem === MIC_PROBLEM.BLOCKED || (triedAgain && recorder.phase === RECORDER.STARTING),
+    stillBlocked: triedAgain && recorder.problem === MIC_PROBLEM.BLOCKED,
+    tryAllowAgain: () => {
+      setTriedAgain(true);
+      void recorder.start();
     },
     blockedNote: notes.view.status === VOICE_STATUS.REFUSED ? `${notes.view.message ?? ""} ${VOICE_COPY.stillTyping}`.trim() : null,
   };

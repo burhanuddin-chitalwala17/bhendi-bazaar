@@ -44,7 +44,16 @@ export const VOICE_COPY = {
   overLimit: (n: number) => `${n}/2000 — shorten it to 2,000`,
   shorten: "Shorten your note to 2,000 characters first.",
 
-  // The blocked microphone: one line here, until voice-input U4's sheet (V5) gives the steps for each browser.
+  // The blocked microphone (V5): a sheet with the steps for the person's own browser.
+  allowTitle: "Allow the microphone",
   blocked: "Your phone has blocked the microphone for Bhendi-Bazaar.Com.",
-  blockedSteps: "Open your browser's settings for this site and allow the microphone.",
+  stillBlocked: "Still blocked. Follow the steps above, then try again.",
+  stepsChrome: "Tap the lock beside the address, then Permissions, then Microphone: Allow.",
+  stepsSafari: "Tap aA beside the address, then Website Settings, then Microphone: Allow.",
+  stepsOther: "Open your browser's settings for this site and allow the microphone.",
+
+  // What a note's numbers become in the form (V4 Partial, Many items): rows the shop answers, never filled for them.
+  heardTitle: "We heard some numbers — check them:",
+  inStock: "In stock",
+  twoPrices: (x: string, y: string) => `We heard two prices, ${x} and ${y}. Type the price.`,
 } as const;
