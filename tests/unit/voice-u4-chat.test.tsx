@@ -39,7 +39,7 @@ vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<object>()),
   apiRequest: async (url: string, init: { method?: string; body?: unknown } = {}) => {
     const method = init.method ?? "GET";
-    api.calls.push({ url, method, body: init.body });
+    api.calls.push({ url, method, body: init.body as Record<string, unknown> });
     for (const handler of api.handlers) {
       const out = handler(url, method, init.body);
       if (out === undefined) continue;
@@ -128,7 +128,7 @@ describe("the microphone in the chat's message box (A1)", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("machine wash cold, no bleach"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(reads()).toHaveLength(1));
-    expect(reads()[0].body.text).toBe("machine wash cold, no bleach");
+    expect(reads()[0].body?.text).toBe("machine wash cold, no bleach");
     // The numbers card, not the chat's box, takes what was heard: a number is never filled in for the shop (programme Q18).
     expect(await screen.findByText("Check these numbers")).toBeInTheDocument();
   });
