@@ -288,7 +288,9 @@ describe("the numbers card (A5, C5, D7)", () => {
     expect(sets()).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "All correct" }));
     // Every row is confirmed before it goes: the card asks for a Yes on each.
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
     expect(sets()).toHaveLength(0);
+    expect(screen.getByText("Tap Yes on each number, or change it.")).toBeInTheDocument();
     for (const yes of screen.getAllByRole("button", { name: "Yes" })) fireEvent.click(yes);
     fireEvent.click(screen.getByRole("button", { name: "All correct" }));
     await waitFor(() => expect(sets()).toHaveLength(1));
@@ -375,6 +377,28 @@ describe("the numbers card (A5, C5, D7)", () => {
     fireEvent.click(screen.getByRole("button", { name: "All correct" }));
     await waitFor(() => expect(sets()).toHaveLength(2));
     expect(sets()[1].body.numbers).toMatchObject({ price: 90000, confirmUnusual: true });
+  });
+
+  it("typing a different, ordinary price after the warning is sent for the server to judge, not stuck (C5 Refused)", async () => {
+    let tries = 0;
+    api.handlers.push(
+      readsAs({ intent: "NUMBERS", numbers: [{ kind: "price", amount: 90000, unit: null }], perSet: null }),
+      (url, method) => (url.endsWith("/chat/sets") && method === "POST" ? (++tries === 1 ? { status: "unusual", field: "price", category: "Kurtas" } : saved({ facts: ["price"] })) : undefined),
+      reread(numbersChat()),
+    );
+    renderChat({ initial: numbersChat(), locations });
+    await waitFor(() => screen.getByRole("textbox", { name: "Message" }));
+    type("90000");
+    sendMessage();
+    await waitFor(() => screen.getByText("Check these numbers"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Yes" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "All correct" }));
+    await waitFor(() => screen.getByText(/is unusual for Kurtas/));
+    fireEvent.change(screen.getByRole("textbox", { name: "Price (₹)" }), { target: { value: "900" } });
+    fireEvent.click(screen.getByRole("button", { name: "All correct" }));
+    await waitFor(() => expect(sets()).toHaveLength(2));
+    expect(sets()[1].body.numbers).toMatchObject({ price: 900 });
+    expect(sets()[1].body.numbers).not.toHaveProperty("confirmUnusual");
   });
 
   it("two reads that found no number ask for the price as digits and show the boxes (C5 Terminal error)", async () => {
@@ -596,6 +620,25 @@ describe("ready and the marketplaces (A8, C7, C8)", () => {
     await waitFor(() => expect(sets()).toHaveLength(1));
     expect(sets()[0].body).not.toHaveProperty("sendTo");
     await waitFor(() => expect(screen.getByText("Saved. Amazon gets these when sending to marketplaces arrives.")).toBeInTheDocument());
+  });
+
+  it("a product with the minimum met but a required question open is asked it first and is not called ready (A2, A8)", async () => {
+    renderChat({ initial: ready({ questions: [fit], ready: true }) });
+    await waitFor(() => screen.getByText("Question 1 of 1"));
+    expect(screen.queryByText("That's everything buyers on Bhendi-Bazaar.Com need. Your product is ready.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Put on sale" })).not.toBeInTheDocument();
+  });
+
+  it("without the Channels plan on a product on sale no marketplace question opens either (C8 Refused)", async () => {
+    const { ShopPlanProvider } = await import("@/components/subscriptions/plan-context");
+    const { ALL_ON } = await import("@server/subscriptions/feature-access.types");
+    render(
+      <ShopPlanProvider shop="Aamir" features={{ ...ALL_ON, channels: false }}>
+        <ChatScreen orgId="org-1" orgCode="ORG" categories={categories} productId="p-1" team={false} initial={chatOf({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: true, missing: [] }, questions: [amazonBarcode] })} summary={summary} />
+      </ShopPlanProvider>,
+    );
+    await waitFor(() => expect(screen.getByText("Selling on marketplaces needs the Channels plan.")).toBeInTheDocument());
+    expect(screen.queryByText("asked by Amazon")).not.toBeInTheDocument();
   });
 
   it("without the Channels plan it says selling on marketplaces needs it and opens no questions (C8 Refused)", async () => {

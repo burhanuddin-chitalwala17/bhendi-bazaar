@@ -142,6 +142,17 @@ describe.skipIf(!isDisposableDb)("reading a chat's typed message (local db)", ()
     expect((await products.getProductById({ id: made.id })).version).toBe(made.version);
   });
 
+  it("a phone number in a typed field change is left out and the read says so, for the device's 'I left out contact details' line (U6, programme Q35)", async () => {
+    const made = await draft();
+    fetchMock.mockImplementationOnce(async () => gemini(said({ intent: "FIELD", field: "description", text: "Soft cotton kurta, call 98765 43210" })));
+    const result = await read(made.id, "description: soft cotton kurta, call 98765 43210", { factKey: null });
+    expect(result.intent).toBe("FIELD");
+    expect(result.text).not.toMatch(/98765/);
+    expect(result.contactStripped).toBe(true);
+    fetchMock.mockImplementationOnce(async () => gemini(said({ intent: "FIELD", field: "description", text: "Soft cotton kurta" })));
+    expect((await read(made.id, "description: soft cotton kurta", { factKey: null })).contactStripped).toBeUndefined();
+  });
+
   it("the chat takes the language of the read message, and the GET reports English while reading is paused (spec A7; D8)", async () => {
     const made = await draft();
     expect((await chat.open(fixtures.orgId, made.id, me())).language).toBe("EN");

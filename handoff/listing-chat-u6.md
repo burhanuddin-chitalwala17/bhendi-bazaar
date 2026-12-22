@@ -1,0 +1,25 @@
+# Handoff — listing-chat U6 (typed reading, numbers, Same as…, ready, marketplaces; UI; the last chat unit)
+
+- **Done:** 2026-12-22, lane 3, branch `ai-listing-lane3` (three `wip:` commits, then the reviewed unit). No migration. [CONTRACT]: `ChatProductDTO` gains `categoryId`, `marked`, `stock`; `ChatDTO` gains `packOf`; `ChatReadResult` gains `contactStripped`; `ChatQuestionsDTO.packOf`.
+- **Closes on screen:** C5-C8; D4, D6-D9; A5, A6, A7, A8, A11, A12, A13, A14 (and A4's typed half). Decisions Q15 (the sentences) `implemented (unit 6)`. Q13 stays `decided`, Q17 `decided` (see below).
+
+## What exists
+- `chat-sentences-copy.ts`: every sentence the chat writes by key, in English, Hindi, Gujarati, Urdu, Hinglish (`CHAT_SENTENCES`, `sentenceFor(key, language, params)`, `{token}` fill-ins); `chat-copy.ts` re-exports it and holds the cards' English words (`NUMBERS_COPY`, `SAME_COPY`, `MARKET_COPY`, `READY_COPY`, `MESSAGE_COPY`).
+- `MessageBox` + `useChatRead` + `chat-typed.ts`: the message box anywhere in the chat (shop only; the team taps). One read, a FRESH `askId` per try, shown back ("{Fact}: {answer}?", "Change the name to "…"?") and taken on Yes only (Yes names the `askId` in `sources`). Paused/off: nothing is called, the words stay as a line. Past 3 s "Reading your message…", a failed read says "I couldn't read that just now…" with Try again. A message that made the draft first does so through `draft.ensure`.
+- `NumbersCard` + `useNumbersCard` + `chat-numbers.ts`: the read fills boxes, rows ask Yes/Type it, **All correct** sends one `NUMBERS` set; stock names the location and the count seen; "₹500 for 3" asks set or each (per-piece figure is a guide, never sent), a type without "Pack of" offers each or Type it with the server's words; unusual price asks again and sends `confirmUnusual` when the same figure is typed again; two misses ask for digits; paused/off/team show three boxes at once. A not-said number is an empty box: never filled in.
+- `SameAsPicker` + `useCopyAnswers` + `chat-copy-plan.ts`: `ResponsivePicker`, the shop's latest in this category first, search, the preview (lacks, replaces, other-kind), **Copy answers** as a `COPY` set; "Copied {k} answers from {name}." is the device's line (name never stored).
+- `ReadyCard` + `usePutFromChat`: the ready sentence and Put on sale (marks unchecked line, failed / still waiting / already / team reason). It calls the existing `putOnSale` with no channels.
+- `MarketplaceCard`: "Optional: …" with Answer now / Later on a draft; on a product on sale the stays-on-sale sentence and "For the marketplaces", each question "asked by …", saved as a normal set with C8's INTERIM words (below). Channels plan missing: the sentence, no questions. `AnswerCard` gained `lead`, `titleOf`, `under`; `useAnswerCard`/`useQuestionWalk` gained `part` (the marketplace card holds its own picks under key `marketplace`).
+- Server edits (small, additive): `batchSummaries` carries `categoryId`, `marked`, `stock`; `listingQuestionsService.forChat` says `packOf`; `chatReadService` reports `contactStripped`; `chatCardInputs` also returns the shop's `locations`; the remove draft sheet says "Its chat goes too."
+
+## Left for sale-preview (not done here, on purpose)
+- **C8 interim words stay**: "Save and send to {marketplace}", `sendTo`, `{sent, sendFailed}`, the refusal card (`…/sell-places/refusal`) are NOT wired: the card says "Saved. {marketplace} gets these when sending to marketplaces arrives." sale-preview U6 restores the final words, and sends. Q17 stays `decided`.
+- The ready *card* (preview, "Where it will sell") is sale-preview U5; here C7 is the sentence and Put on sale only.
+- Voice boxes in the chat are voice-input U4.
+- The summary panel's "what's left" does not yet count the numbers card's state.
+
+## FIVE-LANGUAGE CHECK (owner-run release item 5) — read this
+Hindi, Gujarati, Urdu and Hinglish were WRITTEN BY THE BUILD SESSION (Claude), by hand, from the signed-off English; **no translation service or machine-translation tool was run, and no native speaker has read them.** A model wrote them, so treat every non-English line as a draft: a native reader of each language must check all keys in `chat-sentences-copy.ts` (about 33 keys x 4 languages) before release, especially: honorific register (aap/आप/તમે/آپ), "Undo", the marketplace sentences, the set-or-each question, and Urdu right-to-left punctuation. Brand words (Bhendi-Bazaar.Com, Help, Undo, Change, Channels, Pack of) are left in Latin script on purpose because they name buttons that stay English. `tests/unit/chat-copy-languages.test.ts` checks only what a machine can: all five present, the same `{tokens}` in each, the script is right, three lines at a phone's width.
+
+## Verify
+`DATABASE_URL=postgresql://burhanuddin.c@127.0.0.1:5434/bhendi_bazaar_ci npx vitest run tests/unit/chat-reading.test.tsx tests/unit/chat-copy-languages.test.ts tests/unit/chat-cards.test.tsx tests/unit/chat-frame.test.tsx`; integration: `tests/integration/listing-chat.test.ts tests/integration/listing-chat-read.test.ts`; `npx tsc --noEmit -p .`.

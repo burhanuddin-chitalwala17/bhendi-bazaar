@@ -227,7 +227,7 @@ export const CHAT_SENTENCES: Record<SentenceKey, SentenceWords> = {
     [HI]: "यह Bhendi-Bazaar.Com पर चालू है। इसे {marketplaces} पर भी बेचने के लिए {n} जवाब और चाहिए। आप जो भी चुनें, यह यहाँ बिक्री पर बना रहेगा।",
     [GU]: "આ Bhendi-Bazaar.Com પર ચાલુ છે. તેને {marketplaces} પર પણ વેચવા માટે {n} જવાબ વધુ જોઈએ. તમે જે પસંદ કરો, તે અહીં વેચાણમાં રહેશે.",
     [UR]: "یہ Bhendi-Bazaar.Com پر چالو ہے۔ اسے {marketplaces} پر بھی بیچنے کے لیے {n} جواب اور چاہییں۔ آپ جو بھی چنیں، یہ یہاں فروخت پر رہے گا۔",
-    [HINGLISH]: "Yeh Bhendi-Bazaar.Com par chalu hai. Ise {marketplaces} par bhi bechne ke liye {n} answers aur chahiye. Yeh yahaan chalu hi rahega.",
+    [HINGLISH]: "Yeh Bhendi-Bazaar.Com par chalu hai. Ise {marketplaces} par bhi bechne ke liye {n} answers chahiye. Yeh yahaan chalu hi rahega.",
   },
   marketSavedDraft: {
     [EN]: "Saved. {marketplace} will be ticked when you put it on sale.",

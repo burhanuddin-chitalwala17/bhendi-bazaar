@@ -57,6 +57,7 @@ function Boxes({ card, only }: { card: NumbersCardState; only?: readonly NumberK
         <label key={kind} className="block space-y-1">
           <span className="text-small text-muted-foreground">{BOX[kind]}</span>
           <Input
+            className="min-h-10"
             inputMode={kind === NUMBER_KIND.STOCK ? "numeric" : "decimal"}
             placeholder={kind === NUMBER_KIND.PRICE ? NUMBERS_COPY.typeRupees : undefined}
             value={card.boxes[kind]}
@@ -161,7 +162,7 @@ export function NumbersCard({ card, reading, orgId, language, category, team }: 
           return (
             <li key={kind} className="flex items-center justify-between gap-3">
               <span className="min-w-0 break-words text-body">
-                {ROW[kind]} · <span className="font-medium">{shown(kind, card.boxes[kind], place)}</span>
+                {(kind === NUMBER_KIND.PRICE && card.said?.as === "set" ? NUMBERS_COPY.price : ROW[kind])} · <span className="font-medium">{shown(kind, card.boxes[kind], place)}</span>
               </span>
               <span className="flex shrink-0 gap-1">
                 <Button type="button" size="sm" variant={done ? "default" : "outline"} aria-pressed={done} className="min-h-10" onClick={() => card.confirm(kind)}>{NUMBERS_COPY.yes}</Button>

@@ -106,8 +106,10 @@ export function useNumbersCard({ sets, locations, held, packOf, boxesOnly }: Arg
   // "₹500 for the set of 3, or each?" is the shop's to answer before anything is sent (D7).
   const setPending = !!said && packOf && said.as === null;
   const stockNeedsPlace = boxes.stock.trim() !== "" && !where;
-  const stillUnusual = !!unusual && !confirmUnusual;
-  const sendable = !!toSend && boxesAreValid(boxes) && !setPending && !stockNeedsPlace && !stillUnusual;
+  // Typing a different figure answers the refusal: the server judges the new one. Only the same figure typed again is "yes, really".
+  const stillUnusual = !!unusual && !unusual.retyped;
+  const unconfirmed = readKinds.some((k) => !confirmed.includes(k));
+  const sendable = !!toSend && boxesAreValid(boxes) && !setPending && !stockNeedsPlace && !stillUnusual && !unconfirmed;
 
   const reset = useCallback(() => {
     setBoxes(NO_BOXES);

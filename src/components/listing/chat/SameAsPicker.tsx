@@ -51,7 +51,7 @@ export function SameAsPicker({ copy, questions, category }: Props) {
         </div>
       ) : (
         <div className="space-y-3">
-          <Input type="search" aria-label={SAME_COPY.searchLabel} placeholder={SAME_COPY.search} value={copy.query} onChange={(e) => copy.setQuery(e.target.value)} />
+          <Input className="min-h-10" type="search" aria-label={SAME_COPY.searchLabel} placeholder={SAME_COPY.search} value={copy.query} onChange={(e) => copy.setQuery(e.target.value)} />
           {copy.loading && <Skeleton role="status" aria-busy="true" className="h-10 w-full" />}
           {copy.listFailed && <p role="alert" className="text-small text-destructive">{SAME_COPY.failed}</p>}
           {copy.failed && <p role="alert" className="text-small text-destructive">{SAME_COPY.failed}</p>}
