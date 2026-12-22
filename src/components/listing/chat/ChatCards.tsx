@@ -4,10 +4,17 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { PANEL } from "@/components/shared/forms/product/assist-panel";
+import { QUESTION_SECTION } from "@server/listing/listing-questions.types";
+import { categoryPathOf } from "@/components/shared/forms/product/CategoryPicker";
 import { CARD_COPY, CHAT_COPY } from "./chat-copy";
 import type { CategoryOption } from "./chat-categories";
 import { AnswerCard } from "./AnswerCard";
+import { MarketplaceCard } from "./MarketplaceCard";
 import { MinimumCard } from "./MinimumCard";
+import { NumbersCard } from "./NumbersCard";
+import { ReadyCard } from "./ReadyCard";
+import { SameAsPicker } from "./SameAsPicker";
+import { SAME_COPY } from "./chat-copy";
 import { PhotoSheet } from "./PhotoSheet";
 import { SetQuestions } from "./SetNotices";
 import { SuggestStatus } from "./SuggestStatus";
@@ -20,6 +27,7 @@ import type { ChatScreenState } from "./useChatScreen";
  */
 export function ChatCards({ screen, categories, team }: { screen: ChatScreenState; categories: CategoryOption[]; team: boolean }) {
   const { suggest, photos, sets, card, dto, onSale } = screen;
+  const category = dto?.product.categoryId ? (categoryPathOf(dto.product.categoryId, categories).split(" › ").pop() || SAME_COPY.thisCategory) : SAME_COPY.thisCategory;
   const reasonMissing = team && screen.reason.trim().length < 3;
   const noChat = !dto;
   return (
@@ -54,7 +62,24 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
       {!noChat && screen.minimum && !suggest.running && (
         <MinimumCard key={screen.minimum} item={screen.minimum} categories={categories} onSave={screen.sendFields} />
       )}
-      {!noChat && !screen.minimum && !suggest.running && <AnswerCard card={card} onSale={onSale} />}
+      {!noChat && !screen.minimum && !suggest.running && screen.numbersOpen && (
+        <NumbersCard card={screen.numbers} reading={{ busy: screen.read.busy, slow: screen.read.slow }} orgId={screen.orgId} language={screen.language} category={category} team={team} />
+      )}
+      {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && (
+        <AnswerCard
+          card={card}
+          onSale={onSale}
+          under={(question) =>
+            question.section === QUESTION_SECTION.TYPE && !team ? <SameAsPicker copy={screen.copy} questions={screen.questions} category={category} /> : null
+          }
+        />
+      )}
+      {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && screen.ready && !onSale && (
+        <ReadyCard put={screen.put} language={screen.language} unchecked={dto?.product.marked ?? 0} />
+      )}
+      {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && (
+        <MarketplaceCard card={screen.market} language={screen.language} onSale={onSale} ready={screen.ready} saved={screen.marketSaved} />
+      )}
       {reasonMissing && <p className="sr-only">{CARD_COPY.teamReason}</p>}
       <PhotoSheet
         open={screen.sheet}

@@ -1,4 +1,5 @@
-import type { ChatLanguage, ChatSentence } from "@server/listing/chat/chat.types";
+import { CHAT_SENTENCES } from "./chat-sentences-copy";
+import { CHAT_LANGUAGE } from "@server/listing/chat/chat.types";
 
 /** The chat frame's English words (listing-chat ux.md copy deck, "Chat frame"); cards add theirs in their own units. */
 export const CHAT_COPY = {
@@ -26,13 +27,8 @@ export const CHAT_COPY = {
   summary: "This product",
   summaryLeft: (n: number) => (n === 0 ? "Nothing left" : n === 1 ? "1 thing left" : `${n} things left`),
   untitled: "Untitled",
-  /** A line the chat writes for a set it saved, a set undone and the suggestion (the frame's words for what a stored row says). */
-  saved: (facts: string) => `Saved: ${facts}.`,
-  savedOnSale: "Saved — buyers see it now.",
-  undone: (facts: string) => `Undone — ${facts} back as they were.`,
-  suggestionWritten: (n: number) => `${n} ${n === 1 ? "field" : "fields"} written for you · not checked yet`,
-  putOnSale: "It's on sale on Bhendi-Bazaar.Com.",
-  openedNone: "This product has everything buyers usually ask. To change something, tap Change on any answer, or switch to the form.",
+  /** The English of the one line the tests and the empty state name; every line the chat writes is a sentence key in five languages (D8). */
+  openedNone: CHAT_SENTENCES.openedNone[CHAT_LANGUAGE.EN],
   fallbackFact: "details",
   /** A row's and a product page's entry point (C11). */
   chat: "Chat",
@@ -111,8 +107,6 @@ export const CARD_COPY = {
   discard: "Discard",
   reviewAria: "Your answers",
   teamReason: "Why are you changing this?",
-  /** Until the numbers card (unit 6), the minimum's price, stock and weight are the form's. */
-  numbersInForm: "Price, stock and packed weight are added in the form for now.",
 } as const;
 
 /** What a fact or field key is called inside "Saved: …" (ux.md journey 1: "Saved: sleeve length, fit, wash care."). */
@@ -127,25 +121,7 @@ export const CHAT_FIELD_WORDS: Record<string, string> = {
   weight: "packed weight",
 };
 
-type Words = { EN: string } & Partial<Record<ChatLanguage, string>>;
-
-/**
- * Every sentence the chat writes by key (D8). English is the signed-off deck; the other four languages are unit 6's, so a
- * missing one reads in English until then.
- */
-export const CHAT_SENTENCES: Record<ChatSentence, Words> = {
-  openedNew: {
-    EN: "Let's list your product. Add a few photos — the front, the back, a close-up, and the label if it has one.\nThen tell me about it in your own words — English, Hindi, Gujarati, Urdu or Hinglish.",
-  },
-  openedExisting: { EN: "Here's what buyers still want to know about this product" },
-  ready: { EN: "That's everything buyers on Bhendi-Bazaar.Com need. Your product is ready." },
-  offTopic: { EN: "I can help with this product's listing — for anything else, use Help." },
-};
-
-export function sentenceFor(key: ChatSentence, language: ChatLanguage): string {
-  const words = CHAT_SENTENCES[key];
-  return words[language] ?? words.EN;
-}
+export { CHAT_SENTENCES, DEVICE_SENTENCE, fill, sentenceFor, type SentenceKey } from "./chat-sentences-copy";
 
 /** What a card says while a typed answer is not read (ux.md C4 Refused, Q11). */
 export const READ_COPY = {
@@ -161,4 +137,94 @@ export const READ_COPY = {
 /** The lines the chat writes while a suggestion is made and when it is not (ux.md C3, ai-listing-assist's own failure words). */
 export const WRITING_COPY = {
   couldntUse: "We couldn't use what came back. Fill it in yourself, or try again.",
+} as const;
+
+/** The message box and what stands round a typed message (ux.md C1, "What a typed message does"). */
+export const MESSAGE_COPY = {
+  box: "Message",
+  send: "Send",
+  yes: "Yes",
+  tryAgain: "Try again",
+  thisProduct: "this product's questions",
+  noQuestion: "that",
+} as const;
+
+/** The numbers card (ux.md C5): a card's words, so English at every language (Q15). */
+export const NUMBERS_COPY = {
+  title: "What's the price, how many do you have, and how heavy is it packed?",
+  hint: "Type it — e.g. 899, 5 pieces, 300 g.",
+  label: "Your numbers",
+  read: "Read my numbers",
+  check: "Check these numbers",
+  pricePiece: "Price, per piece",
+  price: "Price",
+  mrp: "MRP",
+  stockAt: (location: string) => `In stock at ${location}`,
+  pieces: (n: number) => `${n} ${n === 1 ? "piece" : "pieces"}`,
+  weight: "Packed weight",
+  grams: (n: number) => `${n} g`,
+  yes: "Yes",
+  typeIt: "Type it",
+  change: "Change",
+  allCorrect: "All correct",
+  never: "We only ever use the numbers you give us. Nothing here is filled in for you.",
+  /** Amounts arrive formatted with their rupee sign (`formatCurrency`). */
+  setOrEach: (x: string, n: number) => `${x} for the set of ${n}, or ${x} each?`,
+  asSet: (x: string, n: number) => `The set of ${n}`,
+  asSetSaves: (x: string, n: number, each: string) => `Saves price ${x} and Pack of ${n}. About ${each} each, as a guide only.`,
+  asEach: (x: string) => `${x} each`,
+  asEachSaves: (x: string) => `Saves price ${x} for one.`,
+  eachOnly: (x: string) => `${x} each`,
+  unusualGeneric: "this kind of product",
+  confirmEach: "Tap Yes on each number, or change it.",
+  oneLocation: (location: string) => location,
+  whereKept: "Where is it kept?",
+  priceBox: "Price (₹)",
+  stockBox: "Stock",
+  weightBox: "Packed weight (g)",
+  typeRupees: "Type it in rupees",
+  failed: "Couldn't save these just now. Your numbers are kept — try again.",
+  tryAgain: "Try again",
+  reading: "Reading your answer…",
+  noLocation: "Where is this kept? Add your shop address once.",
+  addAddress: "Add pickup address",
+  location: "Location",
+} as const;
+
+/** "Same as…" (ux.md C6): a card's words, so English. */
+export const SAME_COPY = {
+  trigger: "Same as…",
+  title: "Copy answers from",
+  latest: (category: string, name: string) => `Your latest ${category}: ${name}`,
+  search: "Search your products",
+  searchLabel: "Search your products",
+  none: (category: string) => `No other ${category} yet. Answer these here.`,
+  confirm: (k: number, name: string) => `Copy these ${k} answers from ${name}?`,
+  lacks: (facts: string) => `It doesn't have ${facts}.`,
+  replaces: (k: number, facts: string) => `This replaces ${k} answers you gave: ${facts}.`,
+  fits: (name: string, category: string, k: number) => `${name} is a ${category}; ${k} of its answers fit.`,
+  noneFit: (name: string, category: string) => `None of ${name}'s answers fit a ${category}.`,
+  copy: "Copy answers",
+  close: "Close",
+  failed: "Couldn't copy just now. Try again.",
+  tryAgain: "Try again",
+  thisCategory: "product",
+  untitled: "Untitled",
+} as const;
+
+/** The ready line's buttons and the marketplace card (ux.md C7, C8): English, the sentences round them are in `chat-sentences-copy.ts`. */
+export const READY_COPY = {
+  putOnSale: "Put on sale",
+  tryAgain: "Try again",
+  stillWaiting: "Still waiting. It may already be on sale — check Products before trying again.",
+} as const;
+
+export const MARKET_COPY = {
+  answerNow: "Answer now",
+  later: "Later",
+  title: "For the marketplaces",
+  askedBy: (marketplaces: string) => `asked by ${marketplaces}`,
+  save: "Save answers",
+  seePlans: "See plans",
+  plan: "Selling on marketplaces needs the Channels plan.",
 } as const;

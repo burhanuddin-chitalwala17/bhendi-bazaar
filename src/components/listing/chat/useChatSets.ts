@@ -8,9 +8,10 @@ import { CHAT_AUTHOR, CHAT_MESSAGE_KIND, type ChatDTO, type ChatMessageDTO, type
 import { failureOfSet, SET_FAILURE } from "./chat-conflict";
 import type { ChatWriter } from "./chatSource";
 
-export const SENT = { SAVED: "saved", QUEUED: "queued", CONFLICT: "conflict", STALE: "stale", REFUSED: "refused", FAILED: "failed" } as const;
+export const SENT = { SAVED: "saved", QUEUED: "queued", CONFLICT: "conflict", STALE: "stale", REFUSED: "refused", FAILED: "failed", UNUSUAL: "unusual" } as const;
 export type SendOutcome =
-  | { kind: typeof SENT.SAVED; facts: string[] }
+  | { kind: typeof SENT.SAVED; facts: string[]; messageId: string | null }
+  | { kind: typeof SENT.UNUSUAL; field: "price" | "mrp"; category: string | null }
   | { kind: typeof SENT.QUEUED }
   | { kind: typeof SENT.CONFLICT }
   | { kind: typeof SENT.STALE }
@@ -35,7 +36,15 @@ interface Args {
   reread: () => Promise<ChatDTO | null>;
 }
 
-const factsOf = (input: SetDraft): string[] => [...Object.keys(input.fields ?? {}), ...Object.keys(input.answers ?? {})];
+/** The numbers card's keys are the minimum's own: price, stock and packed weight (the words "Saved: price, stock, packed weight."). */
+const numbersKeys = (n: NonNullable<SetDraft["numbers"]>): string[] => [
+  ...(n.price !== undefined ? ["price"] : []), ...(n.mrp !== undefined ? ["mrp"] : []), ...(n.stock ? ["stock"] : []),
+  ...(n.weightGrams !== undefined ? ["weight"] : []), ...(n.packQuantity !== undefined ? ["packQuantity"] : []),
+];
+
+export const factsOf = (input: SetDraft): string[] => [
+  ...Object.keys(input.fields ?? {}), ...Object.keys(input.answers ?? {}), ...(input.numbers ? numbersKeys(input.numbers) : []), ...(input.keys ?? []),
+];
 
 /**
  * The shop's saved sets (listing-chat D3, C9): each goes with the version the last one returned, waits on the phone when
@@ -97,8 +106,9 @@ export function useChatSets(args: Args) {
         try {
           const res = await o.writer.saveSet({ ...head.input, seenVersion: versionRef.current });
           if (res.status !== "saved") {
+            // A price far from what the category sells for was not saved: the numbers card asks for it again (D7).
             await done();
-            outcomes.current.set(id, { kind: SENT.FAILED });
+            outcomes.current.set(id, res.status === "unusual" ? { kind: SENT.UNUSUAL, field: res.field, category: res.category } : { kind: SENT.FAILED });
             continue;
           }
           versionRef.current = res.version;
@@ -113,7 +123,7 @@ export function useChatSets(args: Args) {
           }
           setUndoable(res.undoAvailable && res.messageId ? { messageId: res.messageId, version: res.version } : null);
           setUndoError(null);
-          outcomes.current.set(id, { kind: SENT.SAVED, facts: res.facts });
+          outcomes.current.set(id, { kind: SENT.SAVED, facts: res.facts, messageId: res.messageId });
         } catch (error) {
           const why = failureOfSet(error);
           if (why.kind === SET_FAILURE.OFFLINE) {

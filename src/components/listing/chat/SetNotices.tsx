@@ -2,20 +2,21 @@
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import type { ChatLanguage } from "@server/listing/chat/chat.types";
 import type { ChatQuestion } from "@server/listing/listing-questions.types";
-import { CARD_COPY, CHAT_COPY } from "./chat-copy";
-import { factsLine } from "./chat-lines";
+import { CARD_COPY } from "./chat-copy";
+import { savedLine } from "./chat-lines";
 import type { ChatSets } from "./useChatSets";
 
 /** Sets that have not been taken yet, each as the line it will become with "Not sent yet" or "Sending…" beside it (C9). */
-export function PendingSets({ sets, questions, onSale }: { sets: ChatSets; questions: readonly ChatQuestion[]; onSale: boolean }) {
+export function PendingSets({ sets, questions, onSale, language }: { sets: ChatSets; questions: readonly ChatQuestion[]; onSale: boolean; language: ChatLanguage }) {
   if (sets.pending.length === 0) return null;
   return (
     <ul aria-label={CARD_COPY.notSentYet} className="flex flex-col items-end gap-3">
       {sets.pending.map((set) => (
         <li key={set.setId} className="flex max-w-prose flex-col items-end gap-1">
           <div className="whitespace-pre-line break-words rounded-card bg-primary px-3 py-2 text-body text-primary-foreground">
-            {onSale ? CHAT_COPY.savedOnSale : CHAT_COPY.saved(factsLine(set.facts, questions))}
+            {savedLine(set.facts, { language, onSale, questions })}
           </div>
           <p role="status" className="flex items-center gap-1.5 text-caption text-muted-foreground">
             {set.sending && <Spinner />}

@@ -52,6 +52,8 @@ export type ChatQuestion = ListingQuestion | MinimumQuestion;
 export interface ChatQuestionsDTO {
   questions: ChatQuestion[];
   noType: boolean;
+  /** The type asks "Pack of", so "₹500 for 3" can be saved as a set (listing-chat D7, Q16); false with no type. */
+  packOf: boolean;
 }
 
 /** `GET /api/org/[orgId]/products/[id]/questions`: every open question, ranked; the device shows three. */

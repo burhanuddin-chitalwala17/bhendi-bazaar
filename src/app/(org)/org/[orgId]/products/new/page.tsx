@@ -28,7 +28,7 @@ export default async function OrgNewProductPage({
   // "Add a product" opens the chat; the form is `?view=form`, and a copy is always the form (listing-chat D10, Q9).
   if (view !== "form" && typeof copyFrom !== "string") {
     const inputs = await chatCardInputs(orgId);
-    return <ChatScreen orgId={orgId} productId={null} team={false} help="products" initial={null} summary={null} returnFrom={typeof from === "string" ? from : null} categories={inputs.categories} orgCode={inputs.orgCode} />;
+    return <ChatScreen orgId={orgId} productId={null} team={false} help="products" initial={null} summary={null} returnFrom={typeof from === "string" ? from : null} categories={inputs.categories} orgCode={inputs.orgCode} locations={inputs.locations} />;
   }
   // A repeated param arrives as an array; only a single id is a request to copy.
   const copyFromId = typeof copyFrom === "string" ? copyFrom : undefined;

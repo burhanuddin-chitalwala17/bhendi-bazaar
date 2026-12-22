@@ -28,7 +28,7 @@ const subjectOf = (productId: string) => `product:${productId}`;
 /** The message and the chat's reply to it are written under ids made of the ask, so a replayed read writes them once. */
 const textSetId = (productId: string, askId: string) => `read:${productId}:${askId}`;
 
-function labelled(reply: ChatReadReply, questions: readonly ChatQuestion[], askId: string, replayed: boolean): ChatReadResult {
+function labelled(reply: ChatReadReply, questions: readonly ChatQuestion[], askId: string, replayed: boolean, contactStripped = false): ChatReadResult {
   const question = reply.fact ? questions.find((q) => q.key === reply.fact) : undefined;
   const optionLabel = (key: string) => ("options" in (question ?? {}) ? (question as { options: Array<{ key: string; label: string }> }).options.find((o) => o.key === key)?.label : undefined) ?? key;
   return {
@@ -41,6 +41,7 @@ function labelled(reply: ChatReadReply, questions: readonly ChatQuestion[], askI
     ...(reply.intent === CHAT_READ_INTENT.FIELD ? { field: reply.field, text: reply.text, features: reply.features } : {}),
     ...(reply.intent === CHAT_READ_INTENT.NUMBERS ? { numbers: (reply.numbers ?? []).map((n) => ({ kind: n.kind, amount: Number(n.amount), unit: n.unit })), perSet: reply.perSet ?? null } : {}),
     replayed,
+    ...(contactStripped ? { contactStripped } : {}),
   };
 }
 
@@ -59,6 +60,7 @@ export const chatReadService = {
     if (seen) return labelled(seen as ChatReadReply, questions, input.askId, true);
 
     let reply: ChatReadReply;
+    let contactStripped = false;
     try {
       const subjectKey = subjectOf(productId);
       const prepared = await writingPort.prepare({
@@ -66,7 +68,7 @@ export const chatReadService = {
         input: { notes: input.text, categories: [], chat: chatReadInput(questions, input.factKey, input.text) }, imageAssetIds: [],
       });
       const reserved = await prisma.$transaction((tx) => spendGuard.reserve(tx, prepared));
-      ({ reply } = await writingPort.runChatRead(prepared, reserved, signal));
+      ({ reply, contactStripped } = await writingPort.runChatRead(prepared, reserved, signal));
     } catch (error) {
       if (error instanceof SpendRefused) throw assistRefused(FROM_SPEND[error.reason], error.pausedUntil);
       if (error instanceof WritingFailure) throw new DomainError(CHAT_MESSAGE.READ_FAILED, { status: 503 });
@@ -78,6 +80,6 @@ export const chatReadService = {
     if (reply.intent === CHAT_READ_INTENT.OFF_TOPIC) {
       await chatRecordService.recordMessage({ productId, authorKind: CHAT_AUTHOR.CHAT, kind: CHAT_MESSAGE_KIND.CHAT_SENTENCE, sentence: CHAT_SENTENCE.OFF_TOPIC, setId: `${textSetId(productId, input.askId)}:off` });
     }
-    return labelled(reply, questions, input.askId, false);
+    return labelled(reply, questions, input.askId, false, contactStripped);
   },
 };

@@ -24,5 +24,5 @@ export default async function OrgProductChatPage({ params }: { params: Promise<{
   if (!chat || !product || product.org.id !== orgId) {
     return <EmptyState title={DRAFT_PAGE_COPY.gone} description="" action={{ label: DRAFT_PAGE_COPY.goneAction, href: ROUTES.org.products(orgId) }} />;
   }
-  return <ChatScreen orgId={orgId} productId={id} team={false} help="products" initial={chat} summary={chatSummary(product)} categories={inputs.categories} orgCode={inputs.orgCode} />;
+  return <ChatScreen orgId={orgId} productId={id} team={false} help="products" initial={chat} summary={chatSummary(product)} categories={inputs.categories} orgCode={inputs.orgCode} locations={inputs.locations} />;
 }

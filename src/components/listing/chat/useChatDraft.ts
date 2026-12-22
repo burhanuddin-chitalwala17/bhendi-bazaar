@@ -25,7 +25,7 @@ export function useChatDraft(args: { orgId: string; team: boolean; initialId: st
 
   /** The draft's id, made from `fields` when there is none (one request even if two changes race). */
   const ensure = useCallback(
-    async (fields: { media?: ProductMediaInput[]; name?: string }): Promise<string> => {
+    async (fields: { media?: ProductMediaInput[]; name?: string; tags?: string[] }): Promise<string> => {
       if (idRef.current) return idRef.current;
       making.current ??= api
         .createDraft({ ...fields, draftStep: "photos" })
@@ -54,6 +54,6 @@ export function useChatDraft(args: { orgId: string; team: boolean; initialId: st
     },
     [api, ensure],
   );
-  return { productId, idNow: () => idRef.current, versionRef, source, writer, ensure, keepMedia };
+  return { productId, idNow: () => idRef.current, versionRef, source, writer, ensure, keepMedia, api };
 }
 export type ChatDraft = ReturnType<typeof useChatDraft>;

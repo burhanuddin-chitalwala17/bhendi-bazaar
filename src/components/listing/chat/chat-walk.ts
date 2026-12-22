@@ -6,7 +6,7 @@ import { QUESTION_COPY } from "@/components/listing/question-copy";
 import type { CardQuestion } from "@/components/listing/QuestionCard";
 import { factWords } from "./chat-lines";
 
-/** The items of the sale minimum the chat asks as its own cards (C3, Q12); the numbers go to unit 6's card. */
+/** The items of the sale minimum the numbers card asks (C5, D7). */
 export const NUMBERS_ITEMS: readonly SaleItem[] = [SALE_ITEM.PRICE, SALE_ITEM.STOCK, SALE_ITEM.WEIGHT];
 
 export const isMinimum = (question: ChatQuestion): question is MinimumQuestion => question.answer === MINIMUM_ANSWER;
@@ -16,13 +16,18 @@ export function minimumItems(questions: readonly ChatQuestion[]): SaleItem[] {
   return questions.filter(isMinimum).map((question) => question.key);
 }
 
+/** Two cards walk questions the same way: the product's own, and "For the marketplaces" (C8), each holding its own picks. */
+export const CARD_PART = { ANSWERS: "answers", MARKETPLACE: "marketplace" } as const;
+export type CardPart = (typeof CARD_PART)[keyof typeof CARD_PART];
+
 /**
- * The questions the dots count: Bhendi-Bazaar.Com's required facts, then the type's others (D2). A marketplace's wait for their
- * own card (unit 6), and what was marked "Not sure" on an earlier card is not asked again.
+ * The questions the dots count: Bhendi-Bazaar.Com's required facts, then the type's others (D2); with `part` MARKETPLACE, the ones
+ * only a connected marketplace asks (C8). What was marked "Not sure" on an earlier card is not asked again.
  */
-export function walkQuestions(questions: readonly ChatQuestion[], muted: readonly string[]): ListingQuestion[] {
+export function walkQuestions(questions: readonly ChatQuestion[], muted: readonly string[], part: CardPart = CARD_PART.ANSWERS): ListingQuestion[] {
+  const market = part === CARD_PART.MARKETPLACE;
   return questions.filter(
-    (question): question is ListingQuestion => !isMinimum(question) && question.section !== QUESTION_SECTION.MARKETPLACE && !muted.includes(question.key),
+    (question): question is ListingQuestion => !isMinimum(question) && (question.section === QUESTION_SECTION.MARKETPLACE) === market && !muted.includes(question.key),
   );
 }
 

@@ -4,9 +4,9 @@ import { useCallback, useMemo, useState } from "react";
 import type { ChatStore } from "@/lib/offline/draft-store";
 import type { ChatReadingDTO } from "@server/listing/chat/chat.types";
 import type { CardMatch } from "@/components/listing/QuestionCard";
-import type { ChatQuestion } from "@server/listing/listing-questions.types";
+import type { ChatQuestion, ListingQuestion } from "@server/listing/listing-questions.types";
 import { CARD_COPY } from "./chat-copy";
-import { picksCount, setOfPicks } from "./chat-walk";
+import { CARD_PART, picksCount, picksOf, setOfPicks, type CardPart } from "./chat-walk";
 import { SENT, type ChatSets } from "./useChatSets";
 import { useCardPicks } from "./useCardPicks";
 import { useQuestionWalk } from "./useQuestionWalk";
@@ -20,17 +20,21 @@ interface Args {
   orgId: string;
   team: boolean;
   reading: ChatReadingDTO | null;
+  /** Which questions this card walks and which picks it holds: the product's own, or the marketplaces' (C8). */
+  part?: CardPart;
+  /** The facts a save took (or queued), for the line a card says after it (C8). */
+  onSaved?: (keys: string[], asked: readonly ListingQuestion[]) => void;
 }
 
 /**
  * The question card as one thing (listing-chat C4): the picks held on the phone, the walk through the questions, and Save
  * answers, which hands one set to the line that sends them. The screen reads `saveNow` for Switch to form (Q14).
  */
-export function useAnswerCard({ store, productId, questions, sets, orgId, team, reading }: Args) {
-  const picks = useCardPicks(store, productId, "answers");
+export function useAnswerCard({ store, productId, questions, sets, orgId, team, reading, part = CARD_PART.ANSWERS, onSaved }: Args) {
+  const picks = useCardPicks(store, productId, part);
   // A fact a waiting set will save is not asked again while it waits.
   const open = useMemo(() => questions.filter((q) => !sets.pendingKeys.includes(q.key)), [questions, sets.pendingKeys]);
-  const walk = useQuestionWalk(open, picks.work, picks.loaded, picks.seen);
+  const walk = useQuestionWalk(open, picks.work, picks.loaded, picks.seen, part);
   // Yes to a read answer picks it for the question it fits, which may be another than the one showing.
   const accept = useCallback(
     (match: CardMatch) => {
@@ -46,6 +50,7 @@ export function useAnswerCard({ store, productId, questions, sets, orgId, team, 
 
   const save = useCallback(async (): Promise<number> => {
     const count = picksCount(walk.walk, picks.work);
+    const keys = Object.keys(picksOf(walk.walk, picks.work));
     if (count === 0 || saving) return 0;
     setSaving(true);
     setError(null);
@@ -62,12 +67,13 @@ export function useAnswerCard({ store, productId, questions, sets, orgId, team, 
       // Saved, or in the line to be sent: either way the picks are the set's now, and the card moves on.
       picks.saved();
       walk.reopen();
+      onSaved?.(keys, walk.walk);
       return outcome.kind === SENT.SAVED ? count : 0;
     } finally {
       setSaving(false);
     }
-  }, [walk, picks, sets, saving]);
+  }, [walk, picks, sets, saving, onSaved]);
 
-  return { picks, walk, other, saving, error, save, count: picksCount(walk.walk, picks.work), saveNow: save };
+  return { picks, walk, other, accept, saving, error, save, count: picksCount(walk.walk, picks.work), saveNow: save, part };
 }
 export type AnswerCard = ReturnType<typeof useAnswerCard>;

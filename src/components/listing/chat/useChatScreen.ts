@@ -4,11 +4,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useOnline } from "@/hooks/core/useOnline";
 import { browserPicksBackend, browserSetsBackend, createChatStore } from "@/lib/offline/draft-store";
-import { CHAT_AUTHOR, CHAT_SET_KIND, type ChatDTO, type ChatMessageDTO, type ChatSetFields } from "@server/listing/chat/chat.types";
+import { CHAT_AUTHOR, CHAT_LANGUAGE, CHAT_SET_KIND, type ChatDTO, type ChatMessageDTO, type ChatSetFields } from "@server/listing/chat/chat.types";
+import { QUESTION_SECTION } from "@server/listing/listing-questions.types";
 import { SALE_ITEM, type SaleItem } from "@server/catalog/product-draft.types";
 import { CARD_COPY } from "./chat-copy";
 import { mergeAfter } from "./chat-messages";
-import { minimumItems } from "./chat-walk";
+import { CARD_PART, minimumItems } from "./chat-walk";
+import { joinNames } from "./chat-market";
+import { askersOf } from "./chat-market";
+import { CHANNEL_LABELS } from "@server/shared/channels";
+import type { ChatLocation } from "./chat-categories";
+import { useChatRead } from "./useChatRead";
+import { useCopyAnswers } from "./useCopyAnswers";
+import { useNumbersCard } from "./useNumbersCard";
+import { usePutFromChat } from "./usePutFromChat";
 import { SENT, useChatSets } from "./useChatSets";
 import { useAnswerCard } from "./useAnswerCard";
 import { useChat } from "./useChat";
@@ -24,16 +33,18 @@ interface Args {
   team: boolean;
   initial: ChatDTO | null;
   returnFrom: string | null;
+  /** The shop's pickup locations, for the numbers card (D7). */
+  locations: readonly ChatLocation[];
 }
 
-/** The minimum's items the chat asks with a card of its own (C3, Q12); the numbers are unit 6's. */
+/** The minimum's items the chat asks with a card of its own (C3, Q12); the numbers have the numbers card (C5). */
 const ASKED_HERE: readonly SaleItem[] = [SALE_ITEM.CATEGORY, SALE_ITEM.NAME, SALE_ITEM.DESCRIPTION];
 
 /**
  * Everything the chat does beyond showing messages, composed from one-job hooks (listing-chat ADR-0048): the product's
  * existence, the conversation, the photos and the suggestion, the sets and the card. The screen only draws it.
  */
-export function useChatScreen({ orgId, orgCode, productId: startId, team, initial, returnFrom }: Args) {
+export function useChatScreen({ orgId, orgCode, productId: startId, team, initial, returnFrom, locations }: Args) {
   const online = useOnline();
   const store = useMemo(() => createChatStore(browserPicksBackend(), browserSetsBackend()), []);
   const [reason, setReason] = useState("");
@@ -57,7 +68,14 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
     [chat.setChat], // eslint-disable-line react-hooks/exhaustive-deps -- a state setter
   );
   const sets = useChatSets({ productId: draft.productId, team, online, store, writer: draft.writer, versionRef: draft.versionRef, onSale, reason: readReason, append, reread: chat.reread });
-  const card = useAnswerCard({ store, productId: draft.productId, questions, sets, orgId, team, reading: dto?.reading ?? null });
+  const reading = dto?.reading ?? null;
+  const [marketSaved, setMarketSaved] = useState<string[] | null>(null);
+  const card = useAnswerCard({ store, productId: draft.productId, questions, sets, orgId, team, reading });
+  const market = useAnswerCard({
+    store, productId: draft.productId, questions, sets, orgId, team, reading, part: CARD_PART.MARKETPLACE,
+    onSaved: (keys, asked) =>
+      setMarketSaved([...new Set(asked.filter((q) => keys.includes(q.key)).flatMap((q) => askersOf(q).map((c) => CHANNEL_LABELS[c])))]),
+  });
   const photos = useChatPhotos({ orgId, orgCode, team, online, draft });
   const suggest = useChatSuggest({ orgId, team, online, draft, photos, usageOn: sheet && online, afterAsk: () => void chat.reread() });
 
@@ -87,6 +105,25 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
     [draft, sets],
   );
 
+  const language = dto?.language ?? CHAT_LANGUAGE.EN;
+  const numbers = useNumbersCard({ sets, locations, held: dto?.product.stock ?? [], packOf: dto?.packOf ?? false, boxesOnly: team || (reading !== null && !reading.available) });
+  const [copiedFrom, setCopiedFrom] = useState<Record<string, string>>({});
+  const copy = useCopyAnswers({ orgId, productId: draft.productId, team, categoryId: dto?.product.categoryId, sets, copied: (messageId, name) => setCopiedFrom((now) => ({ ...now, [messageId]: name })) });
+  const put = usePutFromChat({ api: draft.api, productId: draft.productId, team, reason: readReason, versionRef: draft.versionRef, reread: chat.reread });
+
+  // A typed answer goes to the card its question belongs to; a number to the numbers card, never straight in (programme Q18).
+  const sectionOf = (key: string) => questions.find((q) => q.key === key)?.section;
+  const read = useChatRead({
+    orgId, team, language, questions, reading,
+    ensure: () => draft.ensure({ tags: [] }),
+    openKey: card.walk.reviewing ? null : (card.walk.current?.key ?? null),
+    accept: (match) => (match.fact && sectionOf(match.fact.key) === QUESTION_SECTION.MARKETPLACE ? market.accept(match) : card.accept(match)),
+    sendFields,
+    onNumbers: numbers.adopt,
+    reread: chat.reread,
+    append,
+  });
+
   const toForm = useChatSwitch({
     orgId, productId: draft.productId, team, questions, returnFrom,
     before: () =>
@@ -98,15 +135,22 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   });
 
   const open = minimumItems(questions);
+  const numbersLeft = open.some((item) => !ASKED_HERE.includes(item) && item !== SALE_ITEM.PHOTO);
   const here = ASKED_HERE.find((item) => open.includes(item)) ?? null;
   return {
-    online, draft, chat, dto, questions, onSale, sets, card, photos, suggest, toForm, sendFields,
+    online, draft, chat, dto, questions, onSale, sets, card, market, marketSaved, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
     reason, setReason,
     sheet, setSheet, askFirst, write,
     myself, chooseMyself: () => { setSheet(false); setMyself(true); },
     /** The minimum's item the chat asks itself next; with no draft and no suggestion, the name. */
     minimum: here ?? (!draft.productId && myself ? SALE_ITEM.NAME : null),
-    numbersLeft: open.some((item) => !ASKED_HERE.includes(item) && item !== SALE_ITEM.PHOTO),
+    /** The minimum still lacks price, stock or packed weight: the numbers come before the required questions (D2). */
+    numbersLeft,
+    /** The numbers card stands for those, or for a message that put numbers in it (C5). */
+    numbersOpen: numbersLeft || numbers.engaged,
+    orgId,
+    /** Bhendi-Bazaar.Com's own needs are met: the minimum and every required fact (C7, A8). */
+    ready: !!dto?.ready && !questions.some((q) => q.section === QUESTION_SECTION.REQUIRED),
     photoLeft: !draft.productId || open.includes(SALE_ITEM.PHOTO),
     author: team ? CHAT_AUTHOR.TEAM : CHAT_AUTHOR.SHOP,
   };

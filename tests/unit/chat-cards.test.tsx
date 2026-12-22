@@ -79,7 +79,7 @@ const chatOf = (over: Partial<ChatDTO> = {}): ChatDTO => ({
   chatId: "c-1", language: CHAT_LANGUAGE.EN,
   product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: false, missing: [] },
   messages: [msg({ id: "m1", sentence: CHAT_SENTENCE.OPENED_EXISTING })],
-  hasMore: false, questions: [sleeve, fit, care], noType: false, ready: false,
+  hasMore: false, questions: [sleeve, fit, care], noType: false, packOf: false, ready: false,
   reading: { available: true, refusal: null, until: null }, ...over,
 });
 const summary = { name: "Rayon kurta", thumbnail: null, price: 49900, archived: false };
@@ -393,7 +393,8 @@ describe("offline: Not sent yet, then sent in order (A15, C9)", () => {
     renderChat({ initial: chatOf({ questions: [fit, care], product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: true, missing: [] } }) });
     await waitFor(() => expect(screen.getByText("This was put on sale on another device. Your waiting answers will change it for buyers — send them?")).toBeInTheDocument());
     expect(sets()).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    // The message box's send button carries the same name: this one is the question's.
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sets()).toHaveLength(1));
     expect(sets()[0].body.answers).toEqual({ fit: "loose" });
   });

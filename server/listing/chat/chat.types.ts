@@ -76,6 +76,12 @@ export interface ChatProductDTO {
   /** The version a set is compared against (listing-drafts D11). */
   version: number;
   onSale: boolean;
+  /** Its category, so "Same as…" offers the shop's latest in it first (D6). */
+  categoryId?: string | null;
+  /** Fields still holding a suggestion nobody has checked: "{n} things we wrote for you haven't been checked." under the ready line (ux.md C7 Partial). */
+  marked?: number;
+  /** What each pickup location holds now, so "In stock at {location}" can show it and a set can name the count seen (D7). */
+  stock?: Array<{ orgAddressId: string; quantity: number }>;
   /** What Put on sale would still refuse for. Empty on a product on sale. */
   missing: SaleItem[];
 }
@@ -92,6 +98,8 @@ export interface ChatDTO {
   /** Open questions in the order the chat walks them (D2). */
   questions: ChatQuestion[];
   noType: boolean;
+  /** The product's type asks "Pack of": "₹500 for 3" may be a set (D7). */
+  packOf: boolean;
   /** `saleMinimum` is met and the product is still a draft: the chat says it is ready (C7). */
   ready: boolean;
   reading: ChatReadingDTO;
@@ -231,6 +239,8 @@ export interface ChatReadResult {
   perSet?: { count: number } | null;
   /** The ask id was seen: nothing was called or charged again. */
   replayed: boolean;
+  /** A phone number, email, handle or link was left out of what was read (programme Q35). Unknown on a replay, so false there. */
+  contactStripped?: boolean;
 }
 
 export interface ChatUndoResult {

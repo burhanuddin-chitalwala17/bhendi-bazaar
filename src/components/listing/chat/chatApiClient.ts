@@ -1,6 +1,11 @@
 import { apiRequest } from "@/lib/api-client";
 import type { ChatDTO, ChatPageDTO, ChatReadResult, ChatSetInput, ChatSetResult, ChatSwitchTo, ChatUndoInput, ChatUndoResult, CopyPreviewDTO } from "@server/listing/chat/chat.types";
 
+/** What "Same as…" reads of each product: its name and category. */
+export interface ShopProductsDTO {
+  products: Array<{ id: string; name: string; categoryId: string; category: { id: string; name: string } }>;
+}
+
 const base = (orgId: string, productId: string) => `/api/org/${encodeURIComponent(orgId)}/products/${encodeURIComponent(productId)}/chat`;
 
 /** The chat's calls from the browser (listing-chat D12). Literal paths, so the reachability guard sees its callers; units 2 and 3 add the sets and the read. */
@@ -42,5 +47,11 @@ export const chatApiClient = {
   /** What Same as… would copy from one of the shop's products (D6). */
   copyPreview(orgId: string, productId: string, fromProductId: string, signal?: AbortSignal): Promise<CopyPreviewDTO> {
     return apiRequest<CopyPreviewDTO>(`${base(orgId, productId)}/copy-preview?from=${encodeURIComponent(fromProductId)}`, { signal });
+  },
+
+  /** The shop's products on sale, newest first, for "Same as…" (D6); `search` narrows by name. */
+  shopProducts(orgId: string, search: string, signal?: AbortSignal): Promise<ShopProductsDTO> {
+    const query = search.trim() ? `&search=${encodeURIComponent(search.trim())}` : "";
+    return apiRequest<ShopProductsDTO>(`/api/org/${encodeURIComponent(orgId)}/products?limit=20${query}`, { signal, retrySafe: true });
   },
 };

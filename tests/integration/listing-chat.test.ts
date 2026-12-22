@@ -170,6 +170,17 @@ describe.skipIf(!isDisposableDb)("the conversation (local db)", () => {
     expect((await chat.open(fixtures.orgId, made.id, viewer())).ready).toBe(false);
   });
 
+  it("the chat reports what the numbers card and Same as need: the category, the stock rows, the unchecked count and whether 'Pack of' is asked (U6, D6, D7)", async () => {
+    const made = await draft({ price: 500, categoryId: fixtures.categoryId, stockLocations: [{ orgAddressId: fixtures.orgAddressId, quantity: 4 }] });
+    const opened = await chat.open(fixtures.orgId, made.id, viewer());
+    expect(opened.product.categoryId).toBe(fixtures.categoryId);
+    expect(opened.product.stock).toEqual([{ orgAddressId: fixtures.orgAddressId, quantity: 4 }]);
+    expect(opened.product.marked).toBe(0);
+    expect(typeof opened.packOf).toBe("boolean");
+    const bare = await draft();
+    expect((await chat.open(fixtures.orgId, bare.id, viewer())).packOf).toBe(false);
+  });
+
   it("switches are counted with the question open, capped at 50 entries, and survive a removed draft (spec A14, R17)", async () => {
     const made = await draft();
     await chat.ensure(fixtures.orgId, made.id);
