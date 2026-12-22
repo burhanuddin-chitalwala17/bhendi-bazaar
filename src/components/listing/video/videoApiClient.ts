@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api-client";
-import type { VideoCancelDTO, VideoPartLinksDTO, VideoReadDTO, VideoUploadDTO } from "@server/content/video/video.types";
+import type { VideoCancelDTO, VideoPartLinksDTO, VideoReadDTO, VideoRetryDTO, VideoUploadDTO, VideoUseDTO } from "@server/content/video/video.types";
 
 /**
  * Where a video read's calls live (video-input D3, D5, D10): the shop's own portal, or the team's twin of it. Literal paths, so the
@@ -15,6 +15,12 @@ export interface VideoCreateBody {
   durationMs: number;
   bytes: number;
   showToBuyers: boolean;
+}
+
+export interface VideoUseBody {
+  frames: number[];
+  text: string | null;
+  notes: string;
 }
 
 export const videoApiClient = {
@@ -41,5 +47,15 @@ export const videoApiClient = {
 
   cancel(orgId: string, productId: string, readId: string, team: boolean, signal?: AbortSignal) {
     return apiRequest<VideoCancelDTO>(`${base(orgId, productId, team)}/${encodeURIComponent(readId)}`, { method: "DELETE", signal });
+  },
+
+  /** Use this video: the ticked frames, the words as corrected and the notes typed since; nothing is charged (D6). */
+  use(orgId: string, productId: string, readId: string, input: VideoUseBody, team: boolean, signal?: AbortSignal) {
+    return apiRequest<VideoUseDTO>(`${base(orgId, productId, team)}/${encodeURIComponent(readId)}/use`, { method: "POST", body: input, signal });
+  },
+
+  /** Try again after a read that failed passing (D8). */
+  retry(orgId: string, productId: string, readId: string, team: boolean, signal?: AbortSignal) {
+    return apiRequest<VideoRetryDTO>(`${base(orgId, productId, team)}/${encodeURIComponent(readId)}/retry`, { method: "POST", body: {}, signal });
   },
 };

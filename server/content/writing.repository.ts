@@ -1,6 +1,6 @@
 import { Prisma, WritingState } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import { WRITING_PURPOSE, type ListingSuggestField, type ListingSuggestion, type WritingReply, type WritingUsage } from "@server/content/writing/writing.types";
+import { WRITING_PURPOSE, suggestionOf, type ListingSuggestField, type ListingSuggestion, type WritingReply, type WritingUsage } from "@server/content/writing/writing.types";
 
 /**
  * The one reader and writer of `Writing` (ADR-0003; ai-listing-assist trd D2). A row is reserved at
@@ -108,7 +108,7 @@ export class WritingRepository {
       where: { id: { in: [...ids] }, orgId, state: { in: [WritingState.DONE, WritingState.PARTLY_DROPPED] } },
       select: { id: true, reply: true },
     });
-    return new Map(rows.map((row) => [row.id, (row.reply as ListingSuggestion | null) ?? {}]));
+    return new Map(rows.map((row) => [row.id, suggestionOf(row.reply)]));
   }
 
   /** The reply of a settled, usable row under this key, for this shop's rows only. */
@@ -202,6 +202,24 @@ export class WritingRepository {
   /** What was said is not kept in the ledger once delivered (voice-input D6): the cost and tokens stay, the reply goes. */
   async clearReply(id: string, tx: Prisma.TransactionClient = prisma): Promise<void> {
     await tx.writing.updateMany({ where: { id }, data: { reply: Prisma.DbNull } });
+  }
+
+  /**
+   * A used video read's ledger row, filed under the product it was used on (video-input D6): a mark names a settled reply of this
+   * product's own subject (`settledAmong`), and a read's row is made under `video:{readId}`. Only a settled `video_read` row of this
+   * shop, so no other purpose's is ever moved; money and key are untouched.
+   */
+  async adoptBySubject(id: string, orgId: string, subjectKey: string, tx: Prisma.TransactionClient = prisma): Promise<boolean> {
+    const { count } = await tx.writing.updateMany({
+      where: { id, orgId, purpose: WRITING_PURPOSE.VIDEO_READ, state: { in: [WritingState.DONE, WritingState.PARTLY_DROPPED] } },
+      data: { subjectKey },
+    });
+    return count === 1;
+  }
+
+  /** The words a video said are not kept once used (voice-input D6 as for a note): the reply keeps its suggestion, and drops the transcript and the moments' captions. */
+  async clearTranscript(id: string, tx: Prisma.TransactionClient = prisma): Promise<void> {
+    await tx.$executeRaw`UPDATE "Writing" SET reply = (reply::jsonb - 'transcript'::text) - 'moments'::text WHERE id = ${id} AND reply::jsonb -> 'suggestion' IS NOT NULL`;
   }
 
   async fail(id: string, input: FailInput): Promise<boolean> {

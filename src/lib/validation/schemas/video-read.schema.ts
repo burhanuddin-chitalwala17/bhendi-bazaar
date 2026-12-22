@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { VIDEO_CONTENT_TYPES, VIDEO_LIMITS } from "@server/catalog/video";
-import { VIDEO_MAX_PARTS } from "@server/content/video/video.constants";
+import { VIDEO_MAX_FRAMES, VIDEO_MAX_PARTS } from "@server/content/video/video.constants";
 
 /**
  * A video read's create and parts (video-input D3): the type, length and size as the device declares them, the device's id for the
@@ -31,3 +31,25 @@ export type VideoPartsInput = z.input<typeof videoPartsSchema>;
 
 /** A read id is one we made: a uuid. */
 export const videoReadIdSchema = z.string().uuid("Read id must be a uuid");
+
+/**
+ * Use this video (video-input D6): the frame numbers ticked, in the order ticked, the words as the shop corrected them (null when
+ * the read heard none) and the notes typed since. It names no photo, asset or field: the frames are the read's own and the
+ * suggestion is the read's stored one, so nothing here can name another shop's file.
+ */
+export const videoReadUseSchema = z
+  .object({
+    frames: z
+      .array(z.number().int().min(1).max(VIDEO_MAX_FRAMES))
+      .max(VIDEO_MAX_FRAMES)
+      .refine((n) => new Set(n).size === n.length, { message: "Each frame is ticked once" })
+      .default([]),
+    text: z.string().max(2_000, "Keep the words shorter").nullish(),
+    notes: z.string().trim().max(10_000, "Keep the notes shorter").default(""),
+  })
+  .strict();
+
+export type VideoReadUseInput = z.input<typeof videoReadUseSchema>;
+
+/** Try again (D8) names nothing: the read is the path's, and the paid feature is the route's (`withOrg`'s `feature`). */
+export const videoReadRetrySchema = z.object({}).strict();

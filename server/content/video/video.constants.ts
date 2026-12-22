@@ -35,3 +35,20 @@ export const VIDEO_MAX_FRAMES = 4;
 /** What was found waits with the product this long (Q9). */
 export const VIDEO_WORDS_DAYS = 7;
 export const VIDEO_ROW_DAYS = 30;
+
+/** The photos already on the draft that go with the video (Q11): the port's own ceiling for this purpose, and what `use` compares against. */
+export const VIDEO_READ_MAX_PHOTOS = 6;
+
+/** The envelope detail path a use's reason code travels under, as an ask's does. */
+export const VIDEO_REASON_PATH = "reason";
+
+/** Why a use was refused, carried under the envelope's `details` for the device to word (video-input D6; ux.md D5 Refused, Stale). */
+export const VIDEO_USE_PROBLEM = { ALREADY_USED: "ALREADY_USED", EXPIRED: "EXPIRED", NOT_READ: "NOT_READ" } as const;
+export type VideoUseProblem = (typeof VIDEO_USE_PROBLEM)[keyof typeof VIDEO_USE_PROBLEM];
+
+/** What the Drafts row says of a product's newest video (D10); no line for anything else. */
+export const VIDEO_ROW_LINE = { WATCHING: "watching", READY: "ready" } as const;
+export type VideoRowLine = (typeof VIDEO_ROW_LINE)[keyof typeof VIDEO_ROW_LINE];
+
+/** A frame is a JPEG of at most 2,000 px: far under this. A larger object is not ours. */
+export const VIDEO_FRAME_MAX_BYTES = 8 * 1024 * 1024;

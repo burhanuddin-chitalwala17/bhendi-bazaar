@@ -19,6 +19,16 @@ export const writingService = {
     return row && row.orgId === orgId ? row : null;
   },
 
+  /** A used video read's row filed under its product, so the suggestion it holds can be marked on the draft (video-input D6). */
+  async adoptForProduct(id: string, orgId: string, productId: string): Promise<boolean> {
+    return await writingRepository.adoptBySubject(id, orgId, `product:${productId}`);
+  },
+
+  /** The words a used read said, dropped from the ledger beside the product's suggestion (video-input D6). */
+  async clearTranscript(id: string): Promise<void> {
+    await writingRepository.clearTranscript(id);
+  },
+
   /** The attempt number the next call of this purpose on this subject takes (bulk-photo-drop D7). */
   async nextAttempt(orgId: string, subjectKey: string, purpose: string): Promise<number> {
     return (await writingRepository.countFor(orgId, subjectKey, purpose)) + 1;

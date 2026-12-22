@@ -1,6 +1,6 @@
 # CLAUDE.md — content domain
 
-- **Verified:** 2026-12-22
+- **Verified:** 2026-12-23
 - **Covers:** `server/content/**`
 
 > **Read the project-wide rules first:** [`/CLAUDE.md`](../../CLAUDE.md). This file covers **content** only. Requirements are in [docs/specs/image-enhancement/](../../docs/specs/image-enhancement/) and docs/specs/ai-images/ (`planning-archive-2026-11-25:docs/specs/ai-images/`); every decision, with who made it, is in each spec's `decisions.md`.
@@ -32,6 +32,8 @@ What is made from an image: the six exact improvements and their ledger (`Enhanc
 
 - **A video read is a voice note with pictures** (video-input D1, D3, D8; hld.md D12a). It goes to the same private store under `video/{readId}`, uploaded in 8 MB parts (`startParts`, `presignPart`, `listParts`, `completeParts`, `abortParts`), never into the media library. Listing owns the count: `listing/assist/video-ask.service.ts` takes the shop's lock, refuses a second read in progress, counts the product and calls `videoReadService.create(tx, …)`, which checks the money and reserves a ledger row (Flex plus the one standard call, `worstReadPaise`) before any upload. `uploaded` sums the parts the store holds, never the declared size. `video.constants.ts` is crypto-free (the browser's schema imports it); keys and the idempotency key are in `video.types.ts`.
 - **Reading a video** (video-input D4, D9, D11). `content.video-read` claims a read with a lease, never asks the guard again, and settles the row `create` reserved (`keyInputs [readId, objectKey]`, `VIDEO_READ` at Flex, then the standard tier once under its own row). ffmpeg comes from `shared/ffmpeg.ts` under the one per-worker lock; the model gets a 480p reading copy, frames are cut from the original. `VIDEO_READ` marks contacts in the words and strips the suggestion's. Every write after the claim is fenced by it. The video half of the daily purge (`videoRunService.purge`) is isolated from voice's and releases an abandoned `WAITING_UPLOAD` read's reservation exactly once.
+
+- **Using a read and showing a video** (video-input D6, D7, D8, D10). Listing's `video-ask.service.ts` owns `use` and `retry`; content answers with `videoReadService` (`claimUse` is a compare-and-set on `usedAt IS NULL`, `retryIn`, `statesFor`, `finishUse`). A used read's stored suggestion is read from `writingId`, which may be the standard tier's row after a fallback, flattened through `suggestionOf` (a video's reply keeps it under `suggestion`), and its row is filed under `product:{id}` so the marks' check passes; using it charges nothing. What was said (words, hash, the ledger's `transcript`) goes once used, the suggestion stays under its row. The shown copy is catalog's `importVideo` (`video-shown.ts`), appended to a draft's gallery, never as its cover.
 
 ## Known drift
 - `TOOL_COST_PAISE` in `enhancement.types.ts` still prices the paid cut-out model in paise typed from a dollar price (`MODEL_SEGMENT_PAISE`). That is the hard-coded rate ai-images Q13 forbids; it stays until segmentation moves onto the generation registry's pricing (generation-foundation TRD, prior art).

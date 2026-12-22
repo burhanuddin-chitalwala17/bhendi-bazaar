@@ -76,6 +76,8 @@ export interface DraftRowFacts {
   lastEditedAt: Date | null;
   /** From the measure's `madeAs`: `teamEditedAt` is cleared by the shop's next save, so it cannot hold the label. */
   madeByTeam: boolean;
+  /** The newest video read of this draft (video-input D10): "Watching your video…" or "Video read — check what we found"; null shows no line. */
+  videoRead: "watching" | "ready" | null;
 }
 
 export interface ProductDetails {

@@ -29,6 +29,9 @@ export interface VideoReadRow {
   contactHeard: boolean;
   frames: VideoFrame[];
   seen: VideoSeen | null;
+  /** The photos the read saw, and a hash of the words as read: what `use` compares to know nothing changed (Q13). */
+  photoIds: string[];
+  wordsHash: string | null;
   shownAssetId: string | null;
   usedAt: Date | null;
   createdAt: Date;
@@ -38,7 +41,7 @@ export interface VideoReadRow {
 const SELECT = {
   id: true, orgId: true, userId: true, productId: true, askId: true, showToBuyers: true, mime: true, durationMs: true, bytes: true,
   uploadId: true, state: true, failure: true, attempt: true, writingId: true, text: true, numbers: true, partial: true,
-  contactHeard: true, frames: true, seen: true, shownAssetId: true, usedAt: true, createdAt: true, expiresAt: true,
+  contactHeard: true, frames: true, seen: true, photoIds: true, wordsHash: true, shownAssetId: true, usedAt: true, createdAt: true, expiresAt: true,
 } as const;
 
 type Selected = Prisma.VideoReadGetPayload<{ select: typeof SELECT }>;
@@ -87,6 +90,8 @@ type Tx = Prisma.TransactionClient;
 
 /** A purge pass handles this many of each kind; the next day's run takes the rest. */
 const PURGE_BATCH = 200;
+/** A use in flight owns its frames and words this long; the purge leaves them until it is surely over. */
+const SPENT_GRACE_MS = 60 * 60_000;
 
 export const videoReadRepository = {
   async create(read: NewVideoRead, tx: Tx): Promise<VideoReadRow> {
@@ -239,6 +244,55 @@ export const videoReadRepository = {
     return count === 1;
   },
 
+  // ---- Using it (D6), trying again (D8) and the Drafts row (D10) ----
+
+  /**
+   * `DONE`, unused and not past its seven days to used: a compare-and-set on `usedAt IS NULL`, so of two devices one wins and the
+   * other is told it was already used (D6). The instant is the token `release` is fenced by.
+   */
+  async markUsed(scope: Scope, at: Date): Promise<boolean> {
+    const { count } = await prisma.videoRead.updateMany({
+      where: { ...scope, state: VIDEO_READ_STATE.DONE, usedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: at } }] },
+      data: { usedAt: at },
+    });
+    return count === 1;
+  },
+
+  /** A use that failed before it did its work is undone by the instant it set, so the shop can use the read again; false once anything moved it on. */
+  async unuse(scope: Scope, at: Date): Promise<boolean> {
+    const { count } = await prisma.videoRead.updateMany({ where: { ...scope, usedAt: at }, data: { usedAt: null } });
+    return count === 1;
+  },
+
+  /** What a used read no longer keeps: the words and their hash. The frames' list stays until their images are gone (`clearFrames`), so the purge still finds any left. */
+  async clearUsed(scope: Scope): Promise<void> {
+    await prisma.videoRead.updateMany({ where: { ...scope, usedAt: { not: null } }, data: { text: null, numbers: Prisma.DbNull, wordsHash: null } });
+  },
+
+  /**
+   * Try again (D8): `FAILED_PASSING` back to `QUEUED` (the video is still in the store) or `WAITING_UPLOAD` (it is not), the attempt
+   * raised and the new reservation's row pointed at. A compare-and-set on the attempt seen, so a double tap moves it once. `createdAt`
+   * is the attempt's own start, which the one-day waiting rule and the queue's staleness are measured from.
+   */
+  async retry(scope: Scope, attempt: number, writingId: string, to: typeof VIDEO_READ_STATE.QUEUED | typeof VIDEO_READ_STATE.WAITING_UPLOAD, now: Date, tx: Tx): Promise<VideoReadRow | null> {
+    const { count } = await tx.videoRead.updateMany({
+      where: { ...scope, state: VIDEO_READ_STATE.FAILED_PASSING, attempt },
+      data: { state: to, attempt: attempt + 1, writingId, failure: null, claimedAt: null, uploadId: null, createdAt: now },
+    });
+    return count === 1 ? await this.find(scope, tx) : null;
+  },
+
+  /** The newest read of each of these products: what the Drafts row says of it (D10). */
+  async newestOf(productIds: readonly string[]): Promise<Array<{ productId: string; state: VideoReadState; usedAt: Date | null; expiresAt: Date | null; createdAt: Date }>> {
+    if (productIds.length === 0) return [];
+    return await prisma.videoRead.findMany({
+      where: { productId: { in: [...productIds] } },
+      distinct: ["productId"],
+      orderBy: [{ productId: "asc" }, { createdAt: "desc" }],
+      select: { productId: true, state: true, usedAt: true, expiresAt: true, createdAt: true },
+    });
+  },
+
   // ---- The purge (D9) ----
 
   /** Reads still waiting for their upload after their day: nothing more will arrive. */
@@ -305,7 +359,7 @@ export const videoReadRepository = {
   /** Reads whose frames are past their use: expired unused, or used (D6 deletes a used read's, this catches what it left). */
   async withSpentFrames(now: Date): Promise<Array<{ id: string; frames: VideoFrame[] }>> {
     const rows = await prisma.videoRead.findMany({
-      where: { frames: { not: Prisma.DbNull }, OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] },
+      where: { frames: { not: Prisma.DbNull }, OR: [{ expiresAt: { lt: now } }, { usedAt: { lt: new Date(now.getTime() - SPENT_GRACE_MS) } }] },
       select: { id: true, frames: true },
       take: PURGE_BATCH,
     });
@@ -321,15 +375,16 @@ export const videoReadRepository = {
     const rows = await prisma.videoRead.findMany({
       where: {
         OR: [{ text: { not: null } }, { numbers: { not: Prisma.DbNull } }],
-        AND: [{ OR: [{ usedAt: { not: null } }, { expiresAt: { lt: now } }] }],
+        AND: [{ OR: [{ usedAt: { lt: new Date(now.getTime() - SPENT_GRACE_MS) } }, { expiresAt: { lt: now } }] }],
       },
-      select: { id: true, writingId: true },
+      select: { id: true, writingId: true, usedAt: true },
       take: PURGE_BATCH,
     });
     for (const row of rows) {
       await prisma.$transaction(async (tx) => {
-        await tx.videoRead.updateMany({ where: { id: row.id }, data: { text: null, numbers: Prisma.DbNull } });
-        if (row.writingId) await writingRepository.clearReply(row.writingId, tx);
+        await tx.videoRead.updateMany({ where: { id: row.id }, data: { text: null, numbers: Prisma.DbNull, wordsHash: null } });
+        // A used read's suggestion is the product's now (its marks name this row): only what was said goes. An unused one's whole reply goes.
+        if (row.writingId) await (row.usedAt ? writingRepository.clearTranscript(row.writingId, tx) : writingRepository.clearReply(row.writingId, tx));
       });
     }
     return rows.length;

@@ -16,7 +16,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { id } = await params;
     const body = suggestRequestSchema.parse(await request.json());
     const orgId = await productTeamService.shopOf(id);
-    return NextResponse.json(await assistService.suggest({ orgId, productId: id, askId: body.askId, notes: body.notes, arrivedAt, signal: request.signal, actor: { userId: adminId, team: true } }));
+    return NextResponse.json(await assistService.suggest({ orgId, productId: id, askId: body.askId, notes: body.notes, readId: body.readId, arrivedAt, signal: request.signal, actor: { userId: adminId, team: true } }));
   } catch (error) {
     return toErrorResponse(error, "Couldn't write a suggestion just now.");
   }

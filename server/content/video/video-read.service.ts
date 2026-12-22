@@ -5,15 +5,18 @@ import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { videoReadSpec } from "@server/shared/jobs/video-read.job";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { productService } from "@server/catalog/product.service";
+import type { SuggestionFill } from "@server/catalog/suggestion-marks.types";
 import { VIDEO_LIMITS } from "@server/catalog/video";
 import { writingRepository } from "@server/content/writing.repository";
+import { writingService } from "@server/content/writing.service";
 import { assertWithin, SPEND_KIND } from "@server/content/writing/spend-guard";
 import { rateFor } from "@server/content/generation/exchange-rate";
 import { priceFor, writingModelById } from "@server/content/writing/registry";
 import { tokenPriceMicroUsd, writingPaise } from "@server/content/writing/pricing";
 import { WRITING_TIER } from "@server/content/writing/writing.types";
-import { abortParts, completeParts, deleteObject, headObject, listParts, presignGet, presignPart, startParts, UploadGone, UploadRejected } from "@server/content/private-media/private-object-store";
+import { abortParts, completeParts, deleteObject, headObject, listParts, presignGet, presignPart, readObject, startParts, UploadGone, UploadRejected } from "@server/content/private-media/private-object-store";
 import { videoReadRepository, type Scope, type VideoReadRow } from "@server/content/video/video-read.repository";
+import { removeFrames } from "@server/content/video/video-frames";
 import type { VideoPartsInput } from "@/lib/validation/schemas/video-read.schema";
 import {
   VIDEO_AUDIO_TOKENS_PER_SECOND,
@@ -27,6 +30,13 @@ import {
   VIDEO_PROMPT_VERSION,
   VIDEO_READ_PURPOSE,
   VIDEO_READ_STATE,
+  VIDEO_FRAME_MAX_BYTES,
+  VIDEO_REASON_PATH,
+  VIDEO_ROW_LINE,
+  VIDEO_USE_PROBLEM,
+  wordsHashOf,
+  type VideoRowLine,
+  type VideoUseProblem,
   frameKeyFor,
   videoIdempotencyKey,
   videoKeyFor,
@@ -277,6 +287,138 @@ export const videoReadService = {
     await owned(caller);
     const row = await videoReadRepository.latest(caller.orgId, caller.productId);
     return row ? await readDto(row, new Date()) : null;
+  },
+
+  // ---- Using it (D6), trying again (D8), the Drafts row (D10) ----
+
+  /**
+   * The first step of Use this video: of two devices exactly one gets the read (a compare-and-set on `usedAt IS NULL`), the other is
+   * told it was already used (ux.md D5 Refused). Not `DONE`, or past its seven days, is refused plainly. Returns the read as it was.
+   */
+  async claimUse(caller: VideoCaller, readId: string, at: Date, onSale: boolean): Promise<VideoReadRow> {
+    const row = await readOf(caller, readId);
+    const refuse = (reason: VideoUseProblem, message: string, status: number) => new DomainError(message, { status, details: [{ path: VIDEO_REASON_PATH, message: reason }] });
+    if (row.state !== VIDEO_READ_STATE.DONE) throw refuse(VIDEO_USE_PROBLEM.NOT_READ, "This video hasn't been read yet.", 409);
+    // On a product on sale the shown video reaches the form only through this call (Q15), so it must exist first.
+    if (onSale && row.showToBuyers && !row.shownAssetId) throw refuse(VIDEO_USE_PROBLEM.NOT_READ, "Your video is still being prepared for buyers. Try again in a minute.", 409);
+    if (row.usedAt) throw refuse(VIDEO_USE_PROBLEM.ALREADY_USED, "What we found was already used on another device.", 409);
+    if (row.expiresAt && row.expiresAt <= at) throw refuse(VIDEO_USE_PROBLEM.EXPIRED, "What we found has expired — add photos or a new video.", 410);
+    if (!(await videoReadRepository.markUsed(scopeOf(caller, readId), at))) throw refuse(VIDEO_USE_PROBLEM.ALREADY_USED, "What we found was already used on another device.", 409);
+    return row;
+  },
+
+  /** A use that failed before it finished is undone, so the shop can use the read again; a no-op once anything moved it on. */
+  async unuse(caller: VideoCaller, readId: string, at: Date): Promise<void> {
+    await videoReadRepository.unuse(scopeOf(caller, readId), at);
+  },
+
+  /** One frame's bytes from the private store, only for a frame the read lists (D6): nothing else in the store can be named. */
+  async frameBytes(row: VideoReadRow, n: number): Promise<Buffer> {
+    if (!row.frames.some((frame) => frame.n === n)) throw new DomainError("That frame isn't one of the ones we found.", { status: 422, field: "frames" });
+    try {
+      return await readObject(frameKeyFor(row.id, n), VIDEO_FRAME_MAX_BYTES);
+    } catch (error) {
+      console.error(`[video] frame ${n} of ${row.id} could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      throw new ConflictError("A picture from your video is no longer there. Try again, or add photos.");
+    }
+  },
+
+  /** The read's stored suggestion, read from the row it settled (`writingId` may be the standard tier's after a fallback), flattened from the video's reply. */
+  async storedSuggestion(row: VideoReadRow): Promise<SuggestionFill> {
+    if (!row.writingId) return {};
+    return (await writingService.repliesOf([row.writingId], row.orgId)).get(row.writingId) ?? {};
+  },
+
+  /** Files the read's ledger row under the product, so a mark naming it passes the marks' check (ai-listing-assist D15). */
+  async fileUnderProduct(row: VideoReadRow): Promise<void> {
+    if (row.writingId) await writingService.adoptForProduct(row.writingId, row.orgId, row.productId);
+  },
+
+  /**
+   * The end of a use: the words, their hash and the ledger's transcript are cleared, as voice-input D6 clears a note's (H2), and the
+   * frames' images go, ticked or not. A failure is logged, never the use's: the purge catches what is left (D9).
+   */
+  async finishUse(row: VideoReadRow): Promise<void> {
+    const scope = { id: row.id, orgId: row.orgId, productId: row.productId };
+    try {
+      await videoReadRepository.clearUsed(scope);
+      if (row.writingId) await writingService.clearTranscript(row.writingId);
+      if (await removeFrames(row.id, row.frames)) await videoReadRepository.clearFrames(row.id);
+    } catch (error) {
+      console.error(`[video] could not clear a used read ${row.id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  },
+
+  /** Whether nothing was changed since the upload for the words (Q13): the shop's text is the read's, or both are empty. */
+  wordsUnchanged(row: VideoReadRow, text: string | null | undefined): boolean {
+    const given = (text ?? "").trim();
+    return given === "" ? row.wordsHash === null : row.wordsHash === wordsHashOf(given);
+  },
+
+  /**
+   * The photos a used read saw, for "Write it again" (D6, Q13): the ask must still see each of them (ai-listing-assist Q34). Null when
+   * the read is not this product's, or was never used: a read only ever names its own.
+   */
+  async photosSeen(caller: Pick<VideoCaller, "orgId" | "productId">, readId: string): Promise<string[] | null> {
+    const row = await videoReadRepository.find({ id: readId, orgId: caller.orgId, productId: caller.productId });
+    return row && row.usedAt ? row.photoIds : null;
+  },
+
+  /**
+   * Inside listing's transaction, after the lock: Try again on a `FAILED_PASSING` read (D8). Reserves a fresh row at the worst case
+   * (the money's own guard, not the day's count: the failed read gave nothing, so this is not a new product nor one of its asks),
+   * raises `attempt` and moves the read to where it can go on: queued, with its job, when its video is still in the store; waiting
+   * for an upload again when it is gone.
+   */
+  async retryIn(tx: Prisma.TransactionClient, caller: VideoCaller, readId: string, priced: { worstPaise: number; rateDay: Date }, videoHeld: boolean, now: Date): Promise<VideoReadRow> {
+    const row = await videoReadRepository.find(scopeOf(caller, readId), tx);
+    if (!row) throw new NotFoundError("Video not found");
+    if (row.state !== VIDEO_READ_STATE.FAILED_PASSING) throw new ConflictError("This video can't be tried again.");
+    // The failed read held no slot, so another may have started on the product since (H9).
+    if (await this.inProgress(tx, caller.productId, now)) throw new ConflictError("Your video is still being read.");
+    await assertWithin(tx, { orgId: caller.orgId, kind: SPEND_KIND.WRITING, worstPaise: priced.worstPaise, now });
+    const next = row.attempt + 1;
+    const reserved = await writingRepository.reserve(
+      {
+        idempotencyKey: videoIdempotencyKey(row.id, next),
+        purpose: VIDEO_READ_PURPOSE,
+        orgId: caller.orgId,
+        subjectKey: videoSubjectKey(row.id),
+        attempt: next,
+        modelId: VIDEO_MODEL_ID,
+        tier: WRITING_TIER.FLEX,
+        promptVersion: VIDEO_PROMPT_VERSION,
+        reservedPaise: priced.worstPaise,
+        rateDay: priced.rateDay,
+      },
+      tx,
+    );
+    const to = videoHeld ? VIDEO_READ_STATE.QUEUED : VIDEO_READ_STATE.WAITING_UPLOAD;
+    const moved = await videoReadRepository.retry(scopeOf(caller, readId), row.attempt, reserved.row.id, to, now, tx);
+    if (!moved) throw new ConflictError("This video can't be tried again.");
+    if (to === VIDEO_READ_STATE.QUEUED) await enqueue(tx, videoReadSpec, { orgId: row.orgId, productId: row.productId, readId: row.id });
+    return moved;
+  },
+
+  /** What a Try again answers: the same shape as a create's, begun afresh when the upload starts again (D8). */
+  async afterRetry(row: VideoReadRow): Promise<VideoUploadDTO> {
+    return row.state === VIDEO_READ_STATE.WAITING_UPLOAD ? await this.begin(row) : uploadDto(row);
+  },
+
+  /** Whether a read's private video is still in the store, for Try again to choose between queueing and a new upload (D8). */
+  async videoHeld(readId: string): Promise<boolean> {
+    return !!(await headObject(videoKeyFor(readId)));
+  },
+
+  /** What the Drafts rows say of these products' newest video (D10). A product with no line to show is absent. */
+  async statesFor(productIds: readonly string[], now: Date = new Date()): Promise<Map<string, VideoRowLine>> {
+    const lines = new Map<string, VideoRowLine>();
+    for (const read of await videoReadRepository.newestOf(productIds)) {
+      const working = read.state === VIDEO_READ_STATE.QUEUED || read.state === VIDEO_READ_STATE.READING || (read.state === VIDEO_READ_STATE.WAITING_UPLOAD && read.createdAt.getTime() > now.getTime() - VIDEO_WAITING_MS);
+      if (working) lines.set(read.productId, VIDEO_ROW_LINE.WATCHING);
+      else if (read.state === VIDEO_READ_STATE.DONE && !read.usedAt && (!read.expiresAt || read.expiresAt > now)) lines.set(read.productId, VIDEO_ROW_LINE.READY);
+    }
+    return lines;
   },
 
   /**
