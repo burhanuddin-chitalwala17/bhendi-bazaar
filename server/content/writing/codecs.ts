@@ -10,7 +10,9 @@ import {
   parseBulkGroupReply,
   parseChatReadReply,
   parseListingSuggestReply,
+  parseVideoReadReply,
   parseVoiceTranscribeReply,
+  videoReadReplySchema,
   voiceTranscribeReplySchema,
   type ReplyOutcome,
 } from "@server/content/writing/reply";
@@ -44,6 +46,14 @@ export const CODECS: Record<WritingPurpose, Codec> = {
     parse: (raw) => {
       const parsed = parseVoiceTranscribeReply(raw, { strip: PURPOSES[WRITING_PURPOSE.VOICE_TRANSCRIBE].stripContacts !== false });
       return { reply: parsed.reply, droppedFields: [], contactStripped: parsed.contactHeard, outcome: parsed.outcome };
+    },
+  },
+  // video-input D4: the suggestion is checked against the live leaf categories and stripped; the words are marked (the shop's own); a moment outside the video is dropped.
+  [WRITING_PURPOSE.VIDEO_READ]: {
+    schema: videoReadReplySchema,
+    parse: (raw, request) => {
+      const parsed = parseVideoReadReply(raw, new Set(request.input.categories.map((c) => c.id)), request.video?.durationMs ?? 0);
+      return { reply: parsed.reply, droppedFields: [], contactStripped: parsed.contactStripped, outcome: parsed.outcome };
     },
   },
   // listing-chat D4: checked against the questions and fields the request sent; a field's text is stripped of contacts.

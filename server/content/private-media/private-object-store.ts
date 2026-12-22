@@ -161,3 +161,9 @@ export async function abortParts(objectKey: string, uploadId: string): Promise<v
   const response = await store().client.fetch(`${urlFor(objectKey)}?${new URLSearchParams({ uploadId })}`, { method: "DELETE", signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS.quick) });
   if (!response.ok && response.status !== 404) throw new Error(`Could not abort the upload: ${response.status}`);
 }
+
+/** Put bytes the worker made (a frame cut from a video, D4.6) at a key. Never a link: only the shop's own signed read reaches it. */
+export async function putObject(objectKey: string, bytes: Buffer, contentType: string): Promise<void> {
+  const response = await store().client.fetch(urlFor(objectKey), { method: "PUT", headers: { "content-type": contentType }, body: new Uint8Array(bytes), signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS.transfer) });
+  if (!response.ok) throw new Error(`Could not store a private object: ${response.status}`);
+}

@@ -96,6 +96,8 @@ export interface PurposeSpec {
   maxAudioTokens?: number;
   /** True when the caller reserved the row before the call and a lease, not the reservation, says who calls (voice-input D4). */
   reservedAtCreate?: true;
+  /** The ceiling of a video's input tokens (frames and sound), added to the call's worst case (video-input trd, First check). */
+  maxVideoTokens?: number;
   /** True when the caller names the call's idempotency key (listing-chat D4: a device's ask id), instead of it being hashed from the input. */
   keyedByCaller?: true;
 }
@@ -159,6 +161,20 @@ export const PURPOSES: Record<WritingPurpose, PurposeSpec> = {
     maxPhotos: 0,
     keyedByCaller: true,
   },
+  // video-input D4: read in the background, so the half-price tier, with the standard tier once after it as bulk's calls have (the
+  // caller's). One reading copy and at most six of the draft's photos in; 90 s at 70 tokens a frame and 32 a second of sound. Low
+  // resolution: a product turned round slowly is not dense text. The words are the shop's own, so marked, not stripped.
+  [WRITING_PURPOSE.VIDEO_READ]: {
+    tier: WRITING_TIER.FLEX,
+    maxOutputTokens: 4_096,
+    mediaResolution: MEDIA_RESOLUTION.LOW,
+    tokensPerPhoto: 560,
+    maxPhotos: 6,
+    timeoutMs: { [WRITING_TIER.FLEX]: 180_000, [WRITING_TIER.STANDARD]: 90_000 },
+    stripContacts: false,
+    maxVideoTokens: 9_180,
+    reservedAtCreate: true,
+  },
 };
 
 /** Each purpose's coded model order; `WRITING_MODEL_<PURPOSE>` in `content/ai-settings.ts` replaces it (trd D10). */
@@ -169,6 +185,7 @@ export const DEFAULT_WRITING_MODELS: Record<WritingPurpose, readonly string[]> =
   [WRITING_PURPOSE.ANSWER_READ]: ["gemini-3.8-flash"],
   [WRITING_PURPOSE.VOICE_TRANSCRIBE]: ["gemini-3.8-flash"],
   [WRITING_PURPOSE.CHAT_READ]: ["gemini-3.8-flash"],
+  [WRITING_PURPOSE.VIDEO_READ]: ["gemini-3.8-flash"],
 };
 
 export function writingModelById(id: string): WritingModel | undefined {

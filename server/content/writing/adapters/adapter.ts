@@ -1,4 +1,4 @@
-import { WRITING_FAILURE, WritingFailure, type MediaResolution, type WritingAudio, type WritingImage, type WritingTier, type WritingUsage } from "@server/content/writing/writing.types";
+import { WRITING_FAILURE, WritingFailure, type MediaResolution, type WritingAudio, type WritingImage, type WritingVideo, type WritingTier, type WritingUsage } from "@server/content/writing/writing.types";
 import { OUTBOUND_TIMEOUT_MS } from "@server/shared/deadline";
 import type { WritingAdapterKey, WritingModel } from "@server/content/writing/registry";
 
@@ -14,6 +14,8 @@ export interface WritingAdapterCall {
   images: WritingImage[];
   /** A recording, as a part after the data (voice-input D4). */
   audio?: WritingAudio;
+  /** A video's reading copy, sent inline before the photos (video-input D4). */
+  video?: WritingVideo;
   /** The purpose's reply schema as JSON schema. */
   responseSchema: Record<string, unknown>;
   maxOutputTokens: number;

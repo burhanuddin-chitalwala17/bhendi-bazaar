@@ -16,6 +16,7 @@ import {
   type AnswerReadReply,
   type BulkGroupReply,
   type ChatReadReply,
+  type VideoReadReply,
   type VoiceTranscribeReply,
   type WritingImage,
   type WritingReply,
@@ -102,7 +103,7 @@ async function prepare(request: WritingRequest, at: Date = new Date()): Promise<
   const rate = await rateFor(at);
   if (!rate) throw new WritingFailure(WRITING_FAILURE.UNAVAILABLE, NO_RATE);
 
-  const worst = { inputTokens: worstInputTokens(prompt, request.imageAssetIds.length, spec.tokensPerPhoto) + (request.audio ? (spec.maxAudioTokens ?? 0) : 0), outputTokens: spec.maxOutputTokens, thinkingTokens: 0 };
+  const worst = { inputTokens: worstInputTokens(prompt, request.imageAssetIds.length, spec.tokensPerPhoto) + (request.audio ? (spec.maxAudioTokens ?? 0) : 0) + (request.video ? (spec.maxVideoTokens ?? 0) : 0), outputTokens: spec.maxOutputTokens, thinkingTokens: 0 };
   const reservedPaise = Math.max(...models.map((model) => writingPaise(tokenPriceMicroUsd(priceFor(model, tier), worst, at), rate.paisePerUsd)));
   const images = await Promise.all(
     request.imageAssetIds.map(async (id) => {
@@ -198,6 +199,7 @@ async function execute(prepared: PreparedWriting, reserved: Reserved, signal: Ab
           data: prepared.prompt.shopData,
           images: prepared.images,
           audio: prepared.request.audio,
+          video: prepared.request.video,
           responseSchema: replyJsonSchema(codec.schema),
           maxOutputTokens: spec.maxOutputTokens,
           mediaResolution: spec.mediaResolution,
@@ -261,9 +263,14 @@ async function runVoiceTranscribe(prepared: PreparedWriting, reserved: Reserved,
   return (await execute(prepared, reserved, signal)) as WritingResult<VoiceTranscribeReply>;
 }
 
+/** `VIDEO_READ` (video-input D4): the same ledger; the read's reservation, made at create, is the row it settles. */
+async function runVideoRead(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<VideoReadReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<VideoReadReply>;
+}
+
 /** `CHAT_READ` (listing-chat D4): the same ledger, a reply of one intent; the caller's ask id is the row's key. */
 async function runChatRead(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<ChatReadReply>> {
   return (await execute(prepared, reserved, signal)) as WritingResult<ChatReadReply>;
 }
 
-export const writingPort = { prepare, reserve, run, runBulkGroup, runAnswerRead, runVoiceTranscribe, runChatRead };
+export const writingPort = { prepare, reserve, run, runBulkGroup, runAnswerRead, runVoiceTranscribe, runChatRead, runVideoRead };

@@ -8,15 +8,8 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { VIDEO_LIMITS, VIDEO_RENDITIONS, describeDurationLimit, describeSizeLimit } from "@server/catalog/video";
-import {
-  assertWithinLimits,
-  isQuarterTurned,
-  hasTranscoder,
-  probeVideo,
-  renditionsFor,
-  transcodeVideo,
-  withTranscodeLock,
-} from "@server/catalog/video-transcode";
+import { assertWithinLimits, renditionsFor, transcodeVideo } from "@server/catalog/video-transcode";
+import { hasTranscoder, isQuarterTurned, probeVideo, withFfmpegLock as withTranscodeLock } from "@server/shared/ffmpeg";
 
 const run = promisify(execFile);
 

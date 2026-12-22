@@ -10,6 +10,7 @@ import { stripContacts } from "@server/content/writing/contact-stripper";
 import {
   CHAT_READ_FIELDS,
   CHAT_READ_INTENT,
+  VIDEO_SEEN,
   VOICE_HEARD,
   VOICE_LANGUAGE,
   VOICE_NUMBER_KINDS,
@@ -24,6 +25,9 @@ import {
   type VoiceHeard,
   type VoiceHeardNumber,
   type VoiceLanguage,
+  type VideoMoment,
+  type VideoReadReply,
+  type VideoSeen,
   type VoiceTranscribeReply,
 } from "@server/content/writing/writing.types";
 
@@ -250,6 +254,72 @@ export function parseVoiceTranscribeReply(raw: unknown, options: { strip: boolea
   }
   const reply: VoiceTranscribeReply = { text, language: shape.data.language as VoiceLanguage, heard: shape.data.heard as VoiceHeard, numbers, contactHeard: contacts.stripped };
   return { reply, contactHeard: contacts.stripped, outcome: dropped ? REPLY_OUTCOME.PARTLY_DROPPED : REPLY_OUTCOME.DONE };
+}
+
+// ---- VIDEO_READ (video-input D4) --------------------------------------------------------------------------------
+
+/** What the model is asked to return: the suggestion's four fields, the words spoken, what was seen, and up to four moments as `MM:SS`. */
+export const videoReadReplySchema = z
+  .object({
+    name: z.string(),
+    description: z.string(),
+    keyFeatures: z.array(z.string()),
+    categoryId: z.string(),
+    text: z.string(),
+    language: z.enum(Object.values(VOICE_LANGUAGE) as [string, ...string[]]),
+    heard: z.enum(Object.values(VOICE_HEARD) as [string, ...string[]]),
+    numbers: z.array(
+      z.object({ kind: z.enum(VOICE_NUMBER_KINDS), amount: z.string(), unit: z.string().nullable(), perSet: z.number().int().nullable() }).strict(),
+    ),
+    seen: z.enum(Object.values(VIDEO_SEEN) as [string, ...string[]]),
+    moments: z.array(z.object({ at: z.string(), caption: z.string() }).strict()),
+  })
+  .strict();
+
+export const VIDEO_MOMENTS_MAX = 4;
+export const VIDEO_CAPTION_MAX = 80;
+/** Two moments this close show the same thing. */
+const MOMENT_MIN_GAP_MS = 1_000;
+
+/** `MM:SS` or `H:MM:SS` as milliseconds; null for anything else. */
+export function momentMs(at: string): number | null {
+  const match = /^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/.exec(at.trim());
+  if (!match) return null;
+  const [, hours, minutes, seconds] = match;
+  return ((Number(hours ?? 0) * 60 + Number(minutes)) * 60 + Number(seconds)) * 1000;
+}
+
+const EMPTY_VIDEO: VideoReadReply = { suggestion: {}, transcript: EMPTY_VOICE, seen: VIDEO_SEEN.NOTHING_SHOWN, moments: [] };
+
+/**
+ * Per field, never repaired. The suggestion is parsed and stripped as `LISTING_SUGGEST`'s is; the words are marked and not
+ * stripped (the shop's own, ADR-0089 decision 4); a moment outside the video, unreadable, or too near another is dropped, a
+ * caption loses contact details and is cut at 80 characters, and no more than four are kept. A reply of the wrong shape is `DROPPED`.
+ */
+export function parseVideoReadReply(raw: unknown, categoryIds: ReadonlySet<string>, durationMs: number): { reply: VideoReadReply; contactStripped: boolean; outcome: ReplyOutcome } {
+  const shape = videoReadReplySchema.safeParse(raw);
+  if (!shape.success) return { reply: EMPTY_VIDEO, contactStripped: false, outcome: REPLY_OUTCOME.DROPPED };
+  const read = shape.data;
+  const suggestion = parseListingSuggestReply({ name: read.name, description: read.description, keyFeatures: read.keyFeatures, categoryId: read.categoryId }, categoryIds);
+  const transcript = parseVoiceTranscribeReply({ text: read.text, language: read.language, heard: read.heard, numbers: read.numbers }, { strip: false });
+  let dropped = suggestion.outcome === REPLY_OUTCOME.PARTLY_DROPPED || transcript.outcome !== REPLY_OUTCOME.DONE;
+  let captionStripped = false;
+  const moments: VideoMoment[] = [];
+  for (const moment of read.moments) {
+    const atMs = momentMs(moment.at);
+    const caption = stripContacts(moment.caption);
+    captionStripped ||= caption.stripped;
+    const text = caption.text.trim().slice(0, VIDEO_CAPTION_MAX).trim();
+    const near = moments.some((kept) => Math.abs(kept.atMs - (atMs ?? -1)) < MOMENT_MIN_GAP_MS);
+    if (atMs === null || atMs >= durationMs || text === "" || near || moments.length >= VIDEO_MOMENTS_MAX) {
+      dropped = true;
+      continue;
+    }
+    moments.push({ atMs, caption: text });
+  }
+  moments.sort((a, b) => a.atMs - b.atMs);
+  const reply: VideoReadReply = { suggestion: suggestion.reply, transcript: transcript.reply, seen: read.seen as VideoSeen, moments };
+  return { reply, contactStripped: suggestion.contactStripped || transcript.contactHeard || captionStripped, outcome: dropped ? REPLY_OUTCOME.PARTLY_DROPPED : REPLY_OUTCOME.DONE };
 }
 
 // ---- CHAT_READ (listing-chat D4) --------------------------------------------------------------------------------

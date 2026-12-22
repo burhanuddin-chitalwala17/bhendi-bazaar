@@ -18,6 +18,8 @@ export const WRITING_PURPOSE = {
   VOICE_TRANSCRIBE: "voice_transcribe",
   /** What a shop typed in a product's chat, read as an answer, a field, numbers, off topic or nothing; counted in money, never as a product (listing-chat D4). */
   CHAT_READ: "chat_read",
+  /** One product's suggestion, the words spoken and its clearest moments, read from a short video and the photos already on it, at the half-price tier (video-input D4). */
+  VIDEO_READ: "video_read",
 } as const;
 export type WritingPurpose = (typeof WRITING_PURPOSE)[keyof typeof WRITING_PURPOSE];
 
@@ -26,7 +28,7 @@ export const WRITING_TIER = { STANDARD: "standard", FLEX: "flex" } as const;
 export type WritingTier = (typeof WRITING_TIER)[keyof typeof WRITING_TIER];
 
 /** How finely a photo is read; billing follows this, not the pixels (programme Q32). */
-export const MEDIA_RESOLUTION = { MEDIUM: "medium" } as const;
+export const MEDIA_RESOLUTION = { MEDIUM: "medium", LOW: "low" } as const;
 export type MediaResolution = (typeof MEDIA_RESOLUTION)[keyof typeof MEDIA_RESOLUTION];
 
 /**
@@ -99,8 +101,17 @@ export interface WritingRequest {
   audio?: WritingAudio;
   /** `VOICE_TRANSCRIBE` only: what the call's idempotency key is made of, never the audio itself (voice-input D4). */
   keyInputs?: readonly string[];
+  /** `VIDEO_READ` only: the reading copy of the video, sent inline (video-input D4). */
+  video?: WritingVideo;
   /** `CHAT_READ` only: the caller's own idempotency key, so a seen ask replays whatever its text (listing-chat D4); other purposes ignore it. */
   idempotencyKey?: string;
+}
+
+/** A video as it is sent: the small reading copy the worker made, never the original. `durationMs` is the probed length, which a moment is checked against. */
+export interface WritingVideo {
+  bytes: Buffer;
+  mimeType: string;
+  durationMs: number;
 }
 
 /** A recording as it is sent, read through content's private store by the caller. */
@@ -170,6 +181,29 @@ export interface VoiceTranscribeReply {
   contactHeard: boolean;
 }
 
+// ---- VIDEO_READ (video-input D4) ---------------------------------------------------------------------------------
+
+/** What the model saw of the video: the product clearly, too dark to make out, or no product shown clearly. */
+export const VIDEO_SEEN = { CLEAR: "CLEAR", DARK: "DARK", NOTHING_SHOWN: "NOTHING_SHOWN" } as const;
+export type VideoSeen = (typeof VIDEO_SEEN)[keyof typeof VIDEO_SEEN];
+
+/** A moment the model named, as milliseconds from the start, and what it shows. */
+export interface VideoMoment {
+  atMs: number;
+  caption: string;
+}
+
+/**
+ * The parsed `VIDEO_READ` reply: the suggestion (contacts stripped), the words spoken (marked, never stripped, ADR-0089 decision 4's
+ * exception for a shop's own words), what was seen and up to four moments inside the video.
+ */
+export interface VideoReadReply {
+  suggestion: ListingSuggestion;
+  transcript: VoiceTranscribeReply;
+  seen: VideoSeen;
+  moments: VideoMoment[];
+}
+
 // ---- CHAT_READ (listing-chat D4) --------------------------------------------------------------------------------
 
 /** What one typed message may be: an answer, a change to a field, numbers, a question about anything else, or nothing we can match. */
@@ -219,7 +253,7 @@ export interface ChatReadReply {
 }
 
 /** Any purpose's parsed reply, as the ledger stores it. */
-export type WritingReply = ListingSuggestion | BulkGroupReply | AnswerReadReply | VoiceTranscribeReply | ChatReadReply;
+export type WritingReply = ListingSuggestion | BulkGroupReply | AnswerReadReply | VoiceTranscribeReply | ChatReadReply | VideoReadReply;
 
 /** What a settled call gives back. */
 export interface WritingResult<R = ListingSuggestion> {

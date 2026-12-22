@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@server/shared/prisma";
-import { VIDEO_READ_STATE, type VideoFailure, type VideoFrame, type VideoReadState, type VideoSeen } from "@server/content/video/video.types";
+import { writingRepository } from "@server/content/writing.repository";
+import { VIDEO_FAILURE, VIDEO_READ_STATE, type VideoFailure, type VideoFrame, type VideoReadState, type VideoSeen } from "@server/content/video/video.types";
 import type { HeardNumber } from "@server/content/voice/voice.types";
 
 /**
@@ -48,6 +49,21 @@ const toRow = (row: Selected): VideoReadRow => ({
   frames: (row.frames as VideoFrame[] | null) ?? [],
 });
 
+/** What a finished read keeps (D4.7); the frames' images are in the private store, only their numbers and captions here. */
+export interface VideoFound {
+  text: string | null;
+  numbers: HeardNumber[];
+  partial: boolean;
+  contactHeard: boolean;
+  frames: VideoFrame[];
+  seen: VideoSeen;
+  /** `TOO_DARK`, `NOTHING_SHOWN` or `NOTHING_HEARD` when nothing came of it (A8); `DONE` all the same. */
+  failure: VideoFailure | null;
+  photoIds: string[];
+  wordsHash: string | null;
+  expiresAt: Date;
+}
+
 export interface Scope {
   id: string;
   orgId: string;
@@ -68,6 +84,9 @@ export interface NewVideoRead {
 }
 
 type Tx = Prisma.TransactionClient;
+
+/** A purge pass handles this many of each kind; the next day's run takes the rest. */
+const PURGE_BATCH = 200;
 
 export const videoReadRepository = {
   async create(read: NewVideoRead, tx: Tx): Promise<VideoReadRow> {
@@ -129,5 +148,204 @@ export const videoReadRepository = {
   async removeWaiting(scope: Scope, tx: Tx): Promise<boolean> {
     const { count } = await tx.videoRead.deleteMany({ where: { ...scope, state: VIDEO_READ_STATE.WAITING_UPLOAD } });
     return count === 1;
+  },
+
+  // ---- The job (D4) ----
+
+  /**
+   * `QUEUED` to `READING`, or a `READING` read whose lease has run out (a worker died after its claim), stamped with the claim's
+   * instant, the token every later write is fenced by. Failing that, a `DONE` read still owed its shown copy (D7, H8) is claimed
+   * for that alone. Null when another worker holds it or the read is past both.
+   */
+  async claim(scope: Scope, now: Date, leaseMs: number): Promise<{ at: Date; shownOnly: boolean } | null> {
+    const stale = new Date(now.getTime() - leaseMs);
+    const reading = await prisma.videoRead.updateMany({
+      where: { ...scope, OR: [{ state: VIDEO_READ_STATE.QUEUED }, { state: VIDEO_READ_STATE.READING, claimedAt: { lt: stale } }] },
+      data: { state: VIDEO_READ_STATE.READING, claimedAt: now },
+    });
+    if (reading.count === 1) return { at: now, shownOnly: false };
+    const shown = await prisma.videoRead.updateMany({
+      where: { ...scope, state: VIDEO_READ_STATE.DONE, showToBuyers: true, shownAssetId: null, OR: [{ claimedAt: null }, { claimedAt: { lt: stale } }] },
+      data: { claimedAt: now },
+    });
+    return shown.count === 1 ? { at: now, shownOnly: true } : null;
+  },
+
+  /** `READING` to `DONE` with what was found, by the claim that holds the lease; `keepLease` holds it on for the shown copy that follows (D7). */
+  async finish(scope: Scope, claim: Date, found: VideoFound, keepLease: boolean): Promise<boolean> {
+    const { count } = await prisma.videoRead.updateMany({
+      where: { ...scope, state: VIDEO_READ_STATE.READING, claimedAt: claim },
+      data: {
+        state: VIDEO_READ_STATE.DONE,
+        claimedAt: keepLease ? claim : null,
+        failure: found.failure,
+        text: found.text,
+        numbers: found.numbers.length > 0 ? (found.numbers as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+        partial: found.partial,
+        contactHeard: found.contactHeard,
+        frames: found.frames.length > 0 ? (found.frames as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+        seen: found.seen,
+        photoIds: found.photoIds,
+        wordsHash: found.wordsHash,
+        expiresAt: found.expiresAt,
+      },
+    });
+    return count === 1;
+  },
+
+  /** `READING` to a failure by the claim, with the reservation released in the same transaction so a read never ends still holding money. */
+  async end(scope: Scope, claim: Date, state: typeof VIDEO_READ_STATE.FAILED_PASSING | typeof VIDEO_READ_STATE.FAILED_FINAL, failure: VideoFailure, release: (writingId: string, tx: Tx) => Promise<unknown>): Promise<boolean> {
+    return await prisma.$transaction(async (tx) => {
+      const { count } = await tx.videoRead.updateMany({ where: { ...scope, state: VIDEO_READ_STATE.READING, claimedAt: claim }, data: { state, failure, claimedAt: null } });
+      if (count !== 1) return false;
+      const row = await tx.videoRead.findFirstOrThrow({ where: scope, select: { writingId: true } });
+      if (row.writingId) await release(row.writingId, tx);
+      return true;
+    });
+  },
+
+  /** The product is gone: the read is deleted with its reservation released, by the claim that holds it. */
+  async dropClaimed(scope: Scope, claim: Date, release: (writingId: string, tx: Tx) => Promise<unknown>): Promise<boolean> {
+    return await prisma.$transaction(async (tx) => {
+      const row = await tx.videoRead.findFirst({ where: { ...scope, state: VIDEO_READ_STATE.READING, claimedAt: claim }, select: { writingId: true } });
+      if (!row) return false;
+      const { count } = await tx.videoRead.deleteMany({ where: { ...scope, state: VIDEO_READ_STATE.READING, claimedAt: claim } });
+      if (count === 1 && row.writingId) await release(row.writingId, tx);
+      return count === 1;
+    });
+  },
+
+  /** `READING` back to `QUEUED` by the claim, so a retried delivery takes it at once instead of waiting out the lease. */
+  async requeue(scope: Scope, claim: Date): Promise<boolean> {
+    const { count } = await prisma.videoRead.updateMany({ where: { ...scope, state: VIDEO_READ_STATE.READING, claimedAt: claim }, data: { state: VIDEO_READ_STATE.QUEUED, claimedAt: null } });
+    return count === 1;
+  },
+
+  /** The lease on a `DONE` read let go, so a retried delivery can claim its shown copy at once. */
+  async unclaim(scope: Scope, claim: Date): Promise<boolean> {
+    const { count } = await prisma.videoRead.updateMany({ where: { ...scope, state: VIDEO_READ_STATE.DONE, claimedAt: claim }, data: { claimedAt: null } });
+    return count === 1;
+  },
+
+  /** The shown copy's asset, once: a compare-and-set on `shownAssetId IS NULL`, so a retry never imports twice (D7). */
+  async setShown(scope: Scope, claim: Date, assetId: string): Promise<boolean> {
+    const { count } = await prisma.videoRead.updateMany({ where: { ...scope, state: VIDEO_READ_STATE.DONE, claimedAt: claim, shownAssetId: null }, data: { shownAssetId: assetId, claimedAt: null } });
+    return count === 1;
+  },
+
+  // ---- The purge (D9) ----
+
+  /** Reads still waiting for their upload after their day: nothing more will arrive. */
+  async staleWaiting(before: Date): Promise<Array<{ id: string; uploadId: string | null }>> {
+    return await prisma.videoRead.findMany({ where: { state: VIDEO_READ_STATE.WAITING_UPLOAD, createdAt: { lt: before } }, select: { id: true, uploadId: true }, take: PURGE_BATCH });
+  },
+
+  /**
+   * Deletes a read that never got its video, its reservation released in the same transaction. The delete is a compare-and-set on
+   * `WAITING_UPLOAD` and the release moves a ledger row only from `RESERVED`, so a second pass, or one racing `uploaded`, changes
+   * nothing: the money is released exactly once. False when it moved.
+   */
+  async dropWaiting(id: string, release: (writingId: string, tx: Tx) => Promise<unknown>): Promise<boolean> {
+    return await prisma.$transaction(async (tx) => {
+      const read = await tx.videoRead.findFirst({ where: { id, state: VIDEO_READ_STATE.WAITING_UPLOAD }, select: { writingId: true } });
+      if (!read) return false;
+      const { count } = await tx.videoRead.deleteMany({ where: { id, state: VIDEO_READ_STATE.WAITING_UPLOAD } });
+      if (count === 1 && read.writingId) await release(read.writingId, tx);
+      return count === 1;
+    });
+  },
+
+  /** A read that can no longer answer and is not waiting: a lease long run out, or a job that never ran. */
+  async staleActive(workingBefore: Date, queuedBefore: Date): Promise<Array<{ id: string; state: VideoReadState }>> {
+    return (await prisma.videoRead.findMany({
+      where: { OR: [{ state: VIDEO_READ_STATE.READING, claimedAt: { lt: workingBefore } }, { state: VIDEO_READ_STATE.QUEUED, createdAt: { lt: queuedBefore } }] },
+      select: { id: true, state: true },
+      take: PURGE_BATCH,
+    })) as Array<{ id: string; state: VideoReadState }>;
+  },
+
+  /** `READING` or `QUEUED` to `FAILED_PASSING`, reservation released with it; false when it moved meanwhile. The video stays for Try again (D9). */
+  async endStale(id: string, from: VideoReadState, workingBefore: Date, release: (writingId: string, tx: Tx) => Promise<unknown>): Promise<boolean> {
+    return await prisma.$transaction(async (tx) => {
+      const { count } = await tx.videoRead.updateMany({
+        where: { id, state: from, ...(from === VIDEO_READ_STATE.READING ? { claimedAt: { lt: workingBefore } } : {}) },
+        data: { state: VIDEO_READ_STATE.FAILED_PASSING, failure: VIDEO_FAILURE.UNAVAILABLE, claimedAt: null },
+      });
+      if (count !== 1) return false;
+      const row = await tx.videoRead.findUniqueOrThrow({ where: { id }, select: { writingId: true } });
+      if (row.writingId) await release(row.writingId, tx);
+      return true;
+    });
+  },
+
+  /**
+   * Reads whose private video should be gone: `DONE` or `FAILED_FINAL`, never `FAILED_PASSING` (kept for Try again) and never a
+   * `DONE` one still owed its shown copy (D7, D9). Recent only: the bucket's one-day rule has older ones.
+   */
+  async finishedSince(since: Date): Promise<string[]> {
+    const rows = await prisma.videoRead.findMany({
+      where: {
+        createdAt: { gt: since },
+        OR: [{ state: VIDEO_READ_STATE.FAILED_FINAL }, { state: VIDEO_READ_STATE.DONE, OR: [{ showToBuyers: false }, { shownAssetId: { not: null } }] }],
+      },
+      select: { id: true },
+      orderBy: { createdAt: "asc" },
+      take: PURGE_BATCH * 5,
+    });
+    return rows.map((row) => row.id);
+  },
+
+  /** Reads whose frames are past their use: expired unused, or used (D6 deletes a used read's, this catches what it left). */
+  async withSpentFrames(now: Date): Promise<Array<{ id: string; frames: VideoFrame[] }>> {
+    const rows = await prisma.videoRead.findMany({
+      where: { frames: { not: Prisma.DbNull }, OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] },
+      select: { id: true, frames: true },
+      take: PURGE_BATCH,
+    });
+    return rows.map((row) => ({ id: row.id, frames: (row.frames as VideoFrame[] | null) ?? [] }));
+  },
+
+  async clearFrames(id: string): Promise<void> {
+    await prisma.videoRead.updateMany({ where: { id }, data: { frames: Prisma.DbNull } });
+  },
+
+  /** Words nobody used by their seventh day, or that outlived their use, cleared from the read and the ledger's reply together (H2). */
+  async clearWords(now: Date): Promise<number> {
+    const rows = await prisma.videoRead.findMany({
+      where: {
+        OR: [{ text: { not: null } }, { numbers: { not: Prisma.DbNull } }],
+        AND: [{ OR: [{ usedAt: { not: null } }, { expiresAt: { lt: now } }] }],
+      },
+      select: { id: true, writingId: true },
+      take: PURGE_BATCH,
+    });
+    for (const row of rows) {
+      await prisma.$transaction(async (tx) => {
+        await tx.videoRead.updateMany({ where: { id: row.id }, data: { text: null, numbers: Prisma.DbNull } });
+        if (row.writingId) await writingRepository.clearReply(row.writingId, tx);
+      });
+    }
+    return rows.length;
+  },
+
+  /** A page of reads for the check that their product still exists, after `afterId`. */
+  async page(afterId: string | null): Promise<Array<{ id: string; productId: string }>> {
+    return await prisma.videoRead.findMany({ where: afterId ? { id: { gt: afterId } } : {}, select: { id: true, productId: true }, orderBy: { id: "asc" }, take: PURGE_BATCH });
+  },
+
+  /** A read of a product that no longer exists, deleted whatever its state, its reservation released with it; what it held is returned for its objects. */
+  async removeOrphan(id: string, release: (writingId: string, tx: Tx) => Promise<unknown>): Promise<{ uploadId: string | null; frames: VideoFrame[] } | null> {
+    return await prisma.$transaction(async (tx) => {
+      const row = await tx.videoRead.findUnique({ where: { id }, select: { writingId: true, uploadId: true, frames: true } });
+      if (!row) return null;
+      const { count } = await tx.videoRead.deleteMany({ where: { id } });
+      if (count !== 1) return null;
+      if (row.writingId) await release(row.writingId, tx);
+      return { uploadId: row.uploadId, frames: (row.frames as VideoFrame[] | null) ?? [] };
+    });
+  },
+
+  async deleteOlderThan(before: Date): Promise<number> {
+    return (await prisma.videoRead.deleteMany({ where: { createdAt: { lt: before } } })).count;
   },
 };

@@ -25,14 +25,17 @@ const store = {
   publicUrlFor: (key: string) => `https://img.test/${key}`,
 };
 const encoder = {
-  probeVideo: vi.fn(),
   assertWithinLimits: vi.fn(),
   transcodeVideo: vi.fn(),
-  withTranscodeLock: vi.fn((work: () => Promise<unknown>) => work()),
+};
+const ffmpeg = {
+  probeVideo: vi.fn(),
+  withFfmpegLock: vi.fn((work: () => Promise<unknown>) => work()),
 };
 vi.mock("@server/catalog/media-asset.repository", () => ({ mediaAssetRepository: repo }));
 vi.mock("@server/catalog/object-store", () => store);
 vi.mock("@server/catalog/video-transcode", () => encoder);
+vi.mock("@server/shared/ffmpeg", () => ffmpeg);
 
 const { videoTranscodeJob } = await import("@server/catalog/video.jobs");
 
@@ -71,7 +74,7 @@ beforeEach(() => {
   repo.failProcessing.mockResolvedValue(true);
   store.getObject.mockResolvedValue(Buffer.from("source bytes"));
   store.putObject.mockImplementation(async (pathname: string) => `https://img.test/${pathname}`);
-  encoder.probeVideo.mockResolvedValue(probe);
+  ffmpeg.probeVideo.mockResolvedValue(probe);
   encoder.assertWithinLimits.mockImplementation(() => undefined);
   encoder.transcodeVideo.mockImplementation(fakeEncode);
 });
@@ -86,9 +89,9 @@ describe("media.transcode", () => {
   it("leaves a source that is no longer processing alone — a redelivered job does nothing", async () => {
     repo.findById.mockResolvedValue({ ...processing, state: "READY" });
     await run();
-    expect(encoder.withTranscodeLock).toHaveBeenCalledTimes(1);
+    expect(ffmpeg.withFfmpegLock).toHaveBeenCalledTimes(1);
     expect(store.getObject).not.toHaveBeenCalled();
-    expect(encoder.probeVideo).not.toHaveBeenCalled();
+    expect(ffmpeg.probeVideo).not.toHaveBeenCalled();
     expect(repo.finishProcessing).not.toHaveBeenCalled();
     expect(repo.failProcessing).not.toHaveBeenCalled();
   });
@@ -109,7 +112,7 @@ describe("media.transcode", () => {
   });
 
   it("treats a file no decoder reads the same way", async () => {
-    encoder.probeVideo.mockRejectedValue(new DomainError("This file has no video we can read"));
+    ffmpeg.probeVideo.mockRejectedValue(new DomainError("This file has no video we can read"));
     await run();
     expect(repo.failProcessing).toHaveBeenCalledWith("v1", "This file has no video we can read", { dropObject: true });
     expect(store.deleteObject).toHaveBeenCalledTimes(1);

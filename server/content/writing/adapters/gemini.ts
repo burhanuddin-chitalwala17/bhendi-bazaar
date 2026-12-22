@@ -12,7 +12,7 @@ const endpoint = (path: string) => `https://generativelanguage.googleapis.com/v1
 /** Its own key, so its spend can be told apart by project; the image key until the owner splits them. */
 const apiKey = () => process.env.WRITING_GEMINI_API_KEY?.trim() || process.env.IMAGE_GEN_GEMINI_API_KEY?.trim() || undefined;
 
-const RESOLUTION = { [MEDIA_RESOLUTION.MEDIUM]: "MEDIA_RESOLUTION_MEDIUM" } as const;
+const RESOLUTION = { [MEDIA_RESOLUTION.MEDIUM]: "MEDIA_RESOLUTION_MEDIUM", [MEDIA_RESOLUTION.LOW]: "MEDIA_RESOLUTION_LOW" } as const;
 
 /**
  * Flex is chosen per request (bulk-photo-drop Q4). The field name is the API's documented `service_tier`; it is
@@ -69,6 +69,7 @@ export const geminiWritingAdapter: WritingAdapter = {
               parts: [
                 { text: input.instructions },
                 { text: input.data },
+                ...(input.video ? [{ inlineData: { mimeType: input.video.mimeType, data: input.video.bytes.toString("base64") } }] : []),
                 ...input.images.flatMap((image, i) => [
                   ...(input.numberImages ? [{ text: `Photo ${i + 1}` }] : []),
                   { inlineData: { mimeType: image.mimeType, data: image.bytes.toString("base64") } },

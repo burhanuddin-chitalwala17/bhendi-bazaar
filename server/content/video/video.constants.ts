@@ -23,9 +23,8 @@ export const VIDEO_FAILURE = {
 } as const;
 export type VideoFailure = (typeof VIDEO_FAILURE)[keyof typeof VIDEO_FAILURE];
 
-/** What the model saw of the video (D4). */
-export const VIDEO_SEEN = { CLEAR: "CLEAR", DARK: "DARK", NOTHING_SHOWN: "NOTHING_SHOWN" } as const;
-export type VideoSeen = (typeof VIDEO_SEEN)[keyof typeof VIDEO_SEEN];
+/** What the model saw of the video (D4); declared with the reply that carries it. */
+export { VIDEO_SEEN, type VideoSeen } from "@server/content/writing/writing.types";
 
 /** The device sends 8 MB parts in order (D3); R2 wants every part but the last the same size. 200 MB is therefore 25 parts. */
 export const VIDEO_PART_BYTES = 8 * 1024 * 1024;
