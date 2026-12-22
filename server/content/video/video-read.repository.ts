@@ -215,6 +215,12 @@ export const videoReadRepository = {
     });
   },
 
+  /** The ledger row the read now settles, when the standard tier is tried after Flex failed (D4.4); only by the claim that holds the lease. */
+  async setWriting(scope: Scope, claim: Date, writingId: string, tx: Tx = prisma): Promise<boolean> {
+    const { count } = await tx.videoRead.updateMany({ where: { ...scope, state: VIDEO_READ_STATE.READING, claimedAt: claim }, data: { writingId } });
+    return count === 1;
+  },
+
   /** `READING` back to `QUEUED` by the claim, so a retried delivery takes it at once instead of waiting out the lease. */
   async requeue(scope: Scope, claim: Date): Promise<boolean> {
     const { count } = await prisma.videoRead.updateMany({ where: { ...scope, state: VIDEO_READ_STATE.READING, claimedAt: claim }, data: { state: VIDEO_READ_STATE.QUEUED, claimedAt: null } });
@@ -247,8 +253,9 @@ export const videoReadRepository = {
    */
   async dropWaiting(id: string, release: (writingId: string, tx: Tx) => Promise<unknown>): Promise<boolean> {
     return await prisma.$transaction(async (tx) => {
-      const read = await tx.videoRead.findFirst({ where: { id, state: VIDEO_READ_STATE.WAITING_UPLOAD }, select: { writingId: true } });
+      const read = await tx.videoRead.findFirst({ where: { id }, select: { writingId: true } });
       if (!read) return false;
+      // The compare-and-set: of a purge and a racing `uploaded` exactly one moves the row, and only the purge's win releases the money.
       const { count } = await tx.videoRead.deleteMany({ where: { id, state: VIDEO_READ_STATE.WAITING_UPLOAD } });
       if (count === 1 && read.writingId) await release(read.writingId, tx);
       return count === 1;

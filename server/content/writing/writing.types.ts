@@ -184,8 +184,8 @@ export interface VoiceTranscribeReply {
 // ---- VIDEO_READ (video-input D4) ---------------------------------------------------------------------------------
 
 /** What the model saw of the video: the product clearly, too dark to make out, or no product shown clearly. */
-export const VIDEO_SEEN = { CLEAR: "CLEAR", DARK: "DARK", NOTHING_SHOWN: "NOTHING_SHOWN" } as const;
-export type VideoSeen = (typeof VIDEO_SEEN)[keyof typeof VIDEO_SEEN];
+import { VIDEO_SEEN, type VideoSeen } from "@server/content/video/video.constants";
+export { VIDEO_SEEN, type VideoSeen };
 
 /** A moment the model named, as milliseconds from the start, and what it shows. */
 export interface VideoMoment {

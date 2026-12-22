@@ -169,5 +169,21 @@ and honouring its switch); a read of another shop or product reads as `404`. The
 - **`DELETE …/video-reads/[readId]`** (Cancel) answers **`VideoCancelDTO`** `{ cancelled, state }`: a compare-and-set on `WAITING_UPLOAD`, so a racing `uploaded`
   wins (`cancelled: false`, the read goes on and is paid for). Cancelling aborts the upload, deletes the object and releases the money; the product stays counted for the day.
 - Parts, uploaded, the reads and Cancel are core ("Finishing a video already paid for"): a feature switched off after create still lets the video through.
-  `content.video-read` is in `JOB_FEATURES`. Use, retry, the job and the purge's video sweep are U2 and U3.
+  `content.video-read` is in `JOB_FEATURES`. Use and retry are U3.
+- **The read job (U2, D4).** `content.video-read` (`content/video/video-run.service.ts`, handler in `video.jobs.ts`, worker only) claims a `QUEUED`
+  read with a 10-minute lease (every later write is fenced by the claim's instant, so a worker that lost it deletes and clears nothing), never asks
+  the guard again, reads the product through catalog (`assistBasis`, up to six photos), probes and re-checks the limits with `shared/ffmpeg.ts`
+  (unreadable or past 90 s: `FAILED_FINAL` `UNREADABLE`, money released), makes a 480p reading copy and calls **`writingPort.runVideoRead`**:
+  purpose `video_read`, `keyInputs [readId, objectKey]` so the call settles the row create reserved; Flex first, then the standard tier once under its
+  own row (the read then holds that row; both go back to the shop when the read ends without an answer), a safety refusal is never routed around.
+  The reply is `VideoReadReply { suggestion (stripped), transcript (marked, never stripped), seen: CLEAR | DARK | NOTHING_SHOWN, moments (at most four,
+  inside the video, a second apart, captions stripped and cut at 80) }`. Frames are cut from the **original** at those times (JPEG, at most 2,000 px) to
+  `frames/{readId}/{n}.jpg`. `DONE` with `failure` `TOO_DARK` or `NOTHING_SHOWN` means nothing to offer (A8: dark or nothing shown, and nothing heard);
+  the ledger reply is cleared then. A passing failure keeps the video for Try again. With `showToBuyers` the read stays `DONE` with the video until
+  catalog's `importVideo` (U3) exists: `video-shown.ts` answers null, the lease is let go, and a later delivery reclaims it for that alone.
+- **The purge's video half (D9)** runs in the same daily `content.private-media-purge`, isolated from voice's half: reads still `WAITING_UPLOAD` after a day are
+  deleted with their upload aborted and their reservation released exactly once; a `READING` read an hour past its lease (or `QUEUED` over a day) goes to
+  `FAILED_PASSING` with its money back and its video kept; videos of `DONE` (not owed a shown copy) and `FAILED_FINAL` reads are deleted again; frames
+  past `expiresAt` or used are deleted; words and the ledger's reply are cleared past `expiresAt` or once used; reads of removed products are dropped
+  with their objects and money; rows over 30 days are deleted.
 - **The bucket's prefix rules** are in docs/OPERATIONS.md: `voice/` and `video/` one day, `frames/` eight, incomplete multipart uploads aborted after one day.

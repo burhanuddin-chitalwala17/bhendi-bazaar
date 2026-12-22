@@ -515,6 +515,20 @@ train on what it receives). `POST https://generativelanguage.googleapis.com/v1be
   70 tokens a frame at one frame a second and 32 a second of audio for 90 seconds, six photos, a 1,000-token prompt and 4,096 tokens out,
   the Flex call and the one standard call after it (about ₹6.6 at 2027 prices and ₹86). U2's live call confirms the counts.
 
+**Reading a video: `VIDEO_READ` through the writing port (video-input U2).**
+- **One inline call, no file store.** ffmpeg makes a 480p MP4 at about 600 kbit/s with mono sound (`server/content/video/video-ffmpeg.ts`),
+  sent as `inlineData` before the draft's photos (at most six), low media resolution, `service_tier: flex`; a call Flex does not answer is
+  made once more at the standard tier under its own key and ledger row (the read then holds that row). Frames are cut from the
+  original, at most 2,000 pixels on the long side. Both ffmpeg steps run under the shared per-worker lock.
+- **The read's key is made of the read id and object key**, not the video, so the row `create` reserved is the one the job settles and a
+  redelivery replays it; the job never asks the spend guard again.
+- **NOT YET CONFIRMED LIVE (owner-run, no key was available to the build):** one 40-second Hinglish video turning a kurta round through
+  the real model at Flex, with `usageMetadata.promptTokensDetails` read for the VIDEO and AUDIO modalities per second, the 20 MB inline
+  limit honoured by a 90-second reading copy, `MEDIA_RESOLUTION_LOW` accepted with inline video, and Flex's `service_tier` accepted with
+  it. Record the measured tokens a second here before the price rule is trusted; the reservation's 70 and 32 are Google's documented
+  figures. Every model call in tests is a `fetch` stub and ffmpeg is the real binary on a generated clip: they prove the request's shape,
+  the parsing and the money, not the model's reading.
+
 **fal (the current scene painter, `IMAGE_MODEL_*`).** `POST {endpoint}/fal-ai/bria/product-shot`,
 `Authorization: Key …`. It takes a data URL and answers with an image URL. List prices, unverified since the
 spike: Bria product-shot ≈$0.04, Nano Banana Pro $0.15, Nano Banana 2 $0.08, Seedream 5 Pro $0.0675

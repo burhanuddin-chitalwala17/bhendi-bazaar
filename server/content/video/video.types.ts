@@ -94,3 +94,6 @@ export interface VideoCancelDTO {
   cancelled: boolean;
   state: VideoReadState | null;
 }
+
+/** A hash of the words as read, so `use` can tell whether the shop corrected them (D6). Trimmed: a stray space is not a correction. */
+export const wordsHashOf = (text: string): string => createHash("sha256").update(text.trim()).digest("hex");

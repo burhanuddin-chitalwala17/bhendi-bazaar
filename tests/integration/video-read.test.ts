@@ -305,6 +305,15 @@ describe.skipIf(!isDisposableDb)("a video read's server half (local db)", () => 
     expect((await row(readId)).state).toBe("WAITING_UPLOAD");
   });
 
+  it("uploaded compares what arrived with what the device declared: parts in order but short of the bytes is a video cut off, and is not completed (review nit, U2)", async () => {
+    const p = await product();
+    const { readId } = await ask.create(caller(p), body({ bytes: 20 * MB }));
+    await sent(readId, [8 * MB, 8 * MB]);
+    expect((await refusedWith(video.uploaded(caller(p), readId))).status).toBe(409);
+    expect(store.completed).toHaveLength(0);
+    expect((await row(readId)).state).toBe("WAITING_UPLOAD");
+  });
+
   it("uploaded sums the parts received: past 200 MB the upload is aborted, the read ends TOO_LARGE and its reservation is released (H7)", async () => {
     const p = await product();
     const { readId } = await ask.create(caller(p), body({ bytes: 20 * MB }));

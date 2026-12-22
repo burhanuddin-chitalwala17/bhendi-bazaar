@@ -243,7 +243,8 @@ export const videoReadService = {
       return await readDto(await readOf(caller, readId), new Date());
     }
     const inOrder = received.length > 0 && received.every((part, index) => part.partNumber === index + 1);
-    if (!inOrder) throw new ConflictError("The video hasn't fully arrived yet.");
+    // Fewer bytes than the device declared is a video cut short: it has not all arrived, and a truncated file would only fail the read.
+    if (!inOrder || total < row.bytes) throw new ConflictError("The video hasn't fully arrived yet.");
     try {
       await completeParts(key, row.uploadId, received);
     } catch (error) {

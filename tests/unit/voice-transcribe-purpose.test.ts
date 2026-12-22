@@ -75,7 +75,7 @@ describe("contact details are marked, not stripped, for this purpose only (spec 
     const stripped = parseVoiceTranscribeReply(spoken, { strip: true });
     expect(stripped.reply.text).not.toMatch(/98765/);
     expect(stripped.contactHeard).toBe(true);
-    for (const purpose of Object.values(WRITING_PURPOSE)) if (purpose !== WRITING_PURPOSE.VOICE_TRANSCRIBE) expect(PURPOSES[purpose].stripContacts).toBeUndefined();
+    for (const purpose of Object.values(WRITING_PURPOSE)) if (purpose !== WRITING_PURPOSE.VOICE_TRANSCRIBE && purpose !== WRITING_PURPOSE.VIDEO_READ) expect(PURPOSES[purpose].stripContacts).toBeUndefined();
   });
 
   it("no mark when nothing was said that reaches anyone", () => {

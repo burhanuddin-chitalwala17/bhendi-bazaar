@@ -20,7 +20,8 @@ export async function runFfmpeg(args: readonly string[], options: { timeoutMs?: 
 }
 
 export async function runFfprobe(args: readonly string[]): Promise<string> {
-  return (await run(FFPROBE, [...args])).stdout;
+  // A timeout like ffmpeg's: a file that hangs the probe must not hold the lock for good.
+  return (await run(FFPROBE, [...args], { timeout: 60_000, killSignal: "SIGKILL" })).stdout;
 }
 
 /** Whether the machine can transcode at all — the test suite skips where it cannot. */
@@ -35,7 +36,10 @@ export async function hasTranscoder(): Promise<boolean> {
 }
 
 /** The binary itself is missing or cannot start: ours to fix, never a reason to blame the file (video-input D4.2). */
-export const isMissingBinary = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === "ENOENT";
+export const isMissingBinary = (error: unknown): boolean => {
+  const e = error as { code?: unknown; syscall?: unknown } | null;
+  return e?.code === "ENOENT" && typeof e.syscall === "string" && e.syscall.startsWith("spawn");
+};
 
 interface ProbeStream {
   width?: number;
