@@ -12,12 +12,14 @@ import { writingPort } from "@server/content/writing/port";
 import { WRITING_FAILURE, WRITING_PURPOSE, WRITING_TIER, WritingFailure, VIDEO_SEEN, type VideoReadReply, type WritingRequest, type WritingTier } from "@server/content/writing/writing.types";
 import { abortParts, deleteObject, headObject, putObject, readObject } from "@server/content/private-media/private-object-store";
 import { cutFrame, makeReadingCopy, READING_COPY_MAX_BYTES } from "@server/content/video/video-ffmpeg";
+import { removeFrames } from "@server/content/video/video-frames";
 import { copyToLibrary } from "@server/content/video/video-shown";
 import { videoReadRepository, type Scope, type VideoFound, type VideoReadRow } from "@server/content/video/video-read.repository";
 import {
   VIDEO_FAILURE,
   VIDEO_MODEL_ID,
   VIDEO_READ_STATE,
+  VIDEO_READ_MAX_PHOTOS,
   VIDEO_ROW_DAYS,
   VIDEO_WORDS_DAYS,
   frameKeyFor,
@@ -42,8 +44,6 @@ export const VIDEO_STUCK_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
 /** A read still waiting for its upload after this long is the purge's to release (D9). The service's own constant is the same day. */
 const WAITING_MS = DAY_MS;
-/** The photos already on the draft that go with the video (Q11): the port's own ceiling for this purpose. */
-const MAX_PHOTOS = 6;
 /** Orphan check: pages of reads whose product is asked about, per run. */
 const ORPHAN_PAGES = 100;
 const CALL_SIGNAL_MS = 4 * 60_000;
@@ -61,19 +61,6 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /** The product's hold on a file in the private store that stays is swept by the purge and the bucket's rules; the read's outcome does not wait on it. */
 async function removeObject(key: string): Promise<void> {
   await deleteObject(key).catch((error: unknown) => console.error(`[video] could not delete ${key}: ${message(error)}`));
-}
-
-async function removeFrames(readId: string, frames: readonly VideoFrame[]): Promise<boolean> {
-  let all = true;
-  for (const frame of frames) {
-    try {
-      await deleteObject(frameKeyFor(readId, frame.n));
-    } catch (error) {
-      all = false;
-      console.error(`[video] could not delete a frame of ${readId}: ${message(error)}`);
-    }
-  }
-  return all;
 }
 
 /** One attempt at one tier, under the read's own key: the row `create` reserved (Flex) or the fallback's own (standard). */
@@ -173,7 +160,7 @@ export const videoRunService = {
       }
       if (copy.byteLength > READING_COPY_MAX_BYTES) return await end(VIDEO_READ_STATE.FAILED_FINAL, VIDEO_FAILURE.TOO_LARGE);
 
-      const photoIds = facts.photoAssetIds.slice(0, MAX_PHOTOS);
+      const photoIds = facts.photoAssetIds.slice(0, VIDEO_READ_MAX_PHOTOS);
       const request: WritingRequest = {
         purpose: WRITING_PURPOSE.VIDEO_READ,
         orgId: read.orgId,

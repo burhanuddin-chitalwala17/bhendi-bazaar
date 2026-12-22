@@ -5,7 +5,7 @@ import type { Prisma } from "@prisma/client";
  * This service encapsulates all business logic related to products.
  */
 
-import { adminProductsRepository } from "@server/catalog/product.repository";
+import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
 import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/product.read.repository";
 import { categoryRepository } from "@server/catalog/category.read.repository";
@@ -234,6 +234,20 @@ export class ProductService {
   /** The shop a product belongs to, for the admin twins that ask on its behalf (Q37); null when there is no such product. */
   async ownerOf(id: string): Promise<string | null> {
     return (await productLookupRepository.ownersOf([id], null))[0]?.orgId ?? null;
+  }
+
+  /**
+   * Items the shop already holds, added to the end of a draft's gallery (video-input D6, D7): what is not there yet, up to the gallery's
+   * limit, never as the cover when it is a video. Moves the version, so a device adopts it before its next autosave. Null when the
+   * product is not this shop's draft (a product on sale takes nothing here: it reaches buyers only through Save, hld.md D10).
+   */
+  async appendToGallery(orgId: string, id: string, items: ReadonlyArray<{ kind: "IMAGE" | "VIDEO"; ref: string }>, editor: ProductEditor | null) {
+    return await adminProductsRepository.appendToGallery(id, orgId, items, editor);
+  }
+
+  /** How many more items this shop's product can take in its gallery, on sale or not (video-input D6). */
+  async galleryRoom(orgId: string, id: string): Promise<number> {
+    return await adminProductsRepository.galleryRoom(id, orgId);
   }
 
   /** A product being matched to a listing, for the Settle page (product-merge R4). Null when not this org's. */

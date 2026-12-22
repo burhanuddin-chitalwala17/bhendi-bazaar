@@ -1,6 +1,6 @@
 # Contracts — content
 
-- **Verified:** 2026-12-20
+- **Verified:** 2026-12-23
 - **Covers:** `server/content/*.types.ts`
 
 The content shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -169,7 +169,7 @@ and honouring its switch); a read of another shop or product reads as `404`. The
 - **`DELETE …/video-reads/[readId]`** (Cancel) answers **`VideoCancelDTO`** `{ cancelled, state }`: a compare-and-set on `WAITING_UPLOAD`, so a racing `uploaded`
   wins (`cancelled: false`, the read goes on and is paid for). Cancelling aborts the upload, deletes the object and releases the money; the product stays counted for the day.
 - Parts, uploaded, the reads and Cancel are core ("Finishing a video already paid for"): a feature switched off after create still lets the video through.
-  `content.video-read` is in `JOB_FEATURES`. Use and retry are U3.
+  `content.video-read` is in `JOB_FEATURES`. Use and retry are listing's (docs/contracts/listing.md, "Using a read video").
 - **The read job (U2, D4).** `content.video-read` (`content/video/video-run.service.ts`, handler in `video.jobs.ts`, worker only) claims a `QUEUED`
   read with a 10-minute lease (every later write is fenced by the claim's instant, so a worker that lost it deletes and clears nothing), never asks
   the guard again, reads the product through catalog (`assistBasis`, up to six photos), probes and re-checks the limits with `shared/ffmpeg.ts`

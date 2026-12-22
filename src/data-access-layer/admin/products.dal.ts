@@ -57,6 +57,7 @@ function catalogPart(filters: ProductFilters) {
 
 import { productDetails } from "./product-details";
 import { draftRow, type DraftListRead } from "./product-rows";
+import { videoReadService } from "@server/content/video/video-read.service";
 import { productMeasureService } from "@server/listing/product-measure.service";
 import { batchService } from "@server/listing/bulk/batch.service";
 import type { BatchOfDTO } from "@server/listing/bulk/batch.types";
@@ -82,13 +83,15 @@ class ProductsDAL {
     const saves = await wishlistService.countSavesByProduct(products.map((p) => p.id));
     // The Drafts shelf is the one list that meets rows with no price or name: they take their own shape, never the buyer's.
     if (filters.shelf === "drafts") {
-      const [made, batches] = await Promise.all([
+      const [made, videos, batches] = await Promise.all([
         productMeasureService.madeAs(products.map((p) => p.id)),
+        // D10: a draft's row says its newest video is being watched or is ready to check; content answers, the rows join here.
+        videoReadService.statesFor(products.map((p) => p.id)),
         // R14: a batch's drafts say which batch (bulk-photo-drop D13). Only the shop's own batches are read; the platform's list has none.
         filters.orgId ? batchService.batchOf(filters.orgId, products.map((p) => p.id)) : new Map<string, BatchOfDTO>(),
       ]);
       return {
-        products: products.map((draft) => ({ ...draftRow(draft as unknown as DraftListRead, made.get(draft.id) === MADE_AS.TEAM), batch: batches.get(draft.id) ?? null })),
+        products: products.map((draft) => ({ ...draftRow(draft as unknown as DraftListRead, made.get(draft.id) === MADE_AS.TEAM, videos.get(draft.id) ?? null), batch: batches.get(draft.id) ?? null })),
         pagination,
       };
     }

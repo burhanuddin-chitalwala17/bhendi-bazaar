@@ -2,10 +2,11 @@ import { Prisma } from "@prisma/client";
 import { categoryService } from "@server/catalog/category.service";
 import { productService } from "@server/catalog/product.service";
 import type { SuggestionField, SuggestionFill } from "@server/catalog/suggestion-marks.types";
+import { videoReadService } from "@server/content/video/video-read.service";
 import { writingService } from "@server/content/writing.service";
 import { idempotencyKeyFor, writingPort, type PreparedWriting } from "@server/content/writing/port";
 import { SPEND_REFUSAL, SpendRefused, spendGuard, type SpendRefusalReason } from "@server/content/writing/spend-guard";
-import { WRITING_FAILURE, WRITING_PURPOSE, WRITING_TIER, WritingFailure, type ListingSuggestion, type WritingPurpose } from "@server/content/writing/writing.types";
+import { WRITING_FAILURE, WRITING_PURPOSE, WRITING_TIER, WritingFailure, suggestionOf, type ListingSuggestion, type WritingPurpose } from "@server/content/writing/writing.types";
 import { featureAccessService } from "@server/subscriptions/feature-access.service";
 import { FEATURE } from "@server/subscriptions/feature-access.types";
 import { NotFoundError } from "@server/shared/domain-error";
@@ -42,6 +43,8 @@ export interface SuggestInput {
   /** The device's id for this tap; a seen one replays (Q36). */
   askId: string;
   notes: string;
+  /** The video read this ask follows ("Write it again" after Use this video): its photos must all still be on the product (video-input D6, Q13). */
+  readId?: string;
   /** The instant the request arrived, from which the apply deadline runs (D8). */
   arrivedAt: number;
   signal: AbortSignal;
@@ -126,7 +129,7 @@ async function replay(input: SuggestInput, seen: AssistAskRow): Promise<Suggesti
     status: (seen.status as SuggestionStatus | null) ?? SUGGESTION_STATUS.UNAVAILABLE,
     writingId: settled ? row.id : null,
     // An ask is always a LISTING_SUGGEST, so its stored reply is a suggestion, never a bulk grouping.
-    reply: settled ? (row.reply as ListingSuggestion) : {},
+    reply: settled ? suggestionOf(row.reply) : {},
     applied: seen.appliedFields as SuggestionField[],
     dropped: row?.droppedFields ?? [],
     contactStripped: row?.contactStripped ?? false,
@@ -192,8 +195,15 @@ async function suggestFor(purpose: WritingPurpose, input: SuggestInput, options:
   if (!(await featureAccessService.can(input.orgId, FEATURE.AI_LISTING))) throw assistRefused(ASSIST_REFUSAL.FEATURE_OFF, null);
   if (basis.photoAssetIds.length === 0) throw assistProblem(ASSIST_PROBLEM.NO_PHOTO, "Add a photo first, so there is something to write from.", 422);
 
-  const unusable = (): Promise<SuggestionResultDTO> =>
-    result(input, { status: SUGGESTION_STATUS.UNAVAILABLE, writingId: null, reply: {}, applied: [], dropped: [], contactStripped: false, onSale: basis.onSale, photosUsed: basis.photoAssetIds.length, replayed: false });
+  const unusable = (status: SuggestionStatus = SUGGESTION_STATUS.UNAVAILABLE): Promise<SuggestionResultDTO> =>
+    result(input, { status, writingId: null, reply: {}, applied: [], dropped: [], contactStripped: false, onSale: basis.onSale, photosUsed: basis.photoAssetIds.length, replayed: false });
+
+  if (input.readId) {
+    // A photo the read saw that has been removed means the ask is not made, and nothing is charged (ai-listing-assist Q34; video-input Q13).
+    const saw = await videoReadService.photosSeen({ orgId: input.orgId, productId: input.productId }, input.readId);
+    if (!saw) throw new NotFoundError("Video not found");
+    if (!saw.every((id) => basis.photoAssetIds.includes(id))) return await unusable(SUGGESTION_STATUS.PHOTOS_CHANGED);
+  }
 
   const subjectKey = subjectOf(input.productId);
   const asked = await assistAskRepository.unrefusedOn(subjectKey);

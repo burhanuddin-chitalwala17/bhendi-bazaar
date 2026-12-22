@@ -128,6 +128,12 @@ export interface ListingSuggestion {
   categoryId?: string;
 }
 
+/** A stored reply's suggestion: a video read keeps it under `suggestion` beside the words (video-input D4); every other purpose's reply is the suggestion itself. */
+export function suggestionOf(reply: unknown): ListingSuggestion {
+  const held = (reply as { suggestion?: unknown } | null) ?? {};
+  return ((held.suggestion ?? held) as ListingSuggestion | null) ?? {};
+}
+
 export const LISTING_SUGGEST_FIELDS = ["name", "description", "keyFeatures", "categoryId"] as const;
 export type ListingSuggestField = (typeof LISTING_SUGGEST_FIELDS)[number];
 

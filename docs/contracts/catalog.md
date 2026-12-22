@@ -1,6 +1,6 @@
 # Contracts — catalog
 
-- **Verified:** 2026-12-20
+- **Verified:** 2026-12-23
 - **Covers:** `server/catalog/*.types.ts`
 
 The catalog shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -122,4 +122,20 @@ sets and undo make: a draft goes through `saveDraft`, a product on sale through 
 on a product on sale is compared against `seenQuantity`. `saveDraft`, `updateProduct` and `draftWrite` take an optional **server-only** `answerOrigins`
 (never a field of any request schema) which gives the named answers `assistant` or `copy` in place of `product`. `productTeamService.audited` writes the
 team's audit entry, with its reason, around such a change on a product on sale.
+
+## Frames, a shown video and the gallery append (video-input U3)
+
+Catalog's side of a video read (`server/catalog/media-import.service.ts`, `product.repository.ts`, `product.service.ts`); none of it has a route of its own, listing's
+`use` and the read job call it.
+
+- **`mediaImportService.fromFrame(orgId, uploaderId, bytes)`** copies one frame of a read into the shop's library as a photograph: normalised as an upload is, stored,
+  and recorded once per content hash, so the same frame is the same asset. Answers `{ assetId, ref }`.
+- **`mediaImportService.importVideo(orgId, uploaderId, bytes, mime)`** copies the original of a video shown to buyers into the library as a hosted `VIDEO` asset, once per
+  content hash, `PROCESSING` with its `media.transcode` job in the same transaction (the step an uploaded video takes). A mime outside `VIDEO_CONTENT_TYPES` is `400`.
+- **`productService.appendToGallery(orgId, id, items, editor)`** adds `{ kind: "IMAGE" | "VIDEO", ref }` items to the end of a **draft's** gallery under the row's lock: only
+  what is not there yet, only up to `MAX_MEDIA_PER_PRODUCT` (10), and **a video is never the cover** (the first image becomes the cover only when the gallery has none).
+  It moves `version` (and `lastEditedAt`), so a device that has not seen the addition is refused its next autosave (`409`) instead of overwriting it. `null` for a product
+  on sale or another shop's: a product on sale takes nothing here and reaches buyers only through Save (hld.md D10). `productService.galleryRoom` says how many more fit.
+- `adminProductsRepository.bulkSetPriceIn` and `bulkArchiveIn` run statements built in `product-bulk.sql.ts` (moved out of `product.repository.ts`, which is at its size pin);
+  their shapes are unchanged.
 

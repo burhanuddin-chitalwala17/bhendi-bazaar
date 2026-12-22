@@ -128,6 +128,8 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "DELETE /api/org/[orgId]/products/[id]/video-reads/[readId]": { core: "Finishing a video already paid for." },
   "POST /api/org/[orgId]/products/[id]/video-reads/[readId]/parts": { core: "Finishing a video already paid for." },
   "POST /api/org/[orgId]/products/[id]/video-reads/[readId]/uploaded": { core: "Finishing a video already paid for." },
+  "POST /api/org/[orgId]/products/[id]/video-reads/[readId]/use": { core: "Finishing a video already paid for." },
+  "POST /api/org/[orgId]/products/[id]/video-reads/[readId]/retry": AI,
   "POST /api/org/[orgId]/products/bulk-edit": { core: SERVICE },
   "POST /api/org/[orgId]/products/bulk/marker": { core: FREE },
   "POST /api/org/[orgId]/products/bulk": { core: FREE },

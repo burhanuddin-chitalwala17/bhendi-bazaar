@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { SuggestionField, SuggestionFill } from "@server/catalog/suggestion-marks.types";
 import type { HeardNumber } from "@server/content/voice/voice.types";
 import type { VideoFailure, VideoReadState, VideoSeen } from "./video.constants";
 
@@ -97,3 +98,36 @@ export interface VideoCancelDTO {
 
 /** A hash of the words as read, so `use` can tell whether the shop corrected them (D6). Trimmed: a stray space is not a correction. */
 export const wordsHashOf = (text: string): string => createHash("sha256").update(text.trim()).digest("hex");
+
+/** What `use` did with the read's own suggestion (D6, Q13). */
+export const VIDEO_SUGGESTION_MODE = {
+  /** Nothing changed since the upload: the stored suggestion was applied to a draft's empty fields, with no call. */
+  APPLIED: "applied",
+  /** As above, on a product on sale: nothing is applied (ai-listing-assist Q30), the form is offered it. */
+  OFFERED: "offered",
+  /** Words, notes or photos changed: the device asks for a new suggestion, naming this read. */
+  WRITE_AGAIN: "write_again",
+  /** A photo the read saw has been removed: its suggestion is not used, and the device offers "Write it again?" (Q13, ai-listing-assist Q34). */
+  PHOTOS_CHANGED: "photos_changed",
+  /** The read had no suggestion to give. */
+  NONE: "none",
+} as const;
+export type VideoSuggestionMode = (typeof VIDEO_SUGGESTION_MODE)[keyof typeof VIDEO_SUGGESTION_MODE];
+
+/** `POST …/use`: what was added to the product and what became of the suggestion (D6, D7). */
+export interface VideoUseDTO {
+  readId: string;
+  onSale: boolean;
+  /** The draft's version once the frames joined its gallery; null when nothing moved it. The device adopts it before its next autosave. */
+  version: number | null;
+  /** The ticked frames as library photographs: added to a draft's gallery, or, on a product on sale, for the form to add and Save. */
+  frames: Array<{ assetId: string; ref: string }>;
+  /** Ticked frames not taken because the gallery was full: the product's photo limit (D6). */
+  framesLeftOut: number;
+  /** The video shown to buyers, once the job has copied it: on a product on sale for the form to add; a draft's gallery already holds it. */
+  shown: { assetId: string; ref: string } | null;
+  suggestion: { mode: VideoSuggestionMode; writingId: string | null; offers: SuggestionFill; applied: SuggestionField[] };
+}
+
+/** `POST …/retry`: the new attempt, or where the upload must start again (D8). The same shape as the create's answer. */
+export type VideoRetryDTO = VideoUploadDTO;

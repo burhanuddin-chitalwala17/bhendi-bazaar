@@ -1,6 +1,6 @@
 # Contracts — listing
 
-- **Verified:** 2026-12-20
+- **Verified:** 2026-12-23
 - **Covers:** `server/listing/*.types.ts`, `server/listing/bulk/*.types.ts`, `server/catalog/product-batch.types.ts`
 
 The listing shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -145,8 +145,30 @@ refusals are content's (docs/contracts/content.md, "Video reads"). What listing 
 read in progress on the product, writes an `AssistAsk` row for the product (`subjectKey` `product:{id}`, the device's `askId`; a new product against the
 day and month unless the product was already asked about, programme Q31) and calls content's `videoReadService.create(tx, …)`, which checks the money and
 reserves. A refusal rolls all of it back and is recorded as any ask's is (`SHOP_DAY`, `SHOP_MONTH`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`, `PLATFORM_OFF`; `FEATURE_OFF`
-is not recorded). The ask row is left without a `status`: a video's result is the read's own, never a suggestion's. Cancel keeps the count; Try again, Use and
-`DraftRowDTO.videoRead` are U3.
+is not recorded). The ask row is left without a `status`: a video's result is the read's own, never a suggestion's. Cancel keeps the count; Try again and Use are below (U3).
+
+## Using a read video, trying again and the Drafts row (video-input U3)
+
+`listing/assist/video-ask.service.ts`. Routes (org `withOrg`, and the team's twins under `/api/admin/products/[id]/video-reads/[readId]/…`, counted against the product's own shop):
+
+- **`POST …/video-reads/[readId]/use`** (core: finishes what the read paid for, so a feature switched off after the read still lets it through) takes **`videoReadUseSchema`**:
+  `{ frames: number[] (0 to 4, each once, in the order ticked), text: string | null (the words as corrected), notes: string }`, strict; it names no photo, asset or field. It is
+  a compare-and-set on `usedAt IS NULL` (`409` `reason: ALREADY_USED`, "What we found was already used on another device."; `409` `NOT_READ`; `410` `EXPIRED` past the seven days), undone on any failure so
+  it can be repeated. Then, in order: the ticked frames (`422` for a number the read does not list) are copied into the shop's library as photographs, at most as many as the
+  product's gallery has room for (`framesLeftOut` counts the rest); on a **draft** they join its gallery after what is there, with the shown video if the read made one, never as
+  the cover of a video, and the version moves; on a **product on sale** nothing is changed, the frames' assets and the shown video are returned for the form, which Saves them (Q15), and a
+  `showToBuyers` read whose video is not yet copied is `409` `NOT_READ`. The suggestion follows Q13: nothing changed since the upload (the words' hash, no notes, the same photos
+  the read saw) applies the read's **own stored suggestion** (`applySuggestion`, only empty fields, marked with the read's ledger row, which is filed under `product:{id}` so the marks'
+  check passes) with **no call, no new ask, no new charge**; a product on sale is `offered` and nothing is applied; changed words, notes or an added photo is `write_again`;
+  a photo the read saw that is gone is `photos_changed`. The read's words, hash and the ledger's transcript are cleared and every frame is deleted from the private store.
+  Answers **`VideoUseDTO`** `{ readId, onSale, version, frames [{ assetId, ref }], framesLeftOut, shown, suggestion: { mode (applied, offered, write_again, photos_changed, none), writingId, offers, applied } }`.
+- **`POST …/video-reads/[readId]/retry`** (feature `AI_LISTING`, body `{}`) is Try again, only on `FAILED_PASSING`: under the shop's lock it checks and reserves the money again and raises
+  `attempt`, and is **not** a new product nor one of its asks (the failed read gave nothing); a second read in progress is `409`. With the private video still in the store the read is queued
+  with its job; without it the read waits for an upload again and a new multipart upload begins for the same read. Answers a **`VideoUploadDTO`**. A refusal is a create's.
+- **`POST …/suggest`** takes an optional **`readId`** (uuid) after a use that said `write_again`: the ask must still see every photo the used read saw, else `photos_changed` and nothing is
+  charged (ai-listing-assist Q34); a read that is not this product's, or was never used, is `404`.
+- **`DraftRowDTO.videoRead`** is `DraftRowFacts.videoRead`: `"watching"` for a newest read that is waiting for its upload (inside its day), queued or being read, `"ready"` for one that is `DONE`,
+  unused and unexpired, otherwise `null` (no line). Read by `videoReadService.statesFor(productIds)` in `src/data-access-layer/admin/products.dal.ts`.
 
 ## The measure row (internal)
 

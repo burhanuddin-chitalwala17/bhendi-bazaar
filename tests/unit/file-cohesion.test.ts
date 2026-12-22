@@ -51,7 +51,7 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
   },
   "server/listing/assist/video-ask.service.ts": {
     domains: ["catalog", "content", "subscriptions"],
-    why: "A video is one ask: listing counts under the shop's lock, then calls content to check the money and make the read; catalog names the owner, subscriptions the switch (video-input D8, as assist.service.ts is for a photo ask).",
+    why: "A video is one ask: listing counts under the shop's lock, then calls content to check the money and make the read; catalog names the owner, copies the frames and holds the gallery, subscriptions the switch (video-input D8, D6, as assist.service.ts is for a photo ask).",
   },
   "src/app/api/admin/products/[id]/chat/sets/route.ts": {
     domains: ["catalog", "channels", "listing"],
@@ -132,8 +132,8 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "bidding suspension (ADR-0023). Both extra reaches are mandated seams, not shortcuts.",
   },
   "src/data-access-layer/admin/products.dal.ts": {
-    domains: ["catalog", "listing", "promotions", "wishlist"],
-    why: "The admin product list: catalogue products, listing type resolution for the form, promotions for the effective price (ADR-0018). Each a service call.",
+    domains: ["catalog", "content", "listing", "promotions", "wishlist"],
+    why: "The admin product list: catalogue products, listing type resolution for the form, promotions for the effective price (ADR-0018), and content's one answer of what a draft's newest video is doing for its row (video-input D10). Each a service call.",
   },
   "src/app/api/checkout/promotions/quote/route.ts": {
     domains: ["catalog", "checkout", "promotions"],

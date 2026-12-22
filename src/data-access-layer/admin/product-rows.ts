@@ -1,6 +1,7 @@
 import { saleMinimum } from "@server/catalog/product.sale-minimum";
 import { isRenderableImageUrl } from "@server/catalog/image-paths";
 import type { ProductForTable } from "@/components/product/console/types";
+import type { VideoRowLine } from "@server/content/video/video.constants";
 import type { ProductFlag } from "@/types/shared";
 import { LOGO } from "@/lib/config";
 
@@ -30,7 +31,7 @@ export interface DraftListRead {
  * A draft on the Drafts shelf (listing-drafts D16). Pure, so the row and the draft's own page read one rule: what is left
  * is `saleMinimum` over the row and its stock rows, and nothing here fills in a price or a name the shop never entered.
  */
-export function draftRow(draft: DraftListRead, madeByTeam: boolean): ProductForTable {
+export function draftRow(draft: DraftListRead, madeByTeam: boolean, videoRead: VideoRowLine | null = null): ProductForTable {
   const missing = saleMinimum(draft, draft.stockByLocation.length);
   return {
     id: draft.id,
@@ -49,6 +50,6 @@ export function draftRow(draft: DraftListRead, madeByTeam: boolean): ProductForT
     createdAt: draft.createdAt,
     category: draft.category ?? { id: "", name: "" },
     org: draft.org,
-    draft: { missing, lastEditedAt: draft.lastEditedAt, madeByTeam },
+    draft: { missing, lastEditedAt: draft.lastEditedAt, madeByTeam, videoRead },
   };
 }

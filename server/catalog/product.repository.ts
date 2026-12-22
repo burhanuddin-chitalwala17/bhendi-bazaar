@@ -37,8 +37,10 @@ import { recordAdminActionIn } from "@server/shared/audit/audit.service";
 import { isEmptyEntry, listingIdentity, mediaWrite, withAssetIds } from "@server/catalog/product-write-shapes";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { MEDIA_TAG } from "@server/catalog/media-library.types";
+import { MAX_MEDIA_PER_PRODUCT } from "@server/catalog/media";
 import { VERSION_FIELD, versionConflictMessage } from "@server/catalog/product-edit";
-import { BULK_PRICE_MODE, MAX_PRICE_PAISE, PRODUCT_AUDIT_ACTION, type BulkPriceChange } from "@server/catalog/product-bulk.types";
+import { PRODUCT_AUDIT_ACTION, type BulkPriceChange } from "@server/catalog/product-bulk.types";
+import { bulkArchiveSql, bulkSetPriceSql, type BulkScope } from "@server/catalog/product-bulk.sql";
 
 /** The person saving: the version moves and they are named on the product (product-form D6, D7). */
 export interface ProductEditor {
@@ -398,6 +400,38 @@ export class AdminProductsRepository {
         })));
     }
 
+    /** How many more items a product's gallery can take, whether or not it is on sale (video-input D6): what `use` caps the ticked frames at before it copies any. */
+    async galleryRoom(id: string, orgId: string): Promise<number> {
+        const held = await prisma.productMedia.count({ where: { productId: id, product: { orgId } } });
+        return Math.max(0, MAX_MEDIA_PER_PRODUCT - held);
+    }
+
+    /**
+     * Add items the shop already holds to the end of a draft's gallery (video-input D6, D7), under the row's lock: only what is not
+     * there yet, only up to the gallery's limit, and a video is never the cover. The version moves, so a device that has not seen it
+     * is refused its next autosave rather than overwriting the addition.
+     */
+    async appendToGallery(id: string, orgId: string, items: ReadonlyArray<{ kind: "IMAGE" | "VIDEO"; ref: string }>, editor: ProductEditor | null) {
+        return await quietDraftWrites(id, () => prisma.$transaction(async (tx) => {
+            const locked = await this.lockDraft(tx, id, orgId);
+            if (!locked) return null;
+            const held = await tx.productMedia.findMany({ where: { productId: id }, select: { ref: true, position: true, isThumbnail: true }, orderBy: { position: "asc" } });
+            const seen = new Set(held.map((row) => row.ref));
+            const fresh = items.filter((item, i) => !seen.has(item.ref) && items.findIndex((other) => other.ref === item.ref) === i).slice(0, Math.max(0, MAX_MEDIA_PER_PRODUCT - held.length));
+            if (fresh.length === 0) return { version: locked.version, added: [] as string[] };
+            const rows = await withAssetIds(fresh, orgId, tx, false);
+            const cover = held.some((row) => row.isThumbnail) ? -1 : rows.findIndex((row) => row.kind === "IMAGE");
+            const start = held.length ? held[held.length - 1].position + 1 : 0;
+            await tx.productMedia.createMany({ data: rows.map((row, i) => ({ productId: id, kind: row.kind, ref: row.ref, assetId: row.assetId, position: start + i, isThumbnail: i === cover })) });
+            const now = new Date();
+            await tx.product.updateMany({
+                where: { id, orgId },
+                data: { ...(cover >= 0 ? { thumbnail: rows[cover].ref } : {}), version: { increment: 1 }, ...(editor ? { lastEditedById: editor.userId, lastEditedAt: now, teamEditedAt: editor.team ? now : null } : {}) },
+            });
+            return { version: locked.version + 1, added: rows.map((row) => row.ref) };
+        }));
+    }
+
     /**
      * What a suggestion fills of a draft (ai-listing-assist D15): one statement, each field only where it is still empty,
      * its mark added, the version left alone. Returns the fields it filled; none for a product on sale or another shop's.
@@ -755,67 +789,17 @@ export class AdminProductsRepository {
     await mediaAssetRepository.addTag([assetId], MEDIA_TAG.PRODUCT, orgId);
   }
 
-  /**
-   * A bulk price edit as one statement (Q29): every selected row is locked, its new price worked
-   * out in SQL, and written only where it is in range, different and allowed. Each row comes back
-   * with its before, after and verdict, so the caller can say why one was left. The edit moves the
-   * version as a form save does, so a form open on the product is refused rather than undoing it.
-   */
+  /** A bulk price edit (Q29): the statement is `bulkSetPriceSql`'s, run in the caller's transaction. */
   async bulkSetPriceIn(tx: Prisma.TransactionClient, scope: BulkScope, ids: readonly string[], change: BulkPriceChange, editor: ProductEditor, now: Date) {
-    const after =
-      change.mode === BULK_PRICE_MODE.SET
-        ? Prisma.sql`${change.pricePaise}::bigint`
-        : change.mode === BULK_PRICE_MODE.AMOUNT
-          ? Prisma.sql`(price::bigint + ${change.deltaPaise}::bigint)`
-          // numeric is exact decimal and ROUND on it is half away from zero.
-          : Prisma.sql`ROUND(price::numeric * (100 + ${change.percent}::numeric) / 100)::bigint`;
-    return await tx.$queryRaw<Array<{ id: string; orgId: string; before: number; after: bigint; archived: boolean; updated: boolean }>>`
-      WITH cand AS (
-        SELECT id, "orgId", price AS before, ${after} AS after, "archivedAt" IS NOT NULL AS archived
-        FROM "Product" WHERE id = ANY(${[...ids]}::text[]) ${orgClause(scope)} FOR UPDATE
-      ), upd AS (
-        UPDATE "Product" p SET price = c.after::int,
-          -- mrpAfterPriceChange in SQL: moves with a price that is its MRP, keeps a gap, never none -> some.
-          "mrpPaise" = CASE WHEN p."mrpPaise" IS NULL THEN NULL WHEN p."mrpPaise" = p.price THEN c.after::int ELSE GREATEST(p."mrpPaise", c.after::int) END,
-          version = p.version + 1, "updatedAt" = ${now},
-          "lastEditedById" = ${editor.userId}, "lastEditedAt" = ${now}, "teamEditedAt" = ${editor.team ? now : null}
-        FROM cand c
-        WHERE p.id = c.id AND c.after BETWEEN 1 AND ${MAX_PRICE_PAISE} AND c.after <> c.before
-          AND (${!scope.excludeArchived} OR NOT c.archived)
-        RETURNING p.id
-      )
-      SELECT c.id, c."orgId", c.before, c.after, c.archived, u.id IS NOT NULL AS updated
-      FROM cand c LEFT JOIN upd u ON u.id = c.id`;
+    return await tx.$queryRaw<Array<{ id: string; orgId: string; before: number; after: bigint; archived: boolean; updated: boolean }>>(bulkSetPriceSql(scope, ids, change, editor, now));
   }
 
-  /**
-   * Archive the selected products in one statement (ADR-0029), leaving out those `held` names (a
-   * live bidding event), those already archived and drafts (listing-drafts D7). The caller has taken the stock locks first, as
-   * `setArchived` does, so a checkout and a withdrawal serialise.
-   */
+  /** Archive the selected products in one statement (ADR-0029), after the caller took the stock locks: `bulkArchiveSql`'s. */
   async bulkArchiveIn(tx: Prisma.TransactionClient, scope: BulkScope, ids: readonly string[], held: readonly string[], now: Date) {
-    return await tx.$queryRaw<Array<{ id: string; orgId: string; name: string; wasArchived: boolean; updated: boolean }>>`
-      WITH cand AS (
-        SELECT id, "orgId", name, "archivedAt" IS NOT NULL AS "wasArchived"
-        FROM "Product" WHERE id = ANY(${[...ids]}::text[]) AND "putOnSaleAt" IS NOT NULL ${orgClause(scope)} FOR UPDATE
-      ), upd AS (
-        UPDATE "Product" p SET "archivedAt" = ${now}, "updatedAt" = ${now}
-        FROM cand c
-        WHERE p.id = c.id AND NOT c."wasArchived" AND NOT (c.id = ANY(${[...held]}::text[]))
-        RETURNING p.id
-      )
-      SELECT c.id, c."orgId", c.name, c."wasArchived", u.id IS NOT NULL AS updated
-      FROM cand c LEFT JOIN upd u ON u.id = c.id`;
+    return await tx.$queryRaw<Array<{ id: string; orgId: string; name: string; wasArchived: boolean; updated: boolean }>>(bulkArchiveSql(scope, ids, held, now));
   }
 }
 
-/** A bulk command's reach: one shop's products, or (the team) any shop's. */
-export interface BulkScope {
-  orgId: string | null;
-  /** The team leaves archived products alone (ADR-0029); a shop may still edit its own. */
-  excludeArchived: boolean;
-}
-
-const orgClause = (scope: BulkScope) => (scope.orgId ? Prisma.sql`AND "orgId" = ${scope.orgId}` : Prisma.empty);
+export type { BulkScope };
 
 export const adminProductsRepository = new AdminProductsRepository();

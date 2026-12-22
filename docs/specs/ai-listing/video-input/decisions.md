@@ -1,6 +1,6 @@
 # Decisions — ai-listing/video-input
 
-- **Verified:** 2026-12-14
+- **Verified:** 2026-12-23
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented ones (ADR-0062).
 > Owner decides money, policy, irreversible data, external commitments, taste.
@@ -10,8 +10,8 @@
 | Q | Question | Answer | Decided by | Date | Why | State |
 |---|---|---|---|---|---|---|
 | Q1 | How long and large may a video be? | 90 seconds and 200 MB, the limits product videos already have | Claude · reversible | 2026-12-13 | One set of limits for every video the seller adds; the worker is already sized for them (product-video, ADR-0039) | implemented (unit 1) |
-| Q2 | Is the video shown to buyers? | Only if the seller turns on "Also show this video to buyers"; off by default, the video is private and deleted once read | Owner | 2026-12-13 | A video made for the suggestion often shows the seller's face, home and voice; showing it is the seller's deliberate choice, as uploading a product video is today. Was: open, recommended | decided |
-| Q3 | Are frames from the video used as photos? | Up to four clearest frames offered; only the ones the seller ticks become photos | Claude · reversible | 2026-12-13 | A product needs a photo to go on sale (programme Q12); a seller with only a video would otherwise be stuck | decided |
+| Q2 | Is the video shown to buyers? | Only if the seller turns on "Also show this video to buyers"; off by default, the video is private and deleted once read | Owner | 2026-12-13 | A video made for the suggestion often shows the seller's face, home and voice; showing it is the seller's deliberate choice, as uploading a product video is today. Was: open, recommended | implemented (unit 3) |
+| Q3 | Are frames from the video used as photos? | Up to four clearest frames offered; only the ones the seller ticks become photos | Claude · reversible | 2026-12-13 | A product needs a photo to go on sale (programme Q12); a seller with only a video would otherwise be stuck | implemented (unit 3) |
 | Q4 | A video per product in the bulk queue? | Not in this feature | Claude · reversible | 2026-12-13 | One product first; bulk already has its own photo flow | parked |
 | Q5 | Trimming or editing the video in the app? | Not in this feature | Claude · reversible | 2026-12-13 | The phone's own editor does this; a new tool is a different outcome | parked |
 | Q6 | What does reading a video cost, at which resolution and frame rate, on the Flex tier? | About ₹2.2 for a 90-second video at 2027 Flex prices, low media resolution (70 tokens a frame at one frame a second, audio at 32 tokens a second), output capped at 4,096 tokens; about ₹6.6 at worst when the standard tier is tried once after Flex | Claude · reversible | 2026-12-14 | Google's media-resolution and pricing pages (read 2026-12-14); a product turned round slowly needs no high resolution, and frames are cut from the original (TRD's first check). Was: open, estimated ₹1–2.5 a minute | implemented (unit 2; live token counts not yet confirmed) |
@@ -21,9 +21,9 @@
 | Q10 | Record in the app or in the phone's camera? | The phone's camera app, through the browser's file picker; picking from the gallery beside it | Claude · reversible | 2026-12-13 | The camera app is what the seller already films reels with; an in-app recorder is a new tool to build and support | decided |
 | Q11 | A video when photos are already added? | Both are used: the read sees the video and the photos already there, and ticked frames are added after them | Claude · reversible | 2026-12-13 | Nothing the seller added is set aside (R4's "never replacing") | implemented (unit 2) |
 | Q12 | Turning on "Also show this video to buyers": is the seller warned? | Yes: "Anything said or shown in it — your face, your home, a phone number — they'll see too." The shown video is not edited, as today's product videos aren't | Claude · reversible | 2026-12-13 | Q2 made showing the seller's deliberate choice; the warning makes it informed. Programme Q9's worry about phone numbers is why it is said plainly | decided |
-| Q13 | Write it for me after the read: a new call? | Not when nothing changed since the upload: the read's suggestion is used. Words corrected, notes typed or photos added since: written again from the ticked frames, the photos and all the words, counting as the same product (programme Q31). A photo the read saw removed: as ai-listing-assist Q34 | Claude · reversible | 2026-12-13 | A change should change the listing; an unchanged read is already paid for | decided |
+| Q13 | Write it for me after the read: a new call? | Not when nothing changed since the upload: the read's suggestion is used. Words corrected, notes typed or photos added since: written again from the ticked frames, the photos and all the words, counting as the same product (programme Q31). A photo the read saw removed: as ai-listing-assist Q34 | Claude · reversible | 2026-12-13 | A change should change the listing; an unchanged read is already paid for | implemented (unit 3) |
 | Q14 | When is the count checked and reserved? | On Use this video, before any upload; nothing is refused for a limit once the upload starts | Claude · reversible | 2026-12-13 | hld.md D6 reserves before the call; reserving at upload saves the seller up to 200 MB of data spent on a video that would be refused | implemented (unit 1) |
-| Q15 | A video shown to buyers, added on a product on sale? | It joins the form's gallery and reaches buyers on Save changes, as today's Add video does; the suggestion likewise goes to the form only | Claude · reversible | 2026-12-13 | hld.md D10: nothing reaches a product on sale without the seller's Save | decided |
+| Q15 | A video shown to buyers, added on a product on sale? | It joins the form's gallery and reaches buyers on Save changes, as today's Add video does; the suggestion likewise goes to the form only | Claude · reversible | 2026-12-13 | hld.md D10: nothing reaches a product on sale without the seller's Save | implemented (unit 3) |
 
 ## Parked (Later)
 - Q4 — Videos in the bulk queue: BACKLOG, Phase 12.

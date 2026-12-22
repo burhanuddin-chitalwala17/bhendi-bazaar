@@ -42,6 +42,18 @@ vi.mock("@server/content/private-media/private-object-store", async () => {
     presignPut: vi.fn(),
   };
 });
+// The shown copy goes through catalog's own store (video-input U3): stubbed, as the private one is.
+vi.mock("@server/catalog/object-store", async (original) => {
+  const real = await original<typeof import("@server/catalog/object-store")>();
+  return {
+    ...real,
+    putObject: vi.fn(async (key: string) => `https://media.test/${key}`),
+    headObject: vi.fn(async () => ({ contentLength: 1_000, contentType: "video/mp4" })),
+    publicUrlFor: (key: string) => `https://media.test/${key}`,
+    pathnameFor: (url: string) => url.replace("https://media.test/", ""),
+    isOwnObjectUrl: (url: string) => url.startsWith("https://media.test/"),
+  };
+});
 vi.mock("@server/content/generation/exchange-rate", () => ({
   rateFor: vi.fn(async () => ({ day: new Date("2026-12-15T00:00:00Z"), paisePerUsd: 8_600 })),
 }));
@@ -400,25 +412,44 @@ describe.skipIf(!ready)("reading a video and clearing what outlived it (local db
     expect((await row(readId)).state).toBe("DONE");
   });
 
-  it("shown to buyers: DONE keeps the video and the lease is let go while there is no copy to make; a later delivery claims it for that alone (D4.1, H8)", async () => {
-    const { readId, payload } = await queued({ showToBuyers: true });
+  it("shown to buyers: the original becomes one hosted video asset with its transcode job, once, and the private video goes after (D7, A7)", async () => {
+    const { readId, payload, p } = await queued({ showToBuyers: true });
     fetchMock.mockResolvedValue(gemini(found()));
-    expect(await runs.run(payload, false)).toBe("DONE, shown copy pending");
-    expect(await row(readId)).toMatchObject({ state: "DONE", shownAssetId: null, claimedAt: null });
-    expect(deleted).not.toContain(`video/${readId}`);
-    expect(await runs.run(payload, false)).toBe("DONE, shown copy pending");
-    // Only the copy was tried: no second call, no second payment.
+    expect(await runs.run(payload, false)).toBe("DONE, shown copy made");
+    const done = await row(readId);
+    expect(done).toMatchObject({ state: "DONE", claimedAt: null });
+    expect(done.shownAssetId).toBeTruthy();
+    expect(await prisma.mediaAsset.findUniqueOrThrow({ where: { id: done.shownAssetId! } })).toMatchObject({ kind: "VIDEO", state: "PROCESSING", orgId: fixtures.orgId, mimeType: "video/mp4" });
+    expect(await prisma.$queryRawUnsafe(`SELECT 1 FROM pgboss.job WHERE name = 'jobs' AND data->>'type' = 'media.transcode' AND data->'payload'->>'assetId' = $1`, done.shownAssetId)).toHaveLength(1);
+    expect(deleted).toContain(`video/${readId}`);
+    // A video joins a draft's gallery after its photos and is never its cover.
+    const gallery = await prisma.productMedia.findMany({ where: { productId: p }, orderBy: { position: "asc" } });
+    expect(gallery.map((m) => [m.kind, m.isThumbnail])).toEqual([["VIDEO", false]]);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: p } })).thumbnail).toBeNull();
+    // Nothing is made twice by a redelivery.
+    expect(await runs.run(payload, false)).toBe("not claimable");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("a read that failed after DONE but before its shown copy is reclaimed once the lease is out, and not before (H8)", async () => {
+  it("a read that failed after DONE but before its shown copy is reclaimed once the lease is out, and not before; the copy is made once (H8)", async () => {
     const { readId, payload } = await queued({ showToBuyers: true });
     fetchMock.mockResolvedValue(gemini(found()));
-    await runs.run(payload, false);
+    // The same clip's earlier copy would be found by its hash: start from a library without it, then let the store fail once.
+    const hash = (await import("@server/shared/hash")).sha256Hex(clip);
+    const earlier = (await prisma.mediaAsset.findMany({ where: { orgId: fixtures.orgId, contentHash: hash }, select: { id: true } })).map((a) => a.id);
+    await prisma.productMedia.deleteMany({ where: { assetId: { in: earlier } } });
+    await prisma.mediaAsset.deleteMany({ where: { id: { in: earlier } } });
+    const store = await import("@server/catalog/object-store");
+    vi.mocked(store.putObject).mockRejectedValueOnce(new Error("store down"));
+    await expect(runs.run(payload, false)).rejects.toThrow(/store down/);
+    expect(await row(readId)).toMatchObject({ state: "DONE", shownAssetId: null, claimedAt: null });
+    expect(deleted).not.toContain(`video/${readId}`);
     await prisma.videoRead.update({ where: { id: readId }, data: { claimedAt: new Date() } });
     expect(await runs.run(payload, false)).toBe("not claimable");
     await prisma.videoRead.update({ where: { id: readId }, data: { claimedAt: new Date(Date.now() - lease - 1_000) } });
-    expect(await runs.run(payload, false)).toBe("DONE, shown copy pending");
+    expect(await runs.run(payload, false)).toBe("DONE, shown copy made");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await prisma.mediaAsset.count({ where: { id: (await row(readId)).shownAssetId! } })).toBe(1);
   });
 
   describe("the purge (D9)", () => {
