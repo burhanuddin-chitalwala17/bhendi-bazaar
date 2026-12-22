@@ -1,6 +1,6 @@
 import { FACT_DECLARATIONS, type FactKey } from "@server/listing/listing-facts";
 import type { ChatQuestion } from "@server/listing/listing-questions.types";
-import { CHAT_MESSAGE_KIND, CHAT_SENTENCE, type ChatMessageDTO, type ChatLanguage } from "@server/listing/chat/chat.types";
+import { CHAT_MESSAGE_KIND, CHAT_SENTENCE, CHAT_SET_KIND, type ChatMessageDTO, type ChatLanguage } from "@server/listing/chat/chat.types";
 import { CHAT_COPY, CHAT_FIELD_WORDS, DEVICE_SENTENCE, sentenceFor } from "./chat-copy";
 
 /** "fabric", "packed weight": a fact or field key in the shop's words. An open question's own label wins (a type may rename it). */
@@ -19,6 +19,8 @@ export interface LineContext {
   language: ChatLanguage;
   onSale: boolean;
   questions: readonly ChatQuestion[];
+  /** Where a copied set came from, by its message id: the name is the device's, never stored (D1). */
+  copiedFrom?: Readonly<Record<string, string>>;
 }
 
 /** "Saved: fabric, fit." or, on a product on sale, "Saved — buyers see it now." in the chat's language (C1 Success). */
@@ -33,8 +35,11 @@ export function lineOf(message: ChatMessageDTO, context: LineContext): string {
   switch (message.kind) {
     case CHAT_MESSAGE_KIND.SHOP_TEXT:
       return message.text ?? "";
-    case CHAT_MESSAGE_KIND.SAVED_SET:
+    case CHAT_MESSAGE_KIND.SAVED_SET: {
+      const source = context.copiedFrom?.[message.id];
+      if (source && message.setKind === CHAT_SET_KIND.COPY) return sentenceFor(DEVICE_SENTENCE.COPIED, context.language, { k: message.facts.length, name: source });
       return savedLine(message.facts, context);
+    }
     case CHAT_MESSAGE_KIND.UNDONE_SET:
       return sentenceFor(DEVICE_SENTENCE.UNDONE, context.language, { facts: factsLine(message.facts, context.questions) });
     case CHAT_MESSAGE_KIND.SUGGESTION:

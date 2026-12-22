@@ -393,7 +393,8 @@ describe("offline: Not sent yet, then sent in order (A15, C9)", () => {
     renderChat({ initial: chatOf({ questions: [fit, care], product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: true, missing: [] } }) });
     await waitFor(() => expect(screen.getByText("This was put on sale on another device. Your waiting answers will change it for buyers — send them?")).toBeInTheDocument());
     expect(sets()).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    // The message box's send button carries the same name: this one is the question's.
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sets()).toHaveLength(1));
     expect(sets()[0].body.answers).toEqual({ fit: "loose" });
   });

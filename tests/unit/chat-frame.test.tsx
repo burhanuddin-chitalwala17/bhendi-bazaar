@@ -362,8 +362,9 @@ describe("messages and paging (R15, C1 Many items, Partial, Stale)", () => {
 });
 
 describe("the chat's sentences and lines (D8 frame)", () => {
-  it("a sentence is written in the chat's language and falls back to English where a language has none yet", () => {
-    expect(sentenceFor(CHAT_SENTENCE.READY, CHAT_LANGUAGE.HI)).toBe("That's everything buyers on Bhendi-Bazaar.Com need. Your product is ready.");
+  it("a sentence is written in the chat's language", () => {
+    expect(sentenceFor(CHAT_SENTENCE.READY, CHAT_LANGUAGE.EN)).toBe("That's everything buyers on Bhendi-Bazaar.Com need. Your product is ready.");
+    expect(sentenceFor(CHAT_SENTENCE.READY, CHAT_LANGUAGE.HI)).toContain("आपका प्रोडक्ट तैयार है");
     expect(sentenceFor(CHAT_SENTENCE.OFF_TOPIC, CHAT_LANGUAGE.EN)).toContain("use Help");
   });
 

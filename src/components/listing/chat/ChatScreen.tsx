@@ -18,7 +18,8 @@ import { CHAT_COPY } from "./chat-copy";
 import { MessageList } from "./MessageList";
 import { ChatCards } from "./ChatCards";
 import { PendingSets, UndoButton, UndoError, WaitingLine } from "./SetNotices";
-import type { CategoryOption } from "./chat-categories";
+import type { CategoryOption, ChatLocation } from "./chat-categories";
+import { MessageBox } from "./MessageBox";
 import { CHAT_STATUS } from "./useChat";
 import { useChatScreen } from "./useChatScreen";
 
@@ -46,7 +47,11 @@ interface Props {
   categories: CategoryOption[];
   /** The shop's code, which its photographs are stored under. */
   orgCode: string | null;
+  /** The shop's pickup locations, for the numbers card. */
+  locations?: ChatLocation[];
 }
+
+const NO_LOCATIONS: ChatLocation[] = [];
 
 /** The first message of a product that does not exist yet: the chat writes it when the draft is made, and says the same. */
 const FIRST: ChatMessageDTO = {
@@ -98,18 +103,18 @@ function SummaryPanel({ summary, left }: { summary: ChatSummary | null; left: nu
 
 /**
  * The chat frame (listing-chat C1): header with Switch to form, the line under it, the messages with paging, the cards under
- * them (C2-C4, C9) and the states round them. Typed reading and the numbers card are unit 6's; this is the second face on the same
- * product (D10).
+ * them (C2-C4, C9) and the states round them. the message box, the numbers card, Same as…, the ready line and the marketplaces' card (C5-C8); this is the second face on
+ * the same product (D10).
  */
-export function ChatScreen({ orgId, productId: startId, team, initial, summary, returnFrom = null, help, categories, orgCode }: Props) {
-  const screen = useChatScreen({ orgId, orgCode, productId: startId, team, initial, returnFrom });
+export function ChatScreen({ orgId, productId: startId, team, initial, summary, returnFrom = null, help, categories, orgCode, locations = NO_LOCATIONS }: Props) {
+  const screen = useChatScreen({ orgId, orgCode, productId: startId, team, initial, returnFrom, locations });
   const { chat: conversation, dto: chat, questions, sets, toForm } = screen;
   const { status, earlier, newSinceId, loadEarlier, retryOpen } = conversation;
   const productId = screen.draft.productId;
   const base = team ? ROUTES.admin.products : ROUTES.org.products(orgId);
 
   const onSale = screen.onSale;
-  const language = chat?.language ?? CHAT_LANGUAGE.EN;
+  const language = screen.language;
   const title = productId ? (chat?.product.name ?? summary?.name ?? "").trim() || CHAT_COPY.untitled : CHAT_COPY.newTitle;
   const messages = chat?.messages ?? (productId ? [] : [FIRST]);
 
@@ -159,7 +164,7 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
             <>
               <MessageList
                 messages={messages}
-                context={{ language, onSale, questions }}
+                context={{ language, onSale, questions, copiedFrom: screen.copiedFrom }}
                 nothingOpen={!!chat && chat.questions.length === 0 && !chat.noType}
                 hasMore={chat?.hasMore ?? false}
                 earlier={earlier}
@@ -172,6 +177,7 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
               <UndoError sets={sets} />
               <PendingSets sets={sets} questions={questions} onSale={onSale} language={language} />
               <ChatCards screen={screen} categories={categories} team={team} />
+              {!team && <MessageBox read={screen.read} language={language} />}
             </>
           )}
         </div>

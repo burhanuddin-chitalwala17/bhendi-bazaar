@@ -18,5 +18,5 @@ export default async function AdminProductChatPage({ params }: { params: Promise
   });
   if (!product) notFound();
   const inputs = await chatCardInputs(opened.orgId);
-  return <ChatScreen orgId={opened.orgId} productId={id} team initial={opened.chat} summary={chatSummary(product)} categories={inputs.categories} orgCode={inputs.orgCode} />;
+  return <ChatScreen orgId={opened.orgId} productId={id} team initial={opened.chat} summary={chatSummary(product)} categories={inputs.categories} orgCode={inputs.orgCode} locations={inputs.locations} />;
 }

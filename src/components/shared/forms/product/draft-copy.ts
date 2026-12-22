@@ -74,7 +74,7 @@ export const PUT_ON_SALE_COPY = {
 
 export const REMOVE_DRAFT_COPY = {
   title: "Remove this draft?",
-  body: "It leaves your drafts. Its photos stay in your library.",
+  body: "It leaves your drafts. Its photos stay in your library. Its chat goes too.",
   confirm: "Remove draft",
   keep: "Keep it",
   removed: "Draft removed",

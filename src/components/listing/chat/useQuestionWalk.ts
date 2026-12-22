@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChatQuestion } from "@server/listing/listing-questions.types";
 import type { CardWork } from "@/lib/offline/draft-store";
-import { answeredInForm, firstOpenIndex, formAnswerWords, walkQuestions } from "./chat-walk";
+import { answeredInForm, CARD_PART, firstOpenIndex, formAnswerWords, walkQuestions, type CardPart } from "./chat-walk";
 
 /**
  * Where the shop is in one card's questions (listing-chat C4): the dots, Back and Next, the review after the last, and what
  * the form answered meanwhile. The picks themselves are `useCardPicks`'s; this only decides which question is showing.
  */
-export function useQuestionWalk(questions: readonly ChatQuestion[], work: CardWork, loaded: boolean, remember: (keys: string[]) => void) {
-  const walk = useMemo(() => walkQuestions(questions, work.muted), [questions, work.muted]);
+export function useQuestionWalk(questions: readonly ChatQuestion[], work: CardWork, loaded: boolean, remember: (keys: string[]) => void, part: CardPart = CARD_PART.ANSWERS) {
+  const walk = useMemo(() => walkQuestions(questions, work.muted, part), [questions, work.muted, part]);
   const [at, setAt] = useState<number | null>(null);
   const [inForm, setInForm] = useState<string | null>(null);
   const [first, setFirst] = useState(false);

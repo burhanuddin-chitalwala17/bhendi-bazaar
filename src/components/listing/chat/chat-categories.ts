@@ -4,3 +4,10 @@ export interface CategoryOption {
   name: string;
   parentId?: string | null;
 }
+
+/** A pickup location the numbers card may name for the stock (D7). */
+export interface ChatLocation {
+  id: string;
+  name: string;
+  isActive: boolean;
+}

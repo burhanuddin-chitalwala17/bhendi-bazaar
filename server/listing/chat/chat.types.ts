@@ -80,6 +80,8 @@ export interface ChatProductDTO {
   categoryId?: string | null;
   /** Fields still holding a suggestion nobody has checked: "{n} things we wrote for you haven't been checked." under the ready line (ux.md C7 Partial). */
   marked?: number;
+  /** What each pickup location holds now, so "In stock at {location}" can show it and a set can name the count seen (D7). */
+  stock?: Array<{ orgAddressId: string; quantity: number }>;
   /** What Put on sale would still refuse for. Empty on a product on sale. */
   missing: SaleItem[];
 }

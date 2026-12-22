@@ -13,6 +13,8 @@ export interface BatchProductSummary {
   categoryId?: string | null;
   /** Fields still holding a suggestion nobody has checked (ai-listing-assist D15); the ready line says how many. */
   marked?: number;
+  /** The stock rows it holds, so a numbers set on a product on sale can name the count the shop saw (listing-chat D7). */
+  stock?: Array<{ orgAddressId: string; quantity: number }>;
   /** What Put on sale would still refuse for, in programme Q12's order. */
   missing: SaleItem[];
 }
