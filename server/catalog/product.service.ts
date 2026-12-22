@@ -157,7 +157,7 @@ export class ProductService {
     return new Map(rows.map((row) => {
       const onSale = row.putOnSaleAt !== null;
       return [row.id, {
-        id: row.id, name: row.name, thumbnail: row.thumbnail, price: row.price, version: row.version, onSale,
+        id: row.id, name: row.name, thumbnail: row.thumbnail, price: row.price, version: row.version, onSale, categoryId: row.categoryId, marked: Object.keys(asMarks(row.suggestionMarks)).length,
         missing: onSale ? [] : saleMinimum(row, row._count.stockLocations),
       }];
     }));

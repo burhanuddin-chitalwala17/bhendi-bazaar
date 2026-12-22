@@ -109,6 +109,7 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
   const base = team ? ROUTES.admin.products : ROUTES.org.products(orgId);
 
   const onSale = screen.onSale;
+  const language = chat?.language ?? CHAT_LANGUAGE.EN;
   const title = productId ? (chat?.product.name ?? summary?.name ?? "").trim() || CHAT_COPY.untitled : CHAT_COPY.newTitle;
   const messages = chat?.messages ?? (productId ? [] : [FIRST]);
 
@@ -158,7 +159,7 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
             <>
               <MessageList
                 messages={messages}
-                context={{ language: chat?.language ?? CHAT_LANGUAGE.EN, onSale, questions }}
+                context={{ language, onSale, questions }}
                 nothingOpen={!!chat && chat.questions.length === 0 && !chat.noType}
                 hasMore={chat?.hasMore ?? false}
                 earlier={earlier}
@@ -169,7 +170,7 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
                 }
               />
               <UndoError sets={sets} />
-              <PendingSets sets={sets} questions={questions} onSale={onSale} />
+              <PendingSets sets={sets} questions={questions} onSale={onSale} language={language} />
               <ChatCards screen={screen} categories={categories} team={team} />
             </>
           )}

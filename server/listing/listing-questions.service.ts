@@ -2,7 +2,7 @@ import { productService } from "@server/catalog/product.service";
 import { NotFoundError } from "@server/shared/domain-error";
 
 import { channelReadinessService } from "./channel-readiness.service";
-import { FACT_DECLARATIONS, type FactKey } from "./listing-facts";
+import { FACT, FACT_DECLARATIONS, type FactKey } from "./listing-facts";
 import type { SaleItem } from "@server/catalog/product-draft.types";
 import { chatQuestions, marketplaceAsks, rankQuestions } from "./listing-questions";
 import type { ChatQuestionsDTO, ListingQuestionsDTO } from "./listing-questions.types";
@@ -53,7 +53,7 @@ export const listingQuestionsService = {
    */
   async forChat(orgId: string, productId: string, missing: readonly SaleItem[]): Promise<ChatQuestionsDTO> {
     const { type } = await load(orgId, productId);
-    return { questions: chatQuestions({ missing, type }), noType: !type };
+    return { questions: chatQuestions({ missing, type }), noType: !type, packOf: !!type?.type.facts.includes(FACT.PACK_QUANTITY) };
   },
 
   /**

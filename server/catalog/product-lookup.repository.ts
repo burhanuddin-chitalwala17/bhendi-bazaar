@@ -156,7 +156,7 @@ export class ProductLookupRepository {
       where: { orgId, id: { in: [...ids] } },
       select: {
         id: true, name: true, thumbnail: true, version: true, putOnSaleAt: true, categoryId: true, price: true, weight: true,
-        description: true, _count: { select: { stockLocations: true } },
+        description: true, suggestionMarks: true, _count: { select: { stockLocations: true } },
       },
     });
   }

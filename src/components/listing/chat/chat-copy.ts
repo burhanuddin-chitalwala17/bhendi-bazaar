@@ -1,4 +1,5 @@
-import type { ChatLanguage, ChatSentence } from "@server/listing/chat/chat.types";
+import { CHAT_SENTENCES } from "./chat-sentences-copy";
+import { CHAT_LANGUAGE } from "@server/listing/chat/chat.types";
 
 /** The chat frame's English words (listing-chat ux.md copy deck, "Chat frame"); cards add theirs in their own units. */
 export const CHAT_COPY = {
@@ -26,13 +27,8 @@ export const CHAT_COPY = {
   summary: "This product",
   summaryLeft: (n: number) => (n === 0 ? "Nothing left" : n === 1 ? "1 thing left" : `${n} things left`),
   untitled: "Untitled",
-  /** A line the chat writes for a set it saved, a set undone and the suggestion (the frame's words for what a stored row says). */
-  saved: (facts: string) => `Saved: ${facts}.`,
-  savedOnSale: "Saved — buyers see it now.",
-  undone: (facts: string) => `Undone — ${facts} back as they were.`,
-  suggestionWritten: (n: number) => `${n} ${n === 1 ? "field" : "fields"} written for you · not checked yet`,
-  putOnSale: "It's on sale on Bhendi-Bazaar.Com.",
-  openedNone: "This product has everything buyers usually ask. To change something, tap Change on any answer, or switch to the form.",
+  /** The English of the one line the tests and the empty state name; every line the chat writes is a sentence key in five languages (D8). */
+  openedNone: CHAT_SENTENCES.openedNone[CHAT_LANGUAGE.EN],
   fallbackFact: "details",
   /** A row's and a product page's entry point (C11). */
   chat: "Chat",
@@ -127,25 +123,7 @@ export const CHAT_FIELD_WORDS: Record<string, string> = {
   weight: "packed weight",
 };
 
-type Words = { EN: string } & Partial<Record<ChatLanguage, string>>;
-
-/**
- * Every sentence the chat writes by key (D8). English is the signed-off deck; the other four languages are unit 6's, so a
- * missing one reads in English until then.
- */
-export const CHAT_SENTENCES: Record<ChatSentence, Words> = {
-  openedNew: {
-    EN: "Let's list your product. Add a few photos — the front, the back, a close-up, and the label if it has one.\nThen tell me about it in your own words — English, Hindi, Gujarati, Urdu or Hinglish.",
-  },
-  openedExisting: { EN: "Here's what buyers still want to know about this product" },
-  ready: { EN: "That's everything buyers on Bhendi-Bazaar.Com need. Your product is ready." },
-  offTopic: { EN: "I can help with this product's listing — for anything else, use Help." },
-};
-
-export function sentenceFor(key: ChatSentence, language: ChatLanguage): string {
-  const words = CHAT_SENTENCES[key];
-  return words[language] ?? words.EN;
-}
+export { CHAT_SENTENCES, DEVICE_SENTENCE, fill, sentenceFor, type SentenceKey } from "./chat-sentences-copy";
 
 /** What a card says while a typed answer is not read (ux.md C4 Refused, Q11). */
 export const READ_COPY = {

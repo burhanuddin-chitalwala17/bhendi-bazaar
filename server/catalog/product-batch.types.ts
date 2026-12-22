@@ -9,6 +9,10 @@ export interface BatchProductSummary {
   price: number | null;
   version: number;
   onSale: boolean;
+  /** The category it is in, for "Same as…" to offer the shop's latest in it first (listing-chat D6). */
+  categoryId?: string | null;
+  /** Fields still holding a suggestion nobody has checked (ai-listing-assist D15); the ready line says how many. */
+  marked?: number;
   /** What Put on sale would still refuse for, in programme Q12's order. */
   missing: SaleItem[];
 }
