@@ -27,6 +27,7 @@ Sellers were ticked off sections they had only left, lost the header and the Bac
 - R9 — Stock is entered per pickup location; a shop with none is asked to add its first warehouse.
 - R10 — The weight is asked as "Weight after packaging (kg)".
 - R11 — Review shows a buyer preview and a list of what is still to fix, each line opening its tab. The footer states what is left on the step on screen, and a left step's missing fields show red.
+- R12 — Editing a product uses the same breadcrumb header (`Products › Edit: name`), pinned section tabs and pinned Save bar as adding one, with one "Save changes" for the whole product. Details is not a tab for a category with no product type, so no empty Details page exists.
 
 ## Product acceptance
 - A1 — On a ~360px phone, scroll any step: the shop bar, breadcrumb row, tabs and Back/Next bar do not move; on a short step the Back/Next bar is at the bottom of the screen, not under the last field.
@@ -35,10 +36,11 @@ Sellers were ticked off sections they had only left, lost the header and the Bac
 - A4 — Pick a category with no product type: there is no Details tab and Back/Next skip it. Pick one with a type: Details appears on the Required filter.
 - A5 — Open a product whose MRP is above its price: the form shows the MRP and the lower price as the sale price. Save without touching either: price, MRP and offers are as they were. Lower the MRP of a product whose MRP equals its price: it saves at the new MRP.
 - A6 — A shop with no warehouse sees "Add your first warehouse" beside the stock field; adding one shows its row with a stock box.
+- A7 — On a ~360px phone, open an existing product to edit: the breadcrumb row, tabs and Save bar stay put while scrolling, and Save sits at the bottom of the screen even on a short tab. For a category with no product type there is no Details tab; a link that names Details for a field now under More options (the brand) opens More options. A refused save opens the tab holding the error, and a change re-applied over a newer version is marked on its tab.
 
 ## Scope
 - **Outcome:** a shop adds a product in fewer, clearer steps, and the form never says a section is done when it is not.
-- **In:** R1–R11, each with its A id above.
+- **In:** R1–R12, each with its A id above.
 - **Later:** a per-channel selling price (Q14), video in the bulk upload sheet (Q15) and a custom dropdown to replace the native picker (Q16), all in [decisions.md](decisions.md).
 
 ## Open questions

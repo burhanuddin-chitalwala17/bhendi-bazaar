@@ -179,7 +179,9 @@ export function stepLine(
   const mine = step === "review" ? problems.filter((p) => visible.includes(p.step)) : problems.filter((p) => p.step === step);
   if (mine.length === 0) return step === "review" ? PRODUCT_STEP_COPY.lineAllSet : PRODUCT_STEP_COPY.lineLooksGood;
   if (step === "review") return PRODUCT_STEP_COPY.thingsToFix(mine.length);
-  return mine.length === 1 ? mine[0].message : PRODUCT_STEP_COPY.thingsLeftHere(mine.length);
+  // A field's own message is already inline; the footer repeats only what has no inline home (photos).
+  const onlyMedia = mine.length === 1 && mine[0].path.split(".")[0] === "media";
+  return onlyMedia ? mine[0].message : PRODUCT_STEP_COPY.thingsLeftHere(mine.length);
 }
 
 /**
@@ -191,4 +193,16 @@ export function collapseMedia(problems: ProductProblem[], mediaCount: number): P
   const rest = problems.filter((p) => p.path.split(".")[0] !== "media");
   const first = problems.find((p) => p.path.split(".")[0] === "media");
   return first ? [{ ...first, message: PRODUCT_STEP_COPY.photoRequired }, ...rest] : problems;
+}
+
+/**
+ * The tab a link asks for (`?section=more#field-brandId`), when it names one the form has. A link that
+ * still says `details` for a field that now lives elsewhere (the brand, under More options) lands on the
+ * tab that holds the field.
+ */
+export function sectionFromLink(search: string, hash: string): ProductStepKey | null {
+  const asked = new URLSearchParams(search).get("section");
+  if (!PRODUCT_STEPS.some((step) => step.key === asked && step.key !== "review")) return null;
+  const holder = FIELD_STEP[hash.replace(/^#(field-)?/, "") as FormField];
+  return asked === "details" && holder && holder !== "details" ? holder : (asked as ProductStepKey);
 }

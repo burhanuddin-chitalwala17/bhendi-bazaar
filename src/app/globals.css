@@ -338,9 +338,9 @@
   /* The pinned portal bar and the page bar under it; what sticks below them offsets by both. */
   --portal-header-h: 3.5rem;
   --page-bar-h: 2.75rem;
-  /* A stepped form fills the screen below the portal header and page bar, so its Back/Next bar rests at the
-     bottom even on a short step. Phone also clears the tab bar; main's padding is the rest of the figure. */
-  --stepform-min-h: calc(100dvh - 12.75rem - env(safe-area-inset-bottom));
+  /* The phone bottom bar a layout stands on: the org portal has one, so this is its height; a layout without
+     one (the admin portal) sets it to 0 and everything that docks above the bar docks on the screen's edge. */
+  --phone-bar-h: var(--tab-bar-h);
   --shadow-tile-value: 0 1px 3px 0 rgb(0 0 0 / 0.1);
   --motion-duration: 200ms;
   /* Daytime courtyard: warm parchment background, deep charcoal text */
@@ -990,14 +990,19 @@
   height: var(--tab-bar-h);
 }
 
-@media (min-width: 768px) {
-  :root {
-    --stepform-min-h: calc(100dvh - 11.75rem);
-  }
+/* A layout with no phone bottom bar (the admin portal): the bar's height is 0 there. */
+.no-phone-bar {
+  --phone-bar-h: 0rem;
 }
 
+/* A stepped form fills the screen below the portal header and page bar, so its Back/Next bar rests at the
+   bottom even on a short step. Phone also clears the bottom bar; main's padding is the rest of the figure.
+   Computed here, not on :root, so a layout's own --phone-bar-h is the one it reads. */
 @utility min-h-stepform {
-  min-height: var(--stepform-min-h);
+  min-height: calc(100dvh - 9.25rem - var(--phone-bar-h) - env(safe-area-inset-bottom));
+  @media (min-width: 768px) {
+    min-height: calc(100dvh - 11.75rem);
+  }
 }
 
 @utility h-portal {
@@ -1027,7 +1032,7 @@
 
 /* Sits a fixed element directly on top of the tab bar (sticky product CTA, toasts). */
 @utility bottom-tabbar {
-  bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
+  bottom: calc(var(--phone-bar-h) + env(safe-area-inset-bottom));
 }
 
 /* A theme's drawn pattern where a photo is missing (storefront-themes Q17, R10). */

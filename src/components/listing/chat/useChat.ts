@@ -19,6 +19,8 @@ export type EarlierState = (typeof EARLIER)[keyof typeof EARLIER];
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 interface Options {
+  /** The product was made by this screen's first change: its chat opens with the new product's own first line (D1). */
+  madeHere?: boolean;
   pollMs?: number;
   awayMs?: number;
   now?: () => number;
@@ -29,7 +31,7 @@ interface Options {
  * the last read, and the product's state. Messages are only ever merged by id, so a page that overlaps a poll shows nothing twice.
  */
 export function useChat(source: ChatSource | null, initial: ChatDTO | null, options: Options = {}) {
-  const { pollMs = CHAT_POLL_MS, awayMs = CHAT_AWAY_MS, now = Date.now } = options;
+  const { pollMs = CHAT_POLL_MS, awayMs = CHAT_AWAY_MS, now = Date.now, madeHere = false } = options;
   const [chat, setChat] = useState<ChatDTO | null>(initial);
   const [status, setStatus] = useState<ChatStatus>(initial || !source ? CHAT_STATUS.READY : CHAT_STATUS.OPENING);
   const [earlier, setEarlier] = useState<EarlierState>(EARLIER.IDLE);
@@ -41,11 +43,11 @@ export function useChat(source: ChatSource | null, initial: ChatDTO | null, opti
   /** Set when the person was away long enough; consumed by the next refresh that actually runs, even if one was in flight. */
   const awayPending = useRef(false);
 
-  const open = useCallback(async () => {
+  const open = useCallback(async (fresh = false) => {
     if (!source) return;
     setStatus(CHAT_STATUS.OPENING);
     try {
-      const read = await source.open();
+      const read = await source.open(undefined, fresh);
       setChat(read);
       setStatus(CHAT_STATUS.READY);
     } catch (error) {
@@ -53,11 +55,28 @@ export function useChat(source: ChatSource | null, initial: ChatDTO | null, opti
     }
   }, [source]);
 
+  // Opens for the product this screen was made for, or for the one its first change made (a new product has no source until then).
   useEffect(() => {
-    if (!initial && source) void open();
-    // opens once, for the product this screen was made for
+    if (source && !chatRef.current) void open(madeHere);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [source]);
+
+  /**
+   * The product's state read again (what a saved set answered moves the questions), keeping the lines held and any the server
+   * has beyond them; a failed read changes nothing, the next poll tries again.
+   */
+  const reread = useCallback(async (): Promise<ChatDTO | null> => {
+    if (!source) return null;
+    try {
+      const state = await source.open();
+      setChat((now) => (now ? { ...state, messages: mergeAfter(now.messages, state.messages), hasMore: now.hasMore } : state));
+      setStatus(CHAT_STATUS.READY);
+      return state;
+    } catch (error) {
+      if (isGone(error)) setStatus(CHAT_STATUS.GONE);
+      return null;
+    }
+  }, [source]);
 
   const loadEarlier = useCallback(async () => {
     const held = chatRef.current;
@@ -134,7 +153,7 @@ export function useChat(source: ChatSource | null, initial: ChatDTO | null, opti
   }, [source, status, refresh, pollMs, awayMs, now]);
 
   return useMemo(
-    () => ({ chat, status, earlier, newSinceId, loadEarlier, retryOpen: open }),
-    [chat, status, earlier, newSinceId, loadEarlier, open],
+    () => ({ chat, status, earlier, newSinceId, loadEarlier, retryOpen: () => open(), setChat, reread }),
+    [chat, status, earlier, newSinceId, loadEarlier, open, reread],
   );
 }

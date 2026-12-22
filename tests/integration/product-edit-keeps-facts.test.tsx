@@ -71,7 +71,7 @@ describe.skipIf(!isDisposableDb)("editing a no-type product (local db)", () => {
         onCancel={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /^What it is/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /^What it is/ }));
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: `Renamed ${stamp}` } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
@@ -126,7 +126,7 @@ describe.skipIf(!isDisposableDb)("editing a no-type product (local db)", () => {
           />,
         );
         // Brand and origin (the maker among them) live under More options since smooth-listing.
-        fireEvent.click(screen.getByRole("button", { name: /^More options/ }));
+        fireEvent.click(screen.getByRole("tab", { name: /^More options/ }));
         act();
         fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));

@@ -35,11 +35,30 @@ export interface CardDots {
   total: number;
 }
 
+/** One-product mode's moves between questions (listing-chat C4): Back, then Skip while unanswered and Next once answered. */
+export interface CardNav {
+  onBack: () => void;
+  onForward: () => void;
+}
+
+export interface CardMatch {
+  key: string;
+  label: string;
+  /** The question the answer fits when it is not this one (listing-chat: a typed answer may fit another open question). */
+  fact?: { key: string; label: string };
+  /** The device's id of the read that made it (listing-chat), passed back to `accept`. */
+  askId?: string;
+}
+
 export interface CardOther {
   /** Reads a typed answer as one of the permitted ones; throws an `Error` whose message is shown. */
-  read: (text: string) => Promise<{ key: string; label: string } | null>;
+  read: (text: string) => Promise<CardMatch | null>;
   /** A paid read goes through its lock. */
   feature?: Feature;
+  /** One product's chat shows a read answer back ("Fabric: Cotton?") and takes it only on Yes; across products it is taken at once. */
+  confirm?: { words: (match: CardMatch, question: string) => string; yes: string; no: string; reading: string; miss: (question: string) => string };
+  /** What Yes does with a confirmed answer, whichever question it fits; absent, the answer is taken for this one. */
+  accept?: (match: CardMatch) => void;
 }
 
 export interface QuestionCardProps {
@@ -51,6 +70,10 @@ export interface QuestionCardProps {
   /** Present: across-products mode, with a tick list. Absent: one product, optionally with dots. */
   products?: CardProducts;
   dots?: CardDots;
+  /** One-product mode: the lead line above the dots ("Buyers will want to know"). */
+  lead?: string;
+  /** One-product mode: Back and Skip or Next stand where Apply is, because picking an answer moves on. */
+  nav?: CardNav;
   other?: CardOther;
   /** "Not sure": the caller decides what it writes (nothing, in both modes). */
   onNotSure?: () => void;
@@ -61,6 +84,8 @@ export interface QuestionCardProps {
   error?: string | null;
 }
 
+/** A read still out after this long says so (listing-chat C4 Slow). */
+export const READ_SLOW_MS = 3_000;
 /** More answers than this and a search box sits above the chips (B5 Many items). */
 export const CHIPS_BEFORE_SEARCH = 12;
 /** Product names listed before "+{n} more" (B5 Long content). */
@@ -71,7 +96,7 @@ export const NAMES_SHOWN = 5;
  * never dead. Across products it carries a tick list and applies to the ticked ones at once (bulk-photo-drop B5); for one product
  * it takes dots instead (listing-chat). The words of the heading and button come from the caller.
  */
-export function QuestionCard({ question, title, value, onValue, products, dots, other, onNotSure, applyLabel, busy, onApply, error }: QuestionCardProps) {
+export function QuestionCard({ question, title, value, onValue, products, dots, lead, nav, other, onNotSure, applyLabel, busy, onApply, error }: QuestionCardProps) {
   const [hint, setHint] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [asking, setAsking] = useState(false);
@@ -79,6 +104,8 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [backed, setBacked] = useState<CardMatch | null>(null);
+  const [slow, setSlow] = useState(false);
 
   const choose = (next: CardAnswer | null) => {
     setHint(null);
@@ -97,17 +124,31 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
     if (!other || typed.trim() === "") return;
     setReading(true);
     setReadError(null);
+    const timer = setTimeout(() => setSlow(true), READ_SLOW_MS);
     try {
       const match = await other.read(typed.trim());
-      if (!match) return setReadError(QUESTION_COPY.noMatch(question.label));
+      if (!match) return setReadError(other.confirm ? other.confirm.miss(question.label) : QUESTION_COPY.noMatch(question.label));
+      if (other.confirm) return setBacked(match);
       choose(match.key);
       setAsking(false);
       setTyped("");
     } catch (failure) {
       setReadError(failure instanceof Error ? failure.message : QUESTION_COPY.readFailed);
     } finally {
+      clearTimeout(timer);
+      setSlow(false);
       setReading(false);
     }
+  };
+
+  const answerBack = (yes: boolean) => {
+    if (yes && backed) {
+      if (other?.accept) other.accept(backed);
+      else choose(backed.key);
+      setAsking(false);
+      setTyped("");
+    }
+    setBacked(null);
   };
 
   const options = question.options.filter((o) => o.label.toLowerCase().includes(search.trim().toLowerCase()));
@@ -115,12 +156,16 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
 
   return (
     <section className="space-y-3 rounded-card border border-border bg-card p-4" aria-label={question.label}>
+      {lead && <p className="text-small text-muted-foreground">{lead}</p>}
       {dots && (
-        <ol className="flex gap-1.5" aria-label={QUESTION_COPY.dotsOf(dots.index + 1, dots.total)}>
-          {Array.from({ length: dots.total }, (_, i) => (
-            <li key={i} aria-current={i === dots.index ? "step" : undefined} className={cn("size-2 rounded-full", i === dots.index ? "bg-primary" : "bg-muted")} />
-          ))}
-        </ol>
+        <div className="space-y-1.5">
+          <p className="text-caption text-muted-foreground">{QUESTION_COPY.dotsOf(dots.index + 1, dots.total)}</p>
+          <ol className="flex gap-1.5" aria-hidden="true">
+            {Array.from({ length: dots.total }, (_, i) => (
+              <li key={i} aria-current={i === dots.index ? "step" : undefined} className={cn("size-2 rounded-full", i === dots.index ? "bg-primary" : "bg-muted")} />
+            ))}
+          </ol>
+        </div>
       )}
       <h3 className="text-label font-semibold text-foreground">{title}</h3>
 
@@ -179,14 +224,32 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
       {asking && other && (
         <div className="space-y-2">
           <Input aria-label={QUESTION_COPY.otherLabel} value={typed} onChange={(e) => setTyped(e.target.value)} />
-          <Button type="button" size="sm" variant="outline" pending={reading} onClick={() => void read()}>{QUESTION_COPY.otherRead}</Button>
+          {backed && other.confirm ? (
+            <div className="space-y-2">
+              <p role="status" className="text-body text-foreground">{other.confirm.words(backed, question.label)}</p>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" className="min-h-10" onClick={() => answerBack(true)}>{other.confirm.yes}</Button>
+                <Button type="button" size="sm" variant="outline" className="min-h-10" onClick={() => answerBack(false)}>{other.confirm.no}</Button>
+              </div>
+            </div>
+          ) : (
+            <Button type="button" size="sm" variant="outline" pending={reading} onClick={() => void read()}>{QUESTION_COPY.otherRead}</Button>
+          )}
+          {slow && other.confirm && <p role="status" className="text-small text-muted-foreground">{other.confirm.reading}</p>}
           {readError && <p role="alert" className="text-small text-destructive">{readError}</p>}
         </div>
       )}
 
       {hint && <p role="status" className="text-small text-muted-foreground">{hint}</p>}
       {error && <p role="alert" className="text-small text-destructive">{error}</p>}
-      <Button type="button" pending={busy} onClick={tap}>{applyLabel}</Button>
+      {nav ? (
+        <div className="flex items-center justify-between gap-2">
+          <Button type="button" variant="ghost" size="sm" className="min-h-10" onClick={nav.onBack}>{QUESTION_COPY.back}</Button>
+          <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={nav.onForward}>{value === null ? QUESTION_COPY.skip : QUESTION_COPY.next}</Button>
+        </div>
+      ) : (
+        <Button type="button" pending={busy} onClick={tap}>{applyLabel}</Button>
+      )}
     </section>
   );
 }

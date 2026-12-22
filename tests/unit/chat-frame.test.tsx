@@ -62,18 +62,18 @@ beforeEach(() => {
 
 describe("the frame's first message and header (C1 First use)", () => {
   it("a new product shows 'New product', Switch to form, the draft line and the first message with no request made (spec R1)", () => {
-    render(<ChatScreen orgId="org-1" productId={null} team={false} initial={null} summary={null} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId={null} team={false} initial={null} summary={null} />);
     expect(screen.getByRole("heading", { name: "New product" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Switch to form" })).toBeInTheDocument();
     expect(screen.getByText("Draft · saved as you go")).toBeInTheDocument();
     expect(screen.getByText(/Let's list your product\. Add a few photos/)).toBeInTheDocument();
     expect(screen.getByText(/English, Hindi, Gujarati, Urdu or Hinglish/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Add photos" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add photos" })).toBeInTheDocument();
     expect(api.calls).toEqual([]);
   });
 
   it("Switch to form on a new product opens the new-product form, keeping where Home sent it from (A9, C10)", () => {
-    render(<ChatScreen orgId="org-1" productId={null} team={false} initial={null} summary={null} returnFrom="home" />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId={null} team={false} initial={null} summary={null} returnFrom="home" />);
     fireEvent.click(screen.getByRole("button", { name: "Switch to form" }));
     expect(router.push).toHaveBeenCalledWith("/org/org-1/products/new?view=form&from=home");
     expect(api.calls).toEqual([]);
@@ -81,33 +81,33 @@ describe("the frame's first message and header (C1 First use)", () => {
 
   it("a product on sale says 'On sale · changes save at once' and each saved set 'Saved — buyers see it now.' (C1 Success)", () => {
     const sets = chatOf({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: true, missing: [] }, messages: [message({ id: "m2", kind: CHAT_MESSAGE_KIND.SAVED_SET, facts: ["fabric"] })] });
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={sets} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={sets} summary={summary} />);
     expect(screen.getByText("On sale · changes save at once")).toBeInTheDocument();
     expect(screen.getByText("Saved — buyers see it now.")).toBeInTheDocument();
   });
 
   it("a saved set on a draft names what changed in the shop's words, never a value (D1, journey 1)", () => {
     const saved = chatOf({ messages: [message({ id: "m2", kind: CHAT_MESSAGE_KIND.SAVED_SET, facts: ["sleeveLength", "fit", "careInstructions"] })], questions: [question("sleeveLength", "Sleeve length"), question("fit", "Fit"), question("careInstructions", "Wash care")] });
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={saved} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={saved} summary={summary} />);
     expect(screen.getByText("Saved: sleeve length, fit, wash care.")).toBeInTheDocument();
   });
 });
 
 describe("a product made in the form opens on its open questions (A10, C1 Empty)", () => {
   it("opens with the existing product's line and no request beyond the page's own read", () => {
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf()} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf()} summary={summary} />);
     expect(screen.getByText("Here's what buyers still want to know about this product")).toBeInTheDocument();
     expect(api.calls).toEqual([]);
   });
 
   it("with nothing open it says what to do instead (C1 Empty)", () => {
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf({ questions: [] })} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf({ questions: [] })} summary={summary} />);
     expect(screen.getByText(CHAT_COPY.openedNone)).toBeInTheDocument();
     expect(screen.queryByText("Here's what buyers still want to know about this product")).not.toBeInTheDocument();
   });
 
   it("a product with no type yet is not 'nothing open': its type is still to ask", () => {
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf({ questions: [], noType: true })} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf({ questions: [], noType: true })} summary={summary} />);
     expect(screen.queryByText(CHAT_COPY.openedNone)).not.toBeInTheDocument();
   });
 });
@@ -115,7 +115,7 @@ describe("a product made in the form opens on its open questions (A10, C1 Empty)
 describe("Switch to form and Back to chat (A9, C10, R17)", () => {
   it("Switch to form opens the form at the step holding the open question and counts the move with that question", async () => {
     api.replies.push({ ok: true });
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf()} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf()} summary={summary} />);
     fireEvent.click(screen.getByRole("button", { name: "Switch to form" }));
     expect(router.push).toHaveBeenCalledWith("/org/org-1/products/p-1/edit?step=details");
     await waitFor(() => expect(api.calls).toHaveLength(1));
@@ -124,7 +124,7 @@ describe("Switch to form and Back to chat (A9, C10, R17)", () => {
 
   it("a failed count never stops the move", async () => {
     api.replies.push(new ApiError("down", 503));
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf()} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf()} summary={summary} />);
     fireEvent.click(screen.getByRole("button", { name: "Switch to form" }));
     expect(router.push).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(api.calls).toHaveLength(1));
@@ -139,13 +139,13 @@ describe("Switch to form and Back to chat (A9, C10, R17)", () => {
 
   it("nothing open: the form opens at its own last step, with no step asked", () => {
     api.replies.push({ ok: true });
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf({ questions: [] })} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf({ questions: [] })} summary={summary} />);
     fireEvent.click(screen.getByRole("button", { name: "Switch to form" }));
     expect(router.push).toHaveBeenCalledWith("/org/org-1/products/p-1/edit");
   });
 
   it("the team's switch goes to the team's form and is not counted (no measure for the team)", () => {
-    render(<ChatScreen orgId="org-1" productId="p-1" team initial={chatOf()} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team initial={chatOf()} summary={summary} />);
     fireEvent.click(screen.getByRole("button", { name: "Switch to form" }));
     expect(router.push).toHaveBeenCalledWith("/admin/products/p-1/edit?step=details");
     expect(api.calls).toEqual([]);
@@ -198,7 +198,7 @@ describe("copying from a product still opens the form (review)", () => {
 describe("C1 states", () => {
   it("opening shows three skeleton rows, then the messages (Loading)", async () => {
     api.replies.push(chatOf());
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={null} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={null} summary={summary} />);
     expect(screen.getByRole("status", { busy: true })).toBeInTheDocument();
     expect(await screen.findByText("Here's what buyers still want to know about this product")).toBeInTheDocument();
     expect(api.calls[0].url).toBe("/api/org/org-1/products/p-1/chat");
@@ -206,7 +206,7 @@ describe("C1 states", () => {
 
   it("a chat that fails to open says so and offers Try again and Switch to form (Retryable error)", async () => {
     api.replies.push(new ApiError("down", 503), chatOf());
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={null} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={null} summary={summary} />);
     expect(await screen.findByText(CHAT_COPY.openFailed)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Switch to form" }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -215,13 +215,13 @@ describe("C1 states", () => {
 
   it("a removed product says 'This draft was removed on another device.' with Back to drafts (Terminal error)", async () => {
     api.replies.push(new ApiError("gone", 404));
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={null} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={null} summary={summary} />);
     expect(await screen.findByText("This draft was removed on another device.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to drafts" })).toHaveAttribute("href", "/org/org-1/products?shelf=drafts");
   });
 
   it("an archived product says so with Restore, and the history stays readable (Refused)", () => {
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf()} summary={{ ...summary, archived: true }} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf()} summary={{ ...summary, archived: true }} />);
     expect(screen.getByText("This product is archived. Restore it to change it.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
     expect(screen.getByText("Here's what buyers still want to know about this product")).toBeInTheDocument();
@@ -229,7 +229,7 @@ describe("C1 states", () => {
 
   it("an off-topic reply carries Help (Refused, R12)", () => {
     const off = chatOf({ messages: [message({ id: "m2", sentence: CHAT_SENTENCE.OFF_TOPIC })] });
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={off} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={off} summary={summary} />);
     expect(screen.getByText("I can help with this product's listing — for anything else, use Help.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Help" })).toBeInTheDocument();
   });
@@ -242,7 +242,7 @@ describe("C1 states", () => {
         message({ id: "m4", author: { kind: CHAT_AUTHOR.SHOP, name: null, mine: true }, kind: CHAT_MESSAGE_KIND.SHOP_TEXT, text: "my own words" }),
       ],
     });
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={lines} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={lines} summary={summary} />);
     expect(screen.getByText("Bhendi-Bazaar.Com team")).toBeInTheDocument();
     expect(screen.getByText("Aamir")).toBeInTheDocument();
     expect(screen.getAllByText(/^(Aamir|Bhendi-Bazaar.Com team)$/)).toHaveLength(2);
@@ -251,7 +251,7 @@ describe("C1 states", () => {
 
   it("a long message from the shop wraps fully (Long content)", () => {
     const long = "x".repeat(300) + " end";
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf({ messages: [message({ id: "m2", author: { kind: CHAT_AUTHOR.SHOP, name: null, mine: true }, kind: CHAT_MESSAGE_KIND.SHOP_TEXT, text: long })] })} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf({ messages: [message({ id: "m2", author: { kind: CHAT_AUTHOR.SHOP, name: null, mine: true }, kind: CHAT_MESSAGE_KIND.SHOP_TEXT, text: long })] })} summary={summary} />);
     expect(screen.getByText(long).className).toContain("break-words");
   });
 });
@@ -270,7 +270,7 @@ describe("messages and paging (R15, C1 Many items, Partial, Stale)", () => {
   it("scrolling to the top asks for the messages before the oldest held and puts them above (R15)", async () => {
     const seen = watcher();
     api.replies.push(earlierPage(["e1", "e2"], false));
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf({ hasMore: true })} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf({ hasMore: true })} summary={summary} />);
     act(() => seen.trigger());
     expect(await screen.findByText("line e1")).toBeInTheDocument();
     expect(api.calls[0].url).toBe("/api/org/org-1/products/p-1/chat?before=m1");
@@ -282,7 +282,7 @@ describe("messages and paging (R15, C1 Many items, Partial, Stale)", () => {
     const seen = watcher();
     let release: (v: unknown) => void = () => undefined;
     api.replies.push(() => new Promise((resolve) => (release = resolve)) as never);
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf({ hasMore: true })} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf({ hasMore: true })} summary={summary} />);
     act(() => seen.trigger());
     expect(await screen.findByText("Loading earlier messages…")).toBeInTheDocument();
     await act(async () => release(earlierPage(["e1"], false)));
@@ -291,7 +291,7 @@ describe("messages and paging (R15, C1 Many items, Partial, Stale)", () => {
   it("a failed earlier page says so beside Try again and the rest keeps working (Partial)", async () => {
     const seen = watcher();
     api.replies.push(new ApiError("down", 503), earlierPage(["e1"], false));
-    render(<ChatScreen orgId="org-1" productId="p-1" team={false} initial={chatOf({ hasMore: true })} summary={summary} />);
+    render(<ChatScreen categories={[]} orgCode="ORG" orgId="org-1" productId="p-1" team={false} initial={chatOf({ hasMore: true })} summary={summary} />);
     act(() => seen.trigger());
     expect(await screen.findByText(/Couldn't load earlier messages/)).toBeInTheDocument();
     expect(screen.getByText("Here's what buyers still want to know about this product")).toBeInTheDocument();

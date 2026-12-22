@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ContactLauncher } from "@/components/support/contact-launcher";
@@ -19,6 +19,8 @@ interface Props {
   earlier: EarlierState;
   newSinceId: string | null;
   onLoadEarlier: () => void;
+  /** Something that belongs under one line, such as Undo under the set just saved. */
+  after?: (message: ChatMessageDTO) => ReactNode;
 }
 
 /** Whose line it is, above it, when it is not the viewer's own (R14): the team's label, or another member's name. */
@@ -28,7 +30,7 @@ function senderOf(message: ChatMessageDTO): string | null {
   return null;
 }
 
-function Line({ message, text }: { message: ChatMessageDTO; text: string }) {
+function Line({ message, text, extra }: { message: ChatMessageDTO; text: string; extra?: ReactNode }) {
   const own = message.author.kind !== CHAT_AUTHOR.CHAT && message.author.mine && message.author.kind !== CHAT_AUTHOR.TEAM;
   const sender = senderOf(message);
   return (
@@ -42,6 +44,7 @@ function Line({ message, text }: { message: ChatMessageDTO; text: string }) {
       >
         {text}
       </div>
+      {extra}
       {message.sentence === CHAT_SENTENCE.OFF_TOPIC && (
         <ContactLauncher variant="outline" size="sm" className="min-h-10">
           {CHAT_COPY.help}
@@ -55,7 +58,7 @@ function Line({ message, text }: { message: ChatMessageDTO; text: string }) {
  * The messages, oldest first, with the earlier ones loading as the top comes into view (R15). Opened, it sits at the bottom;
  * earlier messages are put before what is shown without moving what the person is reading.
  */
-export function MessageList({ messages, context, nothingOpen, hasMore, earlier, newSinceId, onLoadEarlier }: Props) {
+export function MessageList({ messages, context, nothingOpen, hasMore, earlier, newSinceId, onLoadEarlier, after }: Props) {
   const top = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
@@ -122,7 +125,7 @@ export function MessageList({ messages, context, nothingOpen, hasMore, earlier, 
                 <span className="h-px flex-1 bg-border" />
               </li>
             )}
-            <Line message={message} text={openingLine(message, { ...context, nothingOpen })} />
+            <Line message={message} text={openingLine(message, { ...context, nothingOpen })} extra={after?.(message)} />
           </Fragment>
         ))}
       </ol>
