@@ -58,3 +58,6 @@ owner says otherwise:
 Listed in next-steps.md: Google's paid-tier training terms, the privacy notice's words, the
 20-product evaluation set, the Gemini key serving text, audio and video, and the five-language check.
 They gate releases, not builds.
+
+## Build finished (2026-12-23)
+All 45 units of the seven parts are built. From 2026-12-19 the build ran as three parallel lanes, each with its own database (ports 5432, 5433, 5434), and their branches were merged into `ai-listing-build`; this replaced the one-unit-at-a-time local mode above (owner decision, 2026-12-19). The feature branch `ccr-4b1a676a-hyk21k` is the merge of everything, at b8ae77a8. Both branches await a manual push. The acceptance report for the owner's phone walk is [docs/specs/ai-listing/acceptance-report.md](../docs/specs/ai-listing/acceptance-report.md). The specs are not closed out: no Status is flipped and no build doc is deleted until the owner has walked the screens.
