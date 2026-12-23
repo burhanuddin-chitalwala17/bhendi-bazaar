@@ -16,7 +16,7 @@ const MOVES_ON = new Set(["choice", "boolean"]);
  * One question at a time with dots, then the list of every answer and Save answers (listing-chat C4, journey 1). The card is
  * bulk-photo-drop's, in its one-product mode; this owns only what the chat adds round it.
  */
-export function AnswerCard({ card, onSale, lead = CARD_COPY.lead, titleOf, under, voice }: {
+export function AnswerCard({ card, onSale, lead = CARD_COPY.lead, titleOf, under, voice, saveLabel = CARD_COPY.save }: {
   card: AnswerCardState;
   /** Gives the card's "Other" box its microphone (voice-input V1); absent for the team, who tap answers. */
   voice?: Omit<CardVoiceArgs, "factKey">;
@@ -27,6 +27,8 @@ export function AnswerCard({ card, onSale, lead = CARD_COPY.lead, titleOf, under
   titleOf?: (question: ListingQuestion) => ReactNode;
   /** What sits under the open question: "Same as…" under the type's questions (C6). */
   under?: (question: ListingQuestion) => ReactNode;
+  /** The Save button's words: "Save and send to Amazon" on a marketplace's card (C8). */
+  saveLabel?: string;
 }) {
   const { walk, picks } = card;
   if (walk.walk.length === 0) return null;
@@ -55,7 +57,7 @@ export function AnswerCard({ card, onSale, lead = CARD_COPY.lead, titleOf, under
         {card.error && <p role="alert" className="text-small text-destructive">{card.error}</p>}
         {card.count > 0 && (
           <Button type="button" className="min-h-11" pending={card.saving} onClick={() => void card.save()}>
-            {card.error ? CARD_COPY.tryAgain : CARD_COPY.save}
+            {card.error ? CARD_COPY.tryAgain : saveLabel}
           </Button>
         )}
       </section>

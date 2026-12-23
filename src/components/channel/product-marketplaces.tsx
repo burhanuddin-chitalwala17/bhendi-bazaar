@@ -24,16 +24,20 @@ export function ProductMarketplaces({
   productId,
   links,
   summaries,
+  bare = false,
 }: {
   orgId: string;
   productId: string;
   links: ProductMarketplaceLinkDTO[];
   summaries: ProductListingSummaryDTO[];
+  /** Inside "Where it's selling" (P7), which holds the card and its heading. */
+  bare?: boolean;
 }) {
   if (links.length === 0) return null;
+  const Wrapper = bare ? "div" : "section";
   return (
-    <section className="flex flex-col gap-3 rounded-card border bg-card p-4 text-card-foreground">
-      <h2 className="text-base font-semibold">{ON_MARKETPLACES.title}</h2>
+    <Wrapper className={bare ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-card border bg-card p-4 text-card-foreground"}>
+      {!bare && <h2 className="text-base font-semibold">{ON_MARKETPLACES.title}</h2>}
       <ul className="flex flex-col gap-3">
         {links.map((link) => {
           const summary = summaries.find((s) => s.channel === link.channel);
@@ -51,7 +55,7 @@ export function ProductMarketplaces({
               )}
               {link.listing?.photos && <PhotoLine link={link} />}
               {link.listing?.stock && !link.listing.gone && <StockLine stock={link.listing.stock} label={link.label} />}
-              {summary?.status && (
+              {!bare && summary?.status && (
                 <div>
                   <ListingStatusLine status={summary.status} label={link.label} />
                 </div>
@@ -66,7 +70,7 @@ export function ProductMarketplaces({
               </Button>
             )}
             {/* Right after a product is saved this is the ask to list it; locked, it explains the plan (feature-access Q29). */}
-            {!summary?.status && !link.listing && summary?.canCreate && (
+            {!bare && !summary?.status && !link.listing && summary?.canCreate && (
               <LockedAction feature={FEATURE.CHANNELS} label={CREATE.putOn(link.label)} size="sm" className="min-h-10 self-start md:self-auto">
                 <Button asChild size="sm" className="min-h-10 self-start md:self-auto">
                   <Link href={`${listingHref}/new`}>{CREATE.putOn(link.label)}</Link>
@@ -99,7 +103,7 @@ export function ProductMarketplaces({
           );
         })}
       </ul>
-    </section>
+    </Wrapper>
   );
 }
 

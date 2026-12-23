@@ -186,10 +186,18 @@ export interface ChatSetInput {
   /** A COPY set only: the source product, and optionally which of the previewed answers (all by default). */
   fromProductId?: string;
   keys?: string[];
+  /** "Save and send to {marketplace}" on a product on sale: the one marketplace named; the route sends after the set saved (sale-preview D6). */
+  sendTo?: string;
+}
+
+/** The send beside a saved set (sale-preview D6): the marketplaces kept and dropped (listing never imports channels, so by name), or that it could not be queued. */
+export interface ChatSendResultDTO {
+  sent?: { kept: string[]; dropped: Array<{ channel: string; reason: string }> } | null;
+  sendFailed?: boolean;
 }
 
 /** What a saved set answers: the version the device adopts, what changed, its message and whether Undo is there (D3). */
-export interface ChatSetSavedDTO {
+export interface ChatSetSavedDTO extends ChatSendResultDTO {
   status: "saved";
   version: number;
   facts: string[];

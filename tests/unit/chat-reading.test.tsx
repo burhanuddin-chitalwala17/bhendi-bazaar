@@ -653,18 +653,83 @@ describe("ready and the marketplaces (A8, C7, C8)", () => {
     expect(screen.queryByText(/Optional: Amazon/)).not.toBeInTheDocument();
   });
 
-  it("on a product on sale: the stays-on-sale sentence, the card, and the interim words on saving, with Save answers and no send (C8, Q17)", async () => {
-    const onSale = chatOf({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: true, missing: [] }, questions: [amazonBarcode] });
-    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["brand"] }) : undefined), reread({ ...onSale, questions: [] }));
+  const onSaleChat = () => chatOf({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: true, missing: [] }, questions: [amazonBarcode] });
+  const readyAmazon = placesOf([place()]);
+  const refusalOf = (issues: Array<{ message: string; fact: string | null }>) => (url: string, method: string) =>
+    method === "GET" && url.includes("/sell-places/refusal") ? { refusal: issues.length ? { channel: "amazon", label: "Amazon", issues } : null } : undefined;
+
+  it("A9: on a product on sale Save and send to Amazon sends the set with sendTo and says it is sending (C8 Success)", async () => {
+    const onSale = onSaleChat();
+    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? { ...saved({ facts: ["brand"] }), sent: { productId: "p-1", kept: ["amazon"], dropped: [] }, sendFailed: false } : undefined), readyAmazon, refusalOf([]), reread({ ...onSale, questions: [] }));
     renderChat({ initial: onSale });
     await waitFor(() => expect(screen.getByText("It's on sale on Bhendi-Bazaar.Com. To sell it on Amazon too, it needs 1 more answers. It stays on sale here whatever you choose.")).toBeInTheDocument());
-    expect(screen.getByText("For the marketplaces")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Ready for Amazon once saved.")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "No brand" }));
+    expect(screen.queryByRole("button", { name: "Save answers" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save and send to Amazon" }));
+    await waitFor(() => expect(sets()).toHaveLength(1));
+    expect(sets()[0].body).toMatchObject({ answers: { brand: "no brand" }, sendTo: "amazon" });
+    await waitFor(() => expect(screen.getByText("Saved. Sending to Amazon — any problem shows on this product.")).toBeInTheDocument());
+    expect(screen.queryByText(/gets these when sending to marketplaces arrives/)).not.toBeInTheDocument();
+  });
+
+  it("A9: a send that could not be queued says it couldn't be reached and that the answers are saved (C8 Retryable error)", async () => {
+    const onSale = onSaleChat();
+    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? { ...saved({ facts: ["brand"] }), sent: null, sendFailed: true } : undefined), readyAmazon, reread({ ...onSale, questions: [] }));
+    renderChat({ initial: onSale });
+    await waitFor(() => screen.getByText("Ready for Amazon once saved."));
+    fireEvent.click(screen.getByRole("button", { name: "No brand" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and send to Amazon" }));
+    await waitFor(() => expect(screen.getByText("Saved. Amazon couldn't be reached — we'll try again.")).toBeInTheDocument());
+  });
+
+  it("A12: the refusal is read only after a send, and its reason opens the card on that fact, or the listing screen when it has none (D6)", async () => {
+    const onSale = onSaleChat();
+    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? { ...saved({ facts: ["brand"] }), sent: { productId: "p-1", kept: ["amazon"], dropped: [] }, sendFailed: false } : undefined), readyAmazon, refusalOf([{ message: "Brand is needed.", fact: "brand" }, { message: "The barcode isn't valid.", fact: null }]), reread(onSale));
+    renderChat({ initial: onSale });
+    await waitFor(() => screen.getByText("Ready for Amazon once saved."));
+    expect(api.calls.some((c) => c.url.includes("/sell-places/refusal"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "No brand" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and send to Amazon" }));
+    await waitFor(() => expect(screen.getByText("Amazon turned it down: Brand is needed.")).toBeInTheDocument());
+    expect(api.calls.filter((c) => c.url.includes("/sell-places/refusal"))).toHaveLength(1);
+    expect(api.calls.find((c) => c.url.includes("/sell-places/refusal"))?.url).toContain("channel=amazon");
+    expect(screen.getByRole("button", { name: "Answer" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open its listing" })).toHaveAttribute("href", "/org/org-1/products/p-1/listings/amazon");
+  });
+
+  it("A12: a marketplace the server dropped at the send was never started, so its refusal is not read and nothing says it is sending", async () => {
+    const onSale = onSaleChat();
+    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? { ...saved({ facts: ["brand"] }), sent: { productId: "p-1", kept: [], dropped: [{ channel: "amazon", reason: "reconnect" }] }, sendFailed: false } : undefined), readyAmazon, refusalOf([{ message: "Brand is needed.", fact: "brand" }]), reread({ ...onSale, questions: [] }));
+    renderChat({ initial: onSale });
+    await waitFor(() => screen.getByText("Ready for Amazon once saved."));
+    fireEvent.click(screen.getByRole("button", { name: "No brand" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and send to Amazon" }));
+    await waitFor(() => expect(sets()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText("Ready for Amazon once saved.")).toBeNull());
+    expect(api.calls.some((c) => c.url.includes("/sell-places/refusal"))).toBe(false);
+    expect(screen.queryByText(/Sending to Amazon/)).not.toBeInTheDocument();
+  });
+
+  it("on a draft the card says Save answers and sends nothing (C8, Q13)", async () => {
+    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["brand"] }) : undefined));
+    renderChat({ initial: ready({ questions: [amazonBarcode] }) });
+    await waitFor(() => screen.getByRole("button", { name: "Answer now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Answer now" }));
+    fireEvent.click(screen.getByRole("button", { name: "No brand" }));
+    expect(screen.queryByRole("button", { name: /Save and send/ })).not.toBeInTheDocument();
+  });
+
+  it("a marketplace that cannot be made from here is saved without a send (Q7)", async () => {
+    const onSale = onSaleChat();
+    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["brand"] }) : undefined), placesOf([place({ state: "made_in_hub" })]), reread({ ...onSale, questions: [] }));
+    renderChat({ initial: onSale });
+    await waitFor(() => screen.getByText("For the marketplaces"));
     fireEvent.click(screen.getByRole("button", { name: "No brand" }));
     expect(screen.queryByRole("button", { name: /Save and send to/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save answers" }));
     await waitFor(() => expect(sets()).toHaveLength(1));
     expect(sets()[0].body).not.toHaveProperty("sendTo");
-    await waitFor(() => expect(screen.getByText("Saved. Amazon gets these when sending to marketplaces arrives.")).toBeInTheDocument());
   });
 
   it("a product with the minimum met but a required question open is asked it first and is not called ready (A2, A8)", async () => {

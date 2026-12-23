@@ -10,6 +10,9 @@ import type { ListingScreenDTO, ProductListingSummaryDTO, ReviewDTO } from "@ser
 import { NotFoundError } from "@server/shared/domain-error";
 import { requestService } from "@server/requests/request.service";
 import type { ShopTicketDTO } from "@server/requests/request.types";
+import { sellPlacesService } from "@server/channels/sell-places.service";
+import { SELL_STATE, type ListingRefusalDTO, type SellPlacesDTO } from "@server/channels/sell-places.types";
+import { LISTING_STATUS } from "@server/channels/platform-listing.types";
 
 export const platformListingDAL = {
   /** The listing screen; null when the product has no listing on that marketplace. */
@@ -39,6 +42,22 @@ export const platformListingDAL = {
     } catch (error) {
       console.error("[Product] listing summaries read failed:", error instanceof Error ? error.name : error);
       return [];
+    }
+  },
+
+  /**
+   * "Where it's selling" on the product's page (sale-preview D7, P7): each marketplace and feed as the places read gives them, and the reason
+   * each turned-down listing carries. Fails alone: with no read the page shows what it knew before, never an error page.
+   */
+  async whereSelling(orgId: string, productId: string): Promise<{ places: SellPlacesDTO | null; refusals: Record<string, ListingRefusalDTO> }> {
+    try {
+      const places = await sellPlacesService.forProduct(orgId, productId);
+      const refused = places.marketplaces.filter((m) => m.status?.status === LISTING_STATUS.ATTENTION && m.state !== SELL_STATE.LOCKED);
+      const reads = await Promise.all(refused.map(async (m) => [m.channel, await sellPlacesService.refusal(orgId, productId, m.channel).catch(() => null)] as const));
+      return { places, refusals: Object.fromEntries(reads.filter((r): r is readonly [typeof r[0], ListingRefusalDTO] => r[1] !== null)) };
+    } catch (error) {
+      console.error("[Product] where it's selling read failed:", error instanceof Error ? error.name : error);
+      return { places: null, refusals: {} };
     }
   },
 

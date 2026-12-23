@@ -34,7 +34,10 @@ export const DEVICE_SENTENCE = {
   MARKET_OPTIONAL: "marketOptional",
   MARKET_ON_SALE: "marketOnSale",
   MARKET_SAVED_DRAFT: "marketSavedDraft",
-  MARKET_SAVED_INTERIM: "marketSavedInterim",
+  MARKET_SENDING: "marketSending",
+  MARKET_SEND_FAILED: "marketSendFailed",
+  MARKET_TURNED_DOWN: "marketTurnedDown",
+  MARKET_READY: "marketReady",
   CONTACT_LEFT_OUT: "contactLeftOut",
 } as const;
 export type DeviceSentence = (typeof DEVICE_SENTENCE)[keyof typeof DEVICE_SENTENCE];
@@ -236,12 +239,33 @@ export const CHAT_SENTENCES: Record<SentenceKey, SentenceWords> = {
     [UR]: "محفوظ ہو گیا۔ فروخت شروع کرتے وقت {marketplace} پر ٹک لگ جائے گا۔",
     [HINGLISH]: "Save ho gaya. Sale par daalte waqt {marketplace} par tick lag jayega.",
   },
-  marketSavedInterim: {
-    [EN]: "Saved. {marketplace} gets these when sending to marketplaces arrives.",
-    [HI]: "सेव हुआ। मार्केटप्लेस पर भेजना शुरू होने पर {marketplace} को ये मिल जाएँगे।",
-    [GU]: "સેવ થયું. માર્કેટપ્લેસ પર મોકલવાનું શરૂ થશે ત્યારે {marketplace} ને આ મળશે.",
-    [UR]: "محفوظ ہو گیا۔ مارکیٹ پلیس پر بھیجنا شروع ہونے پر {marketplace} کو یہ مل جائیں گے۔",
-    [HINGLISH]: "Save ho gaya. Marketplaces par bhejna shuru hone par {marketplace} ko yeh mil jayenge.",
+  marketSending: {
+    [EN]: "Saved. Sending to {marketplace} — any problem shows on this product.",
+    [HI]: "सेव हुआ। {marketplace} को भेज रहे हैं — कोई समस्या हो तो इस प्रोडक्ट पर दिखेगी।",
+    [GU]: "સેવ થયું. {marketplace} ને મોકલી રહ્યા છીએ — કોઈ સમસ્યા હશે તો આ પ્રોડક્ટ પર દેખાશે.",
+    [UR]: "محفوظ ہو گیا۔ {marketplace} کو بھیج رہے ہیں — کوئی مسئلہ ہوا تو اسی پروڈکٹ پر نظر آئے گا۔",
+    [HINGLISH]: "Save ho gaya. {marketplace} ko bhej rahe hain — koi problem hui toh is product par dikhegi.",
+  },
+  marketSendFailed: {
+    [EN]: "Saved. {marketplace} couldn't be reached — we'll try again.",
+    [HI]: "सेव हुआ। {marketplace} तक नहीं पहुँच पाए — हम फिर कोशिश करेंगे।",
+    [GU]: "સેવ થયું. {marketplace} સુધી પહોંચી શક્યા નહીં — અમે ફરી પ્રયત્ન કરીશું.",
+    [UR]: "محفوظ ہو گیا۔ {marketplace} تک نہیں پہنچ سکے — ہم دوبارہ کوشش کریں گے۔",
+    [HINGLISH]: "Save ho gaya. {marketplace} tak nahi pahunch paaye — hum phir koshish karenge.",
+  },
+  marketTurnedDown: {
+    [EN]: "{marketplace} turned it down: {reason}.",
+    [HI]: "{marketplace} ने इसे लौटा दिया: {reason}.",
+    [GU]: "{marketplace} એ તેને પાછું મોકલ્યું: {reason}.",
+    [UR]: "{marketplace} نے اسے واپس کر دیا: {reason}.",
+    [HINGLISH]: "{marketplace} ne ise wapas kar diya: {reason}.",
+  },
+  marketReady: {
+    [EN]: "Ready for {marketplace} once saved.",
+    [HI]: "सेव होते ही {marketplace} के लिए तैयार।",
+    [GU]: "સેવ થતાં જ {marketplace} માટે તૈયાર.",
+    [UR]: "محفوظ ہوتے ہی {marketplace} کے لیے تیار۔",
+    [HINGLISH]: "Save hote hi {marketplace} ke liye ready.",
   },
 };
 

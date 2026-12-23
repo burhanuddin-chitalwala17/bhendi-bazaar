@@ -53,6 +53,15 @@ export function attentionLines(orgId: string, a: HomeAttentionDto, now: Date, dr
     lines.push({ key: "listingProblems", ok: true, text: PROBLEMS.home(label, problems, suppressed), href: `${ROUTES.org.channelListings(orgId, channel)}?fix=1` });
   }
 
+  // A listing Put on sale started that a marketplace refused at the create, or that waits for a page choice
+  // (sale-preview D7, Q10): one line per marketplace, a count, opening that marketplace's Listings (a refusal at its "Needs fixing" filter).
+  if (!a.listingStarts.ok) lines.push(failed("listingStarts"));
+  else if (a.listingStarts.value) {
+    const { refused, choosePage } = a.listingStarts.value;
+    for (const r of refused) lines.push({ key: `listingStarts:refused:${r.channel}`, ok: true, text: PROBLEMS.home(r.label, r.count, 0), href: `${ROUTES.org.channelListings(orgId, r.channel)}?fix=1` });
+    for (const c of choosePage) lines.push({ key: `listingStarts:choose:${c.channel}`, ok: true, text: PROBLEMS.choosePage(c.label, c.count), href: ROUTES.org.channelListings(orgId, c.channel) });
+  }
+
   // A channel now requires more of a type this shop sells (listing-model Q22).
   if (!a.channelAsks.ok) lines.push(failed("channelAsks"));
   else if (a.channelAsks.value) {

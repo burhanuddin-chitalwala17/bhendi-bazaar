@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ApiError } from "@/lib/api-error";
 import type { SelectionSaleResult } from "@server/listing/bulk/batch.types";
+import type { MarketplaceChannel } from "@server/channels/channel-connection.types";
+import type { BulkPlacesDTO } from "@server/channels/sell-places.types";
 import { batchApiClient } from "./batchApiClient";
 import { BULK_COPY } from "./bulk-copy";
 import type { ActiveClock } from "./active-clock";
@@ -28,13 +30,31 @@ export function useSelectionSale({ orgId, batchId, refresh, clock, versions }: O
   const [phase, setPhase] = useState<SalePhase>(SALE_PHASE.IDLE);
   const [result, setResult] = useState<SelectionSaleResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [places, setPlaces] = useState<BulkPlacesDTO | null>(null);
+  /** The marketplaces the last Put on sale carried, so "Try again for these" carries the same ones. */
+  const [sent, setSent] = useState<MarketplaceChannel[]>([]);
 
-  const run = useCallback(async (items: ReadonlyArray<{ productId: string; version: number }>) => {
+  /** B7's counts per marketplace, read as the sheet opens (D5, B7 Stale). A failed read leaves Bhendi-Bazaar.Com alone: nothing is sent to a marketplace unseen. */
+  const readRun = useRef(0);
+  const readPlaces = useCallback(async (productIds: readonly string[]) => {
+    const mine = ++readRun.current;
+    setPlaces(null);
+    if (productIds.length === 0) return;
+    try {
+      const read = await batchApiClient.salePreview(orgId, batchId, [...productIds]);
+      if (mine === readRun.current) setPlaces(read);
+    } catch {
+      if (mine === readRun.current) setPlaces(null);
+    }
+  }, [batchId, orgId]);
+
+  const run = useCallback(async (items: ReadonlyArray<{ productId: string; version: number }>, channels: MarketplaceChannel[] = []) => {
     const taken = clock.take();
     setPhase(SALE_PHASE.BUSY);
     setFailure(null);
     try {
-      const reply = await batchApiClient.putOnSale(orgId, batchId, items.map((i) => ({ productId: i.productId, seenVersion: versions.seen(i.productId, i.version) })), taken);
+      const reply = await batchApiClient.putOnSale(orgId, batchId, items.map((i) => ({ productId: i.productId, seenVersion: versions.seen(i.productId, i.version) })), taken, channels);
+      setSent(channels);
       versions.adopt(reply.products);
       setResult((before) => (before && reply.products.length < before.products.length ? merge(before, reply) : reply));
       setPhase(SALE_PHASE.DONE);
@@ -50,9 +70,10 @@ export function useSelectionSale({ orgId, batchId, refresh, clock, versions }: O
     setPhase(SALE_PHASE.IDLE);
     setResult(null);
     setFailure(null);
+    setPlaces(null);
   }, []);
 
-  return { phase, result, failure, run, reset };
+  return { phase, result, failure, run, reset, places, sent, readPlaces };
 }
 
 /** A retry for some products replaces their outcomes in the first result, so the counts still cover the whole selection. */

@@ -107,7 +107,7 @@ describe("saving a new product", () => {
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
     expect(await screen.findByText("On sale now")).toBeInTheDocument();
     expect(api.merged().stockLocations).toEqual([{ orgAddressId: "loc-2", quantity: 0 }]);
-    fireEvent.click(screen.getByRole("button", { name: "Add another" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add another product" }));
 
     expect(stepTitle()).toBe("Photos and video");
     expect(screen.queryByRole("button", { name: /✓/ })).toBeNull();
