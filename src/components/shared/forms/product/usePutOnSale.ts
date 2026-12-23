@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api-error";
 import { OFFLINE_MESSAGE, TIMEOUT_UNSURE_MESSAGE } from "@/lib/api-client";
-import { DRAFT_MESSAGE, type PutOnSaleReason, type PutOnSaleResult, type SaleItem } from "@server/catalog/product-draft.types";
+import { DRAFT_MESSAGE, type PutOnSaleChannelsDTO, type PutOnSaleReason, type PutOnSaleResult, type SaleItem } from "@server/catalog/product-draft.types";
 import { editConflictOf, EDIT_CONFLICT } from "./edit-overview";
 import { FLUSH, type FlushOutcome } from "./useDraftAutosave";
 import { saleItemStep } from "./draft-payload";
 import type { ProductStepKey } from "./product-steps";
 
-export type SoldProduct = Extract<PutOnSaleResult, { status: "onSale" }>["product"];
+/** The product just put on sale, with the marketplaces the sale carried and dropped (P6). */
+export type SoldProduct = Extract<PutOnSaleResult, { status: "onSale" }>["product"] & { channels?: PutOnSaleChannelsDTO };
 
 /** What a failed Put on sale says under the button (ux.md S4). */
 export const SALE_FAILURE = { FAILED: "failed", STILL_WAITING: "still_waiting", ALREADY: "already" } as const;
@@ -85,7 +86,7 @@ export function usePutOnSale(options: Options) {
       }
       const result = await o.command(channels.current);
       if (result.status === "missing") showMissing(result.missing, result.reason);
-      else o.onSold(result.product);
+      else o.onSold({ ...result.product, channels: result.channels });
     } catch (error) {
       if (!(error instanceof ApiError)) setFailure(SALE_FAILURE.FAILED);
       else if (editConflictOf(error) === EDIT_CONFLICT.VERSION) o.onConflict(error);

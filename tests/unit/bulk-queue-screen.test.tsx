@@ -26,7 +26,7 @@ vi.mock("@/hooks/core/useOnline", () => ({ useOnline: () => true }));
 const api = {
   start: vi.fn(), current: vi.fn(), registerPhotos: vi.fn(), reportPhoto: vi.fn(), sort: vi.fn(), sortMyself: vi.fn(),
   saveGroups: vi.fn(), make: vi.fn(), close: vi.fn(), retrySuggestion: vi.fn(), applyAnswer: vi.fn(), skipAnswer: vi.fn(),
-  readAnswer: vi.fn(), undoAnswer: vi.fn(), setValues: vi.fn(), putOnSale: vi.fn(),
+  readAnswer: vi.fn(), undoAnswer: vi.fn(), setValues: vi.fn(), putOnSale: vi.fn(), salePreview: vi.fn(),
 };
 vi.mock("@/components/listing/bulk/batchApiClient", () => ({ batchApiClient: api }));
 if (!URL.createObjectURL) URL.createObjectURL = () => "blob:x";
@@ -370,7 +370,7 @@ describe("B7 put a selection on sale (A8)", () => {
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Select Needs 0" })[0]!);
     fireEvent.click(screen.getByRole("button", { name: "Put 7 on sale" }));
     expect(await screen.findByText("Put 6 products on sale?")).toBeInTheDocument();
-    expect(screen.getByText("Each goes on sale on Bhendi-Bazaar.Com.")).toBeInTheDocument();
+    expect(screen.getByText("Each goes on sale on Bhendi-Bazaar.Com, and on the marketplaces it's ready for.")).toBeInTheDocument();
     expect(screen.getByText("Bhendi-Bazaar.Com · 6 products")).toBeInTheDocument();
     expect(screen.getByText("1 that still need something stay in the queue.")).toBeInTheDocument();
     expect(screen.queryByText(/Amazon/)).not.toBeInTheDocument();
@@ -381,6 +381,51 @@ describe("B7 put a selection on sale (A8)", () => {
     expect(screen.getByText("They're on Bhendi-Bazaar.Com now.")).toBeInTheDocument();
     expect(screen.queryByText(/Marketplaces are being sent/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Finish the other 3" })).toBeInTheDocument();
+  });
+
+  it("A9: B7 counts each marketplace, sends the ticked ones with the sale, and says they are being sent", async () => {
+    const rows = nine();
+    api.salePreview.mockResolvedValue({ products: 6, marketplaces: [{ channel: "amazon", label: "Amazon", ready: 4, needs: 2, unavailable: 0, locked: false }] });
+    api.putOnSale.mockResolvedValue({
+      onSale: 6, missing: 0, failed: 0, finished: false, state: "QUEUE", version: 10,
+      products: rows.slice(0, 6).map((r) => ({ productId: r.product!.id, name: r.product!.name, status: "onSale", version: 3 })),
+    });
+    renderScreen(queue(rows));
+    fireEvent.click(await screen.findByRole("button", { name: "Put ready ones on sale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put 6 on sale" }));
+    expect(await screen.findByRole("checkbox", { name: "Amazon · 4 products" })).toBeChecked();
+    expect(api.salePreview).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Put 6 on sale" }));
+    await waitFor(() => expect(api.putOnSale).toHaveBeenCalledTimes(1));
+    expect(api.putOnSale.mock.calls[0]![4]).toEqual(["amazon"]);
+    expect(await screen.findByText(/Marketplaces are being sent; any problem shows on that product\./)).toBeInTheDocument();
+  });
+
+  it("A9: unticking a marketplace sends none, and a shop without the plan sees it locked and sends none", async () => {
+    const rows = nine();
+    api.salePreview.mockResolvedValue({ products: 6, marketplaces: [{ channel: "amazon", label: "Amazon", ready: 4, needs: 2, unavailable: 0, locked: false }] });
+    api.putOnSale.mockResolvedValue({ onSale: 6, missing: 0, failed: 0, finished: false, state: "QUEUE", version: 10, products: rows.slice(0, 6).map((r) => ({ productId: r.product!.id, name: r.product!.name, status: "onSale", version: 3 })) });
+    renderScreen(queue(rows));
+    fireEvent.click(await screen.findByRole("button", { name: "Put ready ones on sale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put 6 on sale" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Amazon · 4 products" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Put 6 on sale" }));
+    await waitFor(() => expect(api.putOnSale).toHaveBeenCalledTimes(1));
+    expect(api.putOnSale.mock.calls[0]![4]).toEqual([]);
+    expect(screen.queryByText(/Marketplaces are being sent/)).not.toBeInTheDocument();
+  });
+
+  it("A9: a shop without the Channels plan reads the marketplace as locked and sends none", async () => {
+    const rows = nine();
+    api.salePreview.mockResolvedValue({ products: 6, marketplaces: [{ channel: "amazon", label: "Amazon", ready: 0, needs: 0, unavailable: 0, locked: true }] });
+    api.putOnSale.mockResolvedValue({ onSale: 6, missing: 0, failed: 0, finished: false, state: "QUEUE", version: 10, products: rows.slice(0, 6).map((r) => ({ productId: r.product!.id, name: r.product!.name, status: "onSale", version: 3 })) });
+    renderScreen(queue(rows));
+    fireEvent.click(await screen.findByRole("button", { name: "Put ready ones on sale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put 6 on sale" }));
+    expect(await screen.findByRole("button", { name: "Amazon · needs the Channels plan" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Put 6 on sale" }));
+    await waitFor(() => expect(api.putOnSale).toHaveBeenCalledTimes(1));
+    expect(api.putOnSale.mock.calls[0]![4]).toEqual([]);
   });
 
   it("nothing ticked says to tick products, and none ready says so (B7 Empty)", async () => {

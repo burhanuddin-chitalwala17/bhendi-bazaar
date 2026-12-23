@@ -225,6 +225,10 @@ export const MARKET_COPY = {
   title: "For the marketplaces",
   askedBy: (marketplaces: string) => `asked by ${marketplaces}`,
   save: "Save answers",
+  saveAndSend: (marketplace: string) => `Save and send to ${marketplace}`,
+  sending: "Sending…",
+  answer: "Answer",
+  openListing: "Open its listing",
   seePlans: "See plans",
   plan: "Selling on marketplaces needs the Channels plan.",
 } as const;

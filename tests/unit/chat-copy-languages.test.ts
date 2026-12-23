@@ -76,7 +76,8 @@ describe("a sentence is written in the chat's language and filled with what the 
     expect(en(DEVICE_SENTENCE.MARKET_OPTIONAL, { marketplace: "Amazon", facts: "barcode, brand" })).toBe("Optional: Amazon also asks for barcode, brand. Answer now, or any time later.");
     expect(en(DEVICE_SENTENCE.MARKET_ON_SALE, { marketplaces: "Amazon", n: 2 })).toBe("It's on sale on Bhendi-Bazaar.Com. To sell it on Amazon too, it needs 2 more answers. It stays on sale here whatever you choose.");
     expect(en(DEVICE_SENTENCE.MARKET_SAVED_DRAFT, { marketplace: "Amazon" })).toBe("Saved. Amazon will be ticked when you put it on sale.");
-    expect(en(DEVICE_SENTENCE.MARKET_SAVED_INTERIM, { marketplace: "Amazon" })).toBe("Saved. Amazon gets these when sending to marketplaces arrives.");
+    expect(en(DEVICE_SENTENCE.MARKET_SENDING, { marketplace: "Amazon" })).toBe("Saved. Sending to Amazon — any problem shows on this product.");
+    expect(en(DEVICE_SENTENCE.MARKET_SEND_FAILED, { marketplace: "Amazon" })).toBe("Saved. Amazon couldn't be reached — we'll try again.");
     expect(en(DEVICE_SENTENCE.UNUSUAL, { x: "₹90,000", category: "Kurtas" })).toBe("₹90,000 is unusual for Kurtas. Type it again to be sure.");
     expect(en(DEVICE_SENTENCE.COPIED, { k: 4, name: "Rayon kurta" })).toBe("Copied 4 answers from Rayon kurta.");
   });

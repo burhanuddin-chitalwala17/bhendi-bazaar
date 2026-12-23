@@ -102,3 +102,21 @@ describe("the toast after a task (R7)", () => {
     expect(needs.find((l) => l.key === "channelNeeds:flipkart")).toMatchObject({ text: "38 products need up to 4 details for Flipkart", href: "/org/o1/products?channel=flipkart" });
   });
 });
+
+describe("listings Put on sale started (sale-preview P8, A12)", () => {
+  const starts = (refused: number, choose: number) => ({
+    ...quiet(),
+    listingStarts: { ok: true as const, value: { refused: refused ? [{ channel: "amazon" as const, label: "Amazon", count: refused }] : [], choosePage: choose ? [{ channel: "amazon" as const, label: "Amazon", count: choose }] : [] } },
+  });
+
+  it("A12: a refused create is a line with its marketplace, and a waiting page choice its own, each opening the fix list", () => {
+    const lines = attentionLines("o1", starts(1, 2), now);
+    expect(lines.map((l) => l.text)).toEqual(["1 Amazon listing needs a fix", "2 products: choose their Amazon page"]);
+    expect(lines[0]).toMatchObject({ href: "/org/o1/channels/amazon/listings?fix=1" });
+  });
+
+  it("says nothing when none is refused or waiting, and keeps a failed read as its own retry", () => {
+    expect(attentionLines("o1", starts(0, 0), now)).toEqual([]);
+    expect(attentionLines("o1", { ...quiet(), listingStarts: { ok: false } }, now).map((l) => [l.key, l.ok])).toEqual([["listingStarts", false]]);
+  });
+});

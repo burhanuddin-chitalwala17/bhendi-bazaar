@@ -5,6 +5,7 @@ import { orgChannelReadinessDAL } from "@/data-access-layer/org/channel-readines
 import { ListingReadinessPanel } from "@/components/channel/listing-readiness-panel";
 import { channelListingsDAL } from "@/data-access-layer/channel-listings.dal";
 import { ProductMarketplaces } from "@/components/channel/product-marketplaces";
+import { WhereSelling } from "@/components/channel/WhereSelling";
 import { platformListingDAL } from "@/data-access-layer/platform-listing.dal";
 import { MarketplaceFactsCard } from "@/components/channel/marketplace-facts-card";
 import { TeamEditBadge } from "@/components/product/team/team-edit-badge";
@@ -53,7 +54,7 @@ export default async function OrgProductViewPage({
   }
 
   // Silent for a shop that sells nowhere else, which is most of them until they say otherwise.
-  const [verdicts, marketplaces, facts, summaries, completeness] = await Promise.all([
+  const [verdicts, marketplaces, facts, summaries, completeness, selling] = await Promise.all([
     orgChannelReadinessDAL.forProduct(orgId, {
       productType: product.productType ?? null,
       kind: product.kind ?? null,
@@ -63,6 +64,7 @@ export default async function OrgProductViewPage({
     channelListingsDAL.factsForProduct(orgId, id),
     platformListingDAL.summaries(orgId, id),
     productCompletenessDAL.forProduct(id),
+    platformListingDAL.whereSelling(orgId, id),
   ]);
 
   return (
@@ -78,7 +80,14 @@ export default async function OrgProductViewPage({
         />
         {/* What each channel the shop sells on still needs, as last computed (dynamic-form R4, Q2). */}
         <ChannelCompletenessStrip states={completeness} />
-        <ProductMarketplaces orgId={orgId} productId={id} links={marketplaces} summaries={summaries} />
+        <WhereSelling
+          orgId={orgId}
+          productId={id}
+          productName={product.name}
+          places={selling.places}
+          refusals={selling.refusals}
+          details={<ProductMarketplaces orgId={orgId} productId={id} links={marketplaces} summaries={summaries} bare />}
+        />
         {facts.map((card) => (
           <MarketplaceFactsCard key={card.listingId} orgId={orgId} productId={id} shopName={product.org.name} card={card} />
         ))}

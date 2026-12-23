@@ -1,13 +1,10 @@
 "use client";
 
 import type { BrandDto } from "@server/catalog/brand.types";
-import { useEffect, useRef, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { Icon } from "@/components/ui/icon";
+import type { ReactNode } from "react";
 import { ActionBar } from "@/components/shared/action-bar";
 import { Button } from "@/components/ui/button";
 import type { ProductMediaManager } from "@/components/product/product-media-manager";
-import { useProductsBasePath } from "@/components/product/console/useProductsBasePath";
 import type { ProductMediaInput } from "@server/catalog/media";
 import type { ProductTypeRecord } from "@server/listing/product-type.types";
 import type { OrgSummary } from "@/domain/org";
@@ -18,6 +15,7 @@ import { SALE_FAILURE, type SaleFailure, type SoldProduct } from "./usePutOnSale
 import { PUT_ON_SALE_COPY } from "./draft-copy";
 import type { useServerForm } from "@/hooks/core/useServerForm";
 import { BuyerPreview } from "./BuyerPreview";
+import { SaleDone } from "./SaleDone";
 import type { LocationOption } from "./ProductOrgShippingFields";
 import type { useProductSteps } from "./useProductSteps";
 import { ProductSections, ReviewReadiness } from "./ProductSections";
@@ -28,7 +26,6 @@ import { PRODUCT_STEPS, stepLine, type ProductStepKey } from "./product-steps";
 import { PRODUCT_STEPS_FORM_COPY } from "./product-copy";
 import { AssistReview } from "./AssistReview";
 import type { AssistFlow } from "./useAssistFlow";
-import { ROUTES } from "@server/shared/routes";
 import { rupeesToPaise } from "@/lib/format";
 import { ReadyCard } from "./ReadyCard";
 import { ReadyPreview } from "./ReadyPreview";
@@ -158,7 +155,7 @@ export function ProductStepsForm({
   const toFix = Object.values(errors).filter((error) => refusedByServer(error)).length;
 
 
-  if (created) return <SuccessScreen product={created} onStartAnother={onStartAnother} />;
+  if (created) return <SaleDone product={created} orgId={orgs?.[0]?.id ?? ""} team={!!review?.team} onStartAnother={onStartAnother} />;
 
   const current = steps.current;
   const stepLabel = steps.visible[steps.index]?.label ?? "";
@@ -343,56 +340,5 @@ export function ProductStepsForm({
         />
       )}
     </form>
-  );
-}
-
-
-/** "On sale now" and what a shop adding many does next (Q16). */
-function SuccessScreen({ product, onStartAnother }: { product: SoldProduct; onStartAnother: () => void }) {
-  const router = useRouter();
-  const base = useProductsBasePath();
-  const share = () => {
-    // Our origin is read from the page, never typed (CLAUDE.md "never hardcode our own origin").
-    const url = new URL(ROUTES.product(product.slug), window.location.origin).toString();
-    window.open(`https://wa.me/?text=${encodeURIComponent(`${product.name}\n${url}`)}`, "_blank");
-  };
-  return (
-    <div className="space-y-6 rounded-card border border-border bg-card p-6 text-center">
-      <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-success/10">
-        <Icon name="success" size="xl" tone="success" />
-      </div>
-      <div className="space-y-1">
-        <h2 className="text-xl font-semibold text-foreground">{PRODUCT_STEPS_FORM_COPY.onSaleNow}</h2>
-        <p className="text-sm text-muted-foreground">{product.name} is live on your store.</p>
-        {product.stock === 0 && <p className="text-sm text-warning">{PUT_ON_SALE_COPY.zeroStock}</p>}
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
-        <Button type="button" size="lg" onClick={share}>
-          {PRODUCT_STEPS_FORM_COPY.shareOnWhatsapp}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => {
-            onStartAnother();
-            router.push(`${base}/new`);
-          }}
-        >
-          {PRODUCT_STEPS_FORM_COPY.addAnother}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => router.push(`${base}/new?copyFrom=${encodeURIComponent(product.id)}`)}
-        >
-          {PRODUCT_STEPS_FORM_COPY.copyThisOne}
-        </Button>
-        <Button type="button" variant="ghost" size="lg" onClick={() => router.push(`${base}/${product.id}`)}>
-          {PRODUCT_STEPS_FORM_COPY.viewProduct}
-        </Button>
-      </div>
-    </div>
   );
 }

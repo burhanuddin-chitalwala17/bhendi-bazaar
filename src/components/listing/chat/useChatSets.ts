@@ -4,13 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api-error";
 import { TEAM_REASON_REQUIRED } from "@/lib/validation/schemas/product.schema";
 import type { ChatStore, QueuedSet } from "@/lib/offline/draft-store";
-import { CHAT_AUTHOR, CHAT_MESSAGE_KIND, type ChatDTO, type ChatMessageDTO, type ChatSetInput } from "@server/listing/chat/chat.types";
+import { CHAT_AUTHOR, CHAT_MESSAGE_KIND, type ChatSendResultDTO, type ChatDTO, type ChatMessageDTO, type ChatSetInput } from "@server/listing/chat/chat.types";
 import { failureOfSet, SET_FAILURE } from "./chat-conflict";
 import type { ChatWriter } from "./chatSource";
 
 export const SENT = { SAVED: "saved", QUEUED: "queued", CONFLICT: "conflict", STALE: "stale", REFUSED: "refused", FAILED: "failed", UNUSUAL: "unusual" } as const;
 export type SendOutcome =
-  | { kind: typeof SENT.SAVED; facts: string[]; messageId: string | null }
+  | { kind: typeof SENT.SAVED; facts: string[]; messageId: string | null; send: ChatSendResultDTO | null }
   | { kind: typeof SENT.UNUSUAL; field: "price" | "mrp"; category: string | null }
   | { kind: typeof SENT.QUEUED }
   | { kind: typeof SENT.CONFLICT }
@@ -123,7 +123,7 @@ export function useChatSets(args: Args) {
           }
           setUndoable(res.undoAvailable && res.messageId ? { messageId: res.messageId, version: res.version } : null);
           setUndoError(null);
-          outcomes.current.set(id, { kind: SENT.SAVED, facts: res.facts, messageId: res.messageId });
+          outcomes.current.set(id, { kind: SENT.SAVED, facts: res.facts, messageId: res.messageId, send: head.input.sendTo ? { sent: res.sent ?? null, sendFailed: res.sendFailed ?? false } : null });
         } catch (error) {
           const why = failureOfSet(error);
           if (why.kind === SET_FAILURE.OFFLINE) {

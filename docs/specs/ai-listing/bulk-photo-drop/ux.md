@@ -244,12 +244,7 @@ Close is in the batch menu at every stage, B1 to B4.
 sale, spend), read in the saved query only.
 
 ## Changes after sign-off (TRD review, 2026-12-13 — accepted by the owner with the TRD, 2026-12-14)
-These change words the owner signed off; the owner accepted them with the TRD on 2026-12-14.
-- **B7 until sale-preview is built (Q18).** First use: "Put {k} products on sale?" · "Each goes on
-  sale on Bhendi-Bazaar.Com." with the one count "Bhendi-Bazaar.Com · {k} products" and no marketplace
-  rows. Partial and Success: "They're on Bhendi-Bazaar.Com now." without "Marketplaces are being sent;
-  any problem shows on that product." Every other B7 word is unchanged. sale-preview restores the
-  signed-off words when it adds per-channel publish (sale-preview Q15).
+These change words the owner signed off; the owner accepted them with the TRD on 2026-12-14. (B7's interim words were retired when sale-preview U6 restored the signed-off ones.)
 - **B1's count line (Q19).** "Sorting and writing count towards your 150 products a month." becomes
   "Writing them counts towards your 150 products a month."
 
