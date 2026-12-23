@@ -41,6 +41,14 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "src/components/listing/video/video-use.ts": {
+    domains: ["catalog", "content", "listing"],
+    why: "What a use of a read means for a screen: its answer is content's (video types), the suggestion shown is listing's, and the gallery it merges is catalog's media (video-input D6, D7); pure, so the three meet in one tested place.",
+  },
+  "src/components/shared/forms/product/useAssistFlow.ts": {
+    domains: ["catalog", "content", "listing"],
+    why: "The form's one composition of Write it for me: the suggestion is listing's, the marks and the gallery it adopts are catalog's, and the numbers and the gallery a video read hands over are content's (video-input D5, D7).",
+  },
   "src/app/api/admin/products/[id]/video-reads/route.ts": {
     domains: ["catalog", "content", "listing"],
     why: "The create is listing's count (video-ask) and the read is content's, the team's twin of the shop's route (video-input D10); catalog names the product's own shop.",

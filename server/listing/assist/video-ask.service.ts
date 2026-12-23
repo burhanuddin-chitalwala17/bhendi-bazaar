@@ -171,7 +171,8 @@ export const videoAskService = {
 
       const suggestion = await this.suggestionFor(caller, read, basis, input, actor);
       await videoReadService.finishUse(read);
-      return { readId, onSale: basis.onSale, version, frames, framesLeftOut: ticked.length - taken.length, shown: basis.onSale ? shown : null, suggestion };
+      const gallery = basis.onSale ? null : await productService.galleryOf(caller.orgId, caller.productId);
+      return { readId, onSale: basis.onSale, version, gallery, frames, framesLeftOut: ticked.length - taken.length, shown: basis.onSale ? shown : null, suggestion };
     } catch (error) {
       await videoReadService.unuse(caller, readId, at);
       throw error;

@@ -155,7 +155,7 @@ is not recorded). The ask row is left without a `status`: a video's result is th
   `{ frames: number[] (0 to 4, each once, in the order ticked), text: string | null (the words as corrected), notes: string }`, strict; it names no photo, asset or field. It is
   a compare-and-set on `usedAt IS NULL` (`409` `reason: ALREADY_USED`, "What we found was already used on another device."; `409` `NOT_READ`; `410` `EXPIRED` past the seven days), undone on any failure so
   it can be repeated. Then, in order: the ticked frames (`422` for a number the read does not list) are copied into the shop's library as photographs, at most as many as the
-  product's gallery has room for (`framesLeftOut` counts the rest); on a **draft** they join its gallery after what is there, with the shown video if the read made one, never as
+  product's gallery has room for (`framesLeftOut` counts the rest; the answer's `gallery` is the draft's `{ version, media }` as it now stands, null on a product on sale, for the device to adopt before its next autosave); on a **draft** they join its gallery after what is there, with the shown video if the read made one, never as
   the cover of a video, and the version moves; on a **product on sale** nothing is changed, the frames' assets and the shown video are returned for the form, which Saves them (Q15), and a
   `showToBuyers` read whose video is not yet copied is `409` `NOT_READ`. The suggestion follows Q13: nothing changed since the upload (the words' hash, no notes, the same photos
   the read saw) applies the read's **own stored suggestion** (`applySuggestion`, only empty fields, marked with the read's ledger row, which is filed under `product:{id}` so the marks'

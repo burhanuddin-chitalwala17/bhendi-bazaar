@@ -16,6 +16,10 @@ import { useListingQuestions } from "./useListingQuestions";
 import { useSuggestionMarks, type DeviceMarks } from "./useSuggestionMarks";
 import { FLUSH, type FlushOutcome } from "./useDraftAutosave";
 import type { ProductStepKey } from "./product-steps";
+import type { HeardNumber } from "@server/content/voice/voice.types";
+import type { ProductMediaInput } from "@server/catalog/media";
+import { formMediaOf, mergedMedia } from "@/components/listing/video/video-use";
+import type { VideoGalleryDTO } from "@server/content/video/video.types";
 
 /** The form, as the flow needs it. */
 interface AssistForm {
@@ -26,7 +30,7 @@ interface AssistForm {
 
 export interface AssistFlowArgs {
   form: AssistForm;
-  autosave: { flush: () => Promise<FlushOutcome>; id: () => string | null; adopt: (fields: Record<string, unknown>) => void };
+  autosave: { flush: () => Promise<FlushOutcome>; id: () => string | null; adopt: (fields: Record<string, unknown>) => void; adoptVersion: (version: number, fields: Record<string, unknown>) => boolean };
   marks: ReturnType<typeof useSuggestionMarks>;
   orgId: string;
   team: boolean;
@@ -75,6 +79,8 @@ export function useAssistFlow(args: AssistFlowArgs) {
   const [askCategory, setAskCategory] = useState(false);
   const [openCategory, setOpenCategory] = useState(false);
   const [photoCount, setPhotoCount] = useState(0);
+  /** Numbers heard in a video's words: the panel's rows take them once (video-input D5; only the shop's Yes fills a field). */
+  const [videoNumbers, setVideoNumbers] = useState<HeardNumber[] | null>(null);
 
   const productId = autosave.id() ?? product?.id ?? null;
   const [stepSeen, setStepSeen] = useState(0);
@@ -183,6 +189,20 @@ export function useAssistFlow(args: AssistFlowArgs) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer product moves this
   }, [product]);
 
+  /**
+   * The server added to this draft's gallery (a use's frames, a shown video, the job's own append): the version the next save
+   * claims moves with it and the form takes the server's gallery, keeping what was added here that no save has taken (video-input D7).
+   */
+  const adoptGallery = useCallback(
+    (gallery: VideoGalleryDTO) => {
+      const current = (form.getValues().media ?? []) as ProductMediaInput[];
+      const server = formMediaOf(gallery, current);
+      if (!autosave.adoptVersion(gallery.version, { media: server })) return;
+      form.setValue("media" as never, mergedMedia(server, current) as never, { shouldDirty: false });
+    },
+    [form, autosave],
+  );
+
   /** "Use this": the suggestion goes in and the field is marked; the next save carries the mark (D15). */
   const use = useCallback(
     (field: SuggestionField, setCategory?: (id: string) => void) => {
@@ -245,6 +265,16 @@ export function useAssistFlow(args: AssistFlowArgs) {
     online: args.online,
     prepare,
     /** A number the shop confirmed from a spoken note, put in its own field: the form's save carries it (voice-input Q9). */
+    adoptGallery,
+    goTo: args.goToStep,
+    step: args.step,
+    /** A reply the server made without a call (a read's own suggestion): applied as a reply is. */
+    adoptReply: onResult,
+    videoNumbers,
+    giveVideoNumbers: setVideoNumbers,
+    /** The form's media as it stands, for a ticked frame's room and a product on sale's own addition (Q15). */
+    media: () => (form.getValues().media ?? []) as ProductMediaInput[],
+    setMedia: (media: ProductMediaInput[]) => form.setValue("media" as never, media as never, { shouldDirty: true }),
     fillField: (name: string, value: unknown) => form.setValue(name as never, value as never, { shouldDirty: true }),
     setManagerBusy,
     asked,

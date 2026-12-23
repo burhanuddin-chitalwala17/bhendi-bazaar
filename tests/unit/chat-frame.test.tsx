@@ -22,6 +22,8 @@ const api = vi.hoisted(() => ({ calls: [] as Array<{ url: string; method: string
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<object>()),
   apiRequest: async (url: string, init: { method?: string; body?: unknown } = {}) => {
+    // Opening a product asks once after its newest video read, so what a video found waits for the shop (video-input Q9); not the chat's own traffic.
+    if (url.endsWith("/video-reads?latest")) return null;
     api.calls.push({ url, method: init.method ?? "GET", body: init.body });
     const next = api.replies.shift();
     const reply = typeof next === "function" ? (next as (u: string) => unknown)(url) : next;

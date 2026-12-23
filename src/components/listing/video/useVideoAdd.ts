@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { assistRefusalMessage } from "@server/listing/assist-counts";
 import type { AssistUsageDTO } from "@server/listing/assist.types";
+import type { VideoGalleryDTO } from "@server/content/video/video.types";
 import type { EnsuredProduct } from "@/components/listing/voice/useVoiceNotes";
 import { useSignedInUserId } from "@/components/listing/voice/useSignedInUser";
 import type { VideoStore } from "@/lib/offline/video-store";
@@ -36,6 +37,8 @@ interface Args {
   store?: VideoStore;
   /** Whether to ask after the product's read now: the chat does so only while its photo sheet is open, so opening it makes no extra call. */
   watch?: boolean;
+  /** The draft's gallery and version as the job or a use moved them: the surface adopts both before its next save (D7). */
+  onGallery?: (gallery: VideoGalleryDTO) => void;
 }
 
 const IN_FLIGHT: readonly string[] = [UPLOAD.SHRINKING, UPLOAD.UPLOADING, UPLOAD.PAUSED, UPLOAD.FAILED];
@@ -64,7 +67,19 @@ export function useVideoAdd(args: Args) {
     store: args.store,
     onSent: () => setSent((n) => n + 1),
   });
-  const { watched, clear } = useVideoWatch({ orgId: args.orgId, team: args.team, productId: args.productId, online: args.online && (args.watch ?? true), kick: sent, pollMs: args.pollMs });
+  // The sheet-only look of the chat goes on once a video is in flight or found, so what is found reaches the shop where it is (D5).
+  const [keepWatching, setKeepWatching] = useState(false);
+  const { watched, clear } = useVideoWatch({ orgId: args.orgId, team: args.team, productId: args.productId, online: args.online && ((args.watch ?? true) || keepWatching), kick: sent, pollMs: args.pollMs });
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (sent > 0 || watched.kind === WATCH.WATCHING || watched.kind === WATCH.READY) setKeepWatching(true);
+  }, [sent, watched.kind]);
+  const gallery = watched.read?.gallery ?? null;
+  const onGallery = useRef(args.onGallery);
+  onGallery.current = args.onGallery;
+  useEffect(() => {
+    if (gallery) onGallery.current?.(gallery);
+  }, [gallery]);
 
   const phase = upload.view.phase;
   // The read has answered, so the file has done its work: the phone lets go of it (D2).
@@ -170,6 +185,10 @@ export function useVideoAdd(args: Args) {
     dismiss,
     usage: args.usage,
     announceRead: watched.kind === WATCH.READY,
+    /** What was found (D5): the read while it is done and unused, or the expired one that says so. */
+    found: watched.kind === WATCH.READY || watched.kind === WATCH.EXPIRED ? watched.read : null,
+    /** The read was used: D5 and its line are done. */
+    used: clear,
     pickPhase: PICK,
   };
 }

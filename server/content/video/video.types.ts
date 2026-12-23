@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SuggestionField, SuggestionFill } from "@server/catalog/suggestion-marks.types";
 import type { HeardNumber } from "@server/content/voice/voice.types";
-import type { VideoFailure, VideoReadState, VideoSeen } from "./video.constants";
+import type { VideoFailure, VideoReadState, VideoSeen, VideoSuggestionMode } from "./video.constants";
 
 /**
  * A video read's shapes, keys and the price of its reservation (video-input trd D1, D3, D8). The recording is never a media
@@ -70,6 +70,16 @@ export interface VideoReadDTO {
   used: boolean;
   /** `DONE` and past its seven days: the words and frames are gone (ux.md D5 Stale). */
   expired: boolean;
+  /**
+   * The draft's version and gallery while the read is offered: the job's own append of a shown video moves the version, so the device
+   * adopts both before its next autosave (D7). Null for a product on sale, whose gallery only Save changes.
+   */
+  gallery: VideoGalleryDTO | null;
+}
+
+export interface VideoGalleryDTO {
+  version: number;
+  media: Array<{ kind: "IMAGE" | "VIDEO" | "YOUTUBE"; ref: string; isThumbnail: boolean; slot: string | null }>;
 }
 
 export interface VideoUploadDTO {
@@ -99,20 +109,6 @@ export interface VideoCancelDTO {
 /** A hash of the words as read, so `use` can tell whether the shop corrected them (D6). Trimmed: a stray space is not a correction. */
 export const wordsHashOf = (text: string): string => createHash("sha256").update(text.trim()).digest("hex");
 
-/** What `use` did with the read's own suggestion (D6, Q13). */
-export const VIDEO_SUGGESTION_MODE = {
-  /** Nothing changed since the upload: the stored suggestion was applied to a draft's empty fields, with no call. */
-  APPLIED: "applied",
-  /** As above, on a product on sale: nothing is applied (ai-listing-assist Q30), the form is offered it. */
-  OFFERED: "offered",
-  /** Words, notes or photos changed: the device asks for a new suggestion, naming this read. */
-  WRITE_AGAIN: "write_again",
-  /** A photo the read saw has been removed: its suggestion is not used, and the device offers "Write it again?" (Q13, ai-listing-assist Q34). */
-  PHOTOS_CHANGED: "photos_changed",
-  /** The read had no suggestion to give. */
-  NONE: "none",
-} as const;
-export type VideoSuggestionMode = (typeof VIDEO_SUGGESTION_MODE)[keyof typeof VIDEO_SUGGESTION_MODE];
 
 /** `POST …/use`: what was added to the product and what became of the suggestion (D6, D7). */
 export interface VideoUseDTO {
@@ -120,6 +116,8 @@ export interface VideoUseDTO {
   onSale: boolean;
   /** The draft's version once the frames joined its gallery; null when nothing moved it. The device adopts it before its next autosave. */
   version: number | null;
+  /** The draft's gallery as it now stands, with the version: the device adopts both, so an autosave never drops what the job or this use added (D7). Null on a product on sale. */
+  gallery: VideoGalleryDTO | null;
   /** The ticked frames as library photographs: added to a draft's gallery, or, on a product on sale, for the form to add and Save. */
   frames: Array<{ assetId: string; ref: string }>;
   /** Ticked frames not taken because the gallery was full: the product's photo limit (D6). */

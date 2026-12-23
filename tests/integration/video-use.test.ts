@@ -177,11 +177,22 @@ describe.skipIf(!isDisposableDb)("using a read video, trying again and the Draft
     // Frame 3's bytes were first: ticked order, not numeric.
     expect(after.slice(2).every((m) => !m.isThumbnail)).toBe(true);
     expect(out.version).toBe((await row(p)).version);
+    // The use answers the draft's gallery with its version, for the device to adopt before its next autosave (D7).
+    expect(out.gallery).toEqual({ version: out.version, media: after.map((m) => ({ kind: m.kind, ref: m.ref, isThumbnail: m.isThumbnail, slot: m.slot })) });
     const imported = await prisma.mediaAsset.findMany({ where: { id: { in: out.frames.map((f) => f.assetId) } } });
     expect(imported).toHaveLength(2);
     expect(imported.every((a) => a.kind === "IMAGE" && a.state === "READY" && a.orgId === fixtures.orgId)).toBe(true);
     // Every frame of the read is deleted from the private store once used, ticked or not.
     expect(deleted.filter((k) => k.startsWith(`frames/${readId}/`)).sort()).toEqual([1, 2, 3, 4].map((n) => `frames/${readId}/${n}.jpg`));
+  });
+
+  it("the polled read carries the draft's version and gallery while it is offered, none once used, none on a product on sale (D7, H8)", async () => {
+    const p = await draft(2);
+    const { readId } = await done(p.id);
+    const offered = await video.latest(caller(p.id));
+    expect(offered?.gallery).toEqual({ version: (await row(p.id)).version, media: (await gallery(p.id)).map((m) => ({ kind: m.kind, ref: m.ref, isThumbnail: m.isThumbnail, slot: m.slot })) });
+    await use(p.id, readId, { frames: [1] });
+    expect((await video.latest(caller(p.id)))?.gallery).toBeNull();
   });
 
   it("a second use is refused plainly, and so is a read that is not yet read or one past its seven days (spec A6; ux D5 Refused, Stale)", async () => {
@@ -344,12 +355,14 @@ describe.skipIf(!isDisposableDb)("using a read video, trying again and the Draft
     const before = await row(made.id);
     const galleryBefore = await gallery(made.id);
     const { readId, writingId } = await done(made.id, { showToBuyers: true });
+    // A product on sale's gallery only Save changes: the poll offers no gallery to adopt (D7).
+    expect((await video.latest(caller(made.id)))?.gallery).toBeNull();
     // The shown copy is still being made: the product on sale cannot be handed a video that is not there yet.
     expect((await refusedWith(use(made.id, readId, { frames: [1] }))).details).toEqual([{ path: "reason", message: "NOT_READ" }]);
     const imported = await (await import("@server/catalog/media-import.service")).mediaImportService.importVideo(fixtures.orgId, fixtures.userId, await sharp({ create: { width: 8, height: 8, channels: 3, background: "red" } }).png().toBuffer(), "video/mp4");
     await prisma.videoRead.update({ where: { id: readId }, data: { shownAssetId: imported.assetId } });
     const out = await use(made.id, readId, { frames: [2] });
-    expect(out).toMatchObject({ onSale: true, version: null });
+    expect(out).toMatchObject({ onSale: true, version: null, gallery: null });
     expect(out.frames).toHaveLength(1);
     expect(out.shown).toEqual({ assetId: imported.assetId, ref: imported.ref });
     expect(out.suggestion).toMatchObject({ mode: "offered", writingId, applied: [] });

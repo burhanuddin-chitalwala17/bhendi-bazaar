@@ -10,7 +10,7 @@ export const SUGGEST_TIMEOUT_MS = 15_000;
  * reachability guard sees every caller. The form's hooks build on this.
  */
 export const assistApiClient = {
-  suggest(orgId: string, productId: string, input: { askId: string; notes: string }, team: boolean, signal?: AbortSignal, timeoutMs: number = SUGGEST_TIMEOUT_MS) {
+  suggest(orgId: string, productId: string, input: { askId: string; notes: string; readId?: string }, team: boolean, signal?: AbortSignal, timeoutMs: number = SUGGEST_TIMEOUT_MS) {
     const url = team ? `/api/admin/products/${encodeURIComponent(productId)}/suggest` : `/api/org/${encodeURIComponent(orgId)}/products/${encodeURIComponent(productId)}/suggest`;
     return apiRequest<SuggestionResultDTO>(url, { method: "POST", body: input, signal, timeoutMs });
   },

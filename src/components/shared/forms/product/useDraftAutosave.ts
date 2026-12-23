@@ -186,7 +186,7 @@ export function useDraftAutosave(options: Options) {
       const saved = sentAs
         ? await o.api.saveDraft(sentAs, { ...call, seenVersion: o.versionRef.current })
         : await o.api.createDraft({ ...call, ...(o.copyFromId ? { copyFrom: o.copyFromId } : {}), ...(o.getReason?.() ? { reason: o.getReason?.() } : {}) });
-      o.versionRef.current = saved.version;
+      o.versionRef.current = Math.max(o.versionRef.current, saved.version);
       Object.assign(taken.current, body);
       stepWas.current = o.step;
       for (const field of Object.keys(body)) refused.current.delete(field);
@@ -292,6 +292,17 @@ export function useDraftAutosave(options: Options) {
   /** The server filled these fields itself (a suggestion): measured against, never sent back (ai-listing-assist D15). */
   const adopt = useCallback((fields: Record<string, unknown>) => void Object.assign(taken.current, fields), []);
 
+  /**
+   * The server added to the draft itself (a video's frames, a shown video): the version the next save claims moves to it, and the
+   * fields it changed are measured against, so the autosave neither conflicts nor drops them (video-input D7).
+   */
+  const adoptVersion = useCallback((version: number, fields: Record<string, unknown>): boolean => {
+    if (version <= latest.current.versionRef.current) return false;
+    latest.current.versionRef.current = version;
+    Object.assign(taken.current, fields);
+    return true;
+  }, []);
+
   /** A refused field edited again is no longer refused. */
   const clearRefusal = useCallback((field: string) => {
     if (refused.current.delete(field)) {
@@ -339,6 +350,7 @@ export function useDraftAutosave(options: Options) {
     flush,
     rebased,
     adopt,
+    adoptVersion,
     clearRefusal,
     putOnSale,
     restart,
