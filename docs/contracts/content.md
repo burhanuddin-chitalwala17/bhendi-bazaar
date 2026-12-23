@@ -83,8 +83,8 @@ that retry leaves the first failure as the ask's end. The form's own ask does no
 
 **The spend guard** (`writing/spend-guard.ts`, trd D9): `reserve(tx, prepared)` takes the shop's lock
 (`lockShop`), asks `assertWithin` and inserts the RESERVED row in the caller's transaction. A refusal throws
-**`SpendRefused`** with `reason` (`SPEND_REFUSAL`: `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `IMAGE_MONTH`,
-`CEILING`) and `pausedUntil` (the first instant of next IST month, null for `PLATFORM_OFF`), and rolls the
+**`SpendRefused`** with `reason` (`SPEND_REFUSAL`: `SHOP_MONEY`, `LISTING_MONTH`, `IMAGE_MONTH`,
+`CEILING`) and `pausedUntil` (the first instant of next IST month), and rolls the
 transaction back.
 
 ## Spoken notes (voice-input U1, U2)
@@ -153,7 +153,7 @@ and honouring its switch); a read of another shop or product reads as `404`. The
   reserves a `Writing` row (purpose `video_read`, tier `flex`, subject `video:{readId}`, attempt 1; `worstReadPaise`, the Flex call plus the one
   standard call after it), all before any upload; then begins the multipart upload. A seen `askId` answers the same read before anything is counted.
   `201` **`VideoUploadDTO`** `{ readId, state, partBytes: 8 MB, partCount, maxBytes }`. A refusal is `429` with `details[0] = { path: "reason", message }`:
-  `FEATURE_OFF`, `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`, `SHOP_DAY`, `SHOP_MONTH` (listing's own words); `503` with no stored rate.
+  `FEATURE_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`, `SHOP_DAY`, `SHOP_MONTH` (listing's own words); `503` with no stored rate.
 - **`POST …/video-reads/[readId]/parts`** takes `{ partNumbers: number[] }` (each from 1 to 25, once, strict) and answers **`VideoPartLinksDTO`**
   `{ links: [{ partNumber, url }] (10 minutes, the part number and upload id signed), received: [{ partNumber, size }], restarted }`. It starts the
   upload when none is begun, and **again from the first part** (`restarted: true`, nothing received) when the bucket's one-day rule aborted it. `422`

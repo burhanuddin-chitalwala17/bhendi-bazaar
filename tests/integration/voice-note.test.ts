@@ -23,7 +23,7 @@ vi.mock("@server/content/generation/exchange-rate", () => ({
 }));
 
 const BODY = { box: "NOTES" as const, mime: "audio/webm", durationMs: 40_000, bytes: 300_000 };
-const LIMIT_VARS = ["AI_LISTING_ENABLED", "SHOP_MONTHLY_PAISE"];
+const LIMIT_VARS = ["SHOP_MONTHLY_PAISE"];
 
 describe.skipIf(!isDisposableDb)("a voice note's server half (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
@@ -96,13 +96,8 @@ describe.skipIf(!isDisposableDb)("a voice note's server half (local db)", () => 
     expect(await prisma.mediaAsset.count({ where: { orgId: fixtures.orgId } })).toBe(assetsBefore);
   });
 
-  it("create is refused, before any upload link, when the platform switch is off or the shop's money is spent (spec A3, A11)", async () => {
+  it("create is refused, before any upload link, when the shop's money is spent (spec A3, A11)", async () => {
     const p = await product();
-    process.env.AI_LISTING_ENABLED = "false";
-    const off = await refusedWith(voice.create(caller(p), BODY));
-    expect(off.status).toBe(429);
-    expect(off.details?.[0]).toMatchObject({ message: "FEATURE_OFF" });
-    delete process.env.AI_LISTING_ENABLED;
     process.env.SHOP_MONTHLY_PAISE = "1";
     const paused = await refusedWith(voice.create(caller(p), BODY));
     expect(paused.details?.[0]).toMatchObject({ message: "PAUSED" });

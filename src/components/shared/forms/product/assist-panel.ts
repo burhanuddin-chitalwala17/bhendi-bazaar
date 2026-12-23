@@ -43,7 +43,7 @@ const LIMIT_REASONS: readonly string[] = [
   ASSIST_REFUSAL.LISTING_MONTH,
   ASSIST_REFUSAL.CEILING,
 ];
-const OFF_REASONS: readonly string[] = [ASSIST_REFUSAL.PLATFORM_OFF, ASSIST_REFUSAL.FEATURE_OFF];
+const OFF_REASONS: readonly string[] = [ASSIST_REFUSAL.FEATURE_OFF];
 
 /** The reason code a refusal carries under `details`, for the device to map to its words (D16). */
 export const reasonOf = (error: ApiError): string | null => error.details.find((detail) => detail.path === ASSIST_REASON_PATH)?.message ?? null;

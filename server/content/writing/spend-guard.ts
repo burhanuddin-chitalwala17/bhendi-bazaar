@@ -16,8 +16,6 @@ export const SPEND_KIND = { WRITING: "writing", IMAGE: "image" } as const;
 export type SpendKind = (typeof SPEND_KIND)[keyof typeof SPEND_KIND];
 
 export const SPEND_REFUSAL = {
-  /** The platform's AI listing off switch. */
-  PLATFORM_OFF: "PLATFORM_OFF",
   /** This shop's own writing money this IST month. */
   SHOP_MONEY: "SHOP_MONEY",
   /** Every shop's writing this IST month. */
@@ -68,7 +66,6 @@ async function monthSpend(tx: Prisma.TransactionClient, orgId: string, now: Date
 /** Call after `lockShop`, in the same transaction; throws `SpendRefused`, which rolls it back. */
 export async function assertWithin(tx: Prisma.TransactionClient, check: SpendCheck): Promise<void> {
   const settings = aiSettings();
-  if (check.kind === SPEND_KIND.WRITING && !settings.aiListingEnabled) throw new SpendRefused(SPEND_REFUSAL.PLATFORM_OFF, null);
   const { month, writing, images } = await monthSpend(tx, check.orgId, check.now);
   const refuse = (reason: SpendRefusalReason) => new SpendRefused(reason, month.end);
   if (check.kind === SPEND_KIND.WRITING) {
@@ -108,7 +105,6 @@ export async function imagesPausedUntil(now: Date): Promise<Date | null> {
  */
 async function writingStanding(orgId: string, now: Date): Promise<{ refusal: SpendRefusalReason; pausedUntil: Date | null } | null> {
   const settings = aiSettings();
-  if (!settings.aiListingEnabled) return { refusal: SPEND_REFUSAL.PLATFORM_OFF, pausedUntil: null };
   const { month, writing, images } = await monthSpend(prisma, orgId, now);
   const refused = (refusal: SpendRefusalReason) => ({ refusal, pausedUntil: month.end });
   if (over(writing.shop, 0, settings.shopMonthlyPaise)) return refused(SPEND_REFUSAL.SHOP_MONEY);

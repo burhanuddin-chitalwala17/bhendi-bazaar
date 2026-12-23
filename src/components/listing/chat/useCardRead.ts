@@ -12,7 +12,7 @@ import { READ_COPY } from "./chat-copy";
 
 /** The device gives a read up here, though the server's own call stops sooner (C1 Slow). */
 export const READ_GIVE_UP_MS = 15_000;
-const OFF = new Set<string>([ASSIST_REFUSAL.PLATFORM_OFF, ASSIST_REFUSAL.FEATURE_OFF]);
+const OFF = new Set<string>([ASSIST_REFUSAL.FEATURE_OFF]);
 
 /** The words for a card's "Other" when typed answers cannot be read: paused for a limit, off for a switch (C4 Refused, Q11). */
 export const unreadableWords = (reading: ChatReadingDTO): string | null => (reading.available ? null : reading.refusal && OFF.has(reading.refusal) ? READ_COPY.off : READ_COPY.paused);

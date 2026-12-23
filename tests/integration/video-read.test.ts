@@ -53,7 +53,7 @@ vi.mock("@server/content/generation/exchange-rate", () => ({
 }));
 
 const MB = 1024 * 1024;
-const LIMIT_VARS = ["AI_LISTING_ENABLED", "SHOP_MONTHLY_PAISE", "SHOP_DAILY_PRODUCTS"];
+const LIMIT_VARS = ["SHOP_MONTHLY_PAISE", "SHOP_DAILY_PRODUCTS"];
 
 describe.skipIf(!isDisposableDb)("a video read's server half (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
@@ -188,13 +188,8 @@ describe.skipIf(!isDisposableDb)("a video read's server half (local db)", () => 
     expect((await ask.create(caller(p), body())).readId).not.toBe(first.readId);
   });
 
-  it("create is refused, before any link or row, when the platform switch is off, the shop's money is spent or the day's count is used (spec A9; Q14)", async () => {
+  it("create is refused, before any link or row, when the shop's money is spent or the day's count is used (spec A9; Q14)", async () => {
     const p = await product();
-    process.env.AI_LISTING_ENABLED = "false";
-    const off = await refusedWith(ask.create(caller(p), body()));
-    expect(off.status).toBe(429);
-    expect(off.details?.[0]).toMatchObject({ message: "PLATFORM_OFF" });
-    delete process.env.AI_LISTING_ENABLED;
     process.env.SHOP_MONTHLY_PAISE = "1";
     expect((await refusedWith(ask.create(caller(p), body()))).details?.[0]).toMatchObject({ message: "SHOP_MONEY" });
     delete process.env.SHOP_MONTHLY_PAISE;

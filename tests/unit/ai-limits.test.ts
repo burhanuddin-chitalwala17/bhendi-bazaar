@@ -32,7 +32,6 @@ describe("IST windows (trd D9)", () => {
 describe("AI settings (trd D10; programme Q46)", () => {
   it("falls back to the coded defaults with nothing set", () => {
     expect(aiSettings({})).toEqual({
-      aiListingEnabled: true,
       writingModels: { listing_suggest: ["gemini-3.8-flash"], bulk_group: ["gemini-3.8-flash"], bulk_suggest: ["gemini-3.8-flash"], answer_read: ["gemini-3.8-flash"], voice_transcribe: ["gemini-3.8-flash"], chat_read: ["gemini-3.8-flash"], video_read: ["gemini-3.8-flash"] },
       listingMonthlyPaise: 500_000,
       imageMonthlyPaise: 500_000,
@@ -42,18 +41,16 @@ describe("AI settings (trd D10; programme Q46)", () => {
     expect(assistSettings({})).toEqual({ shopDailyProducts: 50, shopMonthlyProducts: 150, asksPerProduct: 3, notesMaxChars: 2_000 });
   });
 
-  it("reads a set variable and turns the platform off", () => {
-    const read = aiSettings({ AI_LISTING_ENABLED: "off", AI_CEILING_PAISE: "2000000", SHOP_MONTHLY_PAISE: "0" });
-    expect(read).toMatchObject({ aiListingEnabled: false, ceilingPaise: 2_000_000, shopMonthlyPaise: 0 });
+  it("reads a set variable", () => {
+    const read = aiSettings({ AI_CEILING_PAISE: "2000000", SHOP_MONTHLY_PAISE: "0" });
+    expect(read).toMatchObject({ ceilingPaise: 2_000_000, shopMonthlyPaise: 0 });
     expect(assistSettings({ SHOP_DAILY_PRODUCTS: "20" }).shopDailyProducts).toBe(20);
-    expect(aiSettings({ AI_LISTING_ENABLED: "False" }).aiListingEnabled).toBe(false);
   });
 
   it("refuses values out of bounds, naming each variable", () => {
     expect(() => aiSettings({ AI_CEILING_PAISE: "-1" })).toThrow(/AI_CEILING_PAISE/);
     expect(() => aiSettings({ LISTING_MONTHLY_PAISE: "5000.5" })).toThrow(/LISTING_MONTHLY_PAISE/);
     expect(() => aiSettings({ IMAGE_MONTHLY_PAISE: "lots" })).toThrow(/IMAGE_MONTHLY_PAISE/);
-    expect(() => aiSettings({ AI_LISTING_ENABLED: "maybe" })).toThrow(/AI_LISTING_ENABLED/);
     expect(() => assistSettings({ ASKS_PER_PRODUCT: "0" })).toThrow(/ASKS_PER_PRODUCT/);
     expect(() => assistSettings({ NOTES_MAX_CHARS: "1000000" })).toThrow(/NOTES_MAX_CHARS/);
   });

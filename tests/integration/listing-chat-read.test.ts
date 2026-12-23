@@ -68,7 +68,6 @@ describe.skipIf(!isDisposableDb)("reading a chat's typed message (local db)", ()
   });
   afterEach(() => {
     delete process.env.SHOP_MONTHLY_PAISE;
-    delete process.env.AI_LISTING_ENABLED;
   });
   afterAll(async () => {
     vi.unstubAllGlobals();
@@ -188,9 +187,6 @@ describe.skipIf(!isDisposableDb)("reading a chat's typed message (local db)", ()
     expect(error.details).toEqual([{ path: "reason", message: "SHOP_MONEY" }]);
     expect(fetchMock).not.toHaveBeenCalled();
     expect((await chat.open(fixtures.orgId, made.id, me())).messages.filter((m) => m.kind === "SHOP_TEXT").map((m) => m.text)).toEqual(["suti hai"]);
-    process.env.AI_LISTING_ENABLED = "off";
-    delete process.env.SHOP_MONTHLY_PAISE;
-    expect((await refusedWith(read(made.id, "suti hai"))).details).toEqual([{ path: "reason", message: "PLATFORM_OFF" }]);
   });
 
   it("a provider failure answers 503 in the shop's words and charges nothing more than the stopped call (spec A12)", async () => {

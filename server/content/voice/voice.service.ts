@@ -131,8 +131,7 @@ export const voiceService = {
       });
     } catch (error) {
       if (error instanceof SpendRefused) {
-        const off = error.reason === "PLATFORM_OFF";
-        throw refused(off ? VOICE_REFUSAL.FEATURE_OFF : VOICE_REFUSAL.PAUSED, off ? "Voice notes are off right now. You can still type." : "Voice notes are paused for now. You can still type.");
+        throw refused(VOICE_REFUSAL.PAUSED, "Voice notes are paused for now. You can still type.");
       }
       throw error;
     }

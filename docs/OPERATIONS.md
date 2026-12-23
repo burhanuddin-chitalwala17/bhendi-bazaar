@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-12-20
+- **Verified:** 2026-12-23
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `infra/web/**`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -48,7 +48,6 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `IMAGE_GEN_GEMINI_API_KEY` | ○ | A Gemini API key (Google AI Studio). Makes every `gemini/…` model available — the direct route to Nano Banana, which takes up to 14 reference pictures where the gateway's takes 3 |
 | `WRITING_GEMINI_API_KEY` | ○ | A Gemini API key for AI-written text (the writing port, ai-listing-assist). Unset, the writing port uses `IMAGE_GEN_GEMINI_API_KEY`; set it in production to a **paid** key, so text spend is its own project and free-tier terms (which allow training on what is sent) never apply to shops' data |
 | `IMAGE_GEN_MODELS_SCENE` / `IMAGE_GEN_MODELS_LISTING` | ○ | The ordered model list for a purpose, comma-separated registry ids (`cf/flux-2-klein-4b,fal/bria-product-shot`). Unset is the default in the registry. The first configured model that can take a request runs; the next is tried only when one is unavailable or out of credit, never after a refusal. Changing it needs no code change, only a redeploy for the variable |
-| `AI_LISTING_ENABLED` | ○ | The platform's off switch for every AI-written listing part (`on`/`off`, default on). Off refuses each new call; one already reserved finishes (ai-listing-assist D9, D10) |
 | `VOICE_R2_BUCKET` / `VOICE_R2_ACCESS_KEY_ID` / `VOICE_R2_SECRET_ACCESS_KEY` | ○ | The **private** bucket spoken notes are uploaded to (voice-input D1), on `R2_ENDPOINT`'s account, with its own token (read, write and delete on that one bucket). Unset, the microphone's create answers 500 and nothing is reserved. See [The voice bucket](#the-voice-bucket) |
 | `WRITING_MODEL_VOICE_TRANSCRIBE` | ○ | The model order for writing out a spoken note (voice-input); default `gemini-3.8-flash`, standard tier |
 | `WRITING_MODEL_CHAT_READ` | ○ | The model order for reading a typed chat message (listing-chat); default `gemini-3.8-flash`, standard tier |

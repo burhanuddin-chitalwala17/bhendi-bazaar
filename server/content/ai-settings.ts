@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { intSetting, readSettings, switchSetting, type Setting } from "@server/shared/env-settings";
+import { intSetting, readSettings, type Setting } from "@server/shared/env-settings";
 import { DEFAULT_WRITING_MODELS, WRITING_MODELS } from "@server/content/writing/registry";
 import { WRITING_PURPOSE, type WritingPurpose } from "@server/content/writing/writing.types";
 
@@ -28,7 +28,6 @@ function modelOrderSetting(fallback: readonly string[]): Setting<readonly string
 export const writingModelSettingName = (purpose: WritingPurpose) => `WRITING_MODEL_${purpose.toUpperCase()}`;
 
 const AI_SETTINGS = {
-  AI_LISTING_ENABLED: switchSetting(true),
   [writingModelSettingName(WRITING_PURPOSE.LISTING_SUGGEST)]: modelOrderSetting(DEFAULT_WRITING_MODELS[WRITING_PURPOSE.LISTING_SUGGEST]),
   [writingModelSettingName(WRITING_PURPOSE.BULK_GROUP)]: modelOrderSetting(DEFAULT_WRITING_MODELS[WRITING_PURPOSE.BULK_GROUP]),
   [writingModelSettingName(WRITING_PURPOSE.BULK_SUGGEST)]: modelOrderSetting(DEFAULT_WRITING_MODELS[WRITING_PURPOSE.BULK_SUGGEST]),
@@ -43,7 +42,6 @@ const AI_SETTINGS = {
 } as const;
 
 export interface AiSettings {
-  aiListingEnabled: boolean;
   writingModels: Record<WritingPurpose, readonly string[]>;
   listingMonthlyPaise: number;
   imageMonthlyPaise: number;
@@ -55,7 +53,6 @@ export interface AiSettings {
 export function aiSettings(env: Record<string, string | undefined> = process.env): AiSettings {
   const values = readSettings(AI_SETTINGS, env) as Record<string, unknown>;
   return {
-    aiListingEnabled: values.AI_LISTING_ENABLED as boolean,
     writingModels: Object.fromEntries(
       Object.values(WRITING_PURPOSE).map((purpose) => [purpose, values[writingModelSettingName(purpose)] as readonly string[]]),
     ) as Record<WritingPurpose, readonly string[]>,

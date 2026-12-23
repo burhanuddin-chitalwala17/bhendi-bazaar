@@ -1,7 +1,7 @@
 # HLD — ai-listing (programme high-level design)
 
 - **Status:** Accepted by the owner, 2026-12-13, with both fresh-context reviews' changes (programme Q24)
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-23
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [spike.md](spike.md), [ADR-0003](../../adr/0003-one-repository-per-aggregate.md), [ADR-0020](../../adr/0020-money-bearing-records-never-cascade.md), [ADR-0029](../../adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md), [ADR-0036](../../adr/0036-a-files-reasons-to-change-are-a-decision.md), [ADR-0038](../../adr/0038-background-work-runs-on-an-owned-worker-against-a-postgres-job-queue.md), [ADR-0046](../../adr/0046-a-new-model-is-checked-against-the-field-before-the-codebase.md), [ADR-0053](../../adr/0053-readiness-advises-and-never-gates.md), [ADR-0063](../../adr/0063-every-public-route-is-classified-for-rate-limiting-in-one-registry.md), [ADR-0065](../../adr/0065-storefront-reads-are-shared-across-requests-and-cleared-by-the-tables-a-write-touches.md), [ADR-0076](../../adr/0076-image-generation-goes-through-one-port-and-models-are-data.md), [ADR-0087](../../adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)
 
 > The shape all six subfeatures share, decided once so no subfeature's TRD decides it alone.
@@ -190,9 +190,8 @@ enhancement's own guard is changed to ask the ₹10,000 ceiling and its ₹5,000
 a change to shipped behaviour that ai-listing-assist's TRD builds. **One plan feature, "AI listing",
 covers suggestions, bulk, chat, voice and video** (programme Q41, Q44): a new key in `feature-access.types.ts`
 (a [CONTRACT] change to `FeatureAccessDTO`); an absent switch is off today, so a migration switches
-it on for every shop and a new shop gets it on creation (Q5). A platform-wide off switch and the
-limits live in the settings seam until programme Q8 settles; a plan-level switch for all shops is
-parked (Q42). When the guard refuses, the seller is told why and the form and question cards keep
+it on for every shop and a new shop gets it on creation (Q5). The
+limits live in the settings seam until programme Q8 settles; there is no platform-wide off switch (Q47). When the guard refuses, the seller is told why and the form and question cards keep
 working.
 
 **D7 — One product: in the request. Many, or slow: on the worker.** A suggestion for one product

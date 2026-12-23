@@ -17,8 +17,6 @@ export const ASSIST_REFUSAL = {
   LISTING_MONTH: "LISTING_MONTH",
   /** Writing and image enhancement together for the IST month. */
   CEILING: "CEILING",
-  /** The platform's AI listing switch. */
-  PLATFORM_OFF: "PLATFORM_OFF",
   /** This shop's AI listing switch (the admin twins reach the service without `withOrg`'s check). */
   FEATURE_OFF: "FEATURE_OFF",
 } as const;
@@ -31,7 +29,6 @@ export const LEDGERED_REFUSALS: readonly AssistRefusal[] = [
   ASSIST_REFUSAL.SHOP_MONEY,
   ASSIST_REFUSAL.LISTING_MONTH,
   ASSIST_REFUSAL.CEILING,
-  ASSIST_REFUSAL.PLATFORM_OFF,
 ];
 
 /** A request that cannot be answered for another reason; `details[0].message` carries the code, as for a refusal. */

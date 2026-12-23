@@ -22,7 +22,7 @@ vi.mock("@server/catalog/object-store", () => ({
 /** 15 March 2031, noon IST; its month ends at 00:00 IST on 1 April. */
 const AT = new Date("2031-03-15T06:30:00Z");
 const APRIL_IST = "2031-03-31T18:30:00.000Z";
-const LIMIT_VARS = ["AI_LISTING_ENABLED", "SHOP_MONTHLY_PAISE", "LISTING_MONTHLY_PAISE", "IMAGE_MONTHLY_PAISE", "AI_CEILING_PAISE"];
+const LIMIT_VARS = ["SHOP_MONTHLY_PAISE", "LISTING_MONTHLY_PAISE", "IMAGE_MONTHLY_PAISE", "AI_CEILING_PAISE"];
 
 describe.skipIf(!isDisposableDb)("the AI spend guard (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
@@ -90,16 +90,6 @@ describe.skipIf(!isDisposableDb)("the AI spend guard (local db)", () => {
 
   afterAll(async () => {
     await prisma.mediaAsset.deleteMany({ where: { id: assetId } });
-  });
-
-  it("refuses writing with the platform switch off before anything else (spec A11; trd D9 PLATFORM_OFF)", async () => {
-    process.env.AI_LISTING_ENABLED = "off";
-    process.env.SHOP_MONTHLY_PAISE = "0";
-    const refused = await refusal(check(shopA, "writing", 1));
-    expect(refused.reason).toBe(guard.SPEND_REFUSAL.PLATFORM_OFF);
-    expect(refused.pausedUntil).toBeNull();
-    // The switch is listing's: image enhancement does not ask it.
-    await check(shopA, "image", 0);
   });
 
   it("counts each call once — its cost when settled, its reservation until then (trd D9 SHOP_MONEY)", async () => {

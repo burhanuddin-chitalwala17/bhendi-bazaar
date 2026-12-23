@@ -4,7 +4,7 @@
 - **Status:** Draft
 - **Domain:** catalog, listing, content
 - **Phase:** 12 — The shop's own store
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-23
 - **Prototype:** https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN (whole programme, 25 phone screens; signed off by the owner 2026-12-13, programme Q43)
 - **Next steps:** [next-steps.md](next-steps.md)
 - **References:** [decisions.md](decisions.md), [hld.md](hld.md), [spike.md](spike.md), [own-store](../own-store/), [product-form](../own-store/product-form/), [bulk-catalog-upload](../bulk-catalog-upload/), [ADR-0029](../../adr/0029-a-product-leaves-sale-by-archiving-not-deletion.md), [ADR-0053](../../adr/0053-readiness-advises-and-never-gates.md), [ADR-0076](../../adr/0076-image-generation-goes-through-one-port-and-models-are-data.md)
@@ -71,7 +71,7 @@ once when the owner judges it ready. There is no beta, staged release or written
 listing-drafts goes out in two releases, the safety one before the one that makes drafts, and once
 drafts exist a problem is fixed forward, never rolled back (listing-drafts Q9). The five AI
 subfeatures share one plan feature, "AI listing", on for every shop, which can be turned off per
-shop; a platform-wide off switch lives in the settings (Q41, Q42).
+shop (Q41); there is no platform-wide off switch (Q47).
 
 ## Subfeatures, in order (Q1)
 | Order | Subfeature | Outcome |

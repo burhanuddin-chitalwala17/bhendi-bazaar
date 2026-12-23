@@ -69,8 +69,7 @@ describe("the words of a refusal (ux.md copy deck)", () => {
     expect(assistRefusalMessage(ASSIST_REFUSAL.CEILING, ctx)).toBe("Write it for me is paused until 1 February.");
   });
 
-  it("switched off, by the shop's switch or the platform's, is not available (spec A11)", () => {
+  it("switched off by the shop's plan is not available (spec A11)", () => {
     expect(assistRefusalMessage(ASSIST_REFUSAL.FEATURE_OFF, ctx)).toBe("Write it for me isn't available right now.");
-    expect(assistRefusalMessage(ASSIST_REFUSAL.PLATFORM_OFF, ctx)).toBe("Write it for me isn't available right now.");
   });
 });

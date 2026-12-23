@@ -17,7 +17,7 @@ vi.mock("@server/content/generation/exchange-rate", () => ({
 }));
 
 const PREFIX = "assist-";
-const LIMIT_VARS = ["SHOP_DAILY_PRODUCTS", "SHOP_MONTHLY_PRODUCTS", "AI_LISTING_ENABLED", "SHOP_MONTHLY_PAISE"];
+const LIMIT_VARS = ["SHOP_DAILY_PRODUCTS", "SHOP_MONTHLY_PRODUCTS", "SHOP_MONTHLY_PAISE"];
 const gemini = (body: object, finishReason = "STOP") =>
   new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(body) }] }, finishReason }], usageMetadata: { promptTokenCount: 3_000, candidatesTokenCount: 200, thoughtsTokenCount: 100 } }));
 
@@ -225,15 +225,12 @@ describe.skipIf(!isDisposableDb)("the assistant's ask (local db)", () => {
     expect(await prisma.assistAsk.count({ where: { subjectKey: `product:${b.id}`, refusedFor: null } })).toBe(0);
   });
 
-  it("the shop's money and the platform's switch refuse with their reasons, with no call (spec A10, A11)", async () => {
+  it("the shop's money refuses with its reason, with no call (spec A10, A11)", async () => {
     const made = await draft();
     process.env.SHOP_MONTHLY_PAISE = "0";
     expect((await refusedWith(ask(made.id))).details).toEqual([{ path: "reason", message: "SHOP_MONEY" }]);
-    delete process.env.SHOP_MONTHLY_PAISE;
-    process.env.AI_LISTING_ENABLED = "off";
-    expect((await refusedWith(ask(made.id))).details).toEqual([{ path: "reason", message: "PLATFORM_OFF" }]);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect((await assist.usage(fixtures.orgId)).standing).toMatchObject({ reason: "PLATFORM_OFF" });
+    expect((await assist.usage(fixtures.orgId)).standing).toMatchObject({ reason: "SHOP_MONEY" });
   });
 
   it("a shop with the feature off is refused before anything is reserved, whichever route reached it (spec A11; Q37)", async () => {

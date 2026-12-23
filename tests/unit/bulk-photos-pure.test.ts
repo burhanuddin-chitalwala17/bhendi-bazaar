@@ -200,7 +200,7 @@ describe("the header words (D13)", () => {
     const now = new Date("2026-12-20T10:00:00Z");
     expect(pauseReasonWords("SHOP_DAY", now)).toBe("today's 50 are used — more from midnight");
     expect(pauseReasonWords("SHOP_MONEY", now)).toBe("this month's suggestions are used — more from 1 January");
-    expect(pauseReasonWords("PLATFORM_OFF", now)).toBe("they aren't available right now");
+    expect(pauseReasonWords("FEATURE_OFF", now)).toBe("they aren't available right now");
     expect(sortFailureOf(null)).toBeNull();
     expect(sortFailureOf("SERVICE")).toEqual({ kind: "failed" });
     expect(sortFailureOf("FEATURE_OFF")).toEqual({ kind: "off" });

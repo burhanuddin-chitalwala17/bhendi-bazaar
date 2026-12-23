@@ -400,14 +400,14 @@ describe.skipIf(!ready)("reading a video and clearing what outlived it (local db
     expect(deleted).toContain(`video/${readId}`);
   });
 
-  it("the feature switched off after `uploaded` still finishes: the job never asks the guard (ux D4)", async () => {
+  it("the shop's money spent after `uploaded` still finishes: the job never asks the guard (ux D4)", async () => {
     const { readId, payload } = await queued();
-    process.env.AI_LISTING_ENABLED = "false";
+    process.env.SHOP_MONTHLY_PAISE = "0";
     try {
       fetchMock.mockResolvedValue(gemini(found()));
       expect(await runs.run(payload, false)).toBe("DONE");
     } finally {
-      delete process.env.AI_LISTING_ENABLED;
+      delete process.env.SHOP_MONTHLY_PAISE;
     }
     expect((await row(readId)).state).toBe("DONE");
   });

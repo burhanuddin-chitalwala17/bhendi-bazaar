@@ -75,9 +75,8 @@ describe("how a failed tap reads (spec A6, A10, A11)", () => {
     expect(failureOf(refusal("CEILING", "Write it for me is paused until 1 January.")).kind).toBe(PANEL.REFUSED);
   });
 
-  it("says it is not available for both switches and for a locked route (spec A11)", () => {
+  it("says it is not available for the shop's switch and for a locked route (spec A11)", () => {
     expect(failureOf(refusal("FEATURE_OFF", "x")).kind).toBe(PANEL.UNAVAILABLE_NOW);
-    expect(failureOf(refusal("PLATFORM_OFF", "x")).kind).toBe(PANEL.UNAVAILABLE_NOW);
     expect(failureOf(new ApiError("locked", 403)).kind).toBe(PANEL.UNAVAILABLE_NOW);
   });
 

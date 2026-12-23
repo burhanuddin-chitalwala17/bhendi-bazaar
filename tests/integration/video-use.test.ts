@@ -495,14 +495,14 @@ describe.skipIf(!isDisposableDb)("using a read video, trying again and the Draft
       }
     });
 
-    it("is refused for the money and the switch like any ask, and reserves nothing then (spec A9)", async () => {
+    it("is refused for the money and the shop's switch like any ask, and reserves nothing then (spec A9)", async () => {
       const p = (await draft()).id;
       const readId = await failedPassing(p, { held: true });
-      process.env.AI_LISTING_ENABLED = "false";
+      process.env.SHOP_MONTHLY_PAISE = "0";
       try {
-        expect((await refusedWith(ask.retry(caller(p), readId))).details?.[0]).toMatchObject({ message: "PLATFORM_OFF" });
+        expect((await refusedWith(ask.retry(caller(p), readId))).details?.[0]).toMatchObject({ message: "SHOP_MONEY" });
       } finally {
-        delete process.env.AI_LISTING_ENABLED;
+        delete process.env.SHOP_MONTHLY_PAISE;
       }
       await prisma.orgFeature.updateMany({ where: { orgId: fixtures.orgId, feature: "ai_listing" }, data: { enabled: false } });
       expect((await refusedWith(ask.retry(caller(p), readId))).details?.[0]).toMatchObject({ message: "FEATURE_OFF" });

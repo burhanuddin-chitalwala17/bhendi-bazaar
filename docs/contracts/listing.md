@@ -117,7 +117,7 @@ All `{ core: FREE }` (no model), under `/api/org/[orgId]/products/[id]/chat/`, e
 the confirmed set goes through `sets`, and its origin is decided from the stored read as above.
 - The typed words are kept as a `SHOP_TEXT` message before the model is asked (so a limit or failure does not lose them); an off-topic read also writes the chat's `offTopic` sentence once.
 - The chat's `language` is set to the read's language, if any. `GET chat` still reports English while reading is paused.
-- Refusals use the assistant's: `429` with `details[0].message` one of `FEATURE_OFF` (the route guard), `PLATFORM_OFF`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`; a provider failure is `503`. A read never takes `SHOP_DAY` or `SHOP_MONTH`: it is not a product.
+- Refusals use the assistant's: `429` with `details[0].message` one of `FEATURE_OFF` (the route guard), `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`; a provider failure is `503`. A read never takes `SHOP_DAY` or `SHOP_MONTH`: it is not a product.
 - An `askId` whose call failed (or is still running) answers `503` again: the device sends a fresh `askId` for each try. A replay of a read after its answer was saved labels the answers by their keys (the question has left the open list). A reused `askId` answers with the first read, whatever its text.
 - The input is the open question (if a choice) first, then other choice questions, at most 20 questions and 40 answers each, and trimmed to 4,000 input tokens by dropping other questions from the end first.
 
@@ -133,7 +133,7 @@ Since ai-listing-assist U5 (`server/listing/assist.types.ts`; the request is `su
 - `GET /api/org/[orgId]/assist/usage` answers `AssistUsageDTO`: counted new products today and this month, the limits, what is left, `showCount`
   (at five or fewer), and `standing` (`{ reason, until }` when the next new product would be refused). No model is called.
 - A refusal is the error envelope with `details: [{ path: "reason", message: <code> }]`: `SHOP_DAY`, `SHOP_MONTH`, `SHOP_MONEY`, `LISTING_MONTH`,
-  `CEILING`, `PLATFORM_OFF`, `FEATURE_OFF` (429) and, for a request that is not a limit, `NO_PHOTO` (422) or `ASK_NOT_THIS_PRODUCT` (409). The error
+  `CEILING`, `FEATURE_OFF` (429) and, for a request that is not a limit, `NO_PHOTO` (422) or `ASK_NOT_THIS_PRODUCT` (409). The error
   text is the words the device shows.
 - The team's twins: `POST /api/admin/products/[id]/suggest`, `GET /api/admin/products/[id]/questions` and `GET /api/admin/orgs/[id]/assist/usage`
   take the same shapes and count against the product's own shop.
@@ -144,7 +144,7 @@ Since ai-listing-assist U5 (`server/listing/assist.types.ts`; the request is `su
 refusals are content's (docs/contracts/content.md, "Video reads"). What listing adds is the count. In one transaction under the shop's lock it refuses a second
 read in progress on the product, writes an `AssistAsk` row for the product (`subjectKey` `product:{id}`, the device's `askId`; a new product against the
 day and month unless the product was already asked about, programme Q31) and calls content's `videoReadService.create(tx, …)`, which checks the money and
-reserves. A refusal rolls all of it back and is recorded as any ask's is (`SHOP_DAY`, `SHOP_MONTH`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`, `PLATFORM_OFF`; `FEATURE_OFF`
+reserves. A refusal rolls all of it back and is recorded as any ask's is (`SHOP_DAY`, `SHOP_MONTH`, `SHOP_MONEY`, `LISTING_MONTH`, `CEILING`; `FEATURE_OFF`
 is not recorded). The ask row is left without a `status`: a video's result is the read's own, never a suggestion's. Cancel keeps the count; Try again and Use are below (U3).
 
 ## Using a read video, trying again and the Drafts row (video-input U3)

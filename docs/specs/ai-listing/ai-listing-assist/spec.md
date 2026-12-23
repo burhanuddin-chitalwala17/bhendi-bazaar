@@ -4,7 +4,7 @@
 - **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content, listing, catalog
 - **Phase:** 12 — The shop's own store
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-23
 - **References:** [decisions.md](decisions.md), [ux.md](ux.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), [../spike.md](../spike.md), trd.md, [listing-drafts](../listing-drafts/), [product-form](../../own-store/product-form/), [image-enhancement](../../image-enhancement/), [ADR-0053](../../../adr/0053-readiness-advises-and-never-gates.md), [ADR-0076](../../../adr/0076-image-generation-goes-through-one-port-and-models-are-data.md)
 
 > Requirements and product approach only. Technical approach lives in trd.md. A **suggestion** is
@@ -60,7 +60,7 @@ the quick one, and showing what buyers will still ask teaches what a good listin
   (programme Q6, Q30, Q32, Q41).
 - R12 — Each call's outcome and cost are recorded against the shop, in paise (programme Q23).
 - R13 — The AI listing plan feature is on for every shop, including shops that join later, and can be
-  switched off per shop by the admin and for all by the platform's off switch (programme Q41, Q42).
+  switched off per shop by the admin (programme Q41; the platform off switch was removed, 2026-12-23, Q47).
 - R14 — A suggestion never contains a phone number, email, UPI id, social handle or link, even when
   the notes or a photo do, in any script (programme Q35).
 - R15 — Before release, the privacy notice says that product photos and notes are sent to an AI

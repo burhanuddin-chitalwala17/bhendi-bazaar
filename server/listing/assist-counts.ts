@@ -69,7 +69,6 @@ export function assistRefusalMessage(reason: AssistRefusal, ctx: { dailyProducts
     case ASSIST_REFUSAL.CEILING:
       return `Write it for me is paused until ${from}.`;
     case ASSIST_REFUSAL.FEATURE_OFF:
-    case ASSIST_REFUSAL.PLATFORM_OFF:
       return "Write it for me isn't available right now.";
   }
 }

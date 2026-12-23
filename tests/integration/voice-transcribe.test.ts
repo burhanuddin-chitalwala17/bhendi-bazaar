@@ -235,14 +235,14 @@ describe.skipIf(!isDisposableDb)("writing a note out and clearing it (local db)"
     expect(await ledger(noteId)).toMatchObject({ state: "FAILED", costPaise: 0 });
   });
 
-  it("the feature switched off after `uploaded` still lets the words land: the job never asks the guard (ux V3)", async () => {
+  it("the shop's money spent after `uploaded` still lets the words land: the job never asks the guard (ux V3)", async () => {
     const { noteId, payload } = await queued();
-    process.env.AI_LISTING_ENABLED = "false";
+    process.env.SHOP_MONTHLY_PAISE = "0";
     try {
       fetchMock.mockResolvedValue(gemini(said()));
       expect(await runs.run(payload, false)).toBe("DONE");
     } finally {
-      delete process.env.AI_LISTING_ENABLED;
+      delete process.env.SHOP_MONTHLY_PAISE;
     }
     expect((await row(noteId)).state).toBe("DONE");
   });

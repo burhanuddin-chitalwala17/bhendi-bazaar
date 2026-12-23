@@ -3,7 +3,7 @@
 - **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content (the writing port, its ledger, the spend guard), listing (the assistant), catalog (applying a suggestion), subscriptions (the AI listing feature)
 - **Phase:** 12 — The shop's own store
-- **Verified:** 2026-12-14
+- **Verified:** 2026-12-23
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md) (signed off 2026-12-13),
   [../hld.md](../hld.md) D4–D7, D9, D10, D13, D14, [../decisions.md](../decisions.md), [../spike.md](../spike.md),
   [../listing-drafts/trd.md](../listing-drafts/trd.md), ADR-0020, ADR-0038, ADR-0053, ADR-0076,
@@ -182,7 +182,7 @@ queue and the chat reuse.
   `lockShop(tx, orgId)` (`pg_advisory_xact_lock` on a hash of the org id, the one place this key is
   made), `assertWithin(tx, { orgId, kind, worstPaise, now })`, and `reserve(tx, …)`, which asserts
   and inserts the `RESERVED` row. Under the lock it refuses, in this order, with a typed reason:
-  platform switch off (`PLATFORM_OFF`); the shop's own ₹750 (`SHOP_MONEY`: this shop's `Writing`
+  the shop's own ₹750 (`SHOP_MONEY`: this shop's `Writing`
   cost this IST month); listing's ₹5,000 (`LISTING_MONTH`: every shop's `Writing` this IST month);
   the ₹10,000 ceiling (`CEILING`: `Writing` plus image enhancement's `Enhancement` cost this IST
   month). Each sum counts a call once: `Writing` as `COALESCE(costPaise, reservedPaise)`, never
@@ -195,7 +195,7 @@ queue and the chat reuse.
 - **D10 — Settings (programme Q46).** `content/ai-settings.ts` and `listing/assist-settings.ts`:
   each a declared list of settings with name, type, bounds and a coded default, read from the
   environment variable of the same name when set, validated at startup by Zod, never from a request.
-  Content: `AI_LISTING_ENABLED` (platform off switch, default on), `WRITING_MODEL_<PURPOSE>`
+  Content: `WRITING_MODEL_<PURPOSE>`
   (default `gemini-3.8-flash`), `LISTING_MONTHLY_PAISE` 500000, `IMAGE_MONTHLY_PAISE` 500000,
   `AI_CEILING_PAISE` 1000000, `SHOP_MONTHLY_PAISE` 75000. Listing: `SHOP_DAILY_PRODUCTS` 50,
   `SHOP_MONTHLY_PRODUCTS` 150, `ASKS_PER_PRODUCT` 3, `NOTES_MAX_CHARS` 2000. When the platform
