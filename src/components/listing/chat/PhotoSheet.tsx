@@ -10,6 +10,8 @@ import { MediaThumb } from "@/components/product/media-thumb";
 import { TILE_STATUS, type PhotoTile } from "@/components/shared/forms/product/useWaitingPhotos";
 import { ASSIST_COPY } from "@/components/shared/forms/product/assist-copy";
 import { NOTES_COUNTER_FROM, NOTES_MAX_CHARS, PANEL, type PanelState } from "@/components/shared/forms/product/assist-panel";
+import { VideoLink } from "@/components/listing/video/VideoLink";
+import type { VideoAdd } from "@/components/listing/video/useVideoAdd";
 import { PHOTO_COPY } from "./chat-copy";
 import { SLOTS } from "./chat-photos";
 import type { ChatPhotos } from "./useChatPhotos";
@@ -25,6 +27,9 @@ interface Props {
   writing: boolean;
   onWrite: () => void;
   onMyself: () => void;
+  video: VideoAdd;
+  /** Whether a video would count as another product today (the sheet says so only then). */
+  counts: boolean;
 }
 
 type Item = { kind: "landed"; url: string } | { kind: "tile"; tile: PhotoTile };
@@ -79,7 +84,7 @@ function Slot({ item, label, photos, onPick }: { item: Item | undefined; label: 
  * "Photos and a few words" (listing-chat C2): four slots, the notes box, Write it for me and I'll write it myself. A full-height
  * sheet on a phone, a centred dialog from `md:`. It shows what this device just did, so it has no Stale state.
  */
-export function PhotoSheet({ open, onOpenChange, photos, panel, notes, onNotes, online, writing, onWrite, onMyself }: Props) {
+export function PhotoSheet({ open, onOpenChange, photos, panel, notes, onNotes, online, writing, onWrite, onMyself, video, counts }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const items: Item[] = [...photos.landed.map((url): Item => ({ kind: "landed", url })), ...photos.tiles.map((tile): Item => ({ kind: "tile", tile }))];
   const slots = Math.max(SLOTS, items.length);
@@ -108,6 +113,7 @@ export function PhotoSheet({ open, onOpenChange, photos, panel, notes, onNotes, 
             if (picked.length > 0) void photos.add(picked);
           }}
         />
+        <VideoLink add={video} counts={counts} onAddPhotos={() => input.current?.click()} />
         {photos.note && <p className="text-small text-muted-foreground">{photos.note}</p>}
         {photos.saveFailed && <p role="alert" className="text-small text-destructive">{ASSIST_COPY.photosFailed}</p>}
         <div className="space-y-1.5">

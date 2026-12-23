@@ -16,6 +16,8 @@ import { ReadyCard } from "./ReadyCard";
 import { SameAsPicker } from "./SameAsPicker";
 import { SAME_COPY } from "./chat-copy";
 import { PhotoSheet } from "./PhotoSheet";
+import { ensuredOf } from "./useChatVoice";
+import { useVideoAdd } from "@/components/listing/video/useVideoAdd";
 import { SetQuestions } from "./SetNotices";
 import { SuggestStatus } from "./SuggestStatus";
 import { SuggestionCard } from "./SuggestionCard";
@@ -30,6 +32,18 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
   const category = dto?.product.categoryId ? (categoryPathOf(dto.product.categoryId, categories).split(" › ").pop() || SAME_COPY.thisCategory) : SAME_COPY.thisCategory;
   const reasonMissing = team && screen.reason.trim().length < 3;
   const noChat = !dto;
+  // The photo sheet's "Add a video instead": the draft is made as a spoken note's is, and the chat has its own "I'll write it myself" (D1).
+  const video = useVideoAdd({
+    orgId: screen.orgId,
+    team,
+    online: screen.online,
+    enabled: !team,
+    productId: screen.draft.productId,
+    ensure: ensuredOf(() => screen.draft.ensure({ tags: [] }), screen.online),
+    usage: suggest.usage,
+    hasPhotos: photos.count > 0,
+    watch: screen.sheet,
+  });
   return (
     <div className="space-y-4">
       {team && (
@@ -93,6 +107,8 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
         writing={suggest.running}
         onWrite={screen.write}
         onMyself={screen.chooseMyself}
+        video={video}
+        counts={(suggest.result?.askedOnProduct ?? 0) === 0}
       />
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { VIDEO_COPY } from "@/components/listing/video/video-copy";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -78,7 +79,12 @@ export function ProductsTable({
       key: "left",
       label: DRAFTS_LIST_COPY.leftToDo,
       phone: "meta",
-      cell: (p) => <span>{thingsLeftLine(p.draft?.missing ?? [])}</span>,
+      cell: (p) => (
+        <span className="flex flex-col items-start gap-1">
+          <span>{thingsLeftLine(p.draft?.missing ?? [])}</span>
+          {p.draft?.videoRead && <span className="text-caption font-normal text-muted-foreground">{p.draft.videoRead === "ready" ? VIDEO_COPY.row.ready : VIDEO_COPY.row.watching}</span>}
+        </span>
+      ),
     },
     {
       key: "changed",

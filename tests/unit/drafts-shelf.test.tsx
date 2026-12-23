@@ -3,7 +3,7 @@
  * line and setup step, and "Carry on?". Each test name carries the R or A id it closes.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError } from "@/lib/api-error";
 import type { ProductForTable, ProductStats } from "@/components/product/console/types";
 import { DRAFT_MESSAGE, SALE_ITEM } from "@server/catalog/product-draft.types";
@@ -116,6 +116,18 @@ describe("the Drafts shelf on screen (R8)", () => {
     expect(screen.getByText(/Drafts are saved as you go/)).toBeInTheDocument();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(screen.getAllByText("Draft").length).toBeGreaterThan(0);
+  });
+
+  it("video-input A3: a draft whose video is being read says so on its own row, and says when it is read; others say nothing", () => {
+    showDrafts([draftRow(draftRead(), false, "watching")]);
+    expect(screen.getAllByText("Watching your video…").length).toBeGreaterThan(0);
+    cleanup();
+    showDrafts([draftRow(draftRead(), false, "ready")]);
+    expect(screen.getAllByText("Video read — check what we found").length).toBeGreaterThan(0);
+    cleanup();
+    showDrafts([draftRow(draftRead(), false)]);
+    expect(screen.queryByText("Watching your video…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Video read — check what we found")).not.toBeInTheDocument();
   });
 
   it("R8: no drafts says so, in the deck's words", () => {

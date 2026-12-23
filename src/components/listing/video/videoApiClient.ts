@@ -1,10 +1,10 @@
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, TRANSFER_TIMEOUT_MS } from "@/lib/api-client";
 import type { VideoCancelDTO, VideoPartLinksDTO, VideoReadDTO, VideoRetryDTO, VideoUploadDTO, VideoUseDTO } from "@server/content/video/video.types";
 
 /**
  * Where a video read's calls live (video-input D3, D5, D10): the shop's own portal, or the team's twin of it. Literal paths, so the
  * reachability guard sees every caller. The upload and polling hooks build on this in the screen units; the part's own PUT to the
- * private store is made there, with a `fetch` the client-call guard will name.
+ * private store is `putPart`: a `fetch` the client-call guard names, because the store answers bytes, not our envelope.
  */
 const base = (orgId: string, productId: string, team: boolean) =>
   team ? `/api/admin/products/${encodeURIComponent(productId)}/video-reads` : `/api/org/${encodeURIComponent(orgId)}/products/${encodeURIComponent(productId)}/video-reads`;
@@ -30,6 +30,12 @@ export const videoApiClient = {
 
   parts(orgId: string, productId: string, readId: string, partNumbers: number[], team: boolean, signal?: AbortSignal) {
     return apiRequest<VideoPartLinksDTO>(`${base(orgId, productId, team)}/${encodeURIComponent(readId)}/parts`, { method: "POST", body: { partNumbers }, signal });
+  },
+
+  /** One part's bytes straight to the private store at its signed link; no content type, none was signed. */
+  async putPart(url: string, bytes: Blob, signal?: AbortSignal): Promise<void> {
+    const response = await fetch(url, { method: "PUT", body: bytes, signal: signal ?? AbortSignal.timeout(TRANSFER_TIMEOUT_MS) });
+    if (!response.ok) throw new Error(`A part of the video did not upload: ${response.status}`);
   },
 
   uploaded(orgId: string, productId: string, readId: string, team: boolean, signal?: AbortSignal) {

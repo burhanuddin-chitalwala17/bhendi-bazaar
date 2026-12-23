@@ -46,6 +46,7 @@ import { LeaveSheet } from "./LeaveSheet";
 import { useLeaveGuard } from "./useLeaveGuard";
 import { useEditRebase, type RebaseListener } from "./useEditRebase";
 import { useDraftForm } from "./useDraftForm";
+import { PhotosVideo } from "./PhotosVideo";
 import { assistArgsOf, marksOfProduct, useAssistFlow } from "./useAssistFlow";
 import { useSuggestionMarks } from "./useSuggestionMarks";
 import { SUGGESTION_FIELDS } from "@server/catalog/suggestion-marks.types";
@@ -415,13 +416,16 @@ export function ProductForm({
             if (step) steps.goTo(step);
           }}
           photosExtra={
-            <PhotoTiles
-              tiles={drafting.photos.tiles}
-              online={drafting.online}
-              onAdd={(files) => void drafting.photos.add(files)}
-              onRetry={(id) => void drafting.photos.retry(id)}
-              onRemove={(id) => void drafting.photos.remove(id)}
-            />
+            <>
+              <PhotoTiles
+                tiles={drafting.photos.tiles}
+                online={drafting.online}
+                onAdd={(files) => void drafting.photos.add(files)}
+                onRetry={(id) => void drafting.photos.retry(id)}
+                onRemove={(id) => void drafting.photos.remove(id)}
+              />
+              <PhotosVideo assist={assist} hasPhotos={drafting.photos.tiles.length > 0 || (form.watch("media") ?? []).length > 0} />
+            </>
           }
         />
         <AlmostThereSheet

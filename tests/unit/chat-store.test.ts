@@ -57,35 +57,41 @@ describe("the one device database's upgrade (D3)", () => {
     return { made, objectStoreNames: { contains: (n: string) => names.has(n) } as DOMStringList, createObjectStore: (n: string) => (made.push(n), {} as IDBObjectStore) };
   };
 
-  it("is version 4 and names the chat's two tables beside the four that were there", () => {
-    expect(OFFLINE_VERSION).toBe(4);
-    expect(Object.values(OFFLINE_STORES).sort()).toEqual(["batchDevice", "batchPhotos", "chatPicks", "chatSets", "queue", "voiceNotes"]);
+  it("is version 5 and names the video's table beside the six that were there", () => {
+    expect(OFFLINE_VERSION).toBe(5);
+    expect(Object.values(OFFLINE_STORES).sort()).toEqual(["batchDevice", "batchPhotos", "chatPicks", "chatSets", "queue", "videoUploads", "voiceNotes"]);
   });
 
-  it("from version 3 it makes only the chat's two and leaves every table a device has", () => {
+  it("from version 3 it makes the chat's two and the video's and leaves every table a device has", () => {
     const db = fakeDb(["queue", "voiceNotes", "batchPhotos", "batchDevice"]);
     upgradeOfflineDb(db);
-    expect(db.made.sort()).toEqual(["chatPicks", "chatSets"]);
+    expect(db.made.sort()).toEqual(["chatPicks", "chatSets", "videoUploads"]);
+  });
+
+  it("from version 4 it makes only the video's one (video-input A2)", () => {
+    const db = fakeDb(["queue", "voiceNotes", "batchPhotos", "batchDevice", "chatPicks", "chatSets"]);
+    upgradeOfflineDb(db);
+    expect(db.made).toEqual(["videoUploads"]);
   });
 
   it("from version 1 it makes every table the device lacks and touches the queue it holds", () => {
     const db = fakeDb(["queue"]);
     upgradeOfflineDb(db);
-    expect(db.made.sort()).toEqual(["batchDevice", "batchPhotos", "chatPicks", "chatSets", "voiceNotes"]);
+    expect(db.made.sort()).toEqual(["batchDevice", "batchPhotos", "chatPicks", "chatSets", "videoUploads", "voiceNotes"]);
   });
 
   it("from version 2 with the voice table or with the batch tables it makes the rest and never one it has", () => {
     const voice = fakeDb(["queue", "voiceNotes"]);
     upgradeOfflineDb(voice);
-    expect(voice.made.sort()).toEqual(["batchDevice", "batchPhotos", "chatPicks", "chatSets"]);
+    expect(voice.made.sort()).toEqual(["batchDevice", "batchPhotos", "chatPicks", "chatSets", "videoUploads"]);
     const batch = fakeDb(["queue", "batchPhotos", "batchDevice"]);
     upgradeOfflineDb(batch);
-    expect(batch.made.sort()).toEqual(["chatPicks", "chatSets", "voiceNotes"]);
+    expect(batch.made.sort()).toEqual(["chatPicks", "chatSets", "videoUploads", "voiceNotes"]);
   });
 
-  it("on a new device it makes all six", () => {
+  it("on a new device it makes all seven", () => {
     const db = fakeDb([]);
     upgradeOfflineDb(db);
-    expect(db.made).toHaveLength(6);
+    expect(db.made).toHaveLength(7);
   });
 });
