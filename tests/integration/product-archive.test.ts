@@ -13,6 +13,7 @@
 import "dotenv/config";
 import { afterAll, describe, expect, it } from "vitest";
 import { ensureFixtures, ensureOrgMember, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 
 
 const created = { products: [] as string[], orders: [] as string[] };
@@ -48,7 +49,7 @@ describe.skipIf(!isDisposableDb)("product archive (local db)", () => {
       select: { id: true, slug: true, name: true, orgId: true },
     });
     created.products.push(product.id);
-    return product;
+    return mustBeOnSale(product);
   }
 
   /** An actor for the org portal, as `resolveOrgScope` would produce one. */
@@ -109,35 +110,35 @@ describe.skipIf(!isDisposableDb)("product archive (local db)", () => {
   });
 
   it("refuses a purchase inside the transaction, not merely in the listing", async () => {
-    const { assertNotArchived } = await import("@server/catalog/product.sale-gate");
+    const { assertOnSale } = await import("@server/catalog/product.sale-gate");
     const { productsService } = await import("@server/catalog/admin.product.service");
     const product = await makeProduct();
     const actor = await actorFor(product.orgId);
 
     // On sale: the gate lets it through.
-    await expect(assertNotArchived([product.id])).resolves.toBeUndefined();
+    await expect(assertOnSale([product.id])).resolves.toBeUndefined();
 
     await productsService.archiveProduct(product.id, actor);
 
     // Archived: refused by name, which is what the buyer is shown.
-    await expect(assertNotArchived([product.id])).rejects.toThrow(/no longer available/i);
-    await expect(assertNotArchived([product.id])).rejects.toThrow(product.name);
+    await expect(assertOnSale([product.id])).rejects.toThrow(/no longer available/i);
+    await expect(assertOnSale([product.id])).rejects.toThrow(product.name);
   });
 
   it("still lets the org find and restore it, which is why the portal read is unfiltered", async () => {
-    const { adminProductsRepository } = await import("@server/catalog/product.repository");
+    const { productLookupRepository } = await import("@server/catalog/product-lookup.repository");
     const { productsService } = await import("@server/catalog/admin.product.service");
     const product = await makeProduct();
     const actor = await actorFor(product.orgId);
     await productsService.archiveProduct(product.id, actor);
 
-    const detail = await adminProductsRepository.getProductById(product.id);
+    const detail = await productLookupRepository.getProductById(product.id);
     expect(detail?.archivedAt).toBeInstanceOf(Date);
 
-    const onSale = await adminProductsRepository.getProducts({ orgId: product.orgId, limit: 500 });
+    const onSale = await productLookupRepository.getProducts({ orgId: product.orgId, limit: 500 });
     expect(onSale.products.some((p) => p.id === product.id)).toBe(false);
 
-    const archivedShelf = await adminProductsRepository.getProducts({
+    const archivedShelf = await productLookupRepository.getProducts({
       orgId: product.orgId,
       shelf: "archived",
       limit: 500,

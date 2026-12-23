@@ -1,6 +1,6 @@
 # CLAUDE.md — the front end
 
-- **Verified:** 2026-12-19
+- **Verified:** 2026-12-23
 - **Covers:** `src/components/**`, `src/hooks/**`, `src/app/globals.css`
 
 > Read the root [`/CLAUDE.md`](../../CLAUDE.md) first. This file loads when a component is read, so its rules are in front of you while you write one. Each rule names the test that enforces it; a rule with no test says so.
@@ -28,6 +28,11 @@ Each layer reads only from the one above. A component that skips a layer is the 
 - **`"use client"` is earned by interactivity** and goes on the smallest leaf. A page or layout never has it. `tests/unit/rendering-strategy.test.ts`
 - **A field and its error are bound together.** Every registered field shows its error. `tests/unit/form-error-display.test.ts`
 - **A double tap is one request.** `useMutation` joins a call already in flight *with the same variables* (another row is another request); `useServerForm` joins any second submit. A busy control is `Button pending` (buttons only, not `asChild`), never `disabled`, and the `disabled={…busy}` count only falls. `apiRequest` times out at 30 s, or `TRANSFER_TIMEOUT_MS` for files and bulk rows, and a write that got no reply (timeout, offline, dropped connection) says it may still land: its `ApiError` carries `mayHaveLanded`, which a screen reads instead of comparing messages. A POST that changes nothing, such as a dry run, passes `retrySafe`. `tests/unit/double-submit.test.tsx`
+- **A form on a draft saves as it goes.** `useDraftAutosave` sends only the fields that changed, one request in flight; what cannot be sent waits in `lib/offline/draft-store.ts` (IndexedDB), never `localStorage`. A product on sale keeps `useFormPersist`. `tests/unit/draft-form.test.tsx` ([ADR-0088](../../docs/adr/0088-a-product-is-a-draft-until-it-is-put-on-sale.md))
+- **A batch's photos wait on the device until the server has each** (`lib/offline/batch-store.ts`, IndexedDB, beside the draft store in one database), and the queue that sends them lives in `BatchUploadProvider` in the org layout, so leaving the screen does not stop it. `tests/unit/bulk-photos-screen.test.tsx` (bulk-photo-drop D2)
+- **One question card, two modes.** `listing/QuestionCard` shows a question's answers as chips with "Not sure" and "Other"; given `products` it is across-products (a tick list, Apply to the ticked, bulk-photo-drop B5), given `dots` it is one product's walk (listing-chat). A caller words the title and the button; the card words the rest in `question-copy.ts`. `tests/unit/bulk-queue-screen.test.tsx`
+- **The chat holds a person's picks and unsent answers on the phone until the server has them** (`chatPicks` and `chatSets` in the one device database, `lib/offline/offline-db.ts`, which only ever creates a table a device lacks), so an old device upgrades without losing its queue, voice notes or batch photos; a set sent with no connection shows "Not sent yet" and goes in order. Every read try sends a fresh `askId`. `tests/unit/chat-cards.test.tsx`, `tests/unit/chat-store.test.ts` (listing-chat D3, D8)
+- **A voice note stays on the phone until it is delivered, and goes when the user signs out.** The recorder (`components/listing/voice/`) keeps a note in the one device database (`voiceNotes` table, swept of other users' and 7-day-old notes), the browser bundle imports only the crypto-free `voice.constants.ts`, and both sign-out buttons call `clearOfflineStores`. The microphone is absent when nobody is signed in or the form is read-only. `tests/unit/voice-box.test.tsx`, `tests/unit/sign-out-clears.test.tsx` (voice-input D3, D6)
 - **The cart is read after mount.** `hasHydrated` is false through the first render; anything that acts on the cart once (a checkout snapshot, the sign-in merge) waits for it, and nothing is saved before it is read. `tests/unit/double-submit.test.tsx`
 
 ## Appearance

@@ -1,4 +1,5 @@
 import type { MarketplaceChannel } from "./channel-connection.types";
+import type { HardReason } from "./sell-places.types";
 
 /**
  * A product's listing on one marketplace as the shop means it (channel-listings) and its publish
@@ -40,9 +41,17 @@ export const PUBLISH_STATE = {
 } as const;
 export type PublishState = (typeof PUBLISH_STATE)[keyof typeof PUBLISH_STATE];
 
-/** How a listing not yet on the marketplace is created (marketplace-publish Q7). */
-export const CREATE_MODE = { OFFER: "offer", NEW: "new" } as const;
+/**
+ * How a listing not yet on the marketplace is created (marketplace-publish Q7). `CHOOSE` is a draft made at Put on sale
+ * that has not yet looked for pages like the product: the send settles it to `NEW` or stops and asks (sale-preview D3, Q9).
+ */
+export const CREATE_MODE = { OFFER: "offer", NEW: "new", CHOOSE: "choose" } as const;
 export type CreateMode = (typeof CREATE_MODE)[keyof typeof CREATE_MODE];
+/** What a person picks: a page found, or a new one; `CHOOSE` is only ever the system's. */
+export type ChosenMode = Exclude<CreateMode, typeof CREATE_MODE.CHOOSE>;
+
+/** The issue a send raises when the marketplace has pages like the product (sale-preview Q9). */
+export const PAGES_FOUND = "pages_found" as const;
 
 /** A marketplace's complaint, on our field when it names one (marketplace-publish Q6, D9). */
 export interface ListingIssue {
@@ -71,6 +80,22 @@ export interface ListingFixDTO {
   kind: ListingFix;
   /** What to fill, as the shop reads it. */
   names: string[];
+}
+
+/** How many of a shop's listings, on one marketplace, stand in a state the shop must act on. */
+export interface ChannelCountDTO {
+  channel: MarketplaceChannel;
+  label: string;
+  count: number;
+}
+
+/**
+ * Home's lines for listings Put on sale started (sale-preview D7, Q10): those a marketplace refused at the create, and
+ * those waiting for the shop to choose a page. One entry per marketplace with a count above zero.
+ */
+export interface ListingStartsAttentionDTO {
+  refused: ChannelCountDTO[];
+  choosePage: ChannelCountDTO[];
 }
 
 /** Home's line for listings a marketplace says need a fix (marketplace-publish Q23). */
@@ -106,6 +131,8 @@ export const LISTING_STATUS = {
   LIVE: "live",
   PAUSED: "paused",
   ATTENTION: "attention",
+  /** Not on the marketplace: it has pages like this product and the shop picks one or makes a new page (Q9). */
+  CHOOSE_PAGE: "choose_page",
   LIVE_REFUSED: "live_refused",
   UNANSWERED: "unanswered",
 } as const;
@@ -178,6 +205,18 @@ export interface ProductListingSummaryDTO {
   canCreate: boolean;
 }
 
+/** A connected marketplace as "Where it will sell" reads it (sale-preview D1). Server-side only; the screen is handed `MarketplacePlaceDTO`. */
+export interface PlaceStatus {
+  channel: MarketplaceChannel;
+  /** The connection holds (not lapsed). */
+  connected: boolean;
+  canCreate: boolean;
+  /** Null for a draft, a product never sent there, or one that could not be read. */
+  status: ListingStatusDTO | null;
+  /** Its listing could not be read just now. */
+  unread: boolean;
+}
+
 /** A value as the review shows it: text, a price in paise, photo addresses, points, on sale. */
 export type ReviewValue = string | number | boolean | string[];
 
@@ -228,3 +267,12 @@ export interface PublishResultDTO {
   sent: number;
   refused: Array<{ id: string; reason: PublishRefusal }>;
 }
+
+/** Why a listing was not started at Put on sale besides a hard reason: the product is already on the marketplace. */
+export const ON_MARKETPLACE = "on_marketplace" as const;
+
+/** What `startForSale` made of one channel (sale-preview D3): a draft ready to send, one already past that, or a reason. */
+export type StartForSaleResult =
+  | { state: "started"; id: string }
+  | { state: "already" }
+  | { state: "refused"; reason: HardReason | typeof ON_MARKETPLACE };

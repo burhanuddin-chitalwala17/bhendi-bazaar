@@ -1,4 +1,5 @@
 import { prisma } from "@server/shared/prisma";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { CHANNEL_LABELS } from "@server/shared/channels";
 import { uniqueViolationFields } from "@server/shared/constraint";
@@ -6,6 +7,8 @@ import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain
 import { orgAddressService } from "@server/catalog/org.address.service";
 import { productService } from "@server/catalog/product.service";
 import { productsService } from "@server/catalog/admin.product.service";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 import { mediaImportService } from "@server/catalog/media-import.service";
 import { DEFAULT_WEIGHT_KG, type MarketplaceEntry, type MarketplaceFill } from "@server/catalog/admin.product.types";
 import { channelMapService } from "@server/listing/channel-map.service";
@@ -202,14 +205,14 @@ export const channelFamilyService = {
       quantity: r.quantity,
       readFailed: reads.get(r.id)?.failed ?? true,
       product: r.product
-        ? {
-            id: r.product.id,
-            name: r.product.name,
-            sku: r.product.sku,
-            pricePaise: r.product.price,
-            archived: r.product.archivedAt !== null,
-            family: r.product.family && r.product.family.id !== family?.id ? r.product.family : null,
-          }
+        ? (({ id, name, sku, price, archivedAt, family: its }) => ({
+            id,
+            name,
+            sku,
+            pricePaise: price,
+            archived: archivedAt !== null,
+            family: its && its.id !== family?.id ? its : null,
+          }))(mustBeOnSale(r.product))
         : null,
     }));
 
@@ -261,14 +264,14 @@ export const channelFamilyService = {
     // A product of another type would be asked other questions than its siblings (ADR-0043 D2).
     const misfit = rows.find((r) => r.product?.productType && r.product.productType !== productType);
     if (misfit) {
-      throw new ConflictError(`${misfit.product!.name} is a different kind of product from this family. Change its category first, or leave it out.`, { field: "members" });
+      throw new ConflictError(`${mustBeOnSale(misfit.product!).name} is a different kind of product from this family. Change its category first, or leave it out.`, { field: "members" });
     }
 
     // A product in another family moves only when the owner said so (Q11).
     for (const row of rows) {
       const other = row.product?.family && row.product.family.id !== family?.id ? row.product.family : null;
       if (other && !chosen.get(row.id)?.move) {
-        throw new ConflictError(`${row.product!.name} is in family ${other.name}. Choose Move here, or leave it out.`, { field: "members" });
+        throw new ConflictError(`${mustBeOnSale(row.product!).name} is in family ${other.name}. Choose Move here, or leave it out.`, { field: "members" });
       }
     }
 
@@ -306,7 +309,8 @@ export const channelFamilyService = {
 
     // New members: SKU, price and stock, checked before anything is written.
     const fresh = rows.filter((r) => !r.product);
-    const taken = await productService.listForMatching(orgId);
+    // Drafts included: a draft cannot join the family (listing-drafts D6) but still holds its SKU.
+    const taken = await productService.skuHolders(orgId);
     const seen = new Set<string>();
     const planned = fresh.map((r) => {
       const m = chosen.get(r.id);
@@ -314,8 +318,8 @@ export const channelFamilyService = {
       const pricePaise = m?.pricePaise ?? r.pricePaise;
       if (!sku) throw new DomainError(`Give SKU ${r.sku} a SKU.`, { status: 400, field: "members" });
       if (!pricePaise || pricePaise <= 0) throw new DomainError(`Give ${r.title ?? r.sku} a price.`, { status: 400, field: "members" });
-      const owner = taken.find((p) => p.sku !== null && skuKey(p.sku) === skuKey(sku));
-      if (owner) throw new ConflictError(`SKU ${owner.sku} is already used by ${owner.name}. Pick another SKU.`, { field: "members" });
+      const owner = taken.find((p) => skuKey(p.sku) === skuKey(sku));
+      if (owner) throw new ConflictError(`SKU ${owner.sku} is already used by ${owner.name ?? "a draft"}. Pick another SKU.`, { field: "members" });
       if (seen.has(skuKey(sku))) throw new ConflictError(`Two members have SKU ${sku}. Pick another SKU for one.`, { field: "members" });
       seen.add(skuKey(sku));
       return { row: r, sku, pricePaise, stock: m?.stock ?? [] };
@@ -357,6 +361,7 @@ export const channelFamilyService = {
       );
     const familyShared = { facts: held(family?.facts), measurements: held(family?.measurements) };
 
+    const made: string[] = [];
     const result = await prisma.$transaction(
       async (tx) => {
         // The listings first, in one order, so two saves of one group queue rather than cross (D3).
@@ -388,7 +393,7 @@ export const channelFamilyService = {
           if (row.product) {
             const from = row.product.familyId && row.product.familyId !== target.id ? row.product.familyId : null;
             if (row.product.familyId !== target.id && !(await productService.setFamilyIn(tx, orgId, row.product.id, target.id, from))) {
-              throw new ConflictError(`${row.product.name} changed while you were here. Nothing was changed.`, { field: "members" });
+              throw new ConflictError(`${mustBeOnSale(row.product).name} changed while you were here. Nothing was changed.`, { field: "members" });
             }
             productId = row.product.id;
           } else {
@@ -411,6 +416,7 @@ export const channelFamilyService = {
               !(row.status === LISTING_STATUS.LIVE && row.goneAt === null),
             );
             productId = created.id;
+            made.push(productId);
             let linked: number;
             try {
               linked = await channelListingRepository.settleLink(tx, [row.id], orgId, productId, now);
@@ -454,6 +460,7 @@ export const channelFamilyService = {
       { timeout: 60_000 },
     );
 
+    await productMeasureService.madeOnSale(orgId, MADE_AS.MARKETPLACE, made.map((productId) => ({ productId, putOnSaleAt: new Date() })));
     const axis = labelOf(plan.axes[0], view).toLowerCase();
     return { ...result, members: plan.members.length, axisWord: plan.members.length === 1 ? axis : `${axis}s` };
   },

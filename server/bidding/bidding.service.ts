@@ -11,6 +11,8 @@
  * outside the database (bidding D5).
  */
 
+import { onSaleCard } from "@server/catalog/product.visibility";
+import { assertOnSale } from "@server/catalog/product.sale-gate";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@server/shared/prisma";
 import { rupeesToPaise } from "@server/shared/money";
@@ -115,6 +117,8 @@ export class BiddingService {
         // order path takes the same lock when it reserves, which is what makes the two
         // decisions serial rather than merely close together.
         await stockService.lockAll(input.productId, tx);
+        // Behind the lock archiving takes, so an archive or a draft is refused here, not only in productFacts (listing-drafts D6).
+        await assertOnSale([input.productId], tx);
 
         const stock = await stockService.stockByLocation(input.productId, tx);
         const unitsOnHand = stock.reduce((sum, row) => sum + row.quantity, 0);
@@ -195,9 +199,7 @@ export class BiddingService {
       serverNow: now,
       product: {
         id: row.product.id,
-        slug: row.product.slug,
-        name: row.product.name,
-        thumbnail: row.product.thumbnail,
+        ...onSaleCard(row.product),
         referencePricePaise: row.referencePricePaise,
       },
     };

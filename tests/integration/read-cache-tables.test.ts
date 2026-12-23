@@ -7,6 +7,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi, type MockInstance } from "vitest";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { onTableWrites, tablesRead } from "@server/shared/table-writes";
 import { installReadCache, resetReadCache, type ReadCache } from "@server/shared/read-cache";
 
@@ -70,7 +71,7 @@ describe.skipIf(!isDisposableDb)("cached reads name every table they read (local
       select: { id: true, slug: true },
     });
     created = { productId: product.id, familyId: family.id };
-    const any = product;
+    const any = mustBeOnSale(product);
 
     await loadDisplayPriceContext();
     await loadDisplayBiddingLockContext();
@@ -106,6 +107,80 @@ describe.skipIf(!isDisposableDb)("cached reads name every table they read (local
       stop();
     }
     expect(new Set(heard)).toEqual(new Set(["Product", "ProductStock", "ProductFamily"]));
+  });
+
+  it("a quiet draft save clears no cached read; the same save outside the scope clears as today (listing-drafts D9)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { quietDraftWrites } = await import("@server/shared/quiet-writes");
+    const id = created!.productId;
+    const save = () =>
+      prisma.$transaction(async (tx) => {
+        await tx.product.update({ where: { id }, data: { description: `fixture, saved ${Date.now()}` } });
+        await tx.$executeRaw`UPDATE "ProductStock" SET "quantity" = "quantity" WHERE "productId" = ${id}`;
+      });
+    const heard: string[] = [];
+    const stop = onTableWrites((tables) => heard.push(...tables));
+    try {
+      await quietDraftWrites(id, save);
+      expect(heard).toEqual([]);
+      await save();
+      expect(new Set(heard)).toEqual(new Set(["Product", "ProductStock"]));
+    } finally {
+      stop();
+    }
+  });
+
+  it("an autosave clears no cached read, and Put on sale clears every table a draft's save left quiet (listing-drafts D9, D12)", async () => {
+    const { productsService } = await import("@server/catalog/admin.product.service");
+    const { prisma } = await import("@server/shared/prisma");
+    const { QUIET_TABLES } = await import("@server/shared/quiet-writes");
+    const { orgId, userId, orgAddressId, categoryId } = await ensureFixtures();
+    const editor = { userId, team: false };
+    const heard: string[] = [];
+    const stop = onTableWrites((tables) => heard.push(...tables));
+    let id: string | null = null;
+    try {
+      const made = await productsService.createDraft(orgId, { name: `RCT draft ${Date.now()}` }, editor);
+      id = made.id;
+      const saved = await productsService.saveDraft(id, orgId, {
+        seenVersion: 0, description: "Cotton", price: 90, weight: 0.3, categoryId,
+        media: [{ kind: "IMAGE", ref: "https://placehold.co/600x600", isThumbnail: true }],
+        stockLocations: [{ orgAddressId, quantity: 1 }],
+      }, editor);
+      expect(heard).toEqual([]);
+      await productsService.putOnSale(id, orgId, { seenVersion: saved.version }, editor);
+      for (const table of QUIET_TABLES) expect(heard, table).toContain(table);
+    } finally {
+      stop();
+      if (id) await prisma.product.deleteMany({ where: { id } });
+    }
+  });
+
+  it("a quiet save that writes another table rolls back and runs again loud (listing-drafts D9)", async () => {
+    const { prisma } = await import("@server/shared/prisma");
+    const { quietDraftWrites } = await import("@server/shared/quiet-writes");
+    const { productId, familyId } = created!;
+    const name = `RCT family loud ${Date.now()}`;
+    let runs = 0;
+    const heard: string[] = [];
+    const stop = onTableWrites((tables) => heard.push(...tables));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await quietDraftWrites(productId, () =>
+        prisma.$transaction(async (tx) => {
+          runs++;
+          await tx.product.update({ where: { id: productId }, data: { description: `fixture, run ${runs}` } });
+          await tx.productFamily.update({ where: { id: familyId }, data: { name } });
+        }),
+      );
+      expect(runs).toBe(2);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(new Set(heard)).toEqual(new Set(["Product", "ProductFamily"]));
+      expect((await prisma.product.findUniqueOrThrow({ where: { id: productId }, select: { description: true } })).description).toBe("fixture, run 2");
+    } finally {
+      warn.mockRestore();
+      stop();
+    }
   });
 
   it("no cached read touches a table it did not declare", () => {

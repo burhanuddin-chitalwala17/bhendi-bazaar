@@ -5,7 +5,18 @@ import { useRouter } from "next/navigation";
 import type { Path } from "react-hook-form";
 import type { ProductDetails, ProductFormInput } from "@/components/product/console/types";
 import type { ProductForm } from "./ProductSections";
+import { versionConflictMessage } from "@server/catalog/product-edit";
 import { EDIT_CONFLICT, editConflictOf, rebase, seenStockTotal, staleStockMessage, valueAt, type EditConflict } from "./edit-overview";
+
+/** What a draft's autosave needs to hear from a rebase (listing-drafts D17). */
+export interface RebaseListener {
+  /** What the server now holds, as the form's values, before the shop's own changes are laid back. */
+  onLatest?: (latest: ProductFormInput, product: ProductDetails) => void;
+  /** The shop's own changes are back over the newest copy. */
+  onReapplied?: (fields: readonly string[]) => void;
+  /** The fields typed that no save has taken, so a draft that moved on elsewhere keeps them (ux.md S2 Stale). */
+  unsaved?: () => string[];
+}
 
 type Pending =
   | { kind: "saved" }
@@ -22,6 +33,8 @@ export function useEditRebase(
   defaultsOf: (product: ProductDetails) => ProductFormInput,
   /** The version the next save claims to have seen; moved here on every reset. */
   versionRef: RefObject<number>,
+  /** A draft's autosave listens here, read at call time: it is made after this hook. */
+  listen?: RefObject<RebaseListener>,
 ) {
   const router = useRouter();
   const pending = useRef<Pending | null>(null);
@@ -65,25 +78,33 @@ export function useEditRebase(
     }
     if (!product) return;
     const latest = defaultsOf(product);
-    const outcome = pending.current;
+    let outcome = pending.current;
     pending.current = null;
+    if (!outcome && product.isDraft && product.version > versionRef.current) {
+      // A draft read again after a long time away that moved on elsewhere says so, with the shop's unsaved changes put back (ux.md S2 Stale).
+      const edit = { lastEditedById: null, lastEditedAt: product.lastEditedAt, teamEditedAt: product.teamEditedAt, lastEditedByName: product.lastEditedBy };
+      outcome = { kind: "refused", conflict: EDIT_CONFLICT.VERSION, message: versionConflictMessage(edit, "", new Date(), true), mine: form.getValues(), changed: listen?.current?.unsaved?.() ?? [] };
+    }
     if (!outcome) {
       // Refreshed for another reason: follow it only when nothing typed would be lost, and never
       // back to an older version (the leave guard's history.back() can restore a cached page).
       if (!form.formState.isDirty && product.version >= versionRef.current) {
         form.reset(latest);
         versionRef.current = product.version;
+        listen?.current?.onLatest?.(latest, product);
       }
       return;
     }
     form.reset(latest);
     versionRef.current = product.version;
+    listen?.current?.onLatest?.(latest, product);
     if (outcome.kind === "saved") return;
     const { values, kept: reapplied, applied } = rebase(latest, outcome.mine, outcome.changed, outcome.conflict);
     for (const path of applied) {
       form.setValue(path as Path<ProductFormInput>, valueAt(values, path) as never, { shouldDirty: true });
     }
     setKept(new Set(reapplied));
+    listen?.current?.onReapplied?.(reapplied);
     setNotice(
       outcome.conflict === EDIT_CONFLICT.VERSION
         ? outcome.message
@@ -92,6 +113,14 @@ export function useEditRebase(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new product from the server moves this
   }, [product]);
 
-  const dismiss = useCallback(() => setNotice(null), []);
-  return { notice, kept, refused, saved, dismiss };
+  const dismiss = useCallback(() => {
+    setNotice(null);
+    setKept(new Set());
+  }, []);
+  /** A conflict met before a remount: the words and the fields the shop's own queued changes cover (listing-drafts ux.md S2 Refused). */
+  const adopt = useCallback((message: string, fields: readonly string[]) => {
+    setNotice(message);
+    setKept(new Set(fields));
+  }, []);
+  return { notice, kept, refused, saved, dismiss, adopt };
 }

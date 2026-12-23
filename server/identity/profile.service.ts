@@ -14,6 +14,11 @@ import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain
 import { isValidPhone, PHONE_MESSAGE } from "@server/shared/phone";
 
 export class ProfileService {
+  /** Display names of some accounts by id (listing-chat R14). */
+  async namesByIds(ids: readonly string[]): Promise<Map<string, string>> {
+    return await profileRepository.namesByIds(ids);
+  }
+
   /**
    * Get profile for a user
    */

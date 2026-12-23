@@ -1,5 +1,5 @@
 import { prisma } from "@server/shared/prisma";
-import { AVAILABLE } from "@server/catalog/product.visibility";
+import { ON_SALE } from "@server/catalog/product.visibility";
 import { LIVE_PARCEL_WHERE, PAID_ORDER_WHERE as PAID_ORDER, PARCEL_WITH_SHOP } from "@server/checkout/order.types";
 import { PlatformRole } from "@prisma/client";
 
@@ -12,7 +12,7 @@ export const widgetsRepository = {
    *  (ADR-0029 D12). The revenue and order reads below keep them: they are about what happened. */
   productStockRows(orgId: string | null) {
     return prisma.product.findMany({
-      where: { ...(orgId === null ? {} : { orgId }), ...AVAILABLE },
+      where: { ...(orgId === null ? {} : { orgId }), ...ON_SALE },
       select: { lowStockThreshold: true, stockLocations: { select: { quantity: true } } },
     });
   },

@@ -4,7 +4,9 @@
 
 import type { BrandDto } from "@server/catalog/brand.types";
 import type { UploadEndpoints } from "@/lib/image/upload-endpoints";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { BackToChat } from "@/components/listing/chat/BackToChat";
 import { Icon } from "@/components/ui/icon";
 import { toast } from "sonner";
 import { ProductForm } from "@/components/shared/forms/product";
@@ -17,6 +19,7 @@ import type {
   ProductCopySource,
 } from "@server/catalog/admin.product.types";
 import { CopyFromPicker } from "./CopyFromPicker";
+import { CarryOnNotice } from "@/components/shared/forms/product/CarryOnNotice";
 
 import { PageHeader } from "@/components/shared/page-shell";
 import type { PortalNavKey } from "@/components/layout/portal-nav";
@@ -76,19 +79,23 @@ export function ProductAddContainer({
   help,
 }: ProductAddContainerProps) {
   const router = useRouter();
+  // The first change makes the draft; from then Back to chat opens that product's chat (listing-chat D10).
+  const [madeId, setMadeId] = useState<string | null>(null);
   const productsBasePath = useProductsBasePath();
 
-  // The stepped form shows its own success screen (product-form Q16), so nothing navigates away.
-  const { createProduct, isLoading } = useProducts({ stayAfterCreate: true });
+  const { isLoading } = useProducts();
 
-  const submit = async (data: Parameters<typeof createProduct>[0]) => {
-    const product = await createProduct(data);
-    if (product && team) {
-      // The team's next step is the product it made, not the shop's success screen (ux.md, Admin).
+  /**
+   * A new product is a draft and saves as it goes (listing-drafts D17), so nothing is submitted here. Put on sale
+   * reaches the shop's success screen; the team is sent to the product it made, and Home's setup list is sent back
+   * to Home, where the "Product added" toast now fires (R18).
+   */
+  const submit = async () => undefined;
+  const sold = (product: { id: string }) => {
+    if (team) {
       toast.success(PRODUCT_CONSOLE_COPY.toast.teamSaved(team.shopName));
       router.push(ROUTES.admin.product(product.id));
-    } else if (product && returnTo) router.push(returnTo);
-    return product;
+    } else if (returnTo) router.push(returnTo);
   };
 
   const handleCancel = () => {
@@ -103,16 +110,21 @@ export function ProductAddContainer({
         breadcrumb={{ href: productsBasePath, label: PRODUCT_ADD_HEADER_COPY.parent }}
         title={team ? PRODUCT_ADD_HEADER_COPY.teamTitle : PRODUCT_ADD_HEADER_COPY.title}
         actions={
-          copyOptions.length > 0 && (
-            <CopyFromPicker
-              options={copyOptions}
-              selectedId={copySource?.id}
-              newProductPath={`${productsBasePath}/new`}
-            />
-          )
+          <>
+            {copyOptions.length > 0 && (
+              <CopyFromPicker
+                options={copyOptions}
+                selectedId={copySource?.id}
+                newProductPath={`${productsBasePath}/new`}
+              />
+            )}
+            {!team && !copySource && orgs[0] && <BackToChat orgId={orgs[0].id} productId={madeId} team={false} />}
+          </>
         }
       />
 
+      {/* A product kept on this device from before drafts is offered once, here and on the list (ux.md S8). */}
+      {!team && <CarryOnNotice />}
       {copySource && (
         <p className="flex items-start gap-2 text-caption text-muted-foreground">
           <Icon name="copy" className="mt-0.5" />
@@ -134,6 +146,8 @@ export function ProductAddContainer({
         orgs={orgs}
         locations={locations}
         onSubmit={submit}
+        onSold={sold}
+        onDraftMade={setMadeId}
         onCancel={handleCancel}
         isSubmitting={isLoading}
         readOnly={false}

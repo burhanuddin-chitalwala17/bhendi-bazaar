@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { computeListing, fixesOf, listingStatus, masterValues, seedOverrides, snapshot, toWholeRupees, waitingFields } from "@server/channels/listing-plan";
+import { asksForPage, computeListing, fixesOf, listingStatus, masterValues, seedOverrides, snapshot, toWholeRupees, waitingFields } from "@server/channels/listing-plan";
 import { LISTING_FIELD, LISTING_FIELDS } from "@server/channels/platform-listing.types";
 import { listingSaveSchema } from "@/lib/validation/schemas/platform-listing.schema";
 
@@ -62,6 +62,16 @@ describe("where a listing stands (publish Q4)", () => {
     expect(listingStatus({ ...base, listed: false }).status).toBe("paused");
     expect(listingStatus({ ...base, publishState: "attention" }).status).toBe("live_refused");
     expect(listingStatus({ ...base, onMarketplace: false, publishState: "attention" }).status).toBe("attention");
+  });
+
+  it("reads the page question as its own state, never Needs attention, and only on a listing not yet there (spec A8, Q9)", () => {
+    const asking = { ...base, onMarketplace: false, publishState: "attention", choosePage: true };
+    expect(listingStatus(asking).status).toBe("choose_page");
+    expect(listingStatus({ ...asking, choosePage: false }).status).toBe("attention");
+    expect(listingStatus({ ...asking, onMarketplace: true }).status).toBe("live_refused");
+    expect(asksForPage([{ code: "pages_found" }])).toBe(true);
+    expect(asksForPage([{ code: "8541" }])).toBe(false);
+    expect(asksForPage(null)).toBe(false);
   });
 });
 

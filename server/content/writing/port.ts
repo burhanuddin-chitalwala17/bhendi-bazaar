@@ -4,17 +4,25 @@ import { mediaAssetService } from "@server/catalog/media-asset.service";
 import { writingRepository, type WritingRow } from "@server/content/writing.repository";
 import { rateFor } from "@server/content/generation/exchange-rate";
 import { WRITING_ADAPTERS } from "@server/content/writing/adapters";
-import { LISTING_SUGGEST_PLATFORM_MAX_CHARS, listingSuggestPrompt, type WritingPrompt } from "@server/content/writing/prompts";
-import { parseListingSuggestReply, listingSuggestReplySchema, replyJsonSchema, REPLY_OUTCOME } from "@server/content/writing/reply";
-import { PURPOSES, writingModelById, type WritingModel } from "@server/content/writing/registry";
+import { LISTING_SUGGEST_PLATFORM_MAX_CHARS, promptFor, type WritingPrompt } from "@server/content/writing/prompts";
+import { CODECS } from "@server/content/writing/codecs";
+import { replyJsonSchema, REPLY_OUTCOME } from "@server/content/writing/reply";
+import { PURPOSES, priceFor, writingModelById, type WritingModel } from "@server/content/writing/registry";
 import { aiSettings } from "@server/content/ai-settings";
 import { tokenPriceMicroUsd, writingPaise } from "@server/content/writing/pricing";
 import {
   WRITING_FAILURE,
   WritingFailure,
+  type AnswerReadReply,
+  type BulkGroupReply,
+  type ChatReadReply,
+  type VideoReadReply,
+  type VoiceTranscribeReply,
   type WritingImage,
+  type WritingReply,
   type WritingRequest,
   type WritingResult,
+  type WritingTier,
   type WritingUsage,
 } from "@server/content/writing/writing.types";
 
@@ -36,6 +44,8 @@ const CHARS_PER_PROMPT_TOKEN = 3;
 
 export interface PreparedWriting {
   request: WritingRequest;
+  /** The tier this call is billed at: the request's own, else the purpose's (bulk-photo-drop D3). */
+  tier: WritingTier;
   idempotencyKey: string;
   prompt: WritingPrompt;
   images: WritingImage[];
@@ -50,8 +60,16 @@ export interface PreparedWriting {
 
 /** Subject, purpose, attempt and a hash of what is sent: the same ask replays, a new one is new (trd D2). */
 export function idempotencyKeyFor(request: WritingRequest): string {
+  // A recording is not hashed: its note was reserved before any audio existed, so the caller names what the key is made of (voice-input D4).
+  if (request.keyInputs && PURPOSES[request.purpose].reservedAtCreate) {
+    const named = createHash("sha256").update(JSON.stringify(request.keyInputs)).digest("hex").slice(0, 32);
+    return `${request.subjectKey}:${request.purpose}:${request.attempt}:${named}`;
+  }
+  // A device's ask id is the key of a chat read, whatever the text: a resent ask replays and is never charged twice (listing-chat D4).
+  if (request.idempotencyKey && PURPOSES[request.purpose].keyedByCaller) return request.idempotencyKey;
   const inputs = createHash("sha256")
-    .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds]))
+    // The tier is an input: a fallback at the standard tier is its own call under its own key (bulk-photo-drop D3).
+    .update(JSON.stringify([request.input.notes, request.input.categories.map((c) => c.id), request.imageAssetIds, request.tier ?? PURPOSES[request.purpose].tier, ...(request.input.fact ? [request.input.fact] : [])]))
     .digest("hex")
     .slice(0, 32);
   return `${request.subjectKey}:${request.purpose}:${request.attempt}:${inputs}`;
@@ -63,31 +81,37 @@ export function worstInputTokens(prompt: WritingPrompt, photos: number, tokensPe
   return Math.ceil(prompt.platform.length / CHARS_PER_PROMPT_TOKEN) + prompt.shopData.length + photos * tokensPerPhoto;
 }
 
-function configuredModels(request: WritingRequest): WritingModel[] {
+/** What a request's input would cost the model in tokens at the port's ceiling, so a caller can hold its input to a budget before asking (listing-chat D4). */
+export function inputTokensOf(request: WritingRequest): number {
+  return worstInputTokens(promptFor(request), request.imageAssetIds.length, PURPOSES[request.purpose].tokensPerPhoto);
+}
+
+function configuredModels(request: WritingRequest, tier: WritingTier): WritingModel[] {
   return aiSettings().writingModels[request.purpose]
     .map((id) => writingModelById(id))
-    .filter((model): model is WritingModel => !!model && WRITING_ADAPTERS[model.adapter].isConfigured());
+    .filter((model): model is WritingModel => !!model && model.tiers.includes(tier) && WRITING_ADAPTERS[model.adapter].isConfigured());
 }
 
 async function prepare(request: WritingRequest, at: Date = new Date()): Promise<PreparedWriting> {
   const spec = PURPOSES[request.purpose];
   if (request.imageAssetIds.length > spec.maxPhotos) throw new Error(`At most ${spec.maxPhotos} photos per call`);
-  const prompt = listingSuggestPrompt(request.input);
+  const tier = request.tier ?? spec.tier;
+  const prompt = promptFor(request);
   if (prompt.platform.length > LISTING_SUGGEST_PLATFORM_MAX_CHARS) throw new Error("Prompt passes its budget");
-  const models = configuredModels(request);
+  const models = configuredModels(request, tier);
   if (models.length === 0) throw new WritingFailure(WRITING_FAILURE.UNAVAILABLE, "no model configured");
   const rate = await rateFor(at);
   if (!rate) throw new WritingFailure(WRITING_FAILURE.UNAVAILABLE, NO_RATE);
 
-  const worst = { inputTokens: worstInputTokens(prompt, request.imageAssetIds.length, spec.tokensPerPhoto), outputTokens: spec.maxOutputTokens, thinkingTokens: 0 };
-  const reservedPaise = Math.max(...models.map((model) => writingPaise(tokenPriceMicroUsd(model.price, worst, at), rate.paisePerUsd)));
+  const worst = { inputTokens: worstInputTokens(prompt, request.imageAssetIds.length, spec.tokensPerPhoto) + (request.audio ? (spec.maxAudioTokens ?? 0) : 0) + (request.video ? (spec.maxVideoTokens ?? 0) : 0), outputTokens: spec.maxOutputTokens, thinkingTokens: 0 };
+  const reservedPaise = Math.max(...models.map((model) => writingPaise(tokenPriceMicroUsd(priceFor(model, tier), worst, at), rate.paisePerUsd)));
   const images = await Promise.all(
     request.imageAssetIds.map(async (id) => {
       const read = await mediaAssetService.readImageForModel(id);
       return { bytes: read.bytes, mimeType: read.mimeType ?? "image/jpeg" };
     }),
   );
-  return { request, idempotencyKey: idempotencyKeyFor(request), prompt, images, models, reservedPaise, paisePerUsd: rate.paisePerUsd, rateDay: rate.day, at };
+  return { request, tier, idempotencyKey: idempotencyKeyFor(request), prompt, images, models, reservedPaise, paisePerUsd: rate.paisePerUsd, rateDay: rate.day, at };
 }
 
 /** The RESERVED row, inside the caller's transaction when it holds the guard's lock. */
@@ -101,7 +125,7 @@ async function reserve(prepared: PreparedWriting, tx?: Prisma.TransactionClient)
       subjectKey: request.subjectKey,
       attempt: request.attempt,
       modelId: prepared.models[0]!.id,
-      tier: PURPOSES[request.purpose].tier,
+      tier: prepared.tier,
       promptVersion: prepared.prompt.version,
       reservedPaise: prepared.reservedPaise,
       rateDay: prepared.rateDay,
@@ -131,7 +155,7 @@ export interface Reserved {
 
 export type { WritingRow };
 
-function replayOf(row: WritingRow): WritingResult {
+function replayOf(row: WritingRow): WritingResult<WritingReply> {
   return {
     writingId: row.id,
     reply: row.reply ?? {},
@@ -146,17 +170,21 @@ function replayOf(row: WritingRow): WritingResult {
  * Call the purpose's models in order, falling through only on UNAVAILABLE, and settle the row. A
  * settled row replays without a call. Throws a `WritingFailure` once the row records it.
  */
-async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult> {
+async function execute(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<WritingReply>> {
   const { row } = reserved;
   if (SETTLED.includes(row.state)) return replayOf(row);
   // Only the call that made the row calls the model: a double tap finds it RESERVED and waits for nothing.
-  if (!reserved.created || row.state !== WritingState.RESERVED) throw new WritingFailure(ENDED_AS[row.state], `row is ${row.state}`);
+  // A purpose reserved at create (a voice note) is claimed by its own lease, so the row's finder may call it (voice-input D4).
+  const reservedAhead = PURPOSES[prepared.request.purpose].reservedAtCreate === true;
+  if ((!reserved.created && !reservedAhead) || row.state !== WritingState.RESERVED) throw new WritingFailure(ENDED_AS[row.state], `row is ${row.state}`);
 
   const spec = PURPOSES[prepared.request.purpose];
+  const codec = CODECS[prepared.request.purpose];
   const started = Date.now();
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(WRITING_CALL_TIMEOUT_MS)]);
+  const deadlineMs = spec.timeoutMs?.[prepared.tier] ?? WRITING_CALL_TIMEOUT_MS;
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]);
   const cost = (usage: WritingUsage, model: WritingModel) => {
-    const costMicroUsd = tokenPriceMicroUsd(model.price, usage, prepared.at);
+    const costMicroUsd = tokenPriceMicroUsd(priceFor(model, prepared.tier), usage, prepared.at);
     return { costMicroUsd, costPaise: writingPaise(costMicroUsd, prepared.paisePerUsd) };
   };
 
@@ -170,13 +198,18 @@ async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortS
           instructions: prepared.prompt.platform,
           data: prepared.prompt.shopData,
           images: prepared.images,
-          responseSchema: replyJsonSchema(listingSuggestReplySchema),
+          audio: prepared.request.audio,
+          video: prepared.request.video,
+          responseSchema: replyJsonSchema(codec.schema),
           maxOutputTokens: spec.maxOutputTokens,
           mediaResolution: spec.mediaResolution,
+          tier: prepared.tier,
+          numberImages: spec.numberedPhotos,
+          deadlineMs: spec.timeoutMs?.[prepared.tier],
         },
         deadline,
       );
-      const parsed = parseListingSuggestReply(answer.json, new Set(prepared.request.input.categories.map((c) => c.id)));
+      const parsed = codec.parse(answer.json, prepared.request);
       const priced = cost(answer.usage, model);
       if (priced.costPaise > row.reservedPaise) {
         console.error(`[writing] ${row.id} cost ${priced.costPaise} paise, above its reservation of ${row.reservedPaise}`);
@@ -210,4 +243,34 @@ async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortS
   throw failure;
 }
 
-export const writingPort = { prepare, reserve, run };
+/** A purpose's settled reply, typed by the purpose; `run` is for `LISTING_SUGGEST` as it always was. */
+async function run(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult> {
+  return (await execute(prepared, reserved, signal)) as WritingResult;
+}
+
+/** `BULK_GROUP` (bulk-photo-drop D3): the same ledger, a reply of groups. */
+async function runBulkGroup(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<BulkGroupReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<BulkGroupReply>;
+}
+
+/** `ANSWER_READ` (bulk-photo-drop D7): the same ledger, a reply of permitted-answer keys. */
+async function runAnswerRead(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<AnswerReadReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<AnswerReadReply>;
+}
+
+/** `VOICE_TRANSCRIBE` (voice-input D4): the same ledger, the words and numbers heard; the note's reservation is the row it settles. */
+async function runVoiceTranscribe(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<VoiceTranscribeReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<VoiceTranscribeReply>;
+}
+
+/** `VIDEO_READ` (video-input D4): the same ledger; the read's reservation, made at create, is the row it settles. */
+async function runVideoRead(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<VideoReadReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<VideoReadReply>;
+}
+
+/** `CHAT_READ` (listing-chat D4): the same ledger, a reply of one intent; the caller's ask id is the row's key. */
+async function runChatRead(prepared: PreparedWriting, reserved: Reserved, signal: AbortSignal): Promise<WritingResult<ChatReadReply>> {
+  return (await execute(prepared, reserved, signal)) as WritingResult<ChatReadReply>;
+}
+
+export const writingPort = { prepare, reserve, run, runBulkGroup, runAnswerRead, runVoiceTranscribe, runChatRead, runVideoRead };

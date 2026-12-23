@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { resolvePageNumber, resolvePageSize } from "@server/shared/pagination";
 import { PageHeader, PageShell } from "@/components/shared/page-shell";
 import { ADMIN_PRODUCTS_COPY } from "./products-copy";
+import { shelfFromQuery } from "@server/catalog/product.visibility";
 
 // No `revalidate`: the page reads its searchParams and sits behind the admin session, so it is
 // rendered per request and an ISR window never applied to it.
@@ -29,6 +30,7 @@ interface ProductsPageProps {
     lowStock?: string;
     outOfStock?: string;
     wishlisted?: string;
+    shelf?: string;
   }>;
 }
 
@@ -67,6 +69,7 @@ async function ProductsData({ searchParams }: ProductsPageProps) {
     lowStock: params.lowStock === "true" ? true : undefined,
     outOfStock: params.outOfStock === "true" ? true : undefined,
     wishlistedOnly: params.wishlisted === "true" ? true : undefined,
+    shelf: shelfFromQuery(params.shelf),
   };
 
   const [productsData, stats, categoryList] = await Promise.all([

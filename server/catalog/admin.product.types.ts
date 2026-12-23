@@ -1,10 +1,11 @@
 import { ProductFlag } from "@server/catalog/product.flags";
 import type { ProductShelf } from "@server/catalog/product.visibility";
 import type { ProductMediaInput } from "@server/catalog/media";
+import type { SuggestionMarks } from "@server/catalog/suggestion-marks.types";
 
 export interface ProductFilters {
   /**
-   * Which shelf the org is asking about (ADR-0029). Defaults to `available`: an
+   * Which shelf the org is asking about (ADR-0029). Defaults to `on_sale`: a draft or an
    * archived product is absent from the working list unless asked for, which is
    * what makes withdrawal feel like removal without being one.
    */
@@ -58,6 +59,8 @@ export interface ProductFormInput {
   keyFeatures?: string[];
   lowStockThreshold?: number;
   weight: number;
+  /** A save of a product on sale only: the fields the form still marks, checked then cleared with the rest (ai-listing-assist D15, D17). Never stored. */
+  suggestionMarks?: SuggestionMarks;
   /**
    * The listing vocabulary's answers. `productType` is absent deliberately — it is resolved
    * from the category tree on save and is server-owned, so accepting it would be accepting a
@@ -133,3 +136,6 @@ export interface MarketplaceFilled {
   mrp: boolean;
   brand: boolean;
 }
+
+/** Archive's refusal of a draft (listing-drafts D7); the UI offers Remove instead, so only a hand-made request meets it. */
+export const DRAFT_NOT_ARCHIVED = "A draft is removed, not archived.";

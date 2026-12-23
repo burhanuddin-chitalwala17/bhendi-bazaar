@@ -1,10 +1,13 @@
 import { prisma } from "@server/shared/prisma";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { uniqueViolationFields } from "@server/shared/constraint";
 import { CHANNEL_LABELS } from "@server/shared/channels";
 import { ConflictError, DomainError, NotFoundError } from "@server/shared/domain-error";
 import { productService } from "@server/catalog/product.service";
 import { productsService } from "@server/catalog/admin.product.service";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 import { DEFAULT_WEIGHT_KG } from "@server/catalog/admin.product.types";
 import { stockService } from "@server/catalog/stock.service";
 import { mediaImportService } from "@server/catalog/media-import.service";
@@ -127,7 +130,7 @@ export const channelSettleService = {
             id: product.id,
             name: product.name,
             sku: product.sku,
-            description: product.description,
+            description: product.description ?? "",
             pricePaise: product.pricePaise,
             photoUrls: product.photoUrls,
             archived: product.archived,
@@ -280,7 +283,7 @@ export const channelSettleService = {
             archived,
           );
           productId = created.id;
-          productName = created.name;
+          productName = mustBeOnSale(created).name;
         }
 
         let linked: number;
@@ -328,16 +331,19 @@ export const channelSettleService = {
         : new ConflictError("This listing was just settled. Nothing was changed.", { field: "listingIds" });
     });
 
+    // A product made from a listing is on sale (or archived) as it is made, with no draft; its record says how (D14).
+    if (!matching) await productMeasureService.madeOnSale(orgId, MADE_AS.MARKETPLACE, [{ productId: result.productId, putOnSaleAt: new Date() }]);
     return { ...result, archived, mode: matching ? "match" : "new" };
   },
 
-  /** A SKU another product holds, archived included, refuses with that product named (journey 4). Any SKU otherwise (Q31). */
+  /** A SKU another product holds, archived or draft, refuses with that product named (journey 4). Any SKU otherwise (Q31). */
   async assertSkuFree(orgId: string, sku: string): Promise<void> {
     // Compared as listings are matched, ignoring case and spaces: "aby-blk-l" beside "ABY-BLK-L" would split a read's links.
-    const owner = (await productService.listForMatching(orgId)).find((p) => p.sku !== null && skuKey(p.sku) === skuKey(sku));
+    // Drafts included: a draft cannot be matched (listing-drafts D6) but still holds its SKU.
+    const owner = (await productService.skuHolders(orgId)).find((p) => skuKey(p.sku) === skuKey(sku));
     if (owner) {
       throw new ConflictError(
-        `SKU ${owner.sku} is already used by ${owner.name}${owner.archived ? " (archived)" : ""}. Pick another SKU, or match to that product.`,
+        `SKU ${owner.sku} is already used by ${owner.name ?? "a draft"}${owner.archived ? " (archived)" : ""}. Pick another SKU, or match to that product.`,
         { field: "sku" },
       );
     }

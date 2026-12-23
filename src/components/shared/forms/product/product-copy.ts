@@ -196,11 +196,13 @@ export const PRODUCT_STEPS_FORM_COPY = {
   introPhotos: "First photo is the cover. Tap 'Make cover' on another to change it.",
   introReview: "This is how buyers will see it.",
   save: "Put on sale",
+  backToPreview: "Back to preview",
 } as const;
 
 /** TeamBanner.tsx */
 export const TEAM_BANNER_COPY = {
   whyAreYouChangingThis: "Why are you changing this?",
+  editingFor: (shopName: string) => `Editing for ${shopName}. The shop will see \u2018Edited by Bhendi-Bazaar.Com team\u2019.`,
 } as const;
 
 /** index.tsx */

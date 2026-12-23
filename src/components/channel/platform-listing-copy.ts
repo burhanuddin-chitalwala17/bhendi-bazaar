@@ -106,6 +106,8 @@ export const PROBLEMS = {
   filter: (n: number) => `Needs fixing ${n}`,
   home: (label: string, n: number, hidden: number) =>
     `${n} ${label} listing${n === 1 ? " needs" : "s need"} a fix${hidden > 0 ? `: ${hidden} hidden from shoppers` : ""}`,
+  /** Home's line for listings waiting on a page choice (sale-preview P8). */
+  choosePage: (label: string, n: number) => `${n} ${n === 1 ? "product" : "products"}: choose their ${label} page`,
   bannerTitle: (label: string, suppressed: boolean) => (suppressed ? `Suppressed on ${label}: shoppers can't find or buy it` : `${label} found a problem with this listing`),
   bannerHow: (label: string) => `Fix what it names below, then Review and publish. If it names something not on this page, fix it in ${label} Seller Central; we look again every day.`,
   openCentral: "Open Seller Central",
@@ -181,6 +183,8 @@ export function statusText(status: ListingStatusDTO, label: string, ago: (iso: s
       return `Paused on ${label}`;
     case LISTING_STATUS.ATTENTION:
       return PUBLISH.general(status.issues);
+    case LISTING_STATUS.CHOOSE_PAGE:
+      return `${label} has pages like this — choose one or make a new page.`;
     case LISTING_STATUS.LIVE_REFUSED:
       return "Live · your last change wasn't taken";
     case LISTING_STATUS.UNANSWERED:
@@ -200,6 +204,7 @@ export function statusTone(status: ListingStatusDTO["status"]): "success" | "inf
       return "destructive";
     case LISTING_STATUS.DRAFT:
     case LISTING_STATUS.UNANSWERED:
+    case LISTING_STATUS.CHOOSE_PAGE:
       return "warning";
     default:
       return "muted";
@@ -211,7 +216,7 @@ export const rupees = (paise: number) => formatCurrency(paise);
 /** The listing editor's save bar when nothing is being edited: a draft is ready to create, not "6 changes waiting". */
 export function saveBarStatus({ draft, sending, waiting, label, status }: { draft: boolean; sending: boolean; waiting: number; label: string; status: ListingStatusDTO["status"] }): string | null {
   // Out, refused or unanswered: the listing's own status says where it stands.
-  if (sending || status === LISTING_STATUS.ATTENTION || status === LISTING_STATUS.UNANSWERED) return null;
+  if (sending || status === LISTING_STATUS.ATTENTION || status === LISTING_STATUS.CHOOSE_PAGE || status === LISTING_STATUS.UNANSWERED) return null;
   if (draft) return `Not on ${label} yet · ready to create`;
   return waiting > 0 ? LISTING.waiting(waiting) : LISTING.nothingWaiting;
 }

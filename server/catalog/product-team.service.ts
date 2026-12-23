@@ -1,3 +1,4 @@
+import { productService } from "@server/catalog/product.service";
 import { productsService } from "@server/catalog/admin.product.service";
 import { orgRepository } from "@server/catalog/org.repository";
 import type { ProductFormInput } from "@server/catalog/admin.product.types";
@@ -10,11 +11,13 @@ import {
   type ProductTeamEditDto,
   type TeamSnapshot,
 } from "@server/catalog/product-team";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { adminProductsRepository } from "@server/catalog/product.repository";
 import { parseStoredFacts, parseStoredMeasurements } from "@server/listing/listing-facts";
 import { promotionService } from "@server/promotions/promotion.service";
 import { listResourceActions, recordAdminAction } from "@server/shared/audit/audit.service";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
+import type { ProductDraftCreate, ProductDraftSave, PutOnSaleInput } from "@server/catalog/product-draft.types";
 import { productBulkService } from "@server/catalog/product-bulk.service";
 import { BULK_ACTION, BULK_ACTOR, type BulkActionResultDTO, type BulkPriceChange, type BulkStockRow } from "@server/catalog/product-bulk.types";
 
@@ -46,6 +49,61 @@ export class ProductTeamService {
     const product = await productsService.updateProduct(id, { ...data, orgId }, { userId: adminId, team: true });
     await this.record(adminId, PRODUCT_TEAM_ACTION.UPDATED, id, orgId, reason, before);
     return product;
+  }
+
+  /** A draft made for a shop (R11): a draft like any other, marked as the team's, with one audit entry. */
+  async createDraft(orgId: string, input: ProductDraftCreate & { reason: string }, adminId: string) {
+    if (!(await orgRepository.findSummary(orgId))) throw new NotFoundError("Shop not found");
+    const { reason, ...fields } = input;
+    const draft = await productsService.createDraft(orgId, fields, { userId: adminId, team: true });
+    await this.record(adminId, PRODUCT_TEAM_ACTION.CREATED, draft.id, orgId, reason, null);
+    return draft;
+  }
+
+  /**
+   * The shop a product belongs to, for the team's asks on its behalf: a suggestion counts against that shop, as the shop's own
+   * would (ai-listing-assist Q37). It writes nothing, so it takes no reason. Throws when there is no such product.
+   */
+  async shopOf(id: string): Promise<string> {
+    const orgId = await productService.ownerOf(id);
+    if (!orgId) throw new NotFoundError("Product not found");
+    return orgId;
+  }
+
+  /** One change the team makes through the chat to a product on sale, audited with its reason like any team edit (listing-chat D9). */
+  async audited<T>(id: string, adminId: string, reason: string, run: () => Promise<T>): Promise<T> {
+    const current = await productsService.getProductById({ id });
+    const before = await this.snapshot(current);
+    const result = await run();
+    await this.record(adminId, PRODUCT_TEAM_ACTION.UPDATED, id, current.org.id, reason, before);
+    return result;
+  }
+
+  /** The team's autosave of a shop's draft; the shop reads it through the mark, and the entry is written once, at Put on sale. */
+  async saveDraft(id: string, input: ProductDraftSave, adminId: string) {
+    const current = await productsService.getProductById({ id });
+    return await productsService.saveDraft(id, current.org.id, input, { userId: adminId, team: true });
+  }
+
+  /** The team putting a draft on sale: recorded like a team edit, so the shop's history reads it (A9). */
+  async putOnSale(id: string, input: PutOnSaleInput & { reason: string }, adminId: string) {
+    const current = await productsService.getProductById({ id });
+    const orgId = current.org.id;
+    const { reason, ...rest } = input;
+    const result = await productsService.putOnSale(id, orgId, rest, { userId: adminId, team: true });
+    if (result.status === "onSale") {
+      try {
+        await recordAdminAction({ adminId, action: PRODUCT_TEAM_ACTION.PUT_ON_SALE, resource: "Product", resourceId: id, metadata: { orgId, reason, changes: [] } });
+      } catch (error) {
+        console.error("[product-team] audit entry not recorded", { productId: id, action: PRODUCT_TEAM_ACTION.PUT_ON_SALE, error });
+      }
+    }
+    return result;
+  }
+
+  async removeDraft(id: string) {
+    const current = await productsService.getProductById({ id });
+    return await productsService.removeDraft(id, current.org.id);
   }
 
   /**
@@ -80,7 +138,7 @@ export class ProductTeamService {
 
   /** Home's line (Q23): how many of the shop's products carry the team's mark, and which when one. */
   async teamEditedSummary(orgId: string) {
-    return await adminProductsRepository.teamEditedSummary(orgId);
+    return await productLookupRepository.teamEditedSummary(orgId);
   }
 
   /** After the save has committed, and never failing it (ADR-0021): the trail reports, it does not decide. */
@@ -108,7 +166,7 @@ export class ProductTeamService {
       stock: Object.fromEntries(product.stockLocations.map((row) => [`${row.orgAddress.name} (${row.orgAddressId})`, row.quantity])),
       name: product.name,
       description: product.description,
-      category: product.category.name,
+      category: product.category?.name ?? null,
       sku: product.sku,
       weight: product.weight,
       lowStockThreshold: product.lowStockThreshold,

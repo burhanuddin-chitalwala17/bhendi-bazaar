@@ -5,12 +5,14 @@ import type { OrgSummary } from "@/domain/org";
 // cannot drift again (CONTRACTS.md — weight was collected and never written).
 export type { ProductFormInput } from "@server/catalog/admin.product.types";
 import type { ProductMediaDto } from "@server/catalog/media";
+import type { SuggestionMarks } from "@server/catalog/suggestion-marks.types";
 import type { ProductShelf } from "@server/catalog/product.visibility";
+import type { SaleItem } from "@server/catalog/product-draft.types";
 import type { Channel } from "@server/shared/channels";
 import type { NotReadyReason } from "@server/listing/channel-readiness.service";
 
 export interface ProductFilters {
-  /** Which shelf to list. Defaults to available; archived products are asked for. */
+  /** Which shelf to list. Defaults to on sale; drafts and archived products are asked for. */
   shelf?: ProductShelf;
   search?: string; // Search by name, SKU, tags
   categoryId?: string;
@@ -40,7 +42,8 @@ export interface ProductForTable {
   name: string;
   flags: ProductFlag[];
   sku?: string;
-  price: number;
+  /** Paise; null on a draft that has none yet (R4) — a draft's row never shows one. */
+  price: number | null;
   salePrice?: number;
   currency: string;
   stock: number;
@@ -59,6 +62,22 @@ export interface ProductForTable {
   org: { id: string; name: string; code: string };
   /** What keeps it off the channel being filtered on (Q35); absent when the list is not filtered by one. */
   notReady?: NotReadyReason[];
+  /** Set only on a draft's row (listing-drafts D16): what is left before Put on sale, where it was left, and who made it. */
+  draft?: DraftRowFacts;
+  /** Set on a draft's row when a batch made it (bulk-photo-drop R14); the screen that words it is U6's. */
+  batch?: { batchId: string; startedAt: Date; open: boolean } | null;
+}
+
+/** What the Drafts shelf shows of a draft beyond a product's row (ux.md S1). */
+export interface DraftRowFacts {
+  /** In programme Q12's order, from `saleMinimum`: the row's "{n} things left". */
+  missing: SaleItem[];
+  /** When the draft last changed; a photo-only save moves it (D16). */
+  lastEditedAt: Date | null;
+  /** From the measure's `madeAs`: `teamEditedAt` is cleared by the shop's next save, so it cannot hold the label. */
+  madeByTeam: boolean;
+  /** The newest video read of this draft (video-input D10): "Watching your video…" or "Video read — check what we found"; null shows no line. */
+  videoRead: "watching" | "ready" | null;
 }
 
 export interface ProductDetails {
@@ -77,6 +96,8 @@ export interface ProductDetails {
   mrpPaise?: number | null;
   barcode?: string | null;
   keyFeatures?: string[];
+  /** A draft's fields still holding an AI suggestion, each with the `Writing` it came from (ai-listing-assist D15). */
+  suggestionMarks?: SuggestionMarks;
   stock: number;
   lowStockThreshold: number;
   weight: number;
@@ -113,15 +134,21 @@ export interface ProductDetails {
   teamEditedAt: Date | null;
   /** Set while archived; the team's edit page offers "Restore" instead of the form (product-form D12). */
   archivedAt?: Date | null;
+  /** A draft (listing-drafts ADR-0088): its price, weight, description and category may be unentered, and read here as empty. */
+  isDraft?: boolean;
+  /** Where the shop last left a draft, so another device opens there (Q15, Q24). */
+  draftStep?: string | null;
 }
 
 export interface ProductStats {
-  /** Available. Archived products are counted separately, never folded in here. */
+  /** On sale. Archived products and drafts are counted separately, never folded in here. */
   totalProducts: number;
   /** How many families those sellable products belong to — zero until one is made. */
   familyCount: number;
   /** Archived but intact (ADR-0029) — excluded from every other figure here. */
   archivedProducts: number;
+  /** Never put on sale: shown apart on the shop's own tabs and never folded into another figure (R8). */
+  draftProducts: number;
   lowStockProducts: number;
   outOfStockProducts: number;
   featuredProducts: number;

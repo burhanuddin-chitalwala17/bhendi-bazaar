@@ -41,11 +41,21 @@ export const ROUTES = {
     new: "/org/new",
     home: (orgId: Id) => `/org/${orgId}`,
     products: (orgId: Id) => `/org/${orgId}/products`,
-    newProduct: (orgId: Id) => `/org/${orgId}/products/new`,
+    /** The Drafts shelf of the products list (listing-drafts D4). */
+    draftProducts: (orgId: Id) => `/org/${orgId}/products?shelf=drafts`,
+    newProduct: (orgId: Id, from?: string) => `/org/${orgId}/products/new${from ? `?from=${encodeURIComponent(from)}` : ""}`,
+    /** The new-product form: the chat is the default at `newProduct`, this is its Switch to form (listing-chat D10). */
+    newProductForm: (orgId: Id, from?: string) => `/org/${orgId}/products/new?view=form${from ? `&from=${encodeURIComponent(from)}` : ""}`,
+    /** A product's chat (listing-chat D10); `step` opens the form's step on the way back out. */
+    productChat: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}/chat`,
     bulkProducts: (orgId: Id) => `/org/${orgId}/products/bulk`,
+    /** Add many products from photos: the shop's one open batch at its stage (bulk-photo-drop Q12). */
+    bulkPhotos: (orgId: Id) => `/org/${orgId}/products/photos`,
     fixProducts: (orgId: Id) => `/org/${orgId}/products/fix`,
     product: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}`,
     editProduct: (orgId: Id, productId: Id) => `/org/${orgId}/products/${productId}/edit`,
+    /** The form opened at the step holding the chat's open question (listing-chat C10). */
+    editProductAt: (orgId: Id, productId: Id, step: string) => `/org/${orgId}/products/${productId}/edit?step=${step}`,
     /** The edit page opened on one section, scrolled to one field (marketplace-publish Q24). */
     editProductField: (orgId: Id, productId: Id, section: string, field: string) => `/org/${orgId}/products/${productId}/edit?section=${section}#${field}`,
     productListing: (orgId: Id, productId: Id, channel: string) => `/org/${orgId}/products/${productId}/listings/${channel}`,
@@ -113,6 +123,8 @@ export const ROUTES = {
     products: "/admin/products",
     product: (id: Id) => `/admin/products/${id}`,
     editProduct: (id: Id) => `/admin/products/${id}/edit`,
+    productChat: (id: Id) => `/admin/products/${id}/chat`,
+    editProductAt: (id: Id, step: string) => `/admin/products/${id}/edit?step=${step}`,
     promotions: "/admin/promotions",
     newPromotion: "/admin/promotions/new",
     editPromotion: (id: Id) => `/admin/promotions/${id}/edit`,

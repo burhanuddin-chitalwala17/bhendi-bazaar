@@ -41,6 +41,39 @@ const FREE_REACH = 2;
  * own header, which is the better home for that.
  */
 const RECORDED: Record<string, { domains: string[]; why: string }> = {
+  "src/components/listing/video/video-use.ts": {
+    domains: ["catalog", "content", "listing"],
+    why: "What a use of a read means for a screen: its answer is content's (video types), the suggestion shown is listing's, and the gallery it merges is catalog's media (video-input D6, D7); pure, so the three meet in one tested place.",
+  },
+  "src/components/shared/forms/product/useAssistFlow.ts": {
+    domains: ["catalog", "content", "listing"],
+    why: "The form's one composition of Write it for me: the suggestion is listing's, the marks and the gallery it adopts are catalog's, and the numbers and the gallery a video read hands over are content's (video-input D5, D7).",
+  },
+  "src/app/api/admin/products/[id]/video-reads/route.ts": {
+    domains: ["catalog", "content", "listing"],
+    why: "The create is listing's count (video-ask) and the read is content's, the team's twin of the shop's route (video-input D10); catalog names the product's own shop.",
+  },
+  "src/app/api/org/[orgId]/products/[id]/video-reads/route.ts": {
+    domains: ["content", "listing", "subscriptions"],
+    why: "The create is listing's count (video-ask) with the paid feature named, and the newest-read GET is content's: one resource, two owners (video-input D8, D5).",
+  },
+  "server/listing/assist/video-ask.service.ts": {
+    domains: ["catalog", "content", "subscriptions"],
+    why: "A video is one ask: listing counts under the shop's lock, then calls content to check the money and make the read; catalog names the owner, copies the frames and holds the gallery, subscriptions the switch (video-input D8, D6, as assist.service.ts is for a photo ask).",
+  },
+  "src/app/api/admin/products/[id]/chat/sets/route.ts": {
+    domains: ["catalog", "channels", "listing"],
+    why:
+      "The team's route is the one place the chat's save (listing) and the marketplace send (channels) meet, as the shop's route composes " +
+      "them, and the entry it records and the shop it acts for are catalog's (sale-preview D6); neither service imports the other.",
+  },
+  "server/analytics/sales.repository.ts": {
+    domains: ["catalog", "checkout", "shipping"],
+    why:
+      "Analytics is the documented read model across domains (CLAUDE.md): it names checkout's and " +
+      "shipping's statuses to read history, and since listing-drafts U4 catalog's `onSaleSql`, so a " +
+      "shop's low-stock line asks the one definition of on sale rather than spelling it (D4).",
+  },
   "src/data-access-layer/org/readiness-fix.dal.ts": {
     domains: ["catalog", "channels", "listing"],
     why:
@@ -66,6 +99,14 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "budget and coupon (promotions), the refund owed (payments) and the shop's fee (payouts). " +
       "Split, a second cancel path could run some give-backs and not others. Narrowed from a " +
       "five-domain `parcel-moved.ts` at review; the owner accepted this entry 2026-11-01 (decisions Q37).",
+  },
+  "server/listing/bulk/sort.service.ts": {
+    domains: ["catalog", "content", "subscriptions"],
+    why:
+      "The sort is one orchestration across three answers (bulk-photo-drop D3, as assist.service.ts is for a single ask): catalog's " +
+      "top-level categories as the model's hint, content's writing port and spend guard for the call, and subscriptions' one check " +
+      "that AI listing is still on when a queued job runs. Each is one call to that domain's public surface; the batch's own " +
+      "tables stay behind batch.repository.ts.",
   },
   "server/payouts/ledger.service.ts": {
     domains: ["catalog", "checkout", "promotions"],
@@ -99,8 +140,8 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "bidding suspension (ADR-0023). Both extra reaches are mandated seams, not shortcuts.",
   },
   "src/data-access-layer/admin/products.dal.ts": {
-    domains: ["catalog", "listing", "promotions", "wishlist"],
-    why: "The admin product list: catalogue products, listing type resolution for the form, promotions for the effective price (ADR-0018). Each a service call.",
+    domains: ["catalog", "content", "listing", "promotions", "wishlist"],
+    why: "The admin product list: catalogue products, listing type resolution for the form, promotions for the effective price (ADR-0018), and content's one answer of what a draft's newest video is doing for its row (video-input D10). Each a service call.",
   },
   "src/app/api/checkout/promotions/quote/route.ts": {
     domains: ["catalog", "checkout", "promotions"],
@@ -108,6 +149,10 @@ const RECORDED: Record<string, { domains: string[]; why: string }> = {
       "Quotes a basket's discount before checkout: it needs the catalogue's prices, the " +
       "promotion engine and checkout's totals. A thin handler over three services rather than " +
       "logic of its own.",
+  },
+  "server/listing/assist/assist.service.ts": {
+    domains: ["catalog", "content", "subscriptions"],
+    why: "The one orchestration of an ask (ai-listing-assist D16, hld.md D8): the product's photos and the apply through catalog's surface, the writing port and its spend guard through content's, the shop's switch through subscriptions. Each is one call to that domain's public surface; splitting them would only move the sequence.",
   },
   "server/catalog/admin.product.service.ts": {
     domains: ["bidding", "listing", "promotions"],

@@ -4,6 +4,7 @@
  */
 
 import { prisma } from "@server/shared/prisma";
+import { keepLinesOnSale } from "@server/catalog/product.visibility";
 import { loadPriceContext, resolveProductPrice } from "@server/promotions/price-context";
 import type {
   AbandonedCart,
@@ -73,7 +74,8 @@ export class AdminCartRepository {
 
     const abandonedCarts: AbandonedCart[] = carts
       .map((cart) => {
-        const items = cart.items.map((line) => {
+        // A draft in a cart is worth nothing to recover (listing-drafts D5).
+        const items = keepLinesOnSale(cart.items, "abandoned carts").map((line) => {
           const price = line.product.price;
           const salePrice = offerPriceOf(line.product, context);
           return {

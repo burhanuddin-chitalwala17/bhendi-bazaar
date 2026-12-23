@@ -9,9 +9,8 @@
  * The YouTube link sits closed under the tiles.
  *
  * Photographs go browser-to-store against a presigned PUT, never through a function
- * (ADR-0028): a function request body is capped at 4.5MB, which one phone photograph
- * clears on its own and a multi-file selection clears easily — that cap was returning
- * FUNCTION_PAYLOAD_TOO_LARGE before any of our code ran. Downscaling therefore happens in
+ * (ADR-0028): a function body is capped at 4.5MB, which one phone photograph clears
+ * (FUNCTION_PAYLOAD_TOO_LARGE before any of our code ran). Downscaling therefore happens in
  * the browser (`uploadBatch`), since the server's sharp normalisation never sees these bytes
  * (ADR-0026). Every uploaded photograph is also judged on a small canvas — dark, blurred,
  * small — and the verdict is a banner, never a refusal (spec R8).
@@ -103,6 +102,8 @@ interface ProductMediaManagerProps {
    * here was uploaded in this session and is processing.
    */
   savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state" | "renditions" | "durationMs">>;
+  /** Upload start/end, so "Write it for me" waits (assist A13). */
+  onUploading?: (busy: boolean) => void;
   /** The section was left with no photograph: the empty tiles go red and say one is needed. */
   showRequired?: boolean;
 }
@@ -116,16 +117,18 @@ export function ProductMediaManager({
   shotList,
   orgId,
   savedMedia = [],
+  onUploading,
   showRequired = false,
 }: ProductMediaManagerProps) {
   const media = value ?? [];
   /**
-   * The gallery as last committed, read by every write. An upload resolves after renders have
-   * moved on, so a write built from the captured `media` would drop whatever landed meanwhile.
+   * The gallery as last committed, read by every write: an upload resolves after renders have
+   * moved on, so a write from the captured `media` would drop what landed meanwhile.
    */
   const latest = useRef<ProductMediaInput[]>(media);
   latest.current = media;
   const [isUploading, setIsUploading] = useState(false);
+  useEffect(() => onUploading?.(isUploading), [isUploading, onUploading]);
   /** The slot whose button shows the spinner; null while the extras upload runs. */
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });

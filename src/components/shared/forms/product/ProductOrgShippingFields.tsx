@@ -61,7 +61,7 @@ export function ProductOrgShippingFields({
       <PickupAddressSheet
         orgId={selectedOrgId}
         trigger={
-          <Button type="button" size={size} variant={variant} className={className}>
+          <Button type="button" size={size} variant={variant} className={className} data-add-location>
             <Icon name="add" /> {label}
           </Button>
         }

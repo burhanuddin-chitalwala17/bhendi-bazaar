@@ -9,6 +9,7 @@
  * so spec R16 and R36 hold whatever a caller does downstream (bidding D19).
  */
 
+import { onSaleCard } from "@server/catalog/product.visibility";
 import { prisma } from "@server/shared/prisma";
 import type { Prisma } from "@prisma/client";
 import type {
@@ -80,9 +81,7 @@ function toSummary(row: EventRow, now: Date): OrgBiddingSummary {
     createdAt: row.createdAt,
     product: {
       id: row.product.id,
-      slug: row.product.slug,
-      name: row.product.name,
-      thumbnail: row.product.thumbnail,
+      ...onSaleCard(row.product),
       referencePricePaise: row.referencePricePaise,
     },
   };

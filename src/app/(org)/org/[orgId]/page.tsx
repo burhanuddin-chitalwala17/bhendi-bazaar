@@ -22,6 +22,7 @@ import { ShareShopSheet } from "@/components/org/share/share-shop-sheet";
 import { ONBOARDING_STEP } from "@server/catalog/org-onboarding.types";
 import type { SalesPeriod } from "@server/analytics/sales.types";
 import { homeDAL } from "@/data-access-layer/org/home.dal";
+import { batchDAL } from "@/data-access-layer/org/batch.dal";
 import { requireOrgMember } from "@/lib/org-auth";
 import { ROUTES } from "@server/shared/routes";
 import { PlanIcon } from "@/components/subscriptions/plan-icon";
@@ -53,8 +54,9 @@ export default async function OrgHome({
 
 async function HomeBody({ orgId, channels, done, period }: { orgId: string; channels: boolean; done: unknown; period: SalesPeriod }) {
   const now = new Date();
-  const home = await homeDAL.forOrg(orgId, now, { channels });
-  const lines = attentionLines(orgId, home.attention, now);
+  const [home, batchLine] = await Promise.all([homeDAL.forOrg(orgId, now, { channels }), batchDAL.line(orgId)]);
+  const shelves = home.shelves.ok ? home.shelves.value : null;
+  const lines = attentionLines(orgId, home.attention, now, home.shelves.ok ? { ok: true, value: home.shelves.value.drafts } : { ok: false }, batchLine);
   const setup = home.setup.ok ? home.setup.value : null;
   const doneStep = parseDoneStep(done);
   const shop = home.shop.ok ? home.shop.value : null;
@@ -87,7 +89,7 @@ async function HomeBody({ orgId, channels, done, period }: { orgId: string; chan
             </>
           ) : (
             <div className="space-y-3">
-              <SetupList orgId={orgId} setup={home.setup} share={shop} />
+              <SetupList orgId={orgId} setup={home.setup} share={shop} newestDraftId={shelves?.newestDraftId ?? null} />
               {home.hasPaidOrder.ok ? (
                 <p className="text-small text-muted-foreground">{HOME_COPY.numbersBeforeFirstOrder}</p>
               ) : (
@@ -130,7 +132,11 @@ async function HomeBody({ orgId, channels, done, period }: { orgId: string; chan
         </div>
       </div>
 
-      {hasSales && !setup?.complete && <SetupList orgId={orgId} setup={home.setup} share={shop} />}
+      {hasSales && !setup?.complete && <SetupList orgId={orgId} setup={home.setup} share={shop} newestDraftId={shelves?.newestDraftId ?? null} />}
+
+      {shelves && shelves.onSale + shelves.drafts > 0 && (
+        <p className="text-small text-muted-foreground">{HOME_COPY.productCount(shelves.onSale, shelves.drafts)}</p>
+      )}
 
       {shop && <HomeShareLink orgId={orgId} shop={shop} setup={shareSetup} productToast={productToast} />}
 

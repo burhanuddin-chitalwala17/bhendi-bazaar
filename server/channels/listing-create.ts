@@ -1,3 +1,7 @@
+import { CHANNEL_LABELS } from "@server/shared/channels";
+import { GAP_REASON, type BuildGap } from "@server/listing/field-map.types";
+import type { MarketplaceChannel } from "./channel-connection.types";
+import type { ListingIssue } from "./platform-listing.types";
 import { BRAND_PARTY_ROLE, INHERITED_ANSWER, type InheritedAnswer } from "@server/shared/brand-party";
 
 /**
@@ -72,4 +76,22 @@ export function complianceFor(
     packer: own(INHERITED_ANSWER.PACKER) ?? parties.packer,
     importer: own(INHERITED_ANSWER.IMPORTER) ?? parties.importer,
   };
+}
+
+/**
+ * What the maps could not fill, kept on the listing as warnings so nothing is left out unseen
+ * (listing-model/field-maps Q6); a required one Amazon names itself as an error.
+ */
+export function gapWarnings(gaps: readonly BuildGap[], channel: MarketplaceChannel): ListingIssue[] {
+  const label = CHANNEL_LABELS[channel];
+  return gaps.map((g) => ({
+    code: `gap_${g.reason}`,
+    severity: "warning" as const,
+    field: null,
+    attribute: g.field,
+    message: g.reason === GAP_REASON.NO_MATCH
+      ? `${label} has no match for "${g.answer}" in ${g.label}, so it was left out.`
+      : g.reason === GAP_REASON.DEVELOPER ? `${g.label} needs a question we don't ask yet; it's with our team.`
+      : `${g.label} wasn't sent: ${g.reason === GAP_REASON.UNMAPPED ? "we don't fill it yet" : "this product doesn't say"}.`,
+  }));
 }

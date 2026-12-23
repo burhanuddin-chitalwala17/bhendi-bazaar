@@ -12,6 +12,7 @@
  * of them do. Any subset of those is a worse state than the failure.
  */
 
+import { mustBeOnSale, onSaleCard } from "@server/catalog/product.visibility";
 import { prisma } from "@server/shared/prisma";
 import { biddingRepository } from "@server/bidding/bidding.repository";
 import { biddingPhase } from "@server/bidding/bidding-window";
@@ -59,9 +60,7 @@ export class AdminBiddingService {
       ladder,
       product: {
         id: row.product.id,
-        slug: row.product.slug,
-        name: row.product.name,
-        thumbnail: row.product.thumbnail,
+        ...onSaleCard(row.product),
         referencePricePaise: row.referencePricePaise,
       },
     };
@@ -137,12 +136,13 @@ export class AdminBiddingService {
         );
       }
 
+      const product = mustBeOnSale(event.product);
       await ledgerService.recordBiddingSale(
         {
           orgId: event.orgId,
-          categoryId: event.product.categoryId,
+          categoryId: product.categoryId,
           amountPaise: input.amountPaise,
-          note: `Bidding sale — ${event.product.name} (${event.slug})`,
+          note: `Bidding sale — ${product.name} (${event.slug})`,
         },
         tx
       );

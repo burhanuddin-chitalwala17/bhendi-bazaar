@@ -5,6 +5,8 @@
 import type { BrandDto } from "@server/catalog/brand.types";
 import type { UploadEndpoints } from "@/lib/image/upload-endpoints";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { ROUTES } from "@server/shared/routes";
 import { Icon } from "@/components/ui/icon";
 import { ProductForm } from "@/components/shared/forms/product";
 import { useProducts } from "../useProducts";
@@ -16,7 +18,9 @@ import type { ProductTypeRecord } from "@server/listing/product-type.types";
 
 import { PageHeader } from "@/components/shared/page-shell";
 import type { PortalNavKey } from "@/components/layout/portal-nav";
-import { PRODUCT_EDIT_HEADER_COPY } from "@/components/product/console/console-copy";
+import { BackToChat } from "@/components/listing/chat/BackToChat";
+import type { DraftStep } from "@server/catalog/product-draft.types";
+import { PRODUCT_CONSOLE_COPY, PRODUCT_EDIT_HEADER_COPY } from "@/components/product/console/console-copy";
 interface ProductEditContainerProps {
   /** The shop portal's "?" key; the admin console passes none. */
   help?: PortalNavKey;
@@ -47,6 +51,12 @@ interface ProductEditContainerProps {
   backHref?: string;
   /** Opened from another screen: a save goes back to `backHref` (navigation-flows Q8). */
   returnOnSave?: boolean;
+  /** Names the way back when the page knows better than "Back": "Back to batch" from the queue (bulk-photo-drop R9). */
+  backLabel?: string;
+  /** The chat's Switch to form: open at the step holding its open question (listing-chat C10). */
+  openAt?: DraftStep;
+  /** The shop this product belongs to, for Back to chat. */
+  chatOrgId?: string;
 }
 
 export function ProductEditContainer({
@@ -64,11 +74,21 @@ export function ProductEditContainer({
   team,
   backHref,
   returnOnSave = false,
+  backLabel,
+  openAt,
+  chatOrgId,
   help,
 }: ProductEditContainerProps) {
   const router = useRouter();
   const productsBasePath = useProductsBasePath();
   const { updateProduct, isLoading, error, successMessage } = useProducts({ stayAfterUpdate: true });
+  // A draft is made on sale by the form's own Put on sale, and the team and Home's list are sent on from there (listing-drafts D17).
+  const sold = () => {
+    if (team) {
+      toast.success(PRODUCT_CONSOLE_COPY.toast.teamSaved(team.shopName));
+      router.push(ROUTES.admin.product(product.id));
+    }
+  };
 
   const back = backHref ?? productsBasePath;
   const handleCancel = () => {
@@ -79,8 +99,9 @@ export function ProductEditContainer({
     <div className="space-y-6">
       <PageHeader
         help={help}
-        breadcrumb={{ href: back, label: returnOnSave ? PRODUCT_EDIT_HEADER_COPY.parentOpener : team ? PRODUCT_EDIT_HEADER_COPY.parentTeam : PRODUCT_EDIT_HEADER_COPY.parent }}
-        title={PRODUCT_EDIT_HEADER_COPY.title(product.name)}
+        breadcrumb={{ href: back, label: backLabel ?? (returnOnSave ? PRODUCT_EDIT_HEADER_COPY.parentOpener : team ? PRODUCT_EDIT_HEADER_COPY.parentTeam : PRODUCT_EDIT_HEADER_COPY.parent) }}
+        title={product.isDraft ? PRODUCT_EDIT_HEADER_COPY.draftTitle(product.name) : PRODUCT_EDIT_HEADER_COPY.title(product.name)}
+        actions={chatOrgId && !Boolean(product.archivedAt) ? <BackToChat orgId={chatOrgId} productId={product.id} team={!!team} /> : undefined}
       />
 
       {/* Messages */}
@@ -108,6 +129,7 @@ export function ProductEditContainer({
         orgs={orgs}
         locations={locations}
         onSubmit={updateProduct}
+        onSold={sold}
         returnTo={returnOnSave ? back : undefined}
         onCancel={handleCancel}
         isSubmitting={isLoading}
@@ -115,6 +137,7 @@ export function ProductEditContainer({
         uploadEndpoints={uploadEndpoints}
         sellsElsewhere={sellsElsewhere}
         team={team}
+        openAt={openAt}
       />
     </div>
   );

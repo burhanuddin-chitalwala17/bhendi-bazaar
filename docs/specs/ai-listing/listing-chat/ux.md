@@ -274,11 +274,7 @@ marketplace sent and another not: each gets its own line (programme Q45).
 | Other rows | n/a — a menu item; what it opens is C1 | — |
 
 ## Changes after sign-off (TRD review, 2026-12-13 — accepted by the owner with the TRD, 2026-12-14)
-These change words the owner signed off; the owner accepted them with the TRD on 2026-12-14.
-- **C8 on a product on sale, until sale-preview is built (Q17).** Success: "Saved. {marketplace} gets
-  these when sending to marketplaces arrives." with **Save answers** in place of **Save and send to
-  {marketplace}**; no Slow or sending-failed line; the turned-down entry (Terminal error) is
-  sale-preview's to add. sale-preview restores the signed-off words (sale-preview Q16).
+These change words the owner signed off; the owner accepted them with the TRD on 2026-12-14. (C8's interim words were retired when sale-preview U6 restored the signed-off ones.)
 - **Undo after a change elsewhere (C4).** Refused: "This changed since — Undo isn't possible now." The
   signed-off deck had no words for it; C9 Refused is a choice between two values, which Undo is not.
 - **"₹500 for 3" on a type without "Pack of" (C5, Q16).** The read-back offers "₹500 each" or **Type

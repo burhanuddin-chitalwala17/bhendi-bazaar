@@ -1,28 +1,44 @@
 "use client";
 
 import type { BrandDto } from "@server/catalog/brand.types";
-import { useEffect, useRef, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { Icon } from "@/components/ui/icon";
+import type { ReactNode } from "react";
 import { ActionBar } from "@/components/shared/action-bar";
 import { Button } from "@/components/ui/button";
 import type { ProductMediaManager } from "@/components/product/product-media-manager";
-import { useProductsBasePath } from "@/components/product/console/useProductsBasePath";
 import type { ProductMediaInput } from "@server/catalog/media";
 import type { ProductTypeRecord } from "@server/listing/product-type.types";
 import type { OrgSummary } from "@/domain/org";
-import type { ProductDetails, ProductFormInput } from "@/components/product/console/types";
+import type { ProductFormInput } from "@/components/product/console/types";
+import { SaveLine } from "./SaveLine";
+import type { SaveState } from "./useDraftAutosave";
+import { SALE_FAILURE, type SaleFailure, type SoldProduct } from "./usePutOnSale";
+import { PUT_ON_SALE_COPY } from "./draft-copy";
 import type { useServerForm } from "@/hooks/core/useServerForm";
 import { BuyerPreview } from "./BuyerPreview";
+import { SaleDone } from "./SaleDone";
 import type { LocationOption } from "./ProductOrgShippingFields";
 import type { useProductSteps } from "./useProductSteps";
 import { ProductSections, ReviewReadiness } from "./ProductSections";
 import { useProductSections } from "./useProductSections";
 import { useStepProblems } from "./useStepProblems";
 import { StepTabs } from "./StepTabs";
-import { PRODUCT_STEPS, stepLine, thingsToFix, type ProductStepKey } from "./product-steps";
+import { PRODUCT_STEPS, stepLine, type ProductStepKey } from "./product-steps";
 import { PRODUCT_STEPS_FORM_COPY } from "./product-copy";
-import { ROUTES } from "@server/shared/routes";
+import { AssistReview } from "./AssistReview";
+import type { AssistFlow } from "./useAssistFlow";
+import { rupeesToPaise } from "@/lib/format";
+import { ReadyCard } from "./ReadyCard";
+import { ReadyPreview } from "./ReadyPreview";
+import { SellPlaces } from "@/components/channel/SellPlaces";
+import { PREVIEW_COPY, READY_CARD_COPY } from "@/components/channel/sell-places-copy";
+import type { ReviewSale } from "./useReviewSale";
+
+/** A field error the server wrote, at the field or anywhere beneath it (media.0.ref). */
+function refusedByServer(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  if ((error as { type?: string }).type === "server") return true;
+  return Object.entries(error).some(([key, nested]) => key !== "ref" && refusedByServer(nested));
+}
 
 type Form = ReturnType<typeof useServerForm<ProductFormInput>>;
 type Steps = ReturnType<typeof useProductSteps>;
@@ -47,10 +63,31 @@ interface ProductStepsFormProps {
   /** False for a shop selling nowhere else: no hint is asked for and none shows (R5). */
   sellsElsewhere: boolean;
   /** The product just put on sale; set, the success screen replaces the steps (Q16). */
-  created: ProductDetails | null;
+  created: SoldProduct | null;
   onStartAnother: () => void;
-  /** The kept-draft line (D9), or the team's banner, above the steps. */
+  /** "Write it for me" (ai-listing-assist): the panel, marks and offers in What it is, W4 and W5 on Review. */
+  assist?: AssistFlow;
+  /** An upload started or ended in the gallery. */
+  onUploading?: (busy: boolean) => void;
+  /** The team's banner, above the steps. */
   draft?: ReactNode;
+  /** Put on sale, the draft command (listing-drafts D12): saves what was typed, then asks the server, carrying the marketplaces ticked. */
+  onPutOnSale: (channels?: string[]) => void;
+  /** The ready card, preview and "Where it will sell" of this draft (sale-preview U5); absent where there is no draft to read. */
+  review?: ReviewSale;
+  /** Put on sale is in flight. */
+  putting: boolean;
+  /** The save line over the button (ux.md S2). */
+  save: { state: SaveState; savedAt: Date | null; waitingPhotos: number };
+  /** Why the last Put on sale did not go, with the way on (ux.md S4). */
+  failure: SaleFailure | null;
+  onViewProduct: () => void;
+  /** The conflict's words, a draft removed or put on sale elsewhere: above the steps. */
+  notices?: ReactNode;
+  /** What waits on the device, under the gallery. */
+  photosExtra?: ReactNode;
+  /** Opens the step holding the first refused field, for the save line's Show. */
+  onShowRefused: () => void;
   /** The save's words; the team's reads "Put on sale for shop" (ux.md copy deck, Admin). */
   saveLabel?: string;
 }
@@ -82,13 +119,22 @@ export function ProductStepsForm({
   created,
   onStartAnother,
   draft,
+  onPutOnSale,
+  review,
+  putting,
+  save,
+  failure,
+  onViewProduct,
+  notices,
+  photosExtra,
+  onShowRefused,
   saveLabel = PRODUCT_STEPS_FORM_COPY.save,
+  assist,
+  onUploading,
 }: ProductStepsFormProps) {
   const {
     watch,
-    formError,
-    clearFormError,
-    formState: { errors, isSubmitting, submitCount },
+    formState: { errors },
   } = form;
   // Readiness hints (D4) and the category-change sheet (D5), shared with the edit form.
   const { productType, readiness, hints, categoryChange } = useProductSections(
@@ -100,34 +146,16 @@ export function ProductStepsForm({
   );
   const { problems, status, marks, errorTotal } = useStepProblems(form, steps, productType);
 
-  // A ref, not isSubmitting: two taps inside one render would both read the old state.
-  const saving = useRef(false);
-  const putOnSale = async () => {
-    // Never disabled (A8): a second tap while saving is ignored instead.
-    if (saving.current) return;
-    saving.current = true;
-    try {
-      await form.onSubmit();
-    } catch {
-      // Handled below: the errors are not in this render's formState yet.
-    } finally {
-      saving.current = false;
-    }
-  };
+  // Never disabled (A8): the hook ignores a second tap while one runs. Put on sale never validates on the device: what
+  // is missing is listed by the server's own answer, and a refused field shows at its field (listing-drafts R5, R15).
+  // The team's button keeps its own label and names no places, so it sends none.
+  const putOnSale = () => void onPutOnSale(review && !review.team ? review.ticks.tickedNow() : undefined);
+  // The save line counts what the server refused (R15). A tab's own red marks (smooth-listing) are the schema's and
+  // appear step by step, so they never count here; Review lists them in full.
+  const toFix = Object.values(errors).filter((error) => refusedByServer(error)).length;
 
-  // After each save attempt, open the step holding the first problem (Q5) — client rules and a
-  // server refusal on a field (a SKU already used) alike. Keyed on the attempt, so typing a fix
-  // on one step never pulls the shop to another.
-  const handled = useRef(0);
-  const { showFirstError } = steps;
-  useEffect(() => {
-    if (submitCount === handled.current || isSubmitting) return;
-    if (Object.keys(errors).length === 0) return;
-    handled.current = submitCount;
-    showFirstError(errors);
-  }, [submitCount, isSubmitting, errors, showFirstError]);
 
-  if (created) return <SuccessScreen product={created} onStartAnother={onStartAnother} />;
+  if (created) return <SaleDone product={created} orgId={orgs?.[0]?.id ?? ""} team={!!review?.team} onStartAnother={onStartAnother} />;
 
   const current = steps.current;
   const stepLabel = steps.visible[steps.index]?.label ?? "";
@@ -147,13 +175,14 @@ export function ProductStepsForm({
         event.preventDefault();
         // React bubbles a portalled dialog's submit (the location form) up to here; it is not ours.
         if (event.target !== event.currentTarget) return;
-        if (steps.isReview) void putOnSale();
+        if (steps.isReview) putOnSale();
         else steps.next();
       }}
       className="flex min-h-stepform flex-col gap-4"
       noValidate
     >
       {draft}
+      {notices}
       {/* Pinned under the page bar on every form factor; only the section below scrolls. */}
       <StepTabs steps={steps.visible} current={current} marks={marks} onSelect={steps.goTo} />
 
@@ -183,11 +212,33 @@ export function ProductStepsForm({
             uploadEndpoints={uploadEndpoints}
             photoRequired={status.photos === "todo"}
             categoryChange={categoryChange}
+            photosExtra={photosExtra}
             hints={hints}
+            assist={assist}
+            onStep={steps.goTo}
+            onUploading={onUploading}
           />
 
           <section hidden={current !== "review"} className="space-y-4">
+              {review?.card.show && (
+                <ReadyCard
+                  name={watch("name") ?? ""}
+                  photo={review.photo}
+                  price={Number(watch("price")) > 0 ? rupeesToPaise(Number(watch("price"))) : null}
+                  stock={review.stock}
+                  unchecked={assist?.marked.length ?? 0}
+                  where={review.ticks.where}
+                  busy={putting}
+                  asking={review.card.asking}
+                  onAnswer={() => window.location.assign(review.chatHref)}
+                  onLater={review.card.later}
+                  onPreview={review.openPreview}
+                  onPut={putOnSale}
+                  retry={failure === SALE_FAILURE.FAILED}
+                />
+              )}
               <div className="lg:hidden">{preview}</div>
+              {assist && <AssistReview assist={assist} categoryId={watch("categoryId")} values={form.getValues()} onStep={steps.goTo} />}
               <ReviewReadiness
                 hints={hints}
                 checking={readiness.loading}
@@ -213,19 +264,15 @@ export function ProductStepsForm({
               )}
           </section>
 
-          {formError && (
+          {failure && (
             <div role="alert" className="flex flex-col gap-2 rounded-card border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between">
-              <span>{formError}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  clearFormError();
-                  void putOnSale();
-                }}
-              >
-                {PRODUCT_STEPS_FORM_COPY.tryAgain}
+              <span>
+                {failure === SALE_FAILURE.FAILED && PUT_ON_SALE_COPY.failed}
+                {failure === SALE_FAILURE.STILL_WAITING && PUT_ON_SALE_COPY.stillWaiting}
+                {failure === SALE_FAILURE.ALREADY && PUT_ON_SALE_COPY.already}
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={failure === SALE_FAILURE.FAILED ? putOnSale : onViewProduct}>
+                {failure === SALE_FAILURE.FAILED ? PUT_ON_SALE_COPY.tryAgain : failure === SALE_FAILURE.ALREADY ? PUT_ON_SALE_COPY.viewProduct : PUT_ON_SALE_COPY.checkProducts}
               </Button>
             </div>
           )}
@@ -242,19 +289,19 @@ export function ProductStepsForm({
         dock="tabbar"
         className="-mx-4 mt-auto md:-mx-8"
         status={
-          errorTotal > 0 && (steps.isReview || submitCount > 0) ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="w-full justify-between text-destructive"
-              onClick={() => steps.showFirstError(errors)}
-            >
-              <span>{thingsToFix(errorTotal)} · Show</span>
-            </Button>
-          ) : (
-            <span aria-live="polite">{stepLine(steps.current, problems, steps.visible.map((step) => step.key))}</span>
-          )
+          <div className="space-y-0.5">
+            {!(toFix > 0) && <span aria-live="polite" className="block">{stepLine(steps.current, problems, steps.visible.map((step) => step.key))}</span>}
+            <SaveLine
+              state={save.state}
+              savedAt={save.savedAt}
+              toFix={toFix}
+              waitingPhotos={save.waitingPhotos}
+              onShow={() => {
+                onShowRefused();
+                steps.showFirstError(errors);
+              }}
+            />
+          </div>
         }
       >
         {!steps.isFirst && (
@@ -262,9 +309,14 @@ export function ProductStepsForm({
             {PRODUCT_STEPS_FORM_COPY.back}
           </Button>
         )}
+        {review?.backToPreview && !review.previewOpen && (
+          <Button type="button" variant="outline" onClick={review.reopen}>
+            {PRODUCT_STEPS_FORM_COPY.backToPreview}
+          </Button>
+        )}
         {steps.isReview ? (
-          <Button type="button" pending={isSubmitting} onClick={() => void putOnSale()}>
-            {isSubmitting ? "Putting on sale…" : saveLabel}
+          <Button type="button" pending={putting} onClick={putOnSale}>
+            {putting ? PUT_ON_SALE_COPY.busy : review?.card.show && !review.team ? READY_CARD_COPY.putOnSaleTo(review.ticks.where) : saveLabel}
           </Button>
         ) : (
           <Button type="button" onClick={steps.next}>
@@ -272,56 +324,21 @@ export function ProductStepsForm({
           </Button>
         )}
       </ActionBar>
+      {review && (
+        <ReadyPreview
+          open={review.previewOpen}
+          onClose={review.closePreview}
+          onEdit={review.edit}
+          preview={preview}
+          note={PREVIEW_COPY.showingSaved}
+          unchecked={assist?.marked.length ?? 0}
+          places={<SellPlaces state={review.state} ticks={review.ticks} orgId={review.orgId} productId={review.productId ?? ""} productName={watch("name") ?? ""} onSale={false} team={review.team} chatHref={review.chatHref} beforeLeave={review.flush} />}
+          where={review.ticks.where}
+          busy={putting}
+          onPut={putOnSale}
+          failure={failure === SALE_FAILURE.FAILED ? <p role="alert" className="text-small text-destructive">{PUT_ON_SALE_COPY.failed}</p> : undefined}
+        />
+      )}
     </form>
-  );
-}
-
-
-/** "On sale now" and what a shop adding many does next (Q16). */
-function SuccessScreen({ product, onStartAnother }: { product: ProductDetails; onStartAnother: () => void }) {
-  const router = useRouter();
-  const base = useProductsBasePath();
-  const share = () => {
-    // Our origin is read from the page, never typed (CLAUDE.md "never hardcode our own origin").
-    const url = new URL(ROUTES.product(product.slug), window.location.origin).toString();
-    window.open(`https://wa.me/?text=${encodeURIComponent(`${product.name}\n${url}`)}`, "_blank");
-  };
-  return (
-    <div className="space-y-6 rounded-card border border-border bg-card p-6 text-center">
-      <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-success/10">
-        <Icon name="success" size="xl" tone="success" />
-      </div>
-      <div className="space-y-1">
-        <h2 className="text-xl font-semibold text-foreground">{PRODUCT_STEPS_FORM_COPY.onSaleNow}</h2>
-        <p className="text-sm text-muted-foreground">{product.name} is live on your store.</p>
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
-        <Button type="button" size="lg" onClick={share}>
-          {PRODUCT_STEPS_FORM_COPY.shareOnWhatsapp}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => {
-            onStartAnother();
-            router.push(`${base}/new`);
-          }}
-        >
-          {PRODUCT_STEPS_FORM_COPY.addAnother}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => router.push(`${base}/new?copyFrom=${encodeURIComponent(product.id)}`)}
-        >
-          {PRODUCT_STEPS_FORM_COPY.copyThisOne}
-        </Button>
-        <Button type="button" variant="ghost" size="lg" onClick={() => router.push(`${base}/${product.id}`)}>
-          {PRODUCT_STEPS_FORM_COPY.viewProduct}
-        </Button>
-      </div>
-    </div>
   );
 }

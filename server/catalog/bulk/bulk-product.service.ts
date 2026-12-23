@@ -24,7 +24,11 @@ import { rupeesToPaise } from "@server/shared/money";
 import { ConflictError, DomainError } from "@server/shared/domain-error";
 import { matchImage, imageMatchMessage } from "@server/catalog/bulk/image-match";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { MADE_AS } from "@server/listing/product-measure.types";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
+import { productsRepository } from "@server/catalog/product.read.repository";
 import { commercialTermsService } from "@server/catalog/commercial-terms.service";
 import { promotionService } from "@server/promotions/promotion.service";
 import { sheetPricing } from "@server/catalog/product-pricing.types";
@@ -34,6 +38,8 @@ import {
   type BulkProductCreateRow,
   type RowError,
 } from "@server/catalog/bulk/bulk.types";
+
+const DRAFT_SALE_PRICE = (sku: string) => `SKU ${sku} is a draft. Leave its sale price empty until it is on sale.`;
 
 export interface RowWithNumber<T> {
   rowNumber: number;
@@ -93,13 +99,15 @@ export async function validateProductRows(
   const taken = skus.length
     ? // Archived products are included deliberately: they still hold their SKU, so a row
       // claiming one is refused rather than silently restoring it (ADR-0029, product-archive Q1).
-      await adminProductsRepository.listSkusTaken(orgId, skus.map((s) => s.sku))
+      await productLookupRepository.listSkusTaken(orgId, skus.map((s) => s.sku))
     : [];
   const archivedSkus = new Set(
     taken.filter((p) => p.archivedAt).map((p) => p.sku as string)
   );
   // A row updating a product may keep its running sale price, however deep (the form's rule).
   const liveIdBySku = new Map(taken.filter((p) => !p.archivedAt).map((p) => [p.sku as string, p.id]));
+  // A row may fill a draft's fields and leave it a draft (Q10), but give it no sale price: that is an offer (D6).
+  const draftSkus = new Set(taken.filter((p) => p.putOnSaleAt === null).map((p) => p.sku as string));
   const seenInSheet = new Map<string, SheetRowRef>();
 
   for (const { row, rowNumber, tab } of rows) {
@@ -157,6 +165,9 @@ export async function validateProductRows(
         });
       }
     }
+    if (row.sku && draftSkus.has(row.sku) && row.salePrice !== undefined && row.salePrice > 0) {
+      rowErrors.push({ row: rowNumber, field: "salePrice", message: DRAFT_SALE_PRICE(row.sku) });
+    }
     // The product form's refusal, as a row error (offers-hardening Q7).
     if (terms && row.salePrice !== undefined && row.salePrice > 0 && row.salePrice < row.price) {
       const breach = await promotionService.saleBreach({
@@ -213,9 +224,10 @@ export async function planProductRows(
 
   // Archived products are excluded: they hold their SKU but an import must not restore one,
   // which validation refuses separately with a message naming the product.
-  const existing = await adminProductsRepository.listLiveSkus(orgId, skus);
+  const existing = await productLookupRepository.listLiveSkus(orgId, skus);
   const bySku = new Map(existing.map((product) => [product.sku as string, product.id]));
-  for (const product of existing) stored.set(product.id, { price: product.price, mrpPaise: product.mrpPaise });
+  // A draft with no price yet has nothing to keep: the sheet's figure is its price and MRP, as for a new product.
+  for (const product of existing) if (product.price !== null) stored.set(product.id, { price: product.price, mrpPaise: product.mrpPaise });
 
   rows.forEach(({ row }, index) => {
     const id = row.sku ? bySku.get(row.sku) : undefined;
@@ -306,7 +318,7 @@ async function assignSlugs(
 ): Promise<string[]> {
   const existing = new Set(
     // Archived included (ADR-0029): an import must not reuse a slug a restore will want back.
-    (await adminProductsRepository.listAllSlugs()).map((p) => p.slug)
+    (await productLookupRepository.listAllSlugs()).map((p) => p.slug)
   );
   return rows.map(({ row }, index) => {
     // An updating row's slug is never recomputed: it is frozen at creation, because changing
@@ -451,6 +463,9 @@ export async function createProducts(
 
   try {
     await adminProductsRepository.importBulk(products, updates, media, stock, editor, answers);
+    // A sheet row is on sale from its first save, and no draft (Q10); its record says how it was made (D14).
+    const madeAt = new Date();
+    await productMeasureService.madeOnSale(orgId, MADE_AS.SPREADSHEET, products.map((p) => ({ productId: p.id as string, putOnSaleAt: madeAt })));
     // The whole shop, as a sheet can touch any of its products (dynamic-form Q9).
     await askCompleteness([orgId]);
   } catch (error) {
@@ -499,6 +514,8 @@ async function markdownsFor(
   stored: Map<string, { price: number; mrpPaise: number | null }>,
 ) {
   const terms = await commercialTermsService.find(orgId);
+  // Re-checked here as the ceiling is, since validation is a separate call: a draft takes no markdown (D6).
+  const drafts = new Set((await productsRepository.notOnSaleAmong([...updates.values()])).flatMap((p) => (p.draft ? [p.id] : [])));
   const markdowns: Parameters<typeof promotionService.setProductMarkdown>[0][] = [];
   for (const [index, { row, rowNumber }] of rows.entries()) {
     const isUpdate = updates.has(index);
@@ -515,6 +532,7 @@ async function markdownsFor(
         })
       : null;
     if (breach) throw new DomainError(`Row ${rowNumber}: ${breach}`, { field: "salePrice" });
+    if (isMarkdown && drafts.has(productId)) throw new DomainError(`Row ${rowNumber}: ${DRAFT_SALE_PRICE(row.sku ?? "")}`, { field: "salePrice" });
     markdowns.push({ productId, productName: row.name, orgId, fixedPricePaise: isMarkdown ? sale : null });
   }
   return markdowns;

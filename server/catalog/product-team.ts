@@ -10,6 +10,8 @@ import { z } from "zod";
 export const PRODUCT_TEAM_ACTION = {
   CREATED: "PRODUCT_TEAM_CREATED",
   UPDATED: "PRODUCT_TEAM_UPDATED",
+  /** The team put a draft on sale for the shop (listing-drafts D12, A9). */
+  PUT_ON_SALE: "PRODUCT_TEAM_PUT_ON_SALE",
 } as const;
 
 /** The refusal a team edit of an archived product meets (ADR-0029); "Restore" is the way through. */
@@ -19,14 +21,15 @@ type Value = string | number | boolean | null;
 
 /** A product as the shop would compare it: plain values, money in paise. */
 export interface TeamSnapshot {
-  price: number;
+  /** Null on a draft (ADR-0088): the team may edit one before it is put on sale. */
+  price: number | null;
   /** The shop's own markdown, null when none runs. */
   salePrice: number | null;
   /** Quantity per pickup location, keyed `name (id)`: two locations may share a name. */
   stock: Record<string, number>;
-  name: string;
-  description: string;
-  category: string;
+  name: string | null;
+  description: string | null;
+  category: string | null;
   sku: string | null;
   weight: number | null;
   lowStockThreshold: number | null;
@@ -104,6 +107,8 @@ export interface ProductTeamEditDto {
   id: string;
   at: Date;
   created: boolean;
+  /** The entry is the team's Put on sale, which carries no field changes (listing-drafts D12). */
+  putOnSale: boolean;
   reason: string;
   changes: FieldChange[];
 }
@@ -131,6 +136,6 @@ export function toTeamEdits(entries: StoredEntry[], orgId: string): ProductTeamE
     const parsed = teamMetadata.safeParse(entry.metadata);
     if (!parsed.success || parsed.data.orgId !== orgId) return [];
     const { reason, changes } = parsed.data;
-    return [{ id: entry.id, at: entry.createdAt, created: entry.action === PRODUCT_TEAM_ACTION.CREATED, reason, changes }];
+    return [{ id: entry.id, at: entry.createdAt, created: entry.action === PRODUCT_TEAM_ACTION.CREATED, putOnSale: entry.action === PRODUCT_TEAM_ACTION.PUT_ON_SALE, reason, changes }];
   });
 }

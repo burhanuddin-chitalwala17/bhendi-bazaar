@@ -7,7 +7,7 @@ import { adminCategoryRepository } from "@server/catalog/category.repository";
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { orgStorefrontSlotRepository } from "@server/catalog/org-storefront-slot.repository";
 import { collectSubtreeIds, wouldCreateCycle } from "@server/catalog/category.tree";
-import { adminProductsRepository } from "@server/catalog/product.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { resolveProductType } from "@server/listing/product-type";
 import { recordAdminAction } from "@server/shared/audit/audit.service";
 import type {
@@ -111,7 +111,7 @@ export class AdminCategoryService {
     if (data.productType) {
       const tree = (await categoryRepository.listTree()).map((c) => (c.id === id ? { ...c, productType: data.productType ?? null } : c));
       const reached = collectSubtreeIds(tree, id).filter((cid) => resolveProductType(cid, tree) === data.productType);
-      typedProducts = await adminProductsRepository.countWhere({ categoryId: { in: reached }, OR: [{ productType: null }, { productType: { not: data.productType } }] });
+      typedProducts = await productLookupRepository.countWhere({ categoryId: { in: reached }, OR: [{ productType: null }, { productType: { not: data.productType } }] });
     }
 
     const category = await adminCategoryRepository.updateCategory(id, data);

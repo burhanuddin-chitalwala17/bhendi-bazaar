@@ -15,74 +15,32 @@ import {
 } from "@server/catalog/admin.product.types";
 import { ProductFlag } from "@server/catalog/product.flags";
 import { Prisma } from "@prisma/client";
+import { quietDraftWrites, QUIET_TABLES } from "@server/shared/quiet-writes";
+import { noteTables } from "@server/shared/table-writes";
+import { draftColumns, draftMediaWrite, asDraftStep, type DraftWrite } from "@server/catalog/product-draft.shape";
+import { DRAFT_MESSAGE, type DraftSavedDTO, type PutOnSaleResult, type PutOnSaleWritten } from "@server/catalog/product-draft.types";
+import { saleMinimum } from "@server/catalog/product.sale-minimum";
+import { applySuggestionSql } from "@server/catalog/product-suggestion.sql";
+import { asMarks, nextMarks, writtenSuggestionFields } from "@server/catalog/suggestion-marks";
+import type { SuggestionField, SuggestionFill, SuggestionMarks } from "@server/catalog/suggestion-marks.types";
 import { slugCandidates, isUniqueViolation } from "@server/shared/slug";
 import { blankToNull } from "@server/shared/nullable";
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
-import { ARCHIVED, AVAILABLE, shelfFilter } from "@server/catalog/product.visibility";
+import { ARCHIVED, NOT_DRAFT, ON_SALE, shelfFilter } from "@server/catalog/product.visibility";
 import { PRODUCT_MEDIA_ASSET_SELECT } from "@server/catalog/product.read.repository";
+import { PRODUCT_DETAILS_SELECT, oneWithAnswers, withAnswers } from "@server/catalog/product-lookup.repository";
 import { stockRepository } from "@server/catalog/stock.repository";
 import { enqueue } from "@server/shared/jobs/jobs.enqueue";
 import { pushStockSpec } from "@server/shared/jobs/push-stock.job";
+import { startListingsSpec } from "@server/shared/jobs/start-listings.job";
 import { recordAdminActionIn } from "@server/shared/audit/audit.service";
-import { coverOf, type MediaKind, type ProductMediaInput } from "@server/catalog/media";
-import { mediaAssetRepository, type MediaDb } from "@server/catalog/media-asset.repository";
+import { isEmptyEntry, listingIdentity, mediaWrite, withAssetIds } from "@server/catalog/product-write-shapes";
+import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { MEDIA_TAG } from "@server/catalog/media-library.types";
+import { MAX_MEDIA_PER_PRODUCT } from "@server/catalog/media";
 import { VERSION_FIELD, versionConflictMessage } from "@server/catalog/product-edit";
-import { BULK_PRICE_MODE, MAX_PRICE_PAISE, PRODUCT_AUDIT_ACTION, type BulkPriceChange } from "@server/catalog/product-bulk.types";
-
-/**
- * Pure, exported for tests: media rows for a Prisma nested create, in submitted order, plus the `thumbnail` the
- * cover resolves to.
- *
- * The two are built together and written together because they must never disagree
- * (D4b): `thumbnail` is a cache of the cover's `ref`, not an input. `coverOf` throws if
- * no item is flagged rather than falling back to the first image — a fallback here is
- * how an unset cover becomes survivable instead of loud (D4a).
- */
-/**
- * The asset behind each row (media-library trd D1). A stored file — a photograph or a hosted
- * video — is found by URL; a photograph with no ready asset links to nothing and the backfill
- * catches it later, so the write never waits on it. A YouTube video is the org's own reference,
- * created the moment a gallery first names it (R5a), because nothing else ever will. Exported
- * for tests.
- */
-export async function withAssetIds<T extends { kind: MediaKind; ref: string }>(
-    rows: T[],
-    orgId: string,
-    db: MediaDb = prisma,
-) {
-    const imageIds = await mediaAssetRepository.idsByRefs(
-        rows.filter((row) => row.kind !== "YOUTUBE").map((row) => row.ref),
-        db,
-    );
-    // An image put in a gallery is a product photograph (ai-images/media-tags D3): every gallery write passes here.
-    await mediaAssetRepository.addTag([...imageIds.values()], MEDIA_TAG.PRODUCT, orgId, db);
-    const videoRefs = [...new Set(rows.filter((row) => row.kind === "YOUTUBE").map((row) => row.ref))];
-    const videoIds = await mediaAssetRepository.embedIdsByRefs(orgId, videoRefs, db);
-    for (const ref of videoRefs) {
-        if (videoIds.has(ref)) continue;
-        const created = await mediaAssetRepository.createEmbed({ orgId, ref }, db);
-        videoIds.set(ref, created.id);
-    }
-    return rows.map((row) => ({
-        ...row,
-        assetId: (row.kind === "YOUTUBE" ? videoIds : imageIds).get(row.ref) ?? null,
-    }));
-}
-
-export function mediaWrite(media: ProductMediaInput[]) {
-  return {
-    thumbnail: coverOf(media).ref,
-    rows: media.map((item, index) => ({
-      kind: item.kind,
-      ref: item.ref,
-      description: blankToNull(item.description),
-      isThumbnail: item.isThumbnail,
-      slot: item.kind === "IMAGE" ? blankToNull(item.slot) : null,
-      position: index,
-    })),
-  };
-}
+import { PRODUCT_AUDIT_ACTION, type BulkPriceChange } from "@server/catalog/product-bulk.types";
+import { bulkArchiveSql, bulkSetPriceSql, type BulkScope } from "@server/catalog/product-bulk.sql";
 
 /** The person saving: the version moves and they are named on the product (product-form D6, D7). */
 export interface ProductEditor {
@@ -91,238 +49,14 @@ export interface ProductEditor {
     team: boolean;
 }
 
-/**
- * MRP, barcode and key features as the form sent them (channel-listings D7), the same on create and
- * update (Invariant 4). Absent leaves the stored value: a client that never knew the field cannot clear it.
- */
-function listingIdentity(data: Pick<ProductPersistInput, "mrp" | "barcode" | "keyFeatures">) {
-    return {
-        ...(data.mrp === undefined ? {} : { mrpPaise: data.mrp }),
-        ...(data.barcode === undefined ? {} : { barcode: blankToNull(data.barcode) }),
-        ...(data.keyFeatures === undefined ? {} : { keyFeatures: data.keyFeatures }),
-    };
-}
-
-// ✅ Efficient select - only fetch needed fields
-const PRODUCT_LIST_SELECT = {
-    id: true,
-    orgId: true,
-    categoryId: true,
-    name: true,
-    sku: true,
-    price: true,
-    currency: true,
-    // Admin truth: every row, active or not (R9) — summed into `stock` on the way out, and kept
-    // per location so a bulk stock edit can send the quantity it saw (Invariant 6).
-    stockLocations: { select: { orgAddressId: true, quantity: true } },
-    lowStockThreshold: true,
-    flags: true,
-    thumbnail: true,
-    weight: true,
-    createdAt: true,
-    // The org sees its own archived products and can restore them, so this travels
-    // on the org-facing shape (ADR-0029). The buyer-facing DTO never carries it —
-    // a buyer is never handed an archived product at all.
-    archivedAt: true,
-    // The team's mark on a list row, until the shop next saves (product-form D13).
-    teamEditedAt: true,
-    category: {
-        select: { id: true, name: true },
-    },
-    org: {
-        select: { id: true, name: true, code: true },
-    },
-} satisfies Prisma.ProductSelect;
-
-/** Gallery order is the only order media is ever read in (R16). The asset join is what a VIDEO row's poster and state come from. */
-const MEDIA_SELECT = {
-    select: { id: true, kind: true, ref: true, description: true, isThumbnail: true, slot: true, asset: PRODUCT_MEDIA_ASSET_SELECT },
-    orderBy: { position: "asc" },
-} satisfies Prisma.Product$mediaArgs;
-
-/**
- * A read's products with their answers attached from the value rows, where they live since the switch
- * (listing-model/dynamic-form Q16): every caller keeps reading `facts` and `measurements` as before.
- */
-async function withAnswers<T extends { id: string }>(rows: T[], db: Prisma.TransactionClient | typeof prisma = prisma): Promise<Array<T & { facts: Record<string, unknown>; measurements: Record<string, unknown> }>> {
-  const answers = await productValueRepository.answersFor(rows.map((r) => r.id), db);
-  return rows.map((r) => ({ ...r, facts: answers.get(r.id)?.facts ?? {}, measurements: answers.get(r.id)?.measurements ?? {} }));
-}
-async function oneWithAnswers<T extends { id: string }>(row: T | null, db: Prisma.TransactionClient | typeof prisma = prisma) {
-  return row ? (await withAnswers([row], db))[0] : null;
-}
-
-const PRODUCT_DETAILS_SELECT = {
-    ...PRODUCT_LIST_SELECT,
-    slug: true,
-    description: true,
-    tags: true,
-    // The listing vocabulary, including **which level answered each fact**: a value filled in
-    // from a brand is convenient until it is wrong on one product and nothing on screen says
-    // where it came from (inherited-facts R3).
-    productType: true,
-    kind: true,
-    familyId: true,
-    brandId: true,
-    mrpPaise: true,
-    barcode: true,
-    keyFeatures: true,
-    media: MEDIA_SELECT,
-    // Who saved last, so the form can say so and refuse a save over it (product-form D6, D7).
-    version: true,
-    lastEditedAt: true,
-    teamEditedAt: true,
-    lastEditedBy: { select: { name: true } },
-    stockLocations: {
-        select: {
-            orgAddressId: true,
-            quantity: true,
-            // City and pincode too, so a read-only view lists the location as the edit form does (stock-locations R9).
-            orgAddress: { select: { name: true, isActive: true, address: { select: { city: true, pincode: true } } } },
-        },
-    },
-} satisfies Prisma.ProductSelect;
-
-/** Sum the join rows into the `stock` total every consumer already reads (D3). */
-/** A list row: the total, plus each location's count as read, for a compare-and-set edit. */
-function withStockRows<P extends { stockLocations: Array<{ orgAddressId: string; quantity: number }> }>(product: P) {
-    return { ...withStockTotal(product), stockByLocation: product.stockLocations };
-}
-
-function withStockTotal<P extends { stockLocations: Array<{ quantity: number }> }>(product: P) {
-    const { stockLocations, ...rest } = product;
-    return { ...rest, stock: stockLocations.reduce((sum, row) => sum + row.quantity, 0) };
-}
-
-const asEntries = (value: unknown): Record<string, unknown> =>
-    value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-
-/** An answer nobody gave: absent, or blank. */
-const isEmptyEntry = (entry: unknown) => {
-    const value = (entry as { value?: unknown } | undefined)?.value;
-    return value === undefined || value === null || String(value).trim() === "";
-};
-
 export class AdminProductsRepository {
-    /**
-     * Get paginated list of products with filters
-     */
-    // the write-side product repository
-
-    async getProducts(filters: ProductFilters) {
-        const {
-            page = 1,
-            limit = 20,
-            shelf = "available",
-            search,
-            categoryId,
-            orgId,
-            flags,
-            lowStock,
-            outOfStock,
-            productIds,
-            sortBy,
-            sortOrder,
-        } = filters;
-
-        // Build where clause. Stock is an aggregate since stock-locations (D3), so
-        // stock-dependent filters and sorts happen in memory below — measured fine at
-        // this catalogue size (tens of rows), which was D3's open question.
-        const where: Prisma.ProductWhereInput = {
-            ...shelfFilter(shelf),
-            ...(search && {
-                OR: [
-                    { name: { contains: search, mode: "insensitive" } },
-                    { sku: { contains: search, mode: "insensitive" } },
-                ],
-            }),
-            ...(categoryId && { categoryId }),
-            ...(orgId && { orgId }),
-            ...(flags && { flags: { hasSome: flags } }),
-            // An empty list is a real answer — a caller whose filter matched nothing
-            // wants no rows, not every row — so this tests undefined, not truthiness.
-            ...(productIds !== undefined && { id: { in: productIds } }),
-        };
-
-        const orderBy: Prisma.ProductOrderByWithRelationInput =
-            sortBy === "name"
-                ? { name: sortOrder || "asc" }
-                : sortBy === "price"
-                    ? { price: sortOrder || "desc" }
-                    : { createdAt: "desc" };
-
-        // Any stock-dependent shape: fetch the (small) matching set, aggregate, then
-        // filter/sort/slice in memory.
-        if (lowStock || outOfStock || sortBy === "stock") {
-            const allProducts = (await prisma.product.findMany({
-                where,
-                orderBy,
-                select: PRODUCT_LIST_SELECT,
-                // Product + stockLocations + category + org in one JOIN, not four
-                // statements. (The in-memory slice below stands: stock is a sum across
-                // stockLocations, so this shape cannot paginate in SQL.)
-                relationLoadStrategy: "join",
-            })).map(withStockRows);
-
-            let filteredProducts = allProducts;
-            if (outOfStock) filteredProducts = filteredProducts.filter((p) => p.stock === 0);
-            if (lowStock) {
-                filteredProducts = filteredProducts.filter(
-                    (p) => p.stock <= p.lowStockThreshold && p.stock > 0
-                );
-            }
-            if (sortBy === "stock") {
-                filteredProducts = [...filteredProducts].sort((a, b) =>
-                    (sortOrder || "desc") === "desc" ? b.stock - a.stock : a.stock - b.stock
-                );
-            }
-
-            const total = filteredProducts.length;
-            const startIndex = (page - 1) * limit;
-            const paginatedProducts = filteredProducts.slice(startIndex, startIndex + limit);
-
-            return {
-                products: paginatedProducts,
-                pagination: {
-                    page,
-                    limit,
-                    total,
-                    totalPages: Math.ceil(total / limit),
-                },
-            };
-        }
-
-        // ✅ Standard query for other filters
-        const [products, total] = await Promise.all([
-            prisma.product.findMany({
-                where,
-                orderBy,
-                skip: (page - 1) * limit,
-                take: limit,
-                select: PRODUCT_LIST_SELECT,
-                relationLoadStrategy: "join",
-            }),
-            prisma.product.count({ where }),
-        ]);
-
-        return {
-            products: products.map(withStockRows),
-            pagination: {
-                page,
-                limit,
-                total,
-                totalPages: Math.ceil(total / limit),
-            },
-        };
-    }
-
     /**
      * The product already wearing this SKU in this org, so the refusal can name it.
      * SKU uniqueness is org-scoped (bulk-catalog-upload R4): the constraint is
      * (orgId, sku), and the violation surfaces as a correctable form error rather
      * than a raw P2002.
      */
-    private async skuConflictError(orgId: string, sku: string | null | undefined) {
+    private async skuConflictError(orgId: string, sku: string | null | undefined, draft = false) {
         const taken = sku
             ? await prisma.product.findUnique({
                   where: { orgId_sku: { orgId, sku } },
@@ -337,7 +71,9 @@ export class AdminProductsRepository {
             ? `SKU "${sku}" is already used by another product in this organisation`
             : taken.archivedAt
               ? `SKU "${sku}" is still held by "${taken.name}", which is archived. An archived product keeps its SKU so it can be restored — reuse the code by restoring and editing that product, or choose another.`
-              : `Your product '${taken.name}' already uses this code.`;
+              : draft
+                ? `${sku} is already used by "${taken.name}" in your shop. Pick another, or leave it empty.`
+                : `Your product '${taken.name}' already uses this code.`;
         return new ConflictError(message, { field: "sku" });
     }
 
@@ -454,7 +190,7 @@ export class AdminProductsRepository {
     async fillFromMarketplace(orgId: string, id: string, fill: MarketplaceFill, within?: Prisma.TransactionClient): Promise<MarketplaceFilled | null> {
         const run = async (tx: Prisma.TransactionClient): Promise<MarketplaceFilled | null> => {
             const [row] = await tx.$queryRaw<Array<{ weight: number | null; mrpPaise: number | null; brandId: string | null }>>`
-                SELECT weight, "mrpPaise", "brandId" FROM "Product" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE`;
+                SELECT weight, "mrpPaise", "brandId" FROM "Product" WHERE id = ${id} AND "orgId" = ${orgId} AND "putOnSaleAt" IS NOT NULL FOR UPDATE`;
             if (!row) return null;
             // Read under the row's lock from the value rows, where the answers live (dynamic-form Q16).
             const held = await productValueRepository.answersOf(id, tx);
@@ -561,26 +297,231 @@ export class AdminProductsRepository {
     async marketplaceFacts(orgId: string, id: string) {
         return await oneWithAnswers(await prisma.product.findFirst({
             where: { id, orgId },
-            select: { id: true, categoryId: true, productType: true, kind: true, brandId: true, weight: true, mrpPaise: true, price: true },
+            select: { id: true, categoryId: true, productType: true, kind: true, brandId: true, familyId: true, weight: true, mrpPaise: true, putOnSaleAt: true, price: true },
         }));
     }
 
-    /** What the Settle page shows of a product being matched (product-merge R4). */
-    async settleFacts(orgId: string, id: string) {
-        return await prisma.product.findFirst({
-            where: { id, orgId },
-            select: {
-                id: true,
-                name: true,
-                sku: true,
-                description: true,
-                price: true,
-                thumbnail: true,
-                archivedAt: true,
-                categoryId: true,
-                media: { where: { kind: "IMAGE" }, select: { ref: true }, orderBy: { position: "asc" } },
-                stockLocations: { select: { orgAddressId: true, quantity: true } },
+    /** The draft's row under lock, or null: gone, another shop's, or already on sale (listing-drafts D11). */
+    private async lockDraft(tx: Prisma.TransactionClient, id: string, orgId: string) {
+        const [row] = await tx.$queryRaw<Array<{ version: number; draftStep: string | null; weight: number | null; suggestionMarks: unknown }>>`
+            SELECT version, "draftStep", weight, "suggestionMarks" FROM "Product" WHERE id = ${id} AND "orgId" = ${orgId} AND "putOnSaleAt" IS NULL FOR UPDATE`;
+        return row ?? null;
+    }
+
+    /** Why there is no draft to lock, worded for the shop (ux.md S2, S4, S5). */
+    private async noDraft(tx: Prisma.TransactionClient, id: string, orgId: string, onSale: string) {
+        const row = await tx.product.findFirst({ where: { id, orgId }, select: { id: true } });
+        return row ? new ConflictError(onSale) : new NotFoundError(DRAFT_MESSAGE.REMOVED);
+    }
+
+    /** The gallery, the stock and the answers of a draft write, each only when it names them; the caller holds the lock. */
+    private async writeDraftChildren(tx: Prisma.TransactionClient, id: string, orgId: string, w: DraftWrite, media: ReturnType<typeof draftMediaWrite> | null, weight: number | null, fresh = false) {
+        if (media) {
+            // A product made a moment ago has no gallery to replace.
+            if (!fresh) await tx.productMedia.deleteMany({ where: { productId: id } });
+            const rows = await withAssetIds(media.rows, orgId, tx, false);
+            if (rows.length) await tx.productMedia.createMany({ data: rows.map((row) => ({ ...row, productId: id })) });
+        }
+        if (w.stockLocations) await stockRepository.setDraftRows(id, w.stockLocations, tx);
+        if (w.answers || w.weight !== undefined || w.categoryId !== undefined) {
+            const held = w.answers ?? (await productValueRepository.answersOf(id, tx));
+            await productValueRepository.writeAnswersIn(tx, id, { facts: held.facts, measurements: held.measurements, weight });
+        }
+    }
+
+    private async asSku<T>(orgId: string, sku: string | undefined, run: () => Promise<T>): Promise<T> {
+        try {
+            return await run();
+        } catch (error) {
+            // Only the draft commands come here: a draft's refusal is worded as ux.md's copy deck has it (R15).
+            if (isUniqueViolation(error, "sku")) throw await this.skuConflictError(orgId, sku, true);
+            throw error;
+        }
+    }
+
+    /**
+     * Make a draft from its first change (listing-drafts D11): no slug, no weight unless given, `putOnSaleAt` null.
+     * Inside the quiet scope, so making one clears no cached read.
+     */
+    async createDraft(orgId: string, w: DraftWrite, editor: ProductEditor): Promise<DraftSavedDTO> {
+        return await this.asSku(orgId, w.sku, () => quietDraftWrites("new-draft", () => prisma.$transaction((tx) => this.createDraftIn(tx, orgId, w, editor))));
+    }
+
+    /** The draft's write in the caller's transaction; no editor is a worker's (a batch's), which names no one (bulk-photo-drop D5). */
+    async createDraftIn(tx: Prisma.TransactionClient, orgId: string, w: DraftWrite, editor: ProductEditor | null): Promise<DraftSavedDTO> {
+        const now = new Date();
+        const media = w.media ? draftMediaWrite(w.media) : null;
+        const product = await tx.product.create({
+            data: {
+                ...draftColumns(w),
+                orgId,
+                putOnSaleAt: null,
+                madeAsDraft: true,
+                weight: w.weight ?? null,
+                tags: w.tags ?? [],
+                thumbnail: media?.thumbnail ?? null,
+                lastEditedById: editor?.userId ?? null,
+                lastEditedAt: now,
+                teamEditedAt: editor?.team ? now : null,
             },
+            select: { id: true, version: true, draftStep: true },
+        });
+        await this.writeDraftChildren(tx, product.id, orgId, w, media, w.weight ?? null, true);
+        return { id: product.id, version: product.version, lastEditedAt: now, draftStep: asDraftStep(product.draftStep), putOnSaleAt: null };
+    }
+
+    /**
+     * An autosave: changed fields only, a compare-and-set on `version`, which it bumps and returns so the device's
+     * own saves never conflict (D11). A SKU the shop already uses writes nothing and is that field's error (R15).
+     */
+    async patchDraft(id: string, orgId: string, seenVersion: number, w: DraftWrite, editor: ProductEditor): Promise<DraftSavedDTO> {
+        return await this.asSku(orgId, w.sku, () => quietDraftWrites(id, () => prisma.$transaction(async (tx) => {
+            const locked = await this.lockDraft(tx, id, orgId);
+            if (!locked) throw await this.noDraft(tx, id, orgId, DRAFT_MESSAGE.PUT_ON_SALE_ELSEWHERE);
+            if (locked.version !== seenVersion) throw await this.versionConflict(tx, id, orgId, editor.userId, true);
+            const now = new Date();
+            const media = w.media ? draftMediaWrite(w.media) : null;
+            const written = writtenSuggestionFields(w);
+            await tx.product.updateMany({
+                where: { id, orgId, putOnSaleAt: null },
+                data: {
+                    ...draftColumns(w),
+                    ...(media ? { thumbnail: media.thumbnail } : {}),
+                    // An edit clears its field's mark unless the same save marks it (ai-listing-assist D15).
+                    ...(written.length || w.suggestionMarks ? { suggestionMarks: nextMarks(asMarks(locked.suggestionMarks), written, w.suggestionMarks) } : {}),
+                    version: { increment: 1 },
+                    lastEditedById: editor.userId,
+                    lastEditedAt: now,
+                    teamEditedAt: editor.team ? now : null,
+                },
+            });
+            await this.writeDraftChildren(tx, id, orgId, w, media, w.weight !== undefined ? w.weight : locked.weight);
+            return { id, version: seenVersion + 1, lastEditedAt: now, draftStep: w.draftStep ?? asDraftStep(locked.draftStep), putOnSaleAt: null };
+        })));
+    }
+
+    /** How many more items a product's gallery can take, whether or not it is on sale (video-input D6): what `use` caps the ticked frames at before it copies any. */
+    async galleryRoom(id: string, orgId: string): Promise<number> {
+        const held = await prisma.productMedia.count({ where: { productId: id, product: { orgId } } });
+        return Math.max(0, MAX_MEDIA_PER_PRODUCT - held);
+    }
+
+    /**
+     * Add items the shop already holds to the end of a draft's gallery (video-input D6, D7), under the row's lock: only what is not
+     * there yet, only up to the gallery's limit, and a video is never the cover. The version moves, so a device that has not seen it
+     * is refused its next autosave rather than overwriting the addition.
+     */
+    async appendToGallery(id: string, orgId: string, items: ReadonlyArray<{ kind: "IMAGE" | "VIDEO"; ref: string }>, editor: ProductEditor | null) {
+        return await quietDraftWrites(id, () => prisma.$transaction(async (tx) => {
+            const locked = await this.lockDraft(tx, id, orgId);
+            if (!locked) return null;
+            const held = await tx.productMedia.findMany({ where: { productId: id }, select: { ref: true, position: true, isThumbnail: true }, orderBy: { position: "asc" } });
+            const seen = new Set(held.map((row) => row.ref));
+            const fresh = items.filter((item, i) => !seen.has(item.ref) && items.findIndex((other) => other.ref === item.ref) === i).slice(0, Math.max(0, MAX_MEDIA_PER_PRODUCT - held.length));
+            if (fresh.length === 0) return { version: locked.version, added: [] as string[] };
+            const rows = await withAssetIds(fresh, orgId, tx, false);
+            const cover = held.some((row) => row.isThumbnail) ? -1 : rows.findIndex((row) => row.kind === "IMAGE");
+            const start = held.length ? held[held.length - 1].position + 1 : 0;
+            await tx.productMedia.createMany({ data: rows.map((row, i) => ({ productId: id, kind: row.kind, ref: row.ref, assetId: row.assetId, position: start + i, isThumbnail: i === cover })) });
+            const now = new Date();
+            await tx.product.updateMany({
+                where: { id, orgId },
+                data: { ...(cover >= 0 ? { thumbnail: rows[cover].ref } : {}), version: { increment: 1 }, ...(editor ? { lastEditedById: editor.userId, lastEditedAt: now, teamEditedAt: editor.team ? now : null } : {}) },
+            });
+            return { version: locked.version + 1, added: rows.map((row) => row.ref) };
+        }));
+    }
+
+    /**
+     * What a suggestion fills of a draft (ai-listing-assist D15): one statement, each field only where it is still empty,
+     * its mark added, the version left alone. Returns the fields it filled; none for a product on sale or another shop's.
+     */
+    async applySuggestion(id: string, orgId: string, writingId: string, fill: SuggestionFill): Promise<SuggestionField[]> {
+        const statement = applySuggestionSql(id, orgId, writingId, fill);
+        if (!statement) return [];
+        const [row] = await quietDraftWrites(id, () => prisma.$queryRaw<Array<Record<SuggestionField, boolean>>>(statement));
+        return row ? (Object.keys(row) as SuggestionField[]).filter((field) => row[field]) : [];
+    }
+
+    /**
+     * Remove a draft (Q3): the row goes, its children cascade, and the photographs stay in the library because
+     * `MediaAsset` is held from the gallery's side only. Already removed is success (ux.md S5 Stale).
+     */
+    async removeDraft(id: string, orgId: string): Promise<{ removed: boolean }> {
+        return await quietDraftWrites(id, () => prisma.$transaction(async (tx) => {
+            if (!(await this.lockDraft(tx, id, orgId))) {
+                const gone = await this.noDraft(tx, id, orgId, DRAFT_MESSAGE.CANNOT_REMOVE);
+                if (gone instanceof NotFoundError) return { removed: false };
+                throw gone;
+            }
+            // The lock above already holds it a draft; the predicate is D9's second lock, so no statement here can reach one on sale.
+            await tx.product.deleteMany({ where: { id, orgId, putOnSaleAt: null } });
+            return { removed: true };
+        }));
+    }
+
+    /**
+     * Put on sale (listing-drafts D12), outside the quiet scope: the draft is read under its lock against the
+     * minimum, and a complete one gets its slug from the name it has now, `putOnSaleAt`, and the first price
+     * history row from the trigger. A slug race aborts the transaction, so the whole of it runs again with the
+     * next candidate, as `createProduct` does.
+     */
+    async putOnSale(id: string, orgId: string, seenVersion: number, editor: ProductEditor, startListings: readonly string[] = []): Promise<PutOnSaleWritten> {
+        for (let attempt = 0; ; attempt++) {
+            try {
+                const result = await this.putOnSaleOnce(id, orgId, seenVersion, editor, attempt, startListings);
+                // The draft's earlier saves ran quiet: no cached read of a child table alone is left stale.
+                if (result.status === "onSale") noteTables(QUIET_TABLES);
+                return result;
+            } catch (error) {
+                if (isUniqueViolation(error, "slug") && attempt < 25) continue;
+                throw error;
+            }
+        }
+    }
+
+    private async putOnSaleOnce(id: string, orgId: string, seenVersion: number, editor: ProductEditor, attempt: number, startListings: readonly string[]): Promise<PutOnSaleWritten> {
+        return await prisma.$transaction(async (tx) => {
+            const locked = await this.lockDraft(tx, id, orgId);
+            if (!locked) throw await this.noDraft(tx, id, orgId, DRAFT_MESSAGE.ALREADY_ON_SALE);
+            if (locked.version !== seenVersion) throw await this.versionConflict(tx, id, orgId, editor.userId, true);
+            const row = await tx.product.findUniqueOrThrow({
+                where: { id },
+                select: {
+                    name: true, description: true, keyFeatures: true, categoryId: true, price: true, weight: true, thumbnail: true,
+                    stockLocations: { select: { quantity: true } },
+                    media: { select: { kind: true, assetId: true } },
+                },
+            });
+            const missing = saleMinimum(row, row.stockLocations.length);
+            if (missing.length > 0) return { status: "missing", missing, clearedMarks: {} };
+            // Free names first, so a busy name does not spend the retries; the unique index still settles a race.
+            const candidates = slugCandidates(row.name!);
+            const base = candidates.next().value as string;
+            const taken = new Set((await tx.product.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } })).map((p) => p.slug));
+            let slug = base;
+            for (let skip = 0; taken.has(slug) || skip < attempt; skip++) slug = candidates.next().value as string;
+            const now = new Date();
+            const moved = await tx.product.updateMany({
+                where: { id, orgId, putOnSaleAt: null },
+                data: { slug, putOnSaleAt: now, draftStep: null, suggestionMarks: {}, version: { increment: 1 }, lastEditedById: editor.userId, lastEditedAt: now, teamEditedAt: editor.team ? now : null },
+            });
+            if (moved.count !== 1) throw await this.versionConflict(tx, id, orgId, editor.userId, true);
+            // Same transaction: a sale never loses its marketplace start (sale-preview D2).
+            if (startListings.length > 0) await enqueue(tx, startListingsSpec, { orgId, productId: id, channels: [...startListings] });
+            // A draft's photographs were left untagged (Q34); an image on a product on sale is a product photograph.
+            const assetIds = row.media.flatMap((m) => (m.kind === "IMAGE" && m.assetId ? [m.assetId] : []));
+            await mediaAssetRepository.addTag(assetIds, MEDIA_TAG.PRODUCT, orgId, tx);
+            await stockRepository.announce([id], tx);
+            return {
+                status: "onSale",
+                clearedMarks: asMarks(locked.suggestionMarks),
+                current: { name: row.name, description: row.description, keyFeatures: row.keyFeatures, categoryId: row.categoryId },
+                product: {
+                    id, slug, name: row.name!, price: row.price!, thumbnail: row.thumbnail!, version: seenVersion + 1,
+                    stock: row.stockLocations.reduce((sum, s) => sum + s.quantity, 0),
+                },
+            };
         });
     }
 
@@ -639,23 +580,6 @@ export class AdminProductsRepository {
         }
     }
 
-    async getProductById(id: string) {
-        return await oneWithAnswers(await prisma.product.findUnique({
-            where: { id },
-            select: PRODUCT_DETAILS_SELECT,
-            relationLoadStrategy: "join",
-        }));
-    }
-
-    /** The copy picker's list: the org's available products, names only (copy-product D3). */
-    async listCopyOptions(orgId: string) {
-        return await prisma.product.findMany({
-            where: { orgId, ...AVAILABLE },
-            select: { id: true, name: true, sku: true },
-            orderBy: { name: "asc" },
-        });
-    }
-
     /**
      * Delete product
      */
@@ -672,7 +596,7 @@ export class AdminProductsRepository {
      *
      * The stock row lock is the point of the transaction. Archiving is a one-row
      * update that needs no transaction of its own, but the order path locks these same
-     * rows when it reserves stock, and `assertNotArchived` runs behind that lock — so
+     * rows when it reserves stock, and `assertOnSale` runs behind that lock — so
      * taking it here makes a withdrawal and a checkout serialise instead of
      * interleaving. Whichever gets the lock wins, and the other sees the result.
      *
@@ -709,107 +633,6 @@ export class AdminProductsRepository {
             await enqueue(tx, pushStockSpec, { productId: id, soldOut: archivedAt !== null });
             return product;
         });
-    }
-
-    /**
-     * How many rows hold a `Restrict` foreign key on this product, per relation —
-     * null when there is no such product.
-     *
-     * These three are the only referrers that do not cascade (ADR-0020): an order
-     * line, a promotion target and a bidding event each carry money or attribution,
-     * so the database refuses to orphan them. Counted here, through the product's own
-     * relations in one round trip, purely so the refusal can name its reason — the
-     * foreign keys remain the enforcement, and a count is not a lock.
-     */
-    async countDeleteBlockers(id: string) {
-        const row = await prisma.product.findUnique({
-            where: { id },
-            select: {
-                _count: {
-                    select: { orderItems: true, promotionTargets: true, biddingEvents: true, channelListings: true },
-                },
-            },
-        });
-        return row?._count ?? null;
-    }
-
-    /**
-     * Products carrying the team's mark (product-form D13, Q23); the id too when there is just one.
-     * Available only: a product the shop archived since is one it has already acted on.
-     */
-    async teamEditedSummary(orgId: string): Promise<{ count: number; productId: string | null }> {
-        const where = { orgId, teamEditedAt: { not: null }, ...AVAILABLE } satisfies Prisma.ProductWhereInput;
-        const [count, first] = await Promise.all([
-            prisma.product.count({ where }),
-            prisma.product.findFirst({ where, select: { id: true } }),
-        ]);
-        return { count, productId: count === 1 ? (first?.id ?? null) : null };
-    }
-
-    /**
-     * Get product statistics
-     */
-    /**
-     * Catalogue statistics, for one org or for the whole platform.
-     *
-     * The scope is a required argument, and `null` means the whole platform. Making it
-     * optional would default to platform-wide, which is the wrong default for a
-     * vendor-facing page — and is exactly how an org came to see the platform's product
-     * count and inventory value.
-     */
-    async getStats(orgId: string | null) {
-        const scope = orgId ? { orgId } : {};
-
-        // Stock is an aggregate (D3): load the scope's products with their rows and
-        // sum in memory — measured fine at this catalogue size.
-        // Every figure below is about what is available (ADR-0029): an archived
-        // product's stock is real but not sellable, and a low-stock alert on something
-        // deliberately archived is noise. Archived is reported as its own count
-        // rather than folded in, so no figure is silently ambiguous.
-        // "Products" is two numbers once a product can have siblings (variants D6): twenty
-        // abayas in five colours is twenty families and a hundred sellable things, and a figure
-        // that does not say which it counts is the ambiguous one. The family count is reported
-        // beside the sellable one rather than instead of it.
-        const [totalProducts, archivedProducts, familyCount, scopedProducts] = await Promise.all([
-            prisma.product.count({ where: { ...scope, ...AVAILABLE } }),
-            prisma.product.count({ where: { ...scope, ...ARCHIVED } }),
-            prisma.productFamily.count({
-                where: { retiredAt: null, products: { some: { ...scope, ...AVAILABLE } } },
-            }),
-            prisma.product.findMany({
-                where: { ...scope, ...AVAILABLE },
-                select: {
-                    price: true,
-                    stockLocations: { select: { quantity: true } },
-                    lowStockThreshold: true,
-                    flags: true,
-                },
-            }),
-        ]);
-
-        const withTotals = scopedProducts.map(withStockTotal);
-        const outOfStockProducts = withTotals.filter((p) => p.stock === 0).length;
-        const lowStockProducts = withTotals.filter(
-            (p) => p.stock > 0 && p.stock <= p.lowStockThreshold
-        ).length;
-
-        const featuredProducts = withTotals.filter((p) =>
-            p.flags.includes(ProductFlag.FEATURED)
-        ).length;
-
-        const totalInventoryValue = withTotals.reduce((sum, product) => {
-            return sum + product.price * product.stock;
-        }, 0);
-
-        return {
-            totalProducts,
-            archivedProducts,
-            familyCount,
-            lowStockProducts,
-            outOfStockProducts,
-            featuredProducts,
-            totalInventoryValue,
-        };
     }
 
     async updateProduct(id: string, data: ProductPersistInput & { seenVersion: number }, editor: ProductEditor) {
@@ -867,6 +690,8 @@ export class AdminProductsRepository {
                     kind: blankToNull(data.kind ?? undefined),
                     familyId: data.familyId ?? null,
                     brandId: data.brandId ?? null,
+                    // Saving a product on sale counts as checking what it still marks (ai-listing-assist Q7, D15).
+                    suggestionMarks: {},
                 },
             }).then(async (updated) => {
                 await productValueRepository.writeAnswersIn(tx, id, { facts: data.facts, measurements: data.measurements, weight: data.weight });
@@ -887,47 +712,16 @@ export class AdminProductsRepository {
 
 
   /** Why a save from a seen version was refused: who saved since, and when (product-form D7). */
-  private async versionConflict(tx: Prisma.TransactionClient, id: string, orgId: string, viewerId: string) {
+  private async versionConflict(tx: Prisma.TransactionClient, id: string, orgId: string, viewerId: string, draft = false) {
     const current = await tx.product.findFirst({
       where: { id, orgId },
       select: { lastEditedById: true, lastEditedAt: true, teamEditedAt: true, lastEditedBy: { select: { name: true } } },
     });
     if (!current) return new NotFoundError("Product not found");
     return new ConflictError(
-      versionConflictMessage({ ...current, lastEditedByName: current.lastEditedBy?.name ?? null }, viewerId),
+      versionConflictMessage({ ...current, lastEditedByName: current.lastEditedBy?.name ?? null }, viewerId, new Date(), draft),
       { field: VERSION_FIELD },
     );
-  }
-
-  /** The categories this org has products on sale in — what its listing defaults are keyed by. */
-  async listCategoriesSoldBy(orgId: string): Promise<Array<{ id: string; name: string }>> {
-    const rows = await prisma.product.findMany({
-      where: { orgId, archivedAt: null },
-      distinct: ["categoryId"],
-      select: { category: { select: { id: true, name: true } } },
-      orderBy: { category: { name: "asc" } },
-    });
-    return rows.map((row) => row.category);
-  }
-
-  /** Which of these SKUs this org already holds. Archived included: an archived product keeps its SKU (ADR-0029). */
-  async listSkusTaken(orgId: string, skus: string[]) {
-    return await prisma.product.findMany({
-      where: { orgId, sku: { in: skus } },
-      select: { id: true, sku: true, name: true, archivedAt: true },
-    });
-  }
-
-  /** A count under a predicate the caller owns — the fact correction's preview (inherited-facts R6). */
-  async countWhere(where: Prisma.ProductWhereInput): Promise<number> {
-    return await prisma.product.count({ where });
-  }
-
-  /** The facts of every product under a predicate — the rows a fact correction rewrites. */
-  async listFactsWhere(where: Prisma.ProductWhereInput) {
-    const rows = await prisma.product.findMany({ where, select: { id: true } });
-    const answers = await productValueRepository.answersFor(rows.map((r) => r.id));
-    return rows.map((r) => ({ id: r.id, facts: answers.get(r.id)?.facts ?? {} }));
   }
 
   /** Writes each product's facts whole, all-or-nothing, in the value rows (dynamic-form Q16). */
@@ -944,52 +738,6 @@ export class AdminProductsRepository {
   }
 
   /**
-   * Every product of a shop that has a SKU, archived included (ADR-0029): what a marketplace listing
-   * can link to by SKU (channel-import D7). A shop's catalogue, not the platform's.
-   */
-  /** Names of some products, across shops (setup-requests Q22: an issue's reports). */
-  async namesByIds(ids: readonly string[]) {
-    if (ids.length === 0) return [];
-    return await prisma.product.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } });
-  }
-
-  async listWithSku(orgId: string) {
-    return await prisma.product.findMany({
-      where: { orgId, sku: { not: null } },
-      select: { id: true, sku: true, name: true, archivedAt: true },
-    });
-  }
-
-  /** Every product of a shop by name, archived included: what a listing may be matched to (product-merge D3). */
-  async listForMatching(orgId: string) {
-    return await prisma.product.findMany({
-      where: { orgId },
-      select: { id: true, name: true, sku: true, price: true, thumbnail: true, archivedAt: true },
-      orderBy: { name: "asc" },
-    });
-  }
-
-  /** One product as a marketplace listing is compared against (channel-import Q17). */
-  async compareFacts(orgId: string, id: string) {
-    return await prisma.product.findFirst({
-      where: { id, orgId },
-      select: { id: true, name: true, sku: true, price: true, thumbnail: true, archivedAt: true, stockLocations: { select: { quantity: true } } },
-    });
-  }
-
-  /** The live products holding these SKUs: the rows a bulk import updates rather than creates. */
-  async listLiveSkus(orgId: string, skus: string[]) {
-    return await prisma.product.findMany({
-      where: { orgId, sku: { in: skus }, archivedAt: null },
-      select: { id: true, sku: true, price: true, mrpPaise: true },
-    });
-  }
-
-  /** Every slug, archived included (ADR-0029): an archived product keeps its slug so a restore finds its URL free. */
-  async listAllSlugs(): Promise<Array<{ slug: string }>> {
-    return await prisma.product.findMany({ select: { slug: true } });
-  }
-
   /**
    * A bulk import's rows, all-or-nothing in one transaction. The uploader is the editor of every
    * row, as a form save would make them (own-store/bulk-sheet D10): an update moves the version, so
@@ -1035,98 +783,23 @@ export class AdminProductsRepository {
     });
   }
 
-  /** Gallery rows whose image predates the asset record — the media backfill's input (media-library D3). */
-  async listUnlinkedMedia() {
-    return await prisma.productMedia.findMany({
-      where: { assetId: null },
-      select: { id: true, kind: true, ref: true, product: { select: { orgId: true } } },
-    });
-  }
-
-  /** A sample of unlinked, non-embed gallery refs: enough to tell which store they belong to. */
-  async sampleUnlinkedMediaRefs(take: number) {
-    return await prisma.productMedia.findMany({
-      where: { assetId: null, kind: { not: "YOUTUBE" } },
-      select: { ref: true },
-      take,
-    });
-  }
-
   /** The backfill's late link (media-library D3), which tags the photograph as every other gallery link does (media-tags D3). */
   async linkMediaAsset(id: string, assetId: string, orgId: string): Promise<void> {
     await prisma.productMedia.update({ where: { id }, data: { assetId } });
     await mediaAssetRepository.addTag([assetId], MEDIA_TAG.PRODUCT, orgId);
   }
 
-  /**
-   * A bulk price edit as one statement (Q29): every selected row is locked, its new price worked
-   * out in SQL, and written only where it is in range, different and allowed. Each row comes back
-   * with its before, after and verdict, so the caller can say why one was left. The edit moves the
-   * version as a form save does, so a form open on the product is refused rather than undoing it.
-   */
+  /** A bulk price edit (Q29): the statement is `bulkSetPriceSql`'s, run in the caller's transaction. */
   async bulkSetPriceIn(tx: Prisma.TransactionClient, scope: BulkScope, ids: readonly string[], change: BulkPriceChange, editor: ProductEditor, now: Date) {
-    const after =
-      change.mode === BULK_PRICE_MODE.SET
-        ? Prisma.sql`${change.pricePaise}::bigint`
-        : change.mode === BULK_PRICE_MODE.AMOUNT
-          ? Prisma.sql`(price::bigint + ${change.deltaPaise}::bigint)`
-          // numeric is exact decimal and ROUND on it is half away from zero.
-          : Prisma.sql`ROUND(price::numeric * (100 + ${change.percent}::numeric) / 100)::bigint`;
-    return await tx.$queryRaw<Array<{ id: string; orgId: string; before: number; after: bigint; archived: boolean; updated: boolean }>>`
-      WITH cand AS (
-        SELECT id, "orgId", price AS before, ${after} AS after, "archivedAt" IS NOT NULL AS archived
-        FROM "Product" WHERE id = ANY(${[...ids]}::text[]) ${orgClause(scope)} FOR UPDATE
-      ), upd AS (
-        UPDATE "Product" p SET price = c.after::int,
-          -- mrpAfterPriceChange in SQL: moves with a price that is its MRP, keeps a gap, never none -> some.
-          "mrpPaise" = CASE WHEN p."mrpPaise" IS NULL THEN NULL WHEN p."mrpPaise" = p.price THEN c.after::int ELSE GREATEST(p."mrpPaise", c.after::int) END,
-          version = p.version + 1, "updatedAt" = ${now},
-          "lastEditedById" = ${editor.userId}, "lastEditedAt" = ${now}, "teamEditedAt" = ${editor.team ? now : null}
-        FROM cand c
-        WHERE p.id = c.id AND c.after BETWEEN 1 AND ${MAX_PRICE_PAISE} AND c.after <> c.before
-          AND (${!scope.excludeArchived} OR NOT c.archived)
-        RETURNING p.id
-      )
-      SELECT c.id, c."orgId", c.before, c.after, c.archived, u.id IS NOT NULL AS updated
-      FROM cand c LEFT JOIN upd u ON u.id = c.id`;
+    return await tx.$queryRaw<Array<{ id: string; orgId: string; before: number; after: bigint; archived: boolean; updated: boolean }>>(bulkSetPriceSql(scope, ids, change, editor, now));
   }
 
-  /**
-   * Archive the selected products in one statement (ADR-0029), leaving out those `held` names (a
-   * live bidding event) and those already archived. The caller has taken the stock locks first, as
-   * `setArchived` does, so a checkout and a withdrawal serialise.
-   */
+  /** Archive the selected products in one statement (ADR-0029), after the caller took the stock locks: `bulkArchiveSql`'s. */
   async bulkArchiveIn(tx: Prisma.TransactionClient, scope: BulkScope, ids: readonly string[], held: readonly string[], now: Date) {
-    return await tx.$queryRaw<Array<{ id: string; orgId: string; name: string; wasArchived: boolean; updated: boolean }>>`
-      WITH cand AS (
-        SELECT id, "orgId", name, "archivedAt" IS NOT NULL AS "wasArchived"
-        FROM "Product" WHERE id = ANY(${[...ids]}::text[]) ${orgClause(scope)} FOR UPDATE
-      ), upd AS (
-        UPDATE "Product" p SET "archivedAt" = ${now}, "updatedAt" = ${now}
-        FROM cand c
-        WHERE p.id = c.id AND NOT c."wasArchived" AND NOT (c.id = ANY(${[...held]}::text[]))
-        RETURNING p.id
-      )
-      SELECT c.id, c."orgId", c.name, c."wasArchived", u.id IS NOT NULL AS updated
-      FROM cand c LEFT JOIN upd u ON u.id = c.id`;
-  }
-
-  /** Which shop each of these products belongs to, and whether it is archived: what a bulk send groups by. */
-  async ownersOf(ids: readonly string[], orgId: string | null) {
-    return await prisma.product.findMany({
-      where: { id: { in: [...ids] }, ...(orgId ? { orgId } : {}) },
-      select: { id: true, orgId: true },
-    });
+    return await tx.$queryRaw<Array<{ id: string; orgId: string; name: string; wasArchived: boolean; updated: boolean }>>(bulkArchiveSql(scope, ids, held, now));
   }
 }
 
-/** A bulk command's reach: one shop's products, or (the team) any shop's. */
-export interface BulkScope {
-  orgId: string | null;
-  /** The team leaves archived products alone (ADR-0029); a shop may still edit its own. */
-  excludeArchived: boolean;
-}
-
-const orgClause = (scope: BulkScope) => (scope.orgId ? Prisma.sql`AND "orgId" = ${scope.orgId}` : Prisma.empty);
+export type { BulkScope };
 
 export const adminProductsRepository = new AdminProductsRepository();

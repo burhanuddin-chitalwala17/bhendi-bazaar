@@ -7,6 +7,7 @@
 import "dotenv/config";
 import { describe, it, expect, afterAll } from "vitest";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 
 
 const TEST_SKU = "BULK-TEST-SKU-001";
@@ -65,7 +66,7 @@ describe.skipIf(!isDisposableDb)("bulk upload (local seeded db)", () => {
       name: "x",
       description: "d",
       price: 10,
-      categorySlug: existing.category.slug,
+      categorySlug: mustBeOnSale(existing).category.slug,
       sku,
       weight: 1,
       factLabels: {},

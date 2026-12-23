@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { CHAT_COPY } from "@/components/listing/chat/chat-copy";
 import { Icon } from "@/components/ui/icon";
 import { ProductForm } from "@/components/shared/forms/product";
 import type { ProductDetails } from "./types";
@@ -57,6 +58,12 @@ export function ProductsView({
               <Link href={ROUTES.product(product.slug)} target="_blank" prefetch={false}>
                 <Icon name="external" size="sm" />
                 {PRODUCT_CONSOLE_COPY.view.seeLive}
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href={`${productsBasePath}/${product.id}/chat`} prefetch={false}>
+                <Icon name="message" size="sm" />
+                {canEdit ? CHAT_COPY.chat : CHAT_COPY.chatForShop}
               </Link>
             </Button>
             {canEdit && (

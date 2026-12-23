@@ -25,6 +25,10 @@ export const HOME_COPY = {
   setupFailed: "Couldn't load your setup list.",
   loading: "Loading your shop",
   loadingSales: "Loading sales",
+  /** Home's product count (listing-drafts ux.md S7). */
+  productCount: (onSale: number, drafts: number) => `${onSale} on sale · ${drafts} ${drafts === 1 ? "draft" : "drafts"}`,
+  draftWaiting: "Your draft is waiting — put it on sale to finish this step.",
+  continueDraft: "Continue",
 } as const;
 
 export const STEP_TITLE: Record<OnboardingStep, string> = {
@@ -61,6 +65,7 @@ export const LINE_COPY = {
   outOfStock: (label: string, n: number) => `${plural(n, "listing", "listings")} now out of stock on ${label}: we have 0`,
   photos: (n: number) => `${plural(n, "photo", "photos")} can be improved`,
   teamEdits: (n: number) => `Our team changed ${plural(n, "product", "products")}`,
+  draftsToFinish: (n: number) => `${n} ${n === 1 ? "draft" : "drafts"} to finish`,
 } as const;
 
 /** The toast after a task opened from Home is saved (R7): the step ticked, and said so. */

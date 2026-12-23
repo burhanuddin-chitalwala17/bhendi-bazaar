@@ -9,13 +9,8 @@ import { sha256Hex } from "@server/shared/hash";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { deleteObject, getObject, publicUrlFor, putObject } from "@server/catalog/object-store";
 import { VIDEO_GAVE_UP_REASON, VIDEO_TRANSFORM } from "@server/catalog/video";
-import {
-  assertWithinLimits,
-  probeVideo,
-  transcodeVideo,
-  withTranscodeLock,
-  type TranscodedFile,
-} from "@server/catalog/video-transcode";
+import { assertWithinLimits, transcodeVideo, type TranscodedFile } from "@server/catalog/video-transcode";
+import { probeVideo, withFfmpegLock } from "@server/shared/ffmpeg";
 import { OUTBOUND_TIMEOUT_MS } from "@server/shared/deadline";
 
 
@@ -142,11 +137,11 @@ export async function transcodeAsset(assetId: string, jobId: string, finalAttemp
 
 /**
  * The transcode, as the queue runs it (video-hosting trd D2, D3). Grouped by org so one org's
- * batch of clips does not starve another's, and serialised on the worker by the transcode lock,
+ * batch of clips does not starve another's, and serialised on the worker by the shared ffmpeg lock (video-input D11),
  * because the free machine has the CPU for one encode.
  */
 export const videoTranscodeJob = registerJob({
   ...videoTranscodeSpec,
   handler: ({ jobId, payload, finalAttempt }) =>
-    withTranscodeLock(() => transcodeAsset(payload.assetId, jobId, finalAttempt)),
+    withFfmpegLock(() => transcodeAsset(payload.assetId, jobId, finalAttempt)),
 });

@@ -28,6 +28,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PRODUCT_CONSOLE_COPY } from "../../console-copy";
+import { CHAT_COPY } from "@/components/listing/chat/chat-copy";
+import { ROUTES } from "@server/shared/routes";
 
 interface ProductRowMenuProps {
   product: { id: string; name: string; archivedAt: Date | null };
@@ -45,6 +47,7 @@ export function ProductRowMenu({
   disabled,
 }: ProductRowMenuProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const team = productsBasePath === ROUTES.admin.products;
 
   return (
     <>
@@ -77,6 +80,12 @@ export function ProductRowMenu({
             >
               <Icon name="edit" />
               {PRODUCT_CONSOLE_COPY.rowMenu.edit}
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link prefetch={false} href={`${productsBasePath}/${product.id}/chat`}>
+              <Icon name="message" />
+              {team ? CHAT_COPY.chatForShop : CHAT_COPY.chat}
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>

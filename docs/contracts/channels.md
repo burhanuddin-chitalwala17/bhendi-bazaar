@@ -1,6 +1,6 @@
 # Contracts — channels
 
-- **Verified:** 2026-11-24
+- **Verified:** 2026-12-20
 - **Covers:** `server/channels/*.types.ts`
 
 The channels shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -231,6 +231,36 @@ Routes, all `withOrg`; bodies in `platform-listing.schema.ts`:
 
 The product form gains `mrp` (rupees), `barcode` (8–14 digits or blank) and `keyFeatures` (up to five).
 
+## Where it will sell (sale-preview U1)
+
+`server/channels/sell-places.types.ts`, read by `sellPlacesService` (`server/channels/sell-places.service.ts`; the pure rules in `sell-places.ts`). **`SellPlacesDTO`**
+`{ productId, marked, marketplaces, feeds }`: `marked` is how many of name, description, key features and category still hold a suggestion nobody has checked
+(`suggestionMarks`, ai-listing-assist D15); Bhendi-Bazaar.Com is always on and has no row. Each **`MarketplacePlaceDTO`** (a connected marketplace; Meesho, which
+cannot be connected, is absent) is `{ channel, label, state, needs, moreNeeds, status }` with `state` one of **`SELL_STATE`**: `ready`, `needs` (the facts it asks, as
+readiness words them: `needs` holds at most five, `moreNeeds` the rest), or a reason it cannot take the product from here: `made_in_hub` (Flipkart,
+`listingRules.canCreate` false), `family`, `no_category`, `locked` (no Channels plan), `reconnect`; or `unread` (its state could not be read just now, the other rows still
+return). `status` is the listing's `ListingStatusDTO` once there is one (a draft has none). `feeds` is one **`FeedPlace`** per shopfront channel
+(`server/listing/shopfront-feed.types.ts`): `{ channel, state: included | not_in_feed | off | locked, gap, outOfStock }`, `gap` one of `FEED_GAP` (`not_sold`, `no_photo`,
+`no_description`, `no_category`) set only for `not_in_feed`. Advice, never permission (ADR-0053): a row's state never refuses a publish.
+
+**`sellPlacesService.keep(orgId, productIds, channels)`** answers one **`KeptChannelsDTO`** `{ productId, kept, dropped: [{ channel, reason }] }` per product, in order. It drops
+a channel only for a `HARD_REASONS` state (`made_in_hub`, `family`, `no_category`, `locked`, `reconnect`), never for `needs` or `unread`, and refuses (404) a product that is not
+the shop's. It is composed in the route layer: catalog and listing import nothing of channels. `[CONTRACT]` (2026-12-20).
+
+Routes (`{ core: FREE }`; reads, no marketplace call, nothing written; each answers `Cache-Control: no-store`; a product of another shop is a 404):
+- `GET /api/org/[orgId]/products/[id]/sell-places` — the product as saved. Admin twin `GET /api/admin/products/[id]/sell-places`, for the product's own shop.
+- `POST /api/org/[orgId]/products/[id]/sell-places/preview` — `sellPlacesPreviewSchema` (`sell-places.schema.ts`, `strict()`): `{ categoryId, kind?, familyId?, brandId?,
+  facts?, description?, photos? }`, the device's unsaved values (Q12), filled as a save fills them. A price, stock, org or channel list is a 400. Admin twin
+  `POST /api/admin/products/[id]/sell-places/preview`.
+
+## Starting listings at Put on sale (sale-preview U2)
+
+**`channels.start-listings`** (`{ orgId, productId, channels }`, `server/shared/jobs/start-listings.job.ts`; `{ ...CH, how: SKIPS }` in `JOB_FEATURES`) is written by catalog's Put on sale in the sale's own transaction
+(ADR-0038), grouped by shop, retried five times from 30 seconds. Its handler (`channels.jobs.ts`) begins with `lockedSkip`, then `startListingsService.run` takes each channel on its own: **`listingCreateService.startForSale(orgId, productId, channel)`**
+answers `{ state: "started", id }` (a draft made, or a never-sent one used as it is), `{ state: "already" }` (sent, sending or checking: left alone) or `{ state: "refused", reason }` (a `HardReason` rechecked now, or `on_marketplace` when a mirror already
+holds the product), then `listingPublishService.publishProducts` claims it and enqueues today's publish job. A `DomainError` is logged and recorded as that channel's outcome; any other fault is thrown once every channel has had its turn, so the queue
+retries a job that is safe to run again. The job never writes `Product`. `[CONTRACT]` (2026-12-20).
+
 ## Readiness gaps and fixing them
 
 Since readiness-fix ([spec](../specs/channel-registry/readiness-fix)) the products card reads
@@ -244,3 +274,24 @@ word or null), and `wouldGo` of `total`.
 - `PUT /api/org/[orgId]/products/facts` (`withOrg`) — `readinessFixSchema`: `{ fact, value, productIds
   (1–100), undo }`, strict. Answers **`FixAnswerResultDTO`** `{ set, skipped }`, or `{ undone }` for an
   undo (one product); 400 for an answer not offered.
+
+## Choosing a page, adding later, Home's lines (sale-preview U3)
+
+**`CREATE_MODE.CHOOSE`** (`"choose"`, `[MIGRATION]` `20261231090000_platform_listing_choose_mode` widens the column's check) is how `startForSale` now makes a draft: it has not yet looked for pages like the product. `listingCreateService.send` settles it before anything else
+for a new page: `findPages` (barcode, then name); **none** -> `platformListingRepository.setCreateMode(id, NEW, onlyIf CHOOSE)` (guarded, so a page the shop chose meanwhile is never overwritten) and the re-read row goes on as `NEW`, check-only preview and all; **found** ->
+`refuse(row, [{ code: PAGES_FOUND = "pages_found", severity: error }], { ticket: false })`: the listing is `attention`, nothing is made on the marketplace and no requests ticket is raised. `startDraft` still takes only `ChosenMode` (`offer` | `new`); choosing a page is `startDraft` with
+`offer` or `new`, which replaces the mode, then today's publish. **`LISTING_STATUS.CHOOSE_PAGE`** (`"choose_page"`): `listingStatus` returns it, for a listing not yet on the marketplace in `attention` whose `choosePage` input is true (`asksForPage(issues)`: a claim clears the issues, so a page chosen and re-sent stops asking);
+words and tone are in `platform-listing-copy.ts` ("Amazon has pages like this — choose one or make a new page.", never "Needs attention"). `ListingScreenDTO.draft.mode` may now read `choose`.
+
+**`sellPlacesService.add(orgId, productId, channels)`** answers a `KeptChannelsDTO`: it refuses (409) a draft or an archived product, keeps as `keep` does, and writes one `channels.start-listings` job for what was kept (the same job as Put on sale). Nothing is written to `Product`.
+`POST /api/org/[orgId]/products/[id]/sell-places` — `addSellPlacesSchema` (`sell-places.schema.ts`, `strict()`): `{ channels }`, at least one known marketplace; `{ feature: CHANNELS }`. Admin twin `POST /api/admin/products/[id]/sell-places` acts for the product's shop and records a `PRODUCT_SENT_TO_MARKETPLACE` entry per marketplace started.
+
+**`listingProblemsService.starts(orgId)`** answers **`ListingStartsAttentionDTO`** `{ refused: ChannelCountDTO[], choosePage: ChannelCountDTO[] }` (`{ channel, label, count }` per marketplace, above zero only) or null: this shop's listings not on the marketplace, in `attention`, split on the page question. A listing the marketplace refused counts as never sent (a retry re-sends it).
+Read by `homeDAL` as `attention.listingStarts` (a read of its own, failing alone). `[CONTRACT]` (2026-12-31).
+
+## Bulk and chat completed (sale-preview U4)
+
+**`sellPlacesService.keepReady(orgId, productIds, channels)`** answers `BulkKeptDTO[]` `{ productId, kept, dropped: [{ channel, reason }] }`: the bulk Put on sale carries only a marketplace that is **READY** for the product, so a product that merely needs facts is not started there (ADR-0053 leaves its listing screen open) and is reported `needs`; `unread` (a failed readiness read) is never started either. The hard reasons are `keep`'s, read once for all products. **`bulkPreview(orgId, productIds)`** answers `BulkPlacesDTO` (`ready`, `needs`, `unavailable`, `locked` per connected marketplace; `locked` when the plan holds every product back, so B7 shows it, never hides it). `GET /api/org/[orgId]/listing-batches/[id]/put-on-sale/preview?ids=` and `POST …/put-on-sale` (`channels`) compose them in the route layer (`{ core: FREE }`; the keep drops a locked channel).
+
+**The chat (D6).** `chatSetSchema` takes `sendTo` (one marketplace; an answers set only): after the set saved, its routes (org and admin) call **`sendAfterSave(orgId, productId, channel)`** and add `ChatSendDTO` `{ sent: KeptChannelsDTO | null, sendFailed }` to the saved answer; a draft, or a set that did not save, sends nothing (`sent` null), and a fault is `sendFailed`, never undoing the save. The admin route records one `PRODUCT_SENT_TO_MARKETPLACE` entry per marketplace started.
+**`refusal(orgId, productId, channel)`** answers `ListingRefusalDTO` `{ channel, label, issues: [{ message, fact }] }` or null: `platformListingService.complaint`'s issues, each mapped to a fact through the channel map for the type the listing was made under (`listing-refusal.ts`, pure); an issue with no attribute, a brand/MRP/barcode need or a listing field has `fact: null` and opens the listing screen. `GET …/products/[id]/sell-places/refusal?channel=` (`{ feature: CHANNELS }`) and its admin twin. `[CONTRACT]`.

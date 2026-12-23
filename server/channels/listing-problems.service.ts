@@ -4,7 +4,8 @@ import { channelConnectionRepository } from "./channel-connection.repository";
 import { channelConnectionService } from "./channel-connection.service";
 import { isMarketplaceChannel, type MarketplaceChannel } from "./channel-connection.types";
 import { channelListingRepository } from "./channel-listing.repository";
-import type { ListingIssue, ListingProblemsAttentionDTO } from "./platform-listing.types";
+import { platformListingRepository } from "./platform-listing.repository";
+import type { ChannelCountDTO, ListingIssue, ListingProblemsAttentionDTO, ListingStartsAttentionDTO } from "./platform-listing.types";
 import { complaintIssues, handOverComplaints } from "./listing-complaints";
 import { providerFor } from "./providers";
 import { channelPlan } from "./channel-plan";
@@ -58,5 +59,19 @@ export const listingProblemsService = {
     if (!top) return null;
     const channel = top.channel as MarketplaceChannel;
     return { channel, label: CHANNEL_LABELS[channel], problems: top.problems, suppressed: top.suppressed };
+  },
+
+  /**
+   * Home's lines for what Put on sale started (sale-preview D7, Q10): per marketplace, the listings refused at the create and
+   * those waiting for a page to be chosen. Null when there are none. `attention` counts only mirrors the daily look found, and a
+   * refused create has no mirror, so these come from the shop's own listing rows.
+   */
+  async starts(orgId: string): Promise<ListingStartsAttentionDTO | null> {
+    const rows = (await platformListingRepository.startCounts(orgId)).filter((r) => isMarketplaceChannel(r.channel));
+    const per = (pick: (r: (typeof rows)[number]) => number): ChannelCountDTO[] =>
+      rows.filter((r) => pick(r) > 0).map((r) => ({ channel: r.channel as MarketplaceChannel, label: CHANNEL_LABELS[r.channel as MarketplaceChannel], count: pick(r) }));
+    const refused = per((r) => r.refused);
+    const choosePage = per((r) => r.choosePage);
+    return refused.length === 0 && choosePage.length === 0 ? null : { refused, choosePage };
   },
 };

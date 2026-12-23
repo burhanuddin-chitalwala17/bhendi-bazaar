@@ -54,6 +54,7 @@ export interface ProductListResult {
 export interface ProductStats {
   totalProducts: number;
   archivedProducts: number;
+  draftProducts: number;
   lowStockProducts: number;
   outOfStockProducts: number;
   featuredProducts: number;

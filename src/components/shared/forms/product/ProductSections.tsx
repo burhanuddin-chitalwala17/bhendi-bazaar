@@ -14,7 +14,15 @@ import type { ProductTypeRecord } from "@server/listing/product-type.types";
 import type { OrgSummary } from "@/domain/org";
 import type { ProductFormInput } from "@/components/product/console/types";
 import type { useServerForm } from "@/hooks/core/useServerForm";
-import { CategoryPicker } from "./CategoryPicker";
+import { resolveProductType } from "@server/listing/product-type";
+import { FACT } from "@server/listing/listing-facts";
+import { CategoryPicker, categoryPathOf } from "./CategoryPicker";
+import { AssistPanel } from "./AssistPanel";
+import { AssistOffer, assistAside, useDescriptionClamp } from "./AssistFields";
+import { BuyersWillAsk, buyersItems } from "./BuyersWillAsk";
+import { ASSIST_COPY } from "./assist-copy";
+import { focusAssistField } from "./assist-fields";
+import type { AssistFlow } from "./useAssistFlow";
 import { CategoryChangeSheet } from "./CategoryChangeSheet";
 import type { useCategoryChange } from "./useCategoryChange";
 import { ProductFactFields } from "./ProductFactFields";
@@ -50,10 +58,18 @@ export interface ProductSectionsProps {
   uploadEndpoints?: Parameters<typeof ProductMediaManager>[0]["endpoints"];
   /** Edit: the saved rows, so a video keeps its poster and state in the gallery editor. */
   savedMedia?: ProductMediaDto[];
+  /** What waits on the device below the gallery: photographs added with no connection (listing-drafts D17). */
+  photosExtra?: ReactNode;
   /** Photos and video was left with no photograph: its empty tiles go red and say one is needed. */
   photoRequired?: boolean;
   categoryChange: ReturnType<typeof useCategoryChange>;
   hints: ChannelHint[];
+  /** "Write it for me" and what it marks and offers (ai-listing-assist); absent where there is no form to write into. */
+  assist?: AssistFlow;
+  /** Takes the person to a step (a question, the photos). */
+  onStep?: (step: ProductStepKey) => void;
+  /** An upload started or ended in the gallery, so "Write it for me" can wait for it (A13). */
+  onUploading?: (busy: boolean) => void;
 }
 
 /**
@@ -75,9 +91,13 @@ export function ProductSections({
   onLocationAdded,
   uploadEndpoints,
   savedMedia,
+  photosExtra,
   photoRequired = false,
   categoryChange,
   hints,
+  assist,
+  onStep,
+  onUploading,
 }: ProductSectionsProps) {
   const {
     register,
@@ -88,6 +108,11 @@ export function ProductSections({
   } = form;
   const orgId = watch("orgId") || "";
   const categoryId = watch("categoryId") || "";
+  const descriptionClamp = useDescriptionClamp(assist, watch("description") ?? "");
+  // What a spoken note's numbers may fill: the stock rows mirror the offered locations, in order (voice-input Q9).
+  const heardPlaces = locations.flatMap((location, index) => (location.isActive ? [{ id: location.id, name: location.name, index }] : []));
+  const heardType = productTypes.find((candidate) => candidate.key === resolveProductType(categoryId, categories));
+  const packOf = !!heardType?.facts.includes(FACT.PACK_QUANTITY);
 
   return (
     <>
@@ -106,14 +131,29 @@ export function ProductSections({
                       identifier={watch("name")}
                       orgCode={orgs?.find((org) => org.id === orgId)?.code}
                       savedMedia={savedMedia}
+                      onUploading={onUploading}
                       showRequired={photoRequired}
                     />
                   )}
                 />
               ) : null}
+              {photosExtra}
           </section>
 
           <section hidden={current !== "what"} className="space-y-4">
+              {assist && (
+                <>
+                  <AssistPanel flow={assist} places={heardPlaces} packOf={packOf} onGoToPhotos={() => onStep?.("photos")} onFillMyself={() => { assist.close(); focusAssistField("name"); }} />
+                  {assist.questionsOpen && (
+                  <BuyersWillAsk
+                    items={buyersItems(assist, watch("categoryId"), form.getValues(), assist.stockRecorded())}
+                    pickCategory={!categoryId}
+                    capped
+                    onOpen={(item) => { onStep?.(item.step); focusAssistField(item.field); }}
+                  />
+                  )}
+                </>
+              )}
               <FormController
                 name="categoryId"
                 control={control}
@@ -124,25 +164,36 @@ export function ProductSections({
                     onChange={categoryChange.request}
                     categories={categories}
                     error={errors.categoryId?.message}
+                    labelAside={assistAside(assist, "categoryId")}
+                    hint={assist?.askCategory ? ASSIST_COPY.noCategory : undefined}
+                    openRequest={assist?.openCategory}
+                    onOpened={assist?.categoryOpened}
                   />
                 )}
               />
+              <AssistOffer assist={assist} field="categoryId" display={assist?.offers.categoryId ? categoryPathOf(String(assist.offers.categoryId.text), categories) : undefined} onUse={() => assist?.use("categoryId", categoryChange.request)} />
               <FormInput
                 label={PRODUCT_SECTIONS_COPY.name}
+                labelAside={assistAside(assist, "name")}
                 required
                 placeholder={PRODUCT_SECTIONS_COPY.eGVelvetEmbroideredKurta}
                 {...register("name")}
                 error={errors.name?.message}
               />
+              <AssistOffer assist={assist} field="name" />
               <FormTextarea
                 label={PRODUCT_SECTIONS_COPY.description}
+                labelAside={assistAside(assist, "description")}
                 required
                 rows={4}
+                className={descriptionClamp.className}
                 placeholder={PRODUCT_SECTIONS_COPY.whatItIsWhatIt}
                 {...register("description")}
                 error={errors.description?.message}
               />
-              <KeyFeaturesField form={form} />
+              {descriptionClamp.more}
+              <AssistOffer assist={assist} field="description" />
+              <KeyFeaturesField form={form} assist={assist} />
               <CategoryChangeSheet
                 pending={categoryChange.pending}
                 onKeep={categoryChange.keep}

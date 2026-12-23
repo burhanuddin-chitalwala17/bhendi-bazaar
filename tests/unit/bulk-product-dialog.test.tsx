@@ -48,7 +48,7 @@ const product = (id: string, quantity: number): ProductForTable => ({
 });
 
 const stats: ProductStats = {
-  totalProducts: 2, familyCount: 0, archivedProducts: 0, lowStockProducts: 0,
+  totalProducts: 2, familyCount: 0, archivedProducts: 0, draftProducts: 0, lowStockProducts: 0,
   outOfStockProducts: 0, featuredProducts: 0, totalInventoryValue: 0,
 };
 

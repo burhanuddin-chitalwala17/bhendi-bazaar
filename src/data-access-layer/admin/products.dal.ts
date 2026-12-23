@@ -1,6 +1,6 @@
 // lib/data-access/products.dal.ts
 
-import { pricingForForm } from "@server/catalog/product-pricing.types";
+import { onlyOnSale, toOnSale } from "@server/catalog/product.visibility";
 import { cache } from "react";
 import { productsService } from "@server/catalog/admin.product.service";
 import type { ProductDetails, ProductFilters, ProductForTable, ProductStats } from "@/components/product/console/types";
@@ -55,6 +55,14 @@ function catalogPart(filters: ProductFilters) {
   return rest;
 }
 
+import { productDetails } from "./product-details";
+import { draftRow, type DraftListRead } from "./product-rows";
+import { videoReadService } from "@server/content/video/video-read.service";
+import { productMeasureService } from "@server/listing/product-measure.service";
+import { batchService } from "@server/listing/bulk/batch.service";
+import type { BatchOfDTO } from "@server/listing/bulk/batch.types";
+import { MADE_AS } from "@server/listing/product-measure.types";
+
 class ProductsDAL {
   // ✅ React cache - deduplicates requests in same render
   getProducts = cache(async (filters: ProductFilters): Promise<{ products: ProductForTable[]; pagination: Pagination }> => {
@@ -73,8 +81,22 @@ class ProductsDAL {
     // through its service (ADR-0012). Only the ids on this page, so the query is
     // bounded by the page size however large the catalogue grows.
     const saves = await wishlistService.countSavesByProduct(products.map((p) => p.id));
+    // The Drafts shelf is the one list that meets rows with no price or name: they take their own shape, never the buyer's.
+    if (filters.shelf === "drafts") {
+      const [made, videos, batches] = await Promise.all([
+        productMeasureService.madeAs(products.map((p) => p.id)),
+        // D10: a draft's row says its newest video is being watched or is ready to check; content answers, the rows join here.
+        videoReadService.statesFor(products.map((p) => p.id)),
+        // R14: a batch's drafts say which batch (bulk-photo-drop D13). Only the shop's own batches are read; the platform's list has none.
+        filters.orgId ? batchService.batchOf(filters.orgId, products.map((p) => p.id)) : new Map<string, BatchOfDTO>(),
+      ]);
+      return {
+        products: products.map((draft) => ({ ...draftRow(draft as unknown as DraftListRead, made.get(draft.id) === MADE_AS.TEAM, videos.get(draft.id) ?? null), batch: batches.get(draft.id) ?? null })),
+        pagination,
+      };
+    }
     return {
-      products: products.map((product) => ({
+      products: onlyOnSale(products).map((product) => ({
         id: product.id,
         name: product.name,
         sku: product.sku || "",
@@ -117,6 +139,7 @@ class ProductsDAL {
       totalProducts: stats.totalProducts,
       familyCount: stats.familyCount,
       archivedProducts: stats.archivedProducts,
+      draftProducts: stats.draftProducts,
       lowStockProducts: stats.lowStockProducts,
       outOfStockProducts: stats.outOfStockProducts,
       featuredProducts: stats.featuredProducts,
@@ -124,74 +147,26 @@ class ProductsDAL {
     };
   });
 
+  /** A product on sale or archived. A draft is not found here: it has its own page (listing-drafts U11). */
   getProductById = cache(async (id: string): Promise<ProductDetails> => {
-    const [product, markdown] = await Promise.all([
+    const [found, markdown] = await Promise.all([
       productsService.getProductById({ id }),
       promotionService.productMarkdownPaise(id),
     ]);
+    const product = found && toOnSale(found);
     if (!product) {
       throw new Error("Product not found");
     }
-    // The form's two figures: MRP, and the sale price below it (never a campaign's resolved price,
-    // offers-hardening R3). A product stored with an MRP above its price opens as MRP and sale.
-    const shown = pricingForForm({ price: product.price, mrpPaise: product.mrpPaise, markdownPaise: markdown });
-    return {
-      id: product.id,
-      slug: product.slug,
-      name: product.name,
-      description: product.description,
-      price: shown.mrp,
-      salePrice: shown.sale ?? undefined,
-      currency: product.currency,
-      category: product.category,
-      tags: product.tags,
-      flags: product.flags as ProductFlag[],
-      sku: product.sku ?? undefined,
-      mrpPaise: product.mrpPaise,
-      barcode: product.barcode,
-      keyFeatures: product.keyFeatures,
-      // The total across every location, active or not — admin truth (R9/D3).
-      stock: product.stockLocations.reduce(
-        (sum: number, row: { quantity: number }) => sum + row.quantity,
-        0
-      ),
-      lowStockThreshold: product.lowStockThreshold,
-      weight: product.weight ?? 0,
-      // Read defensively: a malformed stored shape must not take down the form that would let
-      // somebody fix it.
-      productType: product.productType ?? null,
-      kind: product.kind ?? null,
-      familyId: product.familyId ?? null,
-      brandId: product.brandId ?? null,
-      facts: parseStoredFacts(product.facts) as ProductDetails["facts"],
-      measurements: parseStoredMeasurements(product.measurements) as ProductDetails["measurements"],
-      // Dead photos are dropped rather than shown: they cannot render, and saving the
-      // edit form is then what clears them from the row — the re-upload remedy.
-      media: renderableMedia((product.media ?? []).map(toProductMediaDto)),
-      version: product.version,
-      lastEditedAt: product.lastEditedAt,
-      lastEditedBy: product.lastEditedBy?.name ?? null,
-      teamEditedAt: product.teamEditedAt,
-      archivedAt: product.archivedAt,
-      thumbnail: isRenderableImageUrl(product.thumbnail) ? product.thumbnail : LOGO.ICON,
-      org: {
-        id: product.org.id,
-        name: product.org.name,
-        code: product.org.code,
-        handle: "a-shop",
-      },
-      stockLocations: (product.stockLocations ?? []).map(
-        (row: { orgAddressId: string; quantity: number; orgAddress: { name: string; isActive?: boolean; address?: { city: string; pincode: string } } }) => ({
-          orgAddressId: row.orgAddressId,
-          locationName: row.orgAddress.name,
-          city: row.orgAddress.address?.city ?? "",
-          pincode: row.orgAddress.address?.pincode ?? "",
-          isActive: row.orgAddress.isActive ?? true,
-          quantity: row.quantity,
-        })
-      ),
-      createdAt: product.createdAt,
-    };
+    return productDetails(product, markdown);
+  });
+
+  /** What the form opens on: a draft, read as empty where nothing was entered (R4), or a product on sale. */
+  getEditableById = cache(async (id: string): Promise<ProductDetails> => {
+    const [found, markdown] = await Promise.all([
+      productsService.getProductById({ id }),
+      promotionService.productMarkdownPaise(id),
+    ]);
+    return productDetails(found, markdown);
   });
 
   /**

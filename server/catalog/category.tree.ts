@@ -121,3 +121,25 @@ export function collectAncestorIds(
   }
   return ancestors.reverse();
 }
+
+/**
+ * Every leaf with its path from the root, "Women > Kurtas": what a model is asked to choose from and what a reply's
+ * category is checked against (ai-listing-assist D6, D7). A node with no children is a leaf; a cycle yields none.
+ */
+export function leafPaths(nodes: Array<CategoryTreeNode & { name: string }>): Array<{ id: string; path: string }> {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const parents = new Set(nodes.flatMap((node) => (node.parentId ? [node.parentId] : [])));
+  return nodes
+    .filter((node) => !parents.has(node.id))
+    .flatMap((leaf) => {
+      const names: string[] = [];
+      const seen = new Set<string>();
+      for (let at: (typeof nodes)[number] | undefined = leaf; at; at = at.parentId ? byId.get(at.parentId) : undefined) {
+        if (seen.has(at.id)) return [];
+        seen.add(at.id);
+        names.unshift(at.name);
+      }
+      return [{ id: leaf.id, path: names.join(" > ") }];
+    })
+    .sort((a, b) => a.path.localeCompare(b.path));
+}

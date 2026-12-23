@@ -6,7 +6,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError } from "@/lib/api-error";
-import type { ProductFormInput } from "@/components/product/console/types";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -29,18 +28,23 @@ vi.mock("@/components/org/location-form", () => ({
   ),
 }));
 
+import { draftApi } from "../helpers/draft-api";
+
+const api = draftApi();
+vi.mock("@/lib/api-client", async (original) => ({ ...(await original<object>()), apiRequest: (url: string, init: never) => api.handler(url, init) }));
+
 const { ProductForm } = await import("@/components/shared/forms/product");
 const org = { id: "org-1", name: "Noor Attar House", code: "NOOR", handle: "noor" };
 const stepTitle = () => screen.getByTestId("step-title").textContent;
 const chip = (label: string) => screen.getByRole("tab", { name: new RegExp(`^${label.replace("&", "\\&")}`) });
 
-function renderForm(onSubmit: (data: ProductFormInput) => Promise<unknown>, locations = [{ id: "loc-1", name: "Shop", city: "Mumbai", pincode: "400003", isActive: true }]) {
+function renderForm(locations = [{ id: "loc-1", name: "Shop", city: "Mumbai", pincode: "400003", isActive: true }]) {
   render(
     <ProductForm
       categories={[{ id: "cat-1", name: "Abaya" }]}
       orgs={[org]}
       locations={locations}
-      onSubmit={onSubmit as never}
+      onSubmit={vi.fn() as never}
       onCancel={vi.fn()}
       uploadEndpoints={{ presign: "/p", confirm: "/c" } as never}
     />,
@@ -62,27 +66,33 @@ async function fillValidProduct() {
 }
 
 describe("saving a new product", () => {
-  it("opens More options when the server refuses the SKU (spec R4, Q5; ux Refused)", async () => {
-    const refusal = "Your product 'Emerald Abaya' already uses this code.";
-    const onSubmit = vi.fn(async () => {
-      throw new ApiError(refusal, 409, [{ path: "sku", message: refusal }]);
-    });
-    renderForm(onSubmit);
+  it("opens More options when the server refuses the SKU (spec R4, Q5, R15; ux Refused)", async () => {
+    const refusal = 'KUR-014 is already used by "Rayon dupatta" in your shop. Pick another, or leave it empty.';
+    api.calls.length = 0;
+    // A save naming that SKU is refused and writes nothing, so the rest is sent again without it.
+    api.refuseWhen((call) => call.body.sku === "KUR-014", new ApiError(refusal, 409, [{ path: "sku", message: refusal }]));
+    renderForm();
     await fillValidProduct();
+    fireEvent.click(chip("More options"));
+    fireEvent.change(screen.getByLabelText("SKU (your own code)"), { target: { value: "KUR-014" } });
+    fireEvent.click(chip("Review"));
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
 
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(stepTitle()).toBe("More options"));
     expect(screen.getByLabelText("SKU (your own code)")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(refusal)).toBeInTheDocument();
+    // The refused field waits alone: the other fields went again at once, without the SKU (spec A14, R15), and no sale happened.
+    const saves = [...api.of("create"), ...api.of("save")];
+    const refused = saves.findIndex((call) => call.body.sku === "KUR-014");
+    expect(refused).toBeGreaterThanOrEqual(0);
+    expect(saves.slice(refused + 1).some((call) => call.body.price === 2499 && call.body.weight === 0.6 && !("sku" in call.body))).toBe(true);
+    expect(api.of("putOnSale")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Not saved — 1 to fix · Show" })).toBeInTheDocument();
   });
 
   it("keeps a pickup location added mid-form when the shop taps Add another (ux Empty, Q16)", async () => {
-    const saved: ProductFormInput[] = [];
-    const onSubmit = vi.fn(async (data: ProductFormInput) => {
-      saved.push(data);
-      return { id: `p-${saved.length}`, slug: "emerald-abaya", name: data.name };
-    });
-    renderForm(onSubmit, []);
+    api.calls.length = 0;
+    renderForm([]);
     fireEvent.click(chip("Price & stock"));
     expect(screen.getByText("You haven't added a warehouse yet. Stock is kept per pickup location.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Add your first warehouse/ }));
@@ -91,15 +101,24 @@ describe("saving a new product", () => {
     expect(stepTitle()).toBe("Price & stock");
 
     await fillValidProduct();
+    // Stock is recorded when the shop has been at it, even if zero: an untouched zero is not a record (R4).
+    fireEvent.change(screen.getByLabelText("Stock at Godown"), { target: { value: "0" } });
+    fireEvent.input(screen.getByLabelText("Stock at Godown"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
     expect(await screen.findByText("On sale now")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add another" }));
+    expect(api.merged().stockLocations).toEqual([{ orgAddressId: "loc-2", quantity: 0 }]);
+    fireEvent.click(screen.getByRole("button", { name: "Add another product" }));
 
     expect(stepTitle()).toBe("Photos and video");
     expect(screen.queryByRole("button", { name: /✓/ })).toBeNull();
+    // The next product is a new draft, with the location still offered.
+    api.calls.length = 0;
     await fillValidProduct();
+    fireEvent.change(screen.getByLabelText("Stock at Godown"), { target: { value: "0" } });
+    fireEvent.input(screen.getByLabelText("Stock at Godown"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
-    await waitFor(() => expect(saved).toHaveLength(2));
-    expect(saved[1].stockLocations.map((row) => row.orgAddressId)).toEqual(["loc-2"]);
+    await waitFor(() => expect(api.of("putOnSale")).toHaveLength(1));
+    expect(api.of("create")).toHaveLength(1);
+    expect(api.merged().stockLocations).toEqual([{ orgAddressId: "loc-2", quantity: 0 }]);
   });
 });

@@ -4,7 +4,7 @@
  */
 
 /** The team as a shop reads it: never the admin's own name (own-store Q17). */
-export const TEAM_EDITOR = "Bhendi Bazaar team";
+export const TEAM_EDITOR = "Bhendi-Bazaar.Com team";
 
 /** The path a version refusal is attributed to, so the form can tell it from every other 409. */
 export const VERSION_FIELD = "seenVersion";
@@ -36,8 +36,12 @@ export function sinceWords(at: Date, now = new Date()): string {
   return `on ${at.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`;
 }
 
-/** ux.md copy deck, Conflict. */
-export function versionConflictMessage(edit: LastEdit, viewerId: string, now = new Date()): string {
+const ON_SALE_TAIL = "We loaded the latest and kept your changes — check and save.";
+/** listing-drafts ux.md copy deck, Conflict: a draft's own words. */
+const DRAFT_TAIL = "You're seeing the newest copy, with your own changes put back and marked. Check them, then carry on.";
+
+/** ux.md copy deck, Conflict; a draft says what the draft's form does (listing-drafts ux.md S2 Refused). */
+export function versionConflictMessage(edit: LastEdit, viewerId: string, now = new Date(), draft = false): string {
   const when = edit.lastEditedAt ? ` ${sinceWords(edit.lastEditedAt, now)}` : "";
-  return `${editorWords(edit, viewerId)} changed this product${when}. We loaded the latest and kept your changes — check and save.`;
+  return `${editorWords(edit, viewerId)} changed this product${when}. ${draft ? DRAFT_TAIL : ON_SALE_TAIL}`;
 }

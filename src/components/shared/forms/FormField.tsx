@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { useFieldMark } from "@/components/shared/FieldMarks";
 import {
   FieldValues,
   Path,
@@ -29,6 +30,10 @@ interface FormFieldProps {
   children: React.ReactNode;
   className?: string;
   disabled?: boolean;
+  /** A line under the control that says the field was put back after a conflict ("Your change"). */
+  mark?: string | null;
+  /** Beside the label: "Written for you" (ai-listing-assist ux.md W3). */
+  labelAside?: React.ReactNode;
 }
 
 /** The ids of the hint and error `FormField` renders for a control, for `aria-describedby`. */
@@ -56,20 +61,32 @@ export function FormField({
   children,
   className,
   disabled = false,
+  mark = null,
+  labelAside,
 }: FormFieldProps) {
   const ids = id ? fieldMessageIds(id) : undefined;
+  const heading = (
+    <Label
+      variant="eyebrow"
+      htmlFor={id}
+      required={required}
+      // `disabled` used to add the same colour the label already has; kept as a prop, no-op.
+      className="text-muted-foreground"
+      data-disabled={disabled || undefined}
+    >
+      {label}
+    </Label>
+  );
   return (
     <div className={cn("space-y-1", className)}>
-      <Label
-        variant="eyebrow"
-        htmlFor={id}
-        required={required}
-        // `disabled` used to add the same colour the label already has; kept as a prop, no-op.
-        className="text-muted-foreground"
-        data-disabled={disabled || undefined}
-      >
-        {label}
-      </Label>
+      {labelAside ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {heading}
+          {labelAside}
+        </div>
+      ) : (
+        heading
+      )}
       {children}
       {hint && !error && (
         <p id={ids?.hint} className="text-xs text-muted-foreground">
@@ -81,6 +98,7 @@ export function FormField({
           {error}
         </p>
       )}
+      {mark && <p className="text-caption font-medium text-primary">{mark}</p>}
     </div>
   );
 }
@@ -91,12 +109,14 @@ export function FormInput({
   required,
   error,
   hint,
+  labelAside,
   ...inputProps
 }: Omit<FormFieldProps, "children" | "id"> & React.ComponentProps<typeof Input>) {
   const generated = useId();
   const id = inputProps.id ?? generated;
+  const mark = useFieldMark(inputProps.name);
   return (
-    <FormField id={id} label={label} required={required} error={error} hint={hint}>
+    <FormField id={id} label={label} required={required} error={error} hint={hint} mark={mark} labelAside={labelAside}>
       <Input
         {...inputProps}
         id={id}
@@ -112,12 +132,14 @@ export function FormTextarea({
   required,
   error,
   hint,
+  labelAside,
   ...textareaProps
 }: Omit<FormFieldProps, "children" | "id"> & React.ComponentProps<typeof Textarea>) {
   const generated = useId();
   const id = textareaProps.id ?? generated;
+  const mark = useFieldMark(textareaProps.name);
   return (
-    <FormField id={id} label={label} required={required} error={error} hint={hint}>
+    <FormField id={id} label={label} required={required} error={error} hint={hint} mark={mark} labelAside={labelAside}>
       <Textarea
         {...textareaProps}
         id={id}
@@ -196,6 +218,7 @@ export function FormController<T extends FieldValues>({
   disabled = false,
 }: FormControllerProps<T>) {
   const id = useId();
+  const mark = useFieldMark(name);
   return (
     <FormField
       id={id}
@@ -205,6 +228,7 @@ export function FormController<T extends FieldValues>({
       hint={hint}
       className={className}
       disabled={disabled}
+      mark={mark}
     >
       <Controller
         name={name}

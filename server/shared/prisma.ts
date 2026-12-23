@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { poolMax } from "@server/shared/pool-size";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { noteStatement } from "@server/shared/table-writes";
+import { quietWritesPlugin } from "@server/shared/quiet-writes";
 
 // The pool is cached alongside the client, not just the client. Caching only the
 // client means every hot reload builds a new Pool whose connections are never
@@ -34,6 +35,7 @@ export const prisma =
   new PrismaClient({
     adapter: new PrismaPg(pool),
     log: [{ emit: "event", level: "query" }, "error", "warn"],
+    comments: [quietWritesPlugin],
   });
 
 if (!globalForPrisma.prisma) {

@@ -1,5 +1,5 @@
 /**
- * The Bhendi Bazaar team fixing a shop's product (product-form D11, D12; spec R10, R11, A7): one
+ * The Bhendi-Bazaar.Com team fixing a shop's product (product-form D11, D12; spec R10, R11, A7): one
  * audit entry with the reason and each field's before and after, the team's mark on the product,
  * the org always the product's, a save that stands when the trail fails, and an archived product
  * refused until it is restored.

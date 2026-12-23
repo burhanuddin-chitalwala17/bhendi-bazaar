@@ -49,6 +49,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
     "category.read.repository",
     // ai-listing-assist D6: the product save's text limits, read by the writing port's reply parser.
     "product-text-limits",
+    // video-input D3, D11: the limits and content types a hosted video is allowed to be; content reads them for a read's create.
+    "video",
   ],
   listing: [
     // ADR-0051/0052: the vocabulary, types and readiness are listing's public answers.
@@ -80,6 +82,12 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
     // brand repositories write and read them in their own transactions, through this one repository.
     "product-value.repository",
     "product-answers.service",
+    // listing-drafts D14: catalog, a sheet and a settle record how a product was made; the repository stays inside.
+    "product-measure.service",
+    "product-measure.types",
+    // listing-chat D1: other commands record a message after they commit, through the chat's service.
+    "chat/chat.service",
+    "chat/chat.types",
   ],
   promotions: [
     // ADR-0018: every surface that needs a price calls this resolver.
@@ -102,7 +110,8 @@ const PUBLIC_SURFACE: Record<string, string[]> = {
   analytics: [],
   wishlist: [],
   // ai-listing-assist D1 (ADR-0089): the writing port, which listing's assistant calls.
-  content: ["writing/writing.types", "writing/port"],
+  // U5: listing opens the transaction, takes the shop's lock and reserves through the one guard (D9, D12).
+  content: ["writing/writing.types", "writing/port", "writing/spend-guard"],
   // channel-connectors D1: the connection service and its types only. Tokens never leave.
   channels: [],
   // setup-requests D1: its service and types only; the repository and kinds stay inside.
@@ -230,6 +239,30 @@ describe("a domain is reached through its declared public surface", () => {
   it("every allowlisted violation says why it survives", () => {
     const vague = Object.entries(ALLOWED_VIOLATIONS).filter(([, why]) => why.trim().length < 40);
     expect(vague.map(([k]) => k), "A reason short enough to be a shrug is not a reason.").toEqual([]);
+  });
+});
+
+describe("a private recording is reachable only through content/voice and content/video (voice-input D1, video-input D3)", () => {
+  it("nothing outside the two imports the private store", () => {
+    // A second import path is how a media-library helper could one day list or link a recording.
+    const offenders = [...sourceFiles(SERVER), ...sourceFiles(join(ROOT, "src"))]
+      .filter((f) => !/^server\/content\/(voice|video|private-media)\//.test(relative(ROOT, f)))
+      .filter((f) => /private-object-store|voice-object-store/.test(readFileSync(f, "utf8")))
+      .map((f) => relative(ROOT, f));
+    expect(offenders).toEqual([]);
+  });
+
+  it("the video's side does not import the voice note's wrapper, nor the voice's the video's", () => {
+    const crossed = [...sourceFiles(join(SERVER, "content/video"))].filter((f) => /voice-object-store/.test(readFileSync(f, "utf8"))).map((f) => relative(ROOT, f));
+    expect(crossed).toEqual([]);
+  });
+
+  it("the store is not a public surface of content, and the voice and video services are (a service always is)", () => {
+    expect(PUBLIC_SURFACE.content.some((entry) => entry.includes("object-store") || entry.includes("private-media"))).toBe(false);
+  });
+
+  it("catalog's video limits are a public surface, so content reads them without reaching into catalog", () => {
+    expect(PUBLIC_SURFACE.catalog).toContain("video");
   });
 });
 

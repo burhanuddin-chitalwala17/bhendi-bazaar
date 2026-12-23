@@ -124,6 +124,7 @@ export function priceLines(
   for (const { productId, quantity, size, color } of items) {
     const product = products.get(productId);
     if (!product) {
+      // A draft lands here too: `checkoutFacts` never reads one (listing-drafts D5).
       throw new NotFoundError("One of the items in your order is no longer available");
     }
 

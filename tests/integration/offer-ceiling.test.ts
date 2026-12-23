@@ -6,6 +6,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import type { CreateOrderWithShipmentsInput } from "@server/checkout/order.types";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 import { billableWeightKg } from "@server/shipping/billable-weight";
 import { signRateQuote } from "@server/shipping/rate-quote.service";
 
@@ -59,14 +60,14 @@ describe.skipIf(!isDisposableDb)("offers: a shop's discount ceiling", () => {
 
   async function aProduct() {
     const name = unique();
-    return await prisma.product.create({
+    return mustBeOnSale(await prisma.product.create({
       data: {
         name, slug: name, description: "fixture", price: PRICE, weight: WEIGHT_KG,
         thumbnail: "https://example.invalid/x.webp", categoryId: fixtures.categoryId, orgId: fixtures.orgId,
         stockLocations: { create: { orgAddressId: fixtures.orgAddressId, quantity: 100 } },
       },
       select: { id: true, price: true, orgId: true, categoryId: true },
-    });
+    }));
   }
 
   it("refuses ₹9,999 off a ₹10,000 product on a 50%-capped shop's offer form (spec A4)", async () => {

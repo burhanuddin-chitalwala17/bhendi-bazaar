@@ -1,6 +1,6 @@
 # INTEGRATIONS.md — external-service behaviour
 
-- **Verified:** 2026-11-01
+- **Verified:** 2026-12-20
 - **Covers:** `server/payments/providers/*/`, `server/shipping/providers/*/`, `server/notifications/**`, `server/catalog/object-store.ts`
 
 ## Purpose
@@ -490,6 +490,44 @@ train on what it receives). `POST https://generativelanguage.googleapis.com/v1be
   page gives dates, not times. Output includes thinking.
   - Rate limits are per project. Free-tier numbers appear only in AI Studio.
   - "Used to improve our products": free tier Yes, paid tier No. Production needs a paid key (R15).
+
+**Spoken notes: Gemini audio input and the private R2 bucket (voice-input).**
+- **Audio price, from Google's pricing page and audio guide (read 2026-12-13/14, not measured):** no separate audio row for
+  `gemini-3.8-flash`; audio bills at the input rate, 32 tokens a second, so a two-minute note is about 3,840 tokens and, with
+  a 600-token prompt and 2,048 output tokens, at most about ₹1.9 at 2027 prices. U1's reservation is exactly this
+  (`worstNotePaise`, `content/voice/voice.service.ts`), priced from the registry's dated rows.
+- **Accepted types per the audio guide:** `audio/webm`, `audio/ogg`, `audio/m4a`; an MP4 note is declared `audio/m4a` (U2).
+- **NOT YET CONFIRMED LIVE (owner-run, no key or recording was available to the build):** one Gujarati WebM and one Hinglish
+  MP4 through the real model, with `usageMetadata.promptTokensDetails` for the AUDIO modality read per second. Record the
+  measured tokens a second here before the price rule is trusted; the reservation's 32 is Google's documented figure.
+- **R2:** a signed PUT cannot fix a size (no `Content-Length` signing, no POST policy), so `uploaded` reads the object's HEAD
+  and refuses past 3 MB. The voice bucket is separate (`VOICE_R2_*`), private, with a one-day lifecycle rule on `voice/`.
+
+**Videos read for a suggestion: multipart upload to the private R2 bucket (video-input U1).**
+- **Multipart, from the S3 API R2 implements** (developers.cloudflare.com/r2/api/s3/api): `CreateMultipartUpload` (`POST ?uploads`), `UploadPart`
+  (`PUT ?partNumber=&uploadId=`, query-signed for 10 minutes), `ListParts` (`GET ?uploadId=`), `CompleteMultipartUpload` and
+  `AbortMultipartUpload`. Every part but the last must be the same size, so the device sends 8 MB parts and the 200 MB limit is 25 parts.
+- **NOT YET CONFIRMED LIVE (owner-run, no key or bucket was available to the build):** one real upload in parts of 8 MB through the
+  signed links, an interrupted one resumed from `ListParts`, `CompleteMultipartUpload` accepting the ETags as `ListParts` returned them, an
+  upload aborted by the bucket's one-day rule answering `NoSuchUpload` (read as `UploadGone`), and the four lifecycle rules of
+  docs/OPERATIONS.md. Every store call in tests is a `fetch` stub: they prove the request's shape and how each answer is read, not R2.
+- **The reservation's price is the TRD's first check, not measured** (read 2026-12-14, ai.google.dev/gemini-api/docs/media-resolution):
+  70 tokens a frame at one frame a second and 32 a second of audio for 90 seconds, six photos, a 1,000-token prompt and 4,096 tokens out,
+  the Flex call and the one standard call after it (about ₹6.6 at 2027 prices and ₹86). U2's live call confirms the counts.
+
+**Reading a video: `VIDEO_READ` through the writing port (video-input U2).**
+- **One inline call, no file store.** ffmpeg makes a 480p MP4 at about 600 kbit/s with mono sound (`server/content/video/video-ffmpeg.ts`),
+  sent as `inlineData` before the draft's photos (at most six), low media resolution, `service_tier: flex`; a call Flex does not answer is
+  made once more at the standard tier under its own key and ledger row (the read then holds that row). Frames are cut from the
+  original, at most 2,000 pixels on the long side. Both ffmpeg steps run under the shared per-worker lock.
+- **The read's key is made of the read id and object key**, not the video, so the row `create` reserved is the one the job settles and a
+  redelivery replays it; the job never asks the spend guard again.
+- **NOT YET CONFIRMED LIVE (owner-run, no key was available to the build):** one 40-second Hinglish video turning a kurta round through
+  the real model at Flex, with `usageMetadata.promptTokensDetails` read for the VIDEO and AUDIO modalities per second, the 20 MB inline
+  limit honoured by a 90-second reading copy, `MEDIA_RESOLUTION_LOW` accepted with inline video, and Flex's `service_tier` accepted with
+  it. Record the measured tokens a second here before the price rule is trusted; the reservation's 70 and 32 are Google's documented
+  figures. Every model call in tests is a `fetch` stub and ffmpeg is the real binary on a generated clip: they prove the request's shape,
+  the parsing and the money, not the model's reading.
 
 **fal (the current scene painter, `IMAGE_MODEL_*`).** `POST {endpoint}/fal-ai/bria/product-shot`,
 `Authorization: Key …`. It takes a data URL and answers with an image URL. List prices, unverified since the

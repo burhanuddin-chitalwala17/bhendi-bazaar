@@ -7,6 +7,7 @@ import type { CreateOrgInput } from "@server/catalog/org.types";
 import { FROM_ACTIVE_ORG } from "@server/catalog/product.visibility";
 import { enqueue } from "@server/shared/jobs";
 import { orgEmailChangedSpec } from "@server/shared/jobs/org-email-changed.job";
+import { NOT_DRAFT } from "@server/catalog/product.visibility";
 
 /** What Shop details may write on the org (org-profile D7): nothing else is reachable from it. */
 export type OrgContactData = { name?: string; phone?: string; email?: string };
@@ -50,7 +51,7 @@ export class OrgRepository {
   }
 
   /**
-   * Orgs with their product count and total stock.
+   * Orgs with their product count and total stock, never a draft (listing-drafts R8).
    *
    * A separate method rather than a `includeStats` flag: a boolean that changes the
    * return type cannot be narrowed by callers, which is why the mapping below used to be
@@ -60,8 +61,9 @@ export class OrgRepository {
     const orgs = await prisma.org.findMany({
       relationLoadStrategy: "join",
       include: {
-        _count: { select: { products: true } },
+        _count: { select: { products: { where: NOT_DRAFT } } },
         products: {
+          where: NOT_DRAFT,
           select: { stockLocations: { select: { quantity: true } } },
         },
         profile: { select: { description: true, logoUrl: true } },
@@ -122,8 +124,9 @@ export class OrgRepository {
         where,
         relationLoadStrategy: "join",
         include: {
-          _count: { select: { products: true } },
+          _count: { select: { products: { where: NOT_DRAFT } } },
           products: {
+            where: NOT_DRAFT,
             select: { stockLocations: { select: { quantity: true } } },
           },
           profile: { select: { description: true, logoUrl: true } },
@@ -161,9 +164,10 @@ export class OrgRepository {
       where: { id },
       include: {
         _count: {
-          select: { products: true },
+          select: { products: { where: NOT_DRAFT } },
         },
         products: {
+          where: NOT_DRAFT,
           select: { stockLocations: { select: { quantity: true } } },
         },
         profile: { select: { description: true, logoUrl: true } },

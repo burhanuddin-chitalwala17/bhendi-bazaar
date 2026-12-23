@@ -1,5 +1,6 @@
 import { prisma } from "@server/shared/prisma";
 import type { Prisma, ReturnsPreset } from "@prisma/client";
+import { ON_SALE } from "@server/catalog/product.visibility";
 
 /**
  * The one reader and writer of `OrgProfile` (ADR-0003): an organisation's public face.
@@ -140,7 +141,7 @@ export class OrgProfileRepository {
   /** The directory: every active shop with something on sale (storefront-discovery). */
   async listPublicShops() {
     const rows = await prisma.orgProfile.findMany({
-      where: { org: { isActive: true, products: { some: { archivedAt: null } } } },
+      where: { org: { isActive: true, products: { some: ON_SALE } } },
       select: { tagline: true, logoUrl: true, themeKey: true, org: { select: { id: true, handle: true, name: true } } },
       orderBy: { org: { name: "asc" } },
     });

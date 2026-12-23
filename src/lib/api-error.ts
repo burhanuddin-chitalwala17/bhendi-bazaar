@@ -24,14 +24,17 @@ export interface ApiErrorBody {
 export class ApiError extends Error {
   readonly status: number;
   readonly details: ApiErrorDetail[];
+  /** The reply's own body, for the rare answer that is a result and not a failure (Put on sale's `422`). */
+  readonly data: unknown;
   /** No reply came back to a write, so it may still have gone through: never say "nothing changed". */
   readonly mayHaveLanded: boolean;
 
-  constructor(message: string, status: number, details: ApiErrorDetail[] = [], mayHaveLanded = false) {
+  constructor(message: string, status: number, details: ApiErrorDetail[] = [], mayHaveLanded = false, data?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.details = details;
+    this.data = data;
     this.mayHaveLanded = mayHaveLanded;
   }
 }
@@ -57,7 +60,7 @@ export async function readApiError(response: Response): Promise<ApiError> {
   const details = Array.isArray(body.details) ? body.details : [];
   // `message` is accepted as a fallback because one legacy handler sends it.
   const message = body.error || body.message || details[0]?.message || fallback;
-  return new ApiError(message, response.status, details);
+  return new ApiError(message, response.status, details, false, body);
 }
 
 type SetFieldError = (

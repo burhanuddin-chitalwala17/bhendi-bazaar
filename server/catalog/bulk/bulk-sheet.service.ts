@@ -6,7 +6,7 @@ import { brandService } from "@server/catalog/brand.service";
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { orgAddressRepository } from "@server/catalog/org.address.repository";
 import { orgRepository } from "@server/catalog/org.repository";
-import { adminProductsRepository } from "@server/catalog/product.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { FACT_DECLARATIONS } from "@server/listing/listing-facts";
 import { listingValueRepository } from "@server/listing/listing-value.repository";
 import { productFamilyService } from "@server/listing/product-family.service";
@@ -36,7 +36,7 @@ export const bulkSheetService = {
       categoryRepository.list(),
       categoryRepository.listTree(),
       productTypeRepository.list(),
-      adminProductsRepository.listCategoriesSoldBy(orgId),
+      productLookupRepository.listCategoriesSoldBy(orgId),
       activeLocationNames(orgId),
     ]);
     const typeOf = new Map(tree.map((node) => [node.id, node.productType]));

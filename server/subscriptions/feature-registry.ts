@@ -11,6 +11,7 @@ import { FEATURE, type Feature } from "./feature-access.types";
 type Classification = { readonly feature: Feature } | { readonly core: string };
 
 const CH = { feature: FEATURE.CHANNELS } as const;
+const AI = { feature: FEATURE.AI_LISTING } as const;
 const ENH = { feature: FEATURE.IMAGE_ENHANCEMENT } as const;
 
 const FREE = "Part of running a shop on Bhendi Bazaar, which stays free (feature-access Q2).";
@@ -61,6 +62,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/enhancements/[id]/discard": { core: "A proposal already made is the shop's (Q32)." },
   "GET /api/org/[orgId]/enhancements/[id]": { core: "Reading a proposal already made (Q12)." },
   "POST /api/org/[orgId]/enhancements": ENH,
+  "GET /api/org/[orgId]/enhancements/usage": ENH,
   "POST /api/org/[orgId]/enhancements/styled": ENH,
   "GET /api/org/[orgId]/enhancements/styled/quote": ENH,
 
@@ -94,6 +96,40 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "DELETE /api/org/[orgId]/products/[id]": { core: FREE },
   // ai-listing-assist D14: no model is called, so it answers when suggestions are off.
   "GET /api/org/[orgId]/products/[id]/questions": { core: FREE },
+  // ai-listing-assist D16: both reach the writing port's spend, so a shop with the switch off is refused before the handler.
+  "POST /api/org/[orgId]/products/[id]/suggest": AI,
+  "GET /api/org/[orgId]/assist/usage": AI,
+  // listing-chat D12: the conversation's reads and the switch call no model, so they answer with the feature off (R13).
+  "GET /api/org/[orgId]/products/[id]/chat": { core: FREE },
+  "POST /api/org/[orgId]/products/[id]/chat/switch": { core: FREE },
+  // listing-chat D12, R13: saving a set, undoing it and previewing a copy call no model, so the cards save with the feature off. sale-preview D6: a set may also name a marketplace to send to; `add` -> `keep` drops a locked one.
+  "POST /api/org/[orgId]/products/[id]/chat/sets": { core: FREE },
+  "POST /api/org/[orgId]/products/[id]/chat/undo": { core: FREE },
+  "GET /api/org/[orgId]/products/[id]/chat/copy-preview": { core: FREE },
+  // sale-preview D1: "Where it will sell" reads readiness, the plan and the feeds and calls no marketplace, so a shop without Channels still sees its places locked (Q3).
+  "GET /api/org/[orgId]/products/[id]/sell-places": { core: FREE },
+  "POST /api/org/[orgId]/products/[id]/sell-places/preview": { core: FREE },
+  // sale-preview D4: adding a marketplace to a product on sale is the paid act; the keep also drops a locked one.
+  "POST /api/org/[orgId]/products/[id]/sell-places": CH,
+  // sale-preview D6: the refusal read asks the plan as the listing screen does.
+  "GET /api/org/[orgId]/products/[id]/sell-places/refusal": CH,
+  // listing-chat D4, D12: the one chat route that calls a model, so a shop with the feature off is refused before the handler (R13).
+  "POST /api/org/[orgId]/products/[id]/chat/read": AI,
+  // voice-input D5: only the create reserves money; the rest finish what it paid for, so a feature switched off between the two still lets the note through.
+  "POST /api/org/[orgId]/products/[id]/voice-notes": AI,
+  "GET /api/org/[orgId]/products/[id]/voice-notes": { core: "Finishing a note already paid for." },
+  "GET /api/org/[orgId]/products/[id]/voice-notes/[noteId]": { core: "Finishing a note already paid for." },
+  "POST /api/org/[orgId]/products/[id]/voice-notes/[noteId]/uploaded": { core: "Finishing a note already paid for." },
+  "POST /api/org/[orgId]/products/[id]/voice-notes/[noteId]/delivered": { core: "Finishing a note already paid for." },
+  // video-input D3, D8: only the create reserves money and counts the product; the rest finish what it paid for, so a feature switched off after it still lets the video through.
+  "POST /api/org/[orgId]/products/[id]/video-reads": AI,
+  "GET /api/org/[orgId]/products/[id]/video-reads": { core: "Finishing a video already paid for." },
+  "GET /api/org/[orgId]/products/[id]/video-reads/[readId]": { core: "Finishing a video already paid for." },
+  "DELETE /api/org/[orgId]/products/[id]/video-reads/[readId]": { core: "Finishing a video already paid for." },
+  "POST /api/org/[orgId]/products/[id]/video-reads/[readId]/parts": { core: "Finishing a video already paid for." },
+  "POST /api/org/[orgId]/products/[id]/video-reads/[readId]/uploaded": { core: "Finishing a video already paid for." },
+  "POST /api/org/[orgId]/products/[id]/video-reads/[readId]/use": { core: "Finishing a video already paid for." },
+  "POST /api/org/[orgId]/products/[id]/video-reads/[readId]/retry": AI,
   "POST /api/org/[orgId]/products/bulk-edit": { core: SERVICE },
   "POST /api/org/[orgId]/products/bulk/marker": { core: FREE },
   "POST /api/org/[orgId]/products/bulk": { core: FREE },
@@ -104,7 +140,31 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
     core: "Readiness advises on every channel whatever the plan (Q5, ADR-0053).",
   },
   "GET /api/org/[orgId]/products": { core: FREE },
-  "POST /api/org/[orgId]/products": { core: FREE },
+  // listing-drafts Q22: drafts are how every product is made, so none of these is the AI listing feature.
+  "POST /api/org/[orgId]/products/drafts": { core: FREE },
+  "PATCH /api/org/[orgId]/products/[id]/draft": { core: FREE },
+  "DELETE /api/org/[orgId]/products/[id]/draft": { core: FREE },
+  "POST /api/org/[orgId]/products/[id]/put-on-sale": { core: FREE },
+  // bulk-photo-drop D12: making drafts from photos, and reading the queue, stay free; the routes that call a model arrive with U2 and U4.
+  "POST /api/org/[orgId]/listing-batches": { core: FREE },
+  "GET /api/org/[orgId]/listing-batches/current": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/photos": { core: FREE },
+  "PATCH /api/org/[orgId]/listing-batches/[id]/photos/[clientKey]": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/close": { core: FREE },
+  // U2: sorting calls a model, so it is AI listing; sorting by hand and editing the groups stay free (D12).
+  "POST /api/org/[orgId]/listing-batches/[id]/sort": AI,
+  "POST /api/org/[orgId]/listing-batches/[id]/sort-myself": { core: "Sorting by hand is free and must work with AI listing off (bulk-photo-drop D12, Q20)." },
+  "PUT /api/org/[orgId]/listing-batches/[id]/groups": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/make": { core: "Making drafts from a shop's photos is free: a shop without AI listing still gets its drafts (bulk-photo-drop D12, R12)." },
+  "POST /api/org/[orgId]/listing-batches/[id]/groups/[groupId]/suggest": AI,
+  // U4: only reading a typed "Other" calls a model; chips, prices and Put on sale stay free (D12).
+  "POST /api/org/[orgId]/listing-batches/[id]/answers": { core: "A chip answer needs no model, so a shop without AI listing answers across products too (bulk-photo-drop D12)." },
+  "POST /api/org/[orgId]/listing-batches/[id]/answers/read": AI,
+  "POST /api/org/[orgId]/listing-batches/[id]/answers/[answerId]/undo": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/values": { core: FREE },
+  "POST /api/org/[orgId]/listing-batches/[id]/put-on-sale": { core: FREE },
+  // sale-preview D5: B7's counts read readiness and the plan and call no marketplace; a shop without Channels sees them locked (Q3). Starting a listing stays behind keep, which drops a locked one.
+  "GET /api/org/[orgId]/listing-batches/[id]/put-on-sale/preview": { core: FREE },
   "PATCH /api/org/[orgId]/promotions/[id]": { core: FREE },
   "DELETE /api/org/[orgId]/promotions/[id]": { core: FREE },
   "GET /api/org/[orgId]/promotions/products": { core: FREE },
@@ -143,6 +203,7 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "channels.copy-listing-photos": { ...CH, how: SKIPS },
   "channels.fill-facts": { ...CH, how: SKIPS },
   "channels.publish-listing": { ...CH, how: SKIPS },
+  "channels.start-listings": { ...CH, how: SKIPS },
   "channels.push-stock": { ...CH, how: "channelStockService.push sends nothing for a shop without Channels (D8, Q9)." },
   "channels.stock-changed": { ...CH, how: "Only queues pushes; each push checks its shop (D8)." },
   "channels.check-stock": { ...CH, how: PASS },
@@ -154,6 +215,12 @@ export const JOB_FEATURES: Record<string, { readonly feature: Feature; readonly 
   "requests.listing-complaints": { core: "Raised only for holders: channels refuses the listing work that would complain (D5)." },
   "requests.daily": { core: "Its marketplace needs come from channelTypesService.connectedOrgs, which keeps holders only (D5)." },
   "requests.ticket-resolved": { core: "Tells the shop a ticket it already had is resolved." },
+  "listing.bulk-sort": { ...AI, how: "A job queued before the feature went off ends as Sort them myself: one group, FEATURE_OFF (bulk-photo-drop D12)." },
+  "listing.bulk-make": { core: "Making drafts from a shop's photos is free (bulk-photo-drop D12)." },
+  "listing.bulk-suggest": { ...AI, how: "A job queued before the feature went off ends its row No suggestion, AI listing is off: the draft stays (bulk-photo-drop D12)." },
+  "content.voice-transcribe": { ...AI, how: "Work already queued finishes; the note was paid for at create (voice-input D4)." },
+  "content.video-read": { ...AI, how: "Work already queued finishes; the video was paid for at create (video-input D4)." },
+  "content.private-media-purge": { core: "Clears recordings and words past their time, for every shop (voice-input D6)." },
   "listing.refresh-completeness": { core: "Readiness advises on every channel whatever the plan (Q5)." },
   "media.sweep": { core: FREE },
   "media.transcode": { core: FREE },

@@ -31,7 +31,7 @@ describe("answers live in the value rows", () => {
   });
 
   it("only listing's value repository writes ProductValue", () => {
-    const writers = ROOTS.flatMap(files).filter((f) => /\.productValue\.(create|update|upsert|delete)|(INSERT INTO|UPDATE|DELETE FROM) "ProductValue"|bb_write_answers|bb_write_inherited|bb_rederive_answers/.test(readFileSync(f, "utf8")));
+    const writers = ROOTS.flatMap(files).filter((f) => /\.productValue\.(create|update|upsert|delete)|(INSERT INTO|UPDATE|DELETE FROM) "ProductValue"|\b(bb_write_answers|bb_write_inherited|bb_rederive_answers)\s*\(/.test(readFileSync(f, "utf8")));
     expect(writers).toEqual(["server/listing/product-value.repository.ts"]);
   });
 });

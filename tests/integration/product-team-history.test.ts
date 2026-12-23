@@ -6,6 +6,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureFixtures, isDisposableDb } from "../helpers/test-db";
+import { mustBeOnSale } from "@server/catalog/product.visibility";
 
 describe.skipIf(!isDisposableDb)("product team history (local db)", () => {
   let prisma: typeof import("@server/shared/prisma").prisma;
@@ -79,7 +80,7 @@ describe.skipIf(!isDisposableDb)("product team history (local db)", () => {
   async function aShopProduct() {
     const created = await productsService.createProduct({ ...fields(), stockLocations: [{ orgAddressId, quantity: 5 }], orgId });
     ids.push(created.id);
-    return created;
+    return mustBeOnSale(created);
   }
 
   it("the shop reads the team's save: reason, money first, no admin (A7, Q14)", async () => {
@@ -92,7 +93,7 @@ describe.skipIf(!isDisposableDb)("product team history (local db)", () => {
     expect(history[1].changes).toEqual([{ field: "price", before: 249_900, after: 229_900 }]);
     expect(history[1].created).toBe(false);
     // Mutation-tested: spreading the stored entry into the DTO puts adminId on the wire.
-    expect(Object.keys(history[0]).sort()).toEqual(["at", "changes", "created", "id", "reason"]);
+    expect(Object.keys(history[0]).sort()).toEqual(["at", "changes", "created", "id", "putOnSale", "reason"]);
     expect(JSON.stringify(history)).not.toContain(adminId);
   });
 

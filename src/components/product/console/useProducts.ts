@@ -1,6 +1,6 @@
 // components/admin/productsContainer/hooks/useProducts.ts
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ProductsApiClient } from "./productsApiClient";
@@ -12,8 +12,6 @@ import { PRODUCT_ACTIONS_COPY } from "@/components/product/console/console-copy"
 
 interface UseProductsOptions {
   onSuccess?: () => void;
-  /** The stepped create shows its own success screen, so a create neither toasts nor leaves (product-form Q16). */
-  stayAfterCreate?: boolean;
   /** The edit overview toasts, refreshes and stays itself (product-form R7, D8). */
   stayAfterUpdate?: boolean;
 }
@@ -29,45 +27,9 @@ export function useProducts(options?: UseProductsOptions) {
   const orgId = typeof params.orgId === "string" ? params.orgId : undefined;
   // Under /admin the team acts for a shop through its own routes (product-form D12).
   const team = !!usePathname()?.startsWith(`${ROUTES.admin.home}/`);
-  const productsApiClient = new ProductsApiClient(orgId, team);
+  // One client for the life of the form: the autosave hook holds it across renders.
+  const productsApiClient = useMemo(() => new ProductsApiClient(orgId, team), [orgId, team]);
   const productsBasePath = useProductsBasePath();
-
-  /**
-   * Create Product
-   */
-  const createProduct = async (data: ProductFormInput) => {
-    setError(null);
-    setSuccessMessage(null);
-    setIsLoading(true);
-
-    try {
-      const product = await productsApiClient.createProduct(data);
-      if (options?.stayAfterCreate) {
-        router.refresh();
-        options.onSuccess?.();
-        return product;
-      }
-
-      const successMsg = PRODUCT_ACTIONS_COPY.created;
-      setSuccessMessage(successMsg);
-      toast.success(successMsg);
-
-      // Navigate back after a short delay
-      setTimeout(() => {
-        router.push(productsBasePath);
-        router.refresh(); // Refresh server cache
-      }, 1000);
-
-      options?.onSuccess?.();
-      return product;
-    } catch (err) {
-      // Presentation belongs to useServerForm, which maps field-level details
-      // onto inputs. Rethrow untouched so those details survive.
-      throw err;
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const updateProduct = async (data: ProductFormInput) => {
     const id = params.id as string;
@@ -163,8 +125,9 @@ export function useProducts(options?: UseProductsOptions) {
   };
 
   return {
+    /** The draft commands (listing-drafts D13), for the form's autosave and Put on sale. */
+    api: productsApiClient,
     // Mutations
-    createProduct,
     deleteProduct,
     setProductArchived,
     restoreForShop,

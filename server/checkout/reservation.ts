@@ -15,7 +15,7 @@ import { stockService } from "@server/catalog/stock.service";
 import { OutOfStockError } from "@server/shared/domain-error";
 import { reservationPlan, type AllocatedParcel } from "@server/checkout/allocation";
 
-/** The catalogue rows an order is priced from — read inside the transaction (Invariant 1). */
+/** The catalogue rows an order is priced from — read inside the transaction (Invariant 1); never a draft (D5). */
 export async function catalogueFacts(productIds: string[], tx: Prisma.TransactionClient) {
   return await productService.checkoutFacts(productIds, tx);
 }

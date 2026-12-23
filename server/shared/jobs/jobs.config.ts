@@ -69,7 +69,7 @@ export const JOBS_SWITCHES = {
  * the floor and the count are budgeted here and the idle estimate below carries them in full.
  */
 export const JOBS_SCHEDULE_MIN_INTERVAL_SECONDS = 3600;
-export const JOBS_MAX_SCHEDULES = 4;
+export const JOBS_MAX_SCHEDULES = 5;
 
 /** Direct connections Prisma Postgres leaves us: five. The worker takes three plus notify. */
 export const JOBS_POOL_MAX = 3;

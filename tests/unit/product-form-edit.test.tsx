@@ -283,7 +283,7 @@ describe("a device draft on edit (spec R8, D9)", () => {
 
 describe("a save over a product someone else changed (spec R9, A6)", () => {
   it("a draft typed at v3 touching only the description never undoes the team's v4 price", async () => {
-    const words = "Bhendi Bazaar team changed this product 2 min ago. We loaded the latest and kept your changes — check and save.";
+    const words = "Bhendi-Bazaar.Com team changed this product 2 min ago. We loaded the latest and kept your changes — check and save.";
     const first = renderEdit(aProduct({ version: 3 }), vi.fn());
     fireEvent.click(tab("What it is"));
     fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Now in a softer crepe." } });
@@ -313,7 +313,7 @@ describe("a save over a product someone else changed (spec R9, A6)", () => {
   });
 
   it("is refused naming who and when, and reopens the latest with the shop's price re-applied and marked", async () => {
-    const words = "Bhendi Bazaar team changed this product 2 min ago. We loaded the latest and kept your changes — check and save.";
+    const words = "Bhendi-Bazaar.Com team changed this product 2 min ago. We loaded the latest and kept your changes — check and save.";
     const onSubmit = vi
       .fn<(data: ProductFormInput) => Promise<unknown>>()
       .mockRejectedValueOnce(new ApiError(words, 409, [{ path: VERSION_FIELD, message: words }]))

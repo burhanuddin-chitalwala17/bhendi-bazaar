@@ -3,6 +3,7 @@ import { sha256Hex } from "@server/shared/hash";
 import { MediaAssetKind } from "@prisma/client";
 import { mediaAssetRepository } from "@server/catalog/media-asset.repository";
 import { adminProductsRepository } from "@server/catalog/product.repository";
+import { productLookupRepository } from "@server/catalog/product-lookup.repository";
 import { adminCategoryRepository } from "@server/catalog/category.repository";
 import { bannerRepository } from "@server/catalog/banner.repository";
 import { orgProfileRepository } from "@server/catalog/org-profile.repository";
@@ -81,7 +82,7 @@ async function assertStoreMatchesDatabase(
   base: string,
 ): Promise<void> {
   const [media, categories, banners, profiles, orgBanners] = await Promise.all([
-    adminProductsRepository.sampleUnlinkedMediaRefs(STORE_CHECK_SAMPLE),
+    productLookupRepository.sampleUnlinkedMediaRefs(STORE_CHECK_SAMPLE),
     // `heroImage` is not nullable but is often empty; the filter below drops those.
     adminCategoryRepository.listUnlinkedHeroes(STORE_CHECK_SAMPLE),
     bannerRepository.listUnlinkedImages(STORE_CHECK_SAMPLE),
@@ -203,7 +204,7 @@ export async function backfillMediaAssets(options: BackfillOptions): Promise<Bac
   };
 
   // Product galleries: images and video references, owned by the product's org.
-  const media = await adminProductsRepository.listUnlinkedMedia();
+  const media = await productLookupRepository.listUnlinkedMedia();
   for (const row of media) {
     // A hosted video is linked on write, from confirm on (video-hosting D1); one left unlinked
     // was saved against a failed asset, and there is no image to make of it.

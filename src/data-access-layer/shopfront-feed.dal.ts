@@ -10,6 +10,7 @@ import {
   buildFeed,
   categoryFor,
   isBuyable,
+  isFetchableRef,
   type FeedCandidate,
   type ShopfrontChannel,
 } from "@server/listing/shopfront-feed";
@@ -23,8 +24,8 @@ import { crawlersBlocked } from "@/lib/crawl-block";
 
 /** A root-relative ref made absolute on our origin; anything that is not a fetchable URL is dropped. */
 function absolute(ref: string, origin: string): string | null {
-  if (ref.startsWith("/")) return `${origin}${ref}`;
-  return /^https?:\/\//.test(ref) ? ref : null;
+  if (!isFetchableRef(ref)) return null;
+  return ref.startsWith("/") ? `${origin}${ref}` : ref;
 }
 
 function toCandidate(

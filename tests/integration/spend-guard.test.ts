@@ -159,6 +159,7 @@ describe.skipIf(!isDisposableDb)("the AI spend guard (local db)", () => {
       ({
         request: { orgId: shopA, purpose: "listing_suggest", subjectKey: `product:${stamp}`, attempt: n },
         idempotencyKey: `${shopA}:parallel:${n}`,
+        tier: "standard",
         prompt: { version: "test" },
         models: [{ id: "gemini-3.8-flash" }],
         reservedPaise: 1_000,
@@ -178,6 +179,7 @@ describe.skipIf(!isDisposableDb)("the AI spend guard (local db)", () => {
     const prepared = {
       request: { orgId: shopB, purpose: "listing_suggest", subjectKey: `product:${stamp}`, attempt: 1 },
       idempotencyKey: `${shopB}:replay:${stamp}`,
+      tier: "standard",
       prompt: { version: "test" },
       models: [{ id: "gemini-3.8-flash" }],
       reservedPaise: 1_000,

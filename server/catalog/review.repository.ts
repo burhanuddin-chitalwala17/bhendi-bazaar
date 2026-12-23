@@ -9,7 +9,7 @@
 
 import { prisma } from "@server/shared/prisma";
 import { Prisma } from "@prisma/client";
-import { AVAILABLE } from "@server/catalog/product.visibility";
+import { ON_SALE, toOnSale } from "@server/catalog/product.visibility";
 import type { RatingRow } from "@server/catalog/review-rating";
 import type {
   AdminReview,
@@ -54,7 +54,7 @@ type AdminReviewRecord = Prisma.ReviewGetPayload<{
 const toAdminReview = (review: AdminReviewRecord): AdminReview => ({
   id: review.id,
   productId: review.productId,
-  productName: review.product.name,
+  productName: review.product.name ?? undefined,
   userId: review.userId,
   userName: review.userName,
   rating: review.rating,
@@ -116,12 +116,12 @@ export class ReviewRepository {
 
   /**
    * The rating projection for every on-sale product of one org, in one query (brand-page D2).
-   * `AVAILABLE` because an archived product has no page: a review nobody can reach is not
+   * `ON_SALE` because an archived product has no page: a review nobody can reach is not
    * counted on the shop's sign either (A3a).
    */
   async publishedRatingRowsForOrg(orgId: string): Promise<RatingRow[]> {
     return prisma.review.findMany({
-      where: { product: { orgId, ...AVAILABLE }, ...VISIBLE_REVIEW_WHERE },
+      where: { product: { orgId, ...ON_SALE }, ...VISIBLE_REVIEW_WHERE },
       select: { id: true, productId: true, userId: true, rating: true, createdAt: true },
       orderBy: { createdAt: "desc" },
     });
@@ -130,7 +130,7 @@ export class ReviewRepository {
   /** Visible reviews on one org's on-sale products written since `since`, with the product each is on. */
   async listRecentProductIdsForOrg(orgId: string, since: Date): Promise<Array<{ productId: string }>> {
     return prisma.review.findMany({
-      where: { product: { orgId, ...AVAILABLE }, ...VISIBLE_REVIEW_WHERE, createdAt: { gte: since } },
+      where: { product: { orgId, ...ON_SALE }, ...VISIBLE_REVIEW_WHERE, createdAt: { gte: since } },
       select: { productId: true },
     });
   }
@@ -140,8 +140,8 @@ export class ReviewRepository {
    * about (brand-page R1). Same predicate as the product page's list, so the two agree (A3a).
    */
   async listPublishedForOrg(orgId: string, take: number): Promise<ShopReviewRow[]> {
-    return prisma.review.findMany({
-      where: { product: { orgId, ...AVAILABLE }, ...VISIBLE_REVIEW_WHERE },
+    const rows = await prisma.review.findMany({
+      where: { product: { orgId, ...ON_SALE }, ...VISIBLE_REVIEW_WHERE },
       select: {
         id: true,
         userName: true,
@@ -154,6 +154,10 @@ export class ReviewRepository {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take,
       relationLoadStrategy: "join",
+    });
+    return rows.flatMap((row) => {
+      const product = toOnSale(row.product);
+      return product ? [{ ...row, product }] : [];
     });
   }
 

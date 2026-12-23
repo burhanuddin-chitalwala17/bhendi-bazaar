@@ -14,6 +14,10 @@ export const enhancementRunApiClient = {
     });
   },
 
+  usage(orgId: string, signal?: AbortSignal) {
+    return apiRequest<{ usage: EnhancementUsage }>(`/api/org/${orgId}/enhancements/usage`, { signal });
+  },
+
   get(orgId: string, id: string) {
     return apiRequest<{ enhancement: EnhancementDto }>(`/api/org/${orgId}/enhancements/${id}`);
   },

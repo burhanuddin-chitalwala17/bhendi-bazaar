@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +48,13 @@ function pathOf(category: CategoryOption, byId: Map<string, CategoryOption>): st
   return names.join(" › ");
 }
 
+/** The path a category is shown under, for a sentence that names one ("Clothing › Abaya"). */
+export function categoryPathOf(id: string, categories: CategoryOption[]): string {
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const found = byId.get(id);
+  return found ? pathOf(found, byId) : "";
+}
+
 /** The category, chosen from a searchable sheet with recent picks first (product-form ux "Many items"). */
 export function CategoryPicker({
   value,
@@ -55,14 +62,30 @@ export function CategoryPicker({
   categories,
   error,
   id,
+  labelAside,
+  hint,
+  openRequest = false,
+  onOpened,
 }: {
   value: string;
   onChange: (id: string) => void;
   categories: CategoryOption[];
   error?: string;
   id: string;
+  /** "Written for you" beside the label (ai-listing-assist W3). */
+  labelAside?: ReactNode;
+  /** A line under the field: "We couldn't tell the category. Pick one." */
+  hint?: string;
+  /** Opens the picker once, as a partial suggestion asks (programme Q45). */
+  openRequest?: boolean;
+  onOpened?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!openRequest) return;
+    setOpen(true);
+    onOpened?.();
+  }, [openRequest, onOpened]);
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<string[]>(() => (typeof window === "undefined" ? [] : readRecent()));
 
@@ -100,7 +123,7 @@ export function CategoryPicker({
   );
 
   return (
-    <FormField id={id} label={CATEGORY_PICKER_COPY.category} required error={error}>
+    <FormField id={id} label={CATEGORY_PICKER_COPY.category} required error={error} hint={hint} labelAside={labelAside}>
       <ResponsivePicker
         open={open}
         onOpenChange={setOpen}
@@ -111,6 +134,7 @@ export function CategoryPicker({
             id={id}
             type="button"
             variant="outline"
+            data-assist-field="categoryId"
             aria-invalid={!!error}
             className="h-auto min-h-10 w-full justify-between whitespace-normal py-2 text-left"
           >

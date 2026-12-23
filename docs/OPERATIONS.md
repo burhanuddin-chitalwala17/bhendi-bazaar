@@ -1,6 +1,6 @@
 # OPERATIONS.md — setup, env, deploy, runbook
 
-- **Verified:** 2026-12-08
+- **Verified:** 2026-12-20
 - **Covers:** `src/lib/rate-limit/**`, `src/instrumentation.ts`, `src/lib/env.ts`, `prisma/seed-guard.ts`, `infra/web/**`, `vercel.json`, `.github/workflows/**`, `next.config.ts`
 
 ## Prerequisites
@@ -49,6 +49,10 @@ The hooks in `.githooks/` check commit subjects (`commit-msg`, [ADR-0081](adr/00
 | `WRITING_GEMINI_API_KEY` | ○ | A Gemini API key for AI-written text (the writing port, ai-listing-assist). Unset, the writing port uses `IMAGE_GEN_GEMINI_API_KEY`; set it in production to a **paid** key, so text spend is its own project and free-tier terms (which allow training on what is sent) never apply to shops' data |
 | `IMAGE_GEN_MODELS_SCENE` / `IMAGE_GEN_MODELS_LISTING` | ○ | The ordered model list for a purpose, comma-separated registry ids (`cf/flux-2-klein-4b,fal/bria-product-shot`). Unset is the default in the registry. The first configured model that can take a request runs; the next is tried only when one is unavailable or out of credit, never after a refusal. Changing it needs no code change, only a redeploy for the variable |
 | `AI_LISTING_ENABLED` | ○ | The platform's off switch for every AI-written listing part (`on`/`off`, default on). Off refuses each new call; one already reserved finishes (ai-listing-assist D9, D10) |
+| `VOICE_R2_BUCKET` / `VOICE_R2_ACCESS_KEY_ID` / `VOICE_R2_SECRET_ACCESS_KEY` | ○ | The **private** bucket spoken notes are uploaded to (voice-input D1), on `R2_ENDPOINT`'s account, with its own token (read, write and delete on that one bucket). Unset, the microphone's create answers 500 and nothing is reserved. See [The voice bucket](#the-voice-bucket) |
+| `WRITING_MODEL_VOICE_TRANSCRIBE` | ○ | The model order for writing out a spoken note (voice-input); default `gemini-3.8-flash`, standard tier |
+| `WRITING_MODEL_CHAT_READ` | ○ | The model order for reading a typed chat message (listing-chat); default `gemini-3.8-flash`, standard tier |
+| `WRITING_MODEL_BULK_GROUP` | ○ | The same for sorting a batch of photos into products (bulk-photo-drop); default `gemini-3.8-flash`, which must offer the Flex tier |
 | `WRITING_MODEL_LISTING_SUGGEST` | ○ | The text models for a listing suggestion, comma-separated `server/content/writing/registry.ts` ids, first tried first; a later one only when the first is unavailable. Default `gemini-3.8-flash`; `gemini-3.5-flash-lite` is accepted. An id not in the registry stops the server at start |
 | `SHOP_MONTHLY_PAISE` / `LISTING_MONTHLY_PAISE` | ○ | One shop's AI writing per month (default 75000, ₹750) and every shop's together (default 500000, ₹5,000), in paise, counted in Indian time. Out of bounds stops the server at start |
 | `IMAGE_MONTHLY_PAISE` / `AI_CEILING_PAISE` | ○ | Every shop's image enhancement per month (default 500000, ₹5,000) and the ceiling over all AI, images and writing together (default 1000000, ₹10,000), in paise, Indian time. **Image limits have two sources until the platform configuration (programme Q8) joins them:** these two here, and the daily cap and shop allowance in admin (below) |
@@ -341,6 +345,20 @@ improvements keep working.
 ### Env hygiene
 `.env*` is gitignored and has never been committed — keep it that way. Set `NODE_ENV` to a valid Node value (`development` / `production` / `test`); anything else silently changes behaviour in code that branches on it. Avoid keeping more than one live connection string in the file at a time — see [Seeding](#seeding) for why.
 
+### The voice bucket
+
+(The private bucket for spoken notes and, from video-input, videos and their frames; the variables keep their `VOICE_R2_*` names.) A spoken note or a video is personal data, so it never shares the media bucket (voice-input D1; hld.md D12, D12a).
+1. Dashboard, R2, *Create bucket*, e.g. `bhendi-bazaar-voice`, the same location hint as the media bucket. **Leave it private: no custom domain, no `r2.dev` access.** That is what keeps a recording out of every public URL.
+2. *Manage R2 API tokens*, a token of its own with *Object Read & Write* on **this bucket only** (not the account). Its key and secret are `VOICE_R2_ACCESS_KEY_ID` and `VOICE_R2_SECRET_ACCESS_KEY`; the bucket name is `VOICE_R2_BUCKET`. `R2_ENDPOINT` is the media bucket's, unchanged: it is the account's.
+3. CORS on the bucket: allow `PUT` from the site's origin with the `content-type` header, or the phone's upload fails `Failed to fetch`.
+4. **Lifecycle rules, by prefix** (R2 applies a prefix filter, and the earlier expiry wins; video-input D3). Four rules, all on the private bucket, and **check all four are on after any bucket change**:
+   - `voice/`: delete after **1 day**. The job deletes a recording as soon as it is written out; this is the backstop for a note whose job never ran.
+   - `video/`: delete after **1 day**. The same, for a video read for a suggestion. A `FAILED_PASSING` video kept for Try again lives out this one day.
+   - `frames/`: delete after **8 days** (the seven days the words are kept, Q9, and a day).
+   - *Abort incomplete multipart uploads* after **1 day**. An upload the phone abandoned holds its parts, and they are billed, until this rule aborts it; the parts call starts the same read's upload again from the first part.
+   The bucket's CORS (step 3) covers the part links too: `PUT` from the site's origin. The browser never reads a part's `ETag` (the server completes from `ListParts`), so no exposed header is needed.
+5. Set the three variables locally and in `/opt/web/.env`, and as `WORKER_ENV_` secrets for the worker, which reads the recording.
+
 ## Local PostgreSQL via Docker
 
 ```bash
@@ -418,6 +436,8 @@ section 3 of `.env.example`; each needs its `WORKER_ENV_<NAME>` secret (below) b
   gives its stock back. It ran daily as a Vercel cron until PR-210, because the free plan allows
   no more; an hour is the schedule floor here and the idle estimate has no room below it, so
   going faster means raising that ceiling, which is a decision (ADR-0038 D8).
+  `content.private-media-purge`, daily, is the fifth and last the budget allows (`JOBS_MAX_SCHEDULES`): it releases the money of a spoken note
+  whose recording never arrived, deletes recordings and words past their time, and drops note rows after 30 days (voice-input D6).
 - **Failed jobs** park in the `jobs_failed` queue after five attempts. The dashboard card shows the
   count and re-runs them; each re-run is an audit entry. **A video transcode is the exception:** on
   its last attempt it marks the video failed ("Every attempt to convert it failed…") so the shop is
@@ -572,6 +592,19 @@ the configured store, and the report warns about the same thing rather than prin
 the write will decline; `--allow-foreign` is how a library of genuinely external URLs says so.
 Report first, without `--write`, and read the summary before committing to it. Re-running is safe: a URL that already has an asset is linked, not duplicated. A URL nobody can fetch still gets a record, without dimensions, and is listed at the end so it can be looked at. Record the run in the commit that follows it, or in a commit of its own.
 
+## Reading the AI listing's success measures
+
+`queries/ai-listing-measures.sql` answers M1, M2, M3, M5 and M8 and the run length from `ProductMeasure` (listing-drafts D14; the
+others join later parts' tables and are added by them). It opens `BEGIN READ ONLY`, so it cannot change anything, and it reads
+the two dates as IST days. A window is the 60 days after a subfeature's release, leaving out its first 14 days:
+
+```bash
+psql "$DATABASE_URL" -v window_start="'2027-01-01'" -v window_end="'2027-03-02'" -f queries/ai-listing-measures.sql
+```
+
+Run it against a replica or a quiet hour; it scans one small table and joins `Product` by key. Read its first block, the run
+length, before the rest: a short run makes the before-and-after measures (M1, M4) less reliable, and the report should say so (Q33).
+
 ## Infrastructure
 
 Who owns what, and where it runs: Mumbai unless the provider has no region there ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). Verified 2026-08-05 from `.env` and which variables the code reads; the database region and the hosting on 2026-12-08.
@@ -605,6 +638,8 @@ The website runs as a container on the worker's machine (Oracle A1, Mumbai), bes
 3. `deploy-worker` follows, as before.
 
 A push to `develop` migrates the development database (`WORKER_STAGING_ENV_DATABASE_URL`) and builds `bhendi-bazaar-web:develop` from the `WORKER_STAGING_ENV_` values, always with `BLOCK_CRAWLERS=1`. Nothing starts it: see **Staging site** below. **Rollback** is re-running the `deploy` job of an earlier commit, or on the machine `bash /opt/web/deploy.sh ghcr.io/<owner>/bhendi-bazaar-web:<old sha>`, which is itself a blue-green release. A rollback past a migration needs a backward-compatible schema.
+
+**Rollback floor: product drafts.** Once a release that makes drafts (listing-drafts release N+1) has run, roll the web and the worker back no further than release N, the one whose commit subject ends `(listing-drafts U6)`: code from before it shows every draft to buyers and fails on a draft's empty price. Release N ships with `deploy-worker` restarting the worker on it, so both sides understand drafts before the first is made ([ADR-0088](adr/0088-a-product-is-a-draft-until-it-is-put-on-sale.md), listing-drafts D8, Q9).
 
 **Blue-green, so a release never interrupts a shopper** ([ADR-0087](adr/0087-the-site-is-self-hosted-in-mumbai-and-released-blue-green.md)). Caddy (`proxy.yml`) owns `127.0.0.1:3000`, where cloudflared sends everything, and forwards to one of two slots, `web-blue` on 3010 or `web-green` on 3011; `/opt/web/live/slot` names the live one. `deploy.sh` starts the new image in the idle slot and waits for its `/api/health`. If it never answers, the new slot is removed and the live one never stopped serving. If it does, the proxy is reloaded onto it gracefully (requests already in flight finish on the old slot), the old slot is stopped after `DRAIN_SECONDS` (30), and the proxy is checked once more, routing back if it fails.
 - **A page opened before the release keeps working.** Every release's `/_next/static` files are copied to `/opt/web/static` and served by the proxy for 14 days, so an old page that lazily loads code still finds it. Navigating from an old page loads the new build in full (Next compares build ids), rather than mixing the two.

@@ -15,6 +15,7 @@ import {
   computeListing,
   fixesOf,
   type FactFor,
+  asksForPage,
   listingStatus,
   masterValues,
   ownFields,
@@ -28,6 +29,7 @@ import {
 import { platformListingRepository, type PlatformListingRow } from "./platform-listing.repository";
 import {
   ISSUE_NEED,
+  PAGES_FOUND,
   type ListingIssue,
   type ListingField,
   type ListingOverrides,
@@ -36,6 +38,7 @@ import {
   type ListingScreenDTO,
   type ListingStatusDTO,
   type ListingValues,
+  type PlaceStatus,
   type ProductListingSummaryDTO,
   type TheirValuesDTO,
 } from "./platform-listing.types";
@@ -144,6 +147,7 @@ export function statusOf(row: PlatformListingRow, product: Product, rules: Listi
       publishedAt: row.publishedAt,
       checkedAt: row.checkedAt,
       nextCheckAt: row.nextCheckAt,
+      choosePage: asksForPage(row.issues),
     }),
   };
 }
@@ -184,7 +188,8 @@ async function factsFor(channel: MarketplaceChannel, product: Product, theirCate
 /** A send's own answer is the newer word; with none, the daily look's complaint shows on the same fields (Q23). */
 function shownIssues(row: { issues: unknown }, mirror: { problems: unknown; problemsSince: Date | null } | undefined): ListingIssue[] {
   const daily = mirror?.problemsSince != null && issuesOf(mirror.problems).length > 0;
-  return issuesOf(row.issues).length > 0 || !daily ? issuesOf(row.issues) : issuesOf(mirror!.problems);
+  // The page question is a state (`choose_page`), not a complaint: it is never a banner or a request to raise (sale-preview Q9).
+  return (issuesOf(row.issues).length > 0 || !daily ? issuesOf(row.issues) : issuesOf(mirror!.problems)).filter((i) => i.code !== PAGES_FOUND);
 }
 
 export const platformListingService = {
@@ -287,6 +292,36 @@ export const platformListingService = {
       const [row] = await platformListingRepository.forProducts(connection.id, [productId]);
       const rules = providerFor(channel).listingRules;
       out.push({ channel, status: row ? statusOf(row, product, rules).status : null, canCreate: rules.canCreate });
+    }
+    return out;
+  },
+
+  /**
+   * Each connected marketplace as "Where it will sell" reads it (sale-preview D1): whether its connection holds, whether a listing
+   * can be made from here, and where the product's listing stands. A draft (or an archived product) has no listing to make, so it skips `ensure` and reads
+   * no status (hld.md D1). One marketplace that cannot be read comes back `unread` and never stops the others.
+   */
+  async placeStatuses(orgId: string, productId: string, listable: boolean): Promise<PlaceStatus[]> {
+    const connections = (await channelConnectionRepository.forOrg(orgId)).filter((c) => isMarketplaceChannel(c.channel) && c.state !== CONNECTION_STATE.DISCONNECTED);
+    if (connections.length === 0) return [];
+    const product = listable ? await productOf(orgId, productId) : null;
+    const out: PlaceStatus[] = [];
+    for (const connection of connections) {
+      const channel = connection.channel as MarketplaceChannel;
+      const rules = providerFor(channel).listingRules;
+      const base = { channel, connected: connection.state === CONNECTION_STATE.CONNECTED, canCreate: rules.canCreate };
+      if (!product) {
+        out.push({ ...base, status: null, unread: false });
+        continue;
+      }
+      try {
+        await ensure(orgId, connection, channel, [productId]);
+        const [row] = await platformListingRepository.forProducts(connection.id, [productId]);
+        out.push({ ...base, status: row ? statusOf(row, product, rules).status : null, unread: false });
+      } catch (error) {
+        console.error(`[channels] where-it-will-sell read failed: ${error instanceof Error ? error.name : "error"}`);
+        out.push({ ...base, status: null, unread: true });
+      }
     }
     return out;
   },

@@ -1,12 +1,12 @@
 /**
  * GET  /api/org/[orgId]/products - this org's products
- * POST /api/org/[orgId]/products - create a product owned by this org
+ * A product is made as a draft, at `…/products/drafts`, and put on sale at `…/[id]/put-on-sale`; the create-onto-sale
+ * POST left in release N+1 (listing-drafts Q23).
  */
 
 import { NextResponse } from "next/server";
 import { withOrg } from "@/lib/org-auth";
 import { productsService } from "@server/catalog/admin.product.service";
-import { productFormSchema } from "@/lib/validation/schemas/product.schema";
 import { resolvePageNumber, resolvePageSize } from "@server/shared/pagination";
 
 export const GET = withOrg(async (request, scope) => {
@@ -23,18 +23,4 @@ export const GET = withOrg(async (request, scope) => {
   });
 
   return NextResponse.json(products);
-});
-
-export const POST = withOrg(async (request, scope) => {
-  // The scope's org is injected *before* parsing, so whatever `orgId` the client sent is
-  // overwritten rather than trusted. Without this, a member of one org could create a
-  // product owned by another by editing the payload — the org is server-owned here in
-  // exactly the sense Invariant 4 means.
-  const body = productFormSchema.parse({
-    ...(await request.json()),
-    orgId: scope.orgId,
-  });
-
-  const product = await productsService.createProduct(body);
-  return NextResponse.json(product, { status: 201 });
 });
