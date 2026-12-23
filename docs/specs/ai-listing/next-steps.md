@@ -88,10 +88,9 @@ a decision is missing from the docs, or a review finds something blocking, and s
 is tested internally on its branch and released by the owner (Q22); merging to `main` is the owner's.
 
 ## Owner, before the AI parts are released
-- Confirm Google's paid-tier terms do not train on sellers' photos, notes, voice or video — the
-  pricing page read on 2026-12-13 says "used to improve: Yes" for the Standard tier, so this needs the
-  paid terms or a setting that turns it off — and approve the privacy notice's new words
-  (ai-listing-assist R15, voice-input R12, video-input R10).
+- Google's terms: read by the build session 2026-12-23: confirmed for a PAID key only (Q46, docs/INTEGRATIONS.md);
+  the owner still has to make sure the production key's Cloud project has billing; the free key must never
+  serve real shops. The privacy wording was updated to match (ai-listing-assist R15, voice-input R12, video-input R10).
 - The evaluation set of 20 products for ai-listing-assist A1 and A2, and a check that the existing
   Gemini key serves text, audio and video before the first AI unit's live call.
 - Someone who reads Hindi, Gujarati, Urdu and Hinglish checks the chat's sentences (listing-chat Q15).

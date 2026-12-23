@@ -1,6 +1,6 @@
 # INTEGRATIONS.md — external-service behaviour
 
-- **Verified:** 2026-12-20
+- **Verified:** 2026-12-23
 - **Covers:** `server/payments/providers/*/`, `server/shipping/providers/*/`, `server/notifications/**`, `server/catalog/object-store.ts`
 
 ## Purpose
@@ -489,7 +489,16 @@ train on what it receives). `POST https://generativelanguage.googleapis.com/v1be
   Paid tier: $0.75 in and $3.75 out per million tokens until 2026-12-31, then $1.50 and $7.50 from 2027-01-01. The
   page gives dates, not times. Output includes thinking.
   - Rate limits are per project. Free-tier numbers appear only in AI Studio.
-  - "Used to improve our products": free tier Yes, paid tier No. Production needs a paid key (R15).
+  - "Used to improve our products", pricing page read 2026-12-23: for `gemini-3.8-flash` and `gemini-3.5-flash-lite`
+    (the two models in `writing/registry.ts`) every tier (Standard, Batch, Flex, Priority) shows free tier Yes, paid
+    tier No; Flex is not available on the free tier. A few OTHER models show Yes on the paid tier under a
+    "contributor tier" programme: check before changing `WRITING_MODEL_*`.
+  - Terms (aistudio.google.com/docs/terms, additional terms effective 2026-03-23, read 2026-12-23): access is a "Paid
+    Service" only through a Cloud project with an active billing account. Paid: prompts and responses are not used to
+    improve products, are processed under the Data Processing Addendum, and are logged for a limited time to detect
+    Prohibited Use violations and for legal disclosures, possibly stored in any country Google operates. Unpaid:
+    content is used to improve products and human reviewers may read it.
+  - Production needs a paid key (R15): the policies page's no-training claim is true only for it. The free key must never serve real shops.
 
 **Spoken notes: Gemini audio input and the private R2 bucket (voice-input).**
 - **Audio price, from Google's pricing page and audio guide (read 2026-12-13/14, not measured):** no separate audio row for

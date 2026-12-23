@@ -1,7 +1,7 @@
 # UX — ai-listing/voice-input
 
 - **Status:** Signed off
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-23
 - **Prototype:** the programme's, signed off (programme Q43): https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN ·
   source [../prototype/](../prototype/). Screens this part uses: **19 · Recording a voice note**
   (`Voice.dc.html`), **20 · What you said, in the box** (`VoiceText.dc.html`), and the boxes it sits
@@ -152,9 +152,9 @@
 ## V6 Privacy notice
 A sentence added to ai-listing-assist's drafted paragraph (W8; its own Q28 covers approval), so the
 notice names spoken notes before release (R12): "If you speak a note instead of typing, the recording
-is sent to our AI provider to be written out. We keep it privately, never show it to anyone, and
-delete it once it has been written out or can't be." What the provider keeps is said only as the
-provider's confirmed terms allow, as W8's no-training sentence (R15). A page of
+is sent to our AI provider to be written out. As above, the provider does not use it to train or improve its models and keeps a copy only for a limited time, to detect misuse. We keep it privately, never show it to anyone, and
+delete it once it has been written out or can't be." The provider claims are true only for a paid
+Gemini key (Q46 of ai-listing-assist, 2026-12-23). A page of
 text: First use, Success and Long content are that paragraph; every other row is n/a — nothing loads,
 fails or is refused beyond today's page.
 
@@ -184,7 +184,7 @@ fails or is refused beyond today's page.
 
 **Elsewhere**
 - listing-chat's first message gains "Type it or speak it." (prototype 2)
-- Privacy notice sentences: "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be."
+- Privacy notice sentences: "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. As above, the provider does not use it to train or improve its models and keeps a copy only for a limited time, to detect misuse. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be."
 
 ## Decisions this UX raised
 Logged in [decisions.md](decisions.md) as Q7–Q19; Q15 decided by the owner.

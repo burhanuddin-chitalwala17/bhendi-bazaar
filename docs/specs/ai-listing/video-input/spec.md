@@ -4,7 +4,7 @@
 - **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content, listing, catalog
 - **Phase:** 12 — The shop's own store
-- **Verified:** 2026-12-14
+- **Verified:** 2026-12-23
 - **References:** [decisions.md](decisions.md), [ux.md](ux.md), [../decisions.md](../decisions.md), [../hld.md](../hld.md), trd.md, [ai-listing-assist](../ai-listing-assist/), [voice-input](../voice-input/), [product-video](../../product-video/), [ADR-0039](../../../adr/0039-video-is-stored-in-our-object-store-and-transcoded-by-the-worker.md)
 
 > Requirements and product approach only. Technical approach lives in trd.md.
@@ -48,8 +48,8 @@ details in one go: photos and a voice note together, with less to do.
 
 ## Product acceptance
 Judged on a phone (~360px) first.
-- A1 — "Add a video" shows on the photo sheet; a 2-minute or 300 MB video is refused with the limit
-  before upload.
+- A1 — "Add a video" shows on the photo sheet; a video over 90 seconds, or over 200 MB, is refused with the limit
+  before upload (for example a 2-minute video).
 - A2 — A 40-second video shows its data use before upload, and an upload stopped by closing the app
   picks up where it stopped when the app is opened again (Q8).
 - A3 — While it is read, the seller can type notes and move between steps.

@@ -1,7 +1,7 @@
 # UX — ai-listing/video-input
 
 - **Status:** Signed off
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-23
 - **Prototype:** the programme's, signed off (programme Q43): https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN ·
   source [../prototype/](../prototype/). Screens this part uses: **3 · Photos and a few words** (its
   "Add a video instead · turn it round and talk"), **21 · A short video** (`Video.dc.html`), **22 ·
@@ -162,9 +162,9 @@ in your product's gallery after we read it." (Q2, Q12)
 ## D6 Privacy notice
 A sentence added to ai-listing-assist's drafted paragraph (W8; its Q28 covers approval), so the
 notice names videos before release (R10): "If you add a video to write your listing, it is sent to
-our AI provider to be read. Unless you choose to show it to buyers, we keep it privately and delete
+our AI provider to be read. As above, the provider does not use it to train or improve its models and keeps a copy only for a limited time, to detect misuse. Unless you choose to show it to buyers, we keep it privately and delete
 it once it has been read. What we found — the words you said and a few still pictures — is kept with
-your draft for up to 7 days for you to use." Its approval goes with ai-listing-assist Q28. A page of text: First use, Success and Long content are that paragraph;
+your draft for up to 7 days for you to use." Reworded 2026-12-23 with ai-listing-assist Q46 (true only for a paid Gemini key); Q28 is superseded. A page of text: First use, Success and Long content are that paragraph;
 every other row is n/a — nothing loads, fails or is refused beyond today's page.
 
 ## Copy deck
@@ -192,7 +192,7 @@ every other row is n/a — nothing loads, fails or is refused beyond today's pag
 - Numbers rows and the voice mark: voice-input's words
 
 **Privacy notice sentence**
-- "If you add a video to write your listing, it is sent to our AI provider to be read. Unless you choose to show it to buyers, we keep it privately and delete it once it has been read. What we found — the words you said and a few still pictures — is kept with your draft for up to 7 days for you to use."
+- "If you add a video to write your listing, it is sent to our AI provider to be read. As above, the provider does not use it to train or improve its models and keeps a copy only for a limited time, to detect misuse. Unless you choose to show it to buyers, we keep it privately and delete it once it has been read. What we found — the words you said and a few still pictures — is kept with your draft for up to 7 days for you to use."
 
 ## Decisions this UX raised
 Logged in [decisions.md](decisions.md) as Q7–Q15.

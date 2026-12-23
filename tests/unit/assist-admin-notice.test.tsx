@@ -95,7 +95,7 @@ describe("W8 — the privacy notice (A16)", () => {
   it("names the use of photos and notes, in the owner's approved words, inside the privacy section", () => {
     const { container } = render(<StorePolicies holdMinutes={30} updatedOn="19 December 2026" />);
     const notice = screen.getByText(
-      "To write product suggestions for you, the photos and notes you add to a product are sent to our AI provider. The provider uses them only to write the suggestion, does not use them to train its models, and does not show them to anyone else. You can always write a listing yourself instead.",
+      "To write product suggestions for you, the photos and notes you add to a product are sent to our AI provider, Google (Gemini). The provider uses them only to write the suggestion and does not use them to train or improve its models. It keeps a copy for a limited time, only to detect misuse, and may handle it in other countries. You can always write a listing yourself instead.",
     );
     expect(container.querySelector("#privacy")).toContainElement(notice);
   });
@@ -104,7 +104,7 @@ describe("W8 — the privacy notice (A16)", () => {
 describe("V6 — the privacy notice names spoken notes (voice-input A12)", () => {
   it("adds the signed-off sentence on spoken notes right after the suggestions paragraph, inside the privacy section (A12)", () => {
     const { container } = render(<StorePolicies holdMinutes={30} updatedOn="19 December 2026" />);
-    const sentence = "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be.";
+    const sentence = "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. As above, the provider does not use it to train or improve its models and keeps a copy only for a limited time, to detect misuse. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be.";
     const paragraph = screen.getByText((text) => text.includes(sentence));
     expect(container.querySelector("#privacy")).toContainElement(paragraph);
   });

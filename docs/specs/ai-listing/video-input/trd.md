@@ -3,7 +3,7 @@
 - **Status:** Accepted — by the owner, 2026-12-14
 - **Domain:** content (the private store, the read, the writing port), catalog (frames and a shown video into the media library), listing (counts, the suggestion, the Drafts row)
 - **Phase:** 12 — The shop's own store
-- **Verified:** 2026-12-14
+- **Verified:** 2026-12-23
 - **References:** [spec.md](spec.md), [decisions.md](decisions.md), [ux.md](ux.md) (signed off 2026-12-13),
   [../hld.md](../hld.md) D4, D5, D6, D10, D12, D12a, D13, [../decisions.md](../decisions.md),
   [../listing-drafts/trd.md](../listing-drafts/trd.md), [../ai-listing-assist/trd.md](../ai-listing-assist/trd.md),
@@ -335,7 +335,7 @@ suggest body's read id.
 
 ## Test plan
 Cross-referenced to docs/TESTING.md; each name carries its A id.
-- **Unit:** the phone's checks — 2:00 or 300 MB refused before upload, 90.4 s reads 1:31 (A1); the
+- **Unit:** the phone's checks — a 2:00 video, or one over 200 MB, refused before upload, 90.4 s reads 1:31 (A1); the
   data estimate (A2); reply parsing — moments outside the video dropped, `seen` and `heard` values, the
   suggestion's rules (A4, A8); the unchanged-since rule for reusing the read's suggestion (Q13).
 - **Integration (disposable database, port, bucket and ffmpeg stubbed where named):** create counts

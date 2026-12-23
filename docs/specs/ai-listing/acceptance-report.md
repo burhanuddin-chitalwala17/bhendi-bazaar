@@ -90,7 +90,7 @@ Where: the "What it is" step of `/org/<shop>/products/new` and `/org/<shop>/prod
 | A13 | Write it for me with no photo explains; while a photo uploads it waits | assist-ask: "a product with no photograph asks for one"; assist-form: "with no photo a tap explains" (+1) | phone 360 |
 | A14 | Each call is in the saved query with shop, outcome, cost in paise; 2 kept, 1 edited, 0 cleared at Put on sale | assist-ask: "fills a draft's empty fields, marks them, leaves the rest, and records the ask" (+3: counts kept, edited, cleared) | any |
 | A15 | A shop created after release has AI listing on; the admin can switch it off | feature-access (integration): "opens a new shop with AI listing on, which the admin can switch off for it" | desktop 1280 |
-| A16 | The privacy notice names photos and notes | assist-admin-notice: the describe "W8 — the privacy notice (A16)", test "names the use of photos and notes". Owner gate: wording and Google terms (section 4) | phone 360 |
+| A16 | The privacy notice names photos and notes | assist-admin-notice: the describe "W8 — the privacy notice (A16)", test "names the use of photos and notes". Wording updated 2026-12-23; Google terms: paid key only (Q46) (section 4) | phone 360 |
 | A17 | At the ceiling, image enhancement says it is paused until the first of next month | spend-guard: "refuses images at the platform's image month before the ceiling" and "pauses image enhancement at the ceiling"; assist-admin-notice: the describe "W7 — Improve photos, paused (A17)" | phone 360 |
 
 ### 2b. Screens (ux.md W1 to W8)
@@ -231,7 +231,7 @@ Where: the microphone inside the notes box, the chat's message box and a questio
 | A9 | A note recorded offline is sent when the connection returns; work goes on meanwhile | voice-box: "offline at send: saved on the phone with the signed-off line" (+2) | phone 360 |
 | A10 | A silent note says nothing was heard and offers to try again or type | voice-transcribe (integration): "nothing heard ends final, the object is deleted"; voice-note (integration): "uploaded refuses an empty object"; voice-transcribe-purpose: "cuts text over 2,000 characters" | phone 360 |
 | A11 | Suggestions paused: the microphone explains and typing works | voice-box: "the paused month is said in the box's own words, then 'You can still type'"; voice-note (integration): "create is refused, before any upload link, when the shop's money is spent ..." (+1) | phone 360 |
-| A12 | The privacy notice names spoken notes | assist-admin-notice: the describe "V6 — the privacy notice names spoken notes (voice-input A12)", test "adds the signed-off sentence on spoken notes". Owner gate: wording and Google terms | phone 360 |
+| A12 | The privacy notice names spoken notes | assist-admin-notice: the describe "V6 — the privacy notice names spoken notes (voice-input A12)", test "adds the signed-off sentence on spoken notes". Wording updated 2026-12-23; Google terms: paid key only (Q46) | phone 360 |
 
 ### 6b. Screens (ux.md V1 to V6)
 | Screen | How to reach it | Force it |
@@ -252,7 +252,7 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 ### 7a. Acceptance (A1 to A10)
 | Id | Do this, see this | Proof | Where |
 |---|---|---|---|
-| A1 | "Add a video" is on the photo sheet; 2 minutes or 300 MB is refused with the limit before upload | video-link: "reads 'Add a video instead' with its hint" (+5, incl. "refuses 2:00 before anything is sent"); video-read-schema: "refuses a video past 90 seconds or 200 MB" (+1). The spec says 300 MB; the code and tests say 200 MB (see open items) | phone 360, 390 |
+| A1 | "Add a video" is on the photo sheet; a video over 90 seconds or over 200 MB is refused with the limit before upload | video-link: "reads 'Add a video instead' with its hint" (+5, incl. "refuses 2:00 before anything is sent"); video-read-schema: "refuses a video past 90 seconds or 200 MB" (+1). The limit is 90 seconds and 200 MB everywhere | phone 360, 390 |
 | A2 | A 40-second video shows its data use; an upload stopped by closing the app picks up where it stopped | video-link: "previews the length and the data line" (+8); video-read (integration): "parts signs the links asked for and reports what the store holds" (+1); private-object-store: "an upload the store does not know is gone". The real resume after sleep is an owner live check | phone 390 (iPhone Safari 16.4+, Android Chrome) |
 | A3 | While it is read, the seller can type notes and move between steps | video-link: "creates the read with its ask id, sends the parts in order, finishes" (+3) | phone 360 |
 | A4 | A video of a blue kurta turned round with "cotton hai, M L XL" gives a suggestion mentioning cotton and sizes, nothing unseen or unheard | video-read-job: "a stubbed read lands DONE on the reserved row" (+2); video-use: "an unchanged read applies its own suggestion to the empty fields"; video-read-reply: "marks a phone number in the words". The real read is an owner live check | any |
@@ -261,7 +261,7 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 | A7 | "Also show this video to buyers" off: the video cannot be found anywhere after reading; on: it plays in the gallery | video-use: "a video shown to buyers joins a draft's gallery after its photos" (+1); video-read-job: "a stubbed read lands DONE" (+1); video-read: "create counts the product, reserves the worst case before any upload". Playback of a real video: phone check | phone 390 |
 | A8 | A dark, silent video says it could not be read and offers photos or typing | video-read-job: "a dark, silent video is DONE with nothing to offer and its reason" (+2); video-use: "a read with no suggestion in it applies nothing and says so"; video-found-chat: "an empty read says why and offers Add photos and Type a note" | phone 360 |
 | A9 | A video uses one of the shop's 50 a day; paused: the option explains it and photos still work | video-read (integration): "create counts the product, reserves the worst case before any upload" (+2); video-use: "with the video still in the store: reserves again, raises the attempt" (+1); video-link: "says a day's limit reached in the assistant's words" (+1) | phone 360 |
-| A10 | The privacy notice names videos | video-found: "the privacy page names videos, as its own paragraph after the voice one". Owner gate: wording and Google terms | phone 360 |
+| A10 | The privacy notice names videos | video-found: "the privacy page names videos, as its own paragraph after the voice one". Wording updated 2026-12-23; Google terms: paid key only (Q46) | phone 360 |
 
 ### 7b. Screens (ux.md D1 to D6)
 | Screen | How to reach it | Force it |
@@ -278,8 +278,8 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 ## 8. Open items
 
 ### 8a. The owner's release gates (from next-steps.md, "Before an AI part is released")
-- **Google paid-tier terms.** Confirm the paid terms do not train on sellers' photos, notes, voice or video. The pricing page read on 2026-12-13 said "used to improve: Yes" for the Standard tier.
-- **The privacy notice wording.** The sentences (photos and notes, spoken notes, videos) are already in the code and live. Do NOT ship before the Google terms are confirmed. The "updated" date on the policies page was left unchanged.
+- **Google paid-tier terms.** Read by the build session on 2026-12-23: confirmed for a PAID key only (a Cloud project with active billing); the owner still has to make sure the production key's project has billing, and the free key must never serve real shops (Q46, docs/INTEGRATIONS.md).
+- **The privacy notice wording.** Updated 2026-12-23 to match the terms (provider named, no-training claim on all three notices, misuse-log and other-countries disclosures; "does not show them to anyone else" removed). The policies page is dated 2026-12-23.
 - **The 20-product evaluation set.** Put the products in `tests/fixtures/assist-eval/` (its README says how), then run `npm run assist:eval -- --yes`. Without `--yes` it only counts calls and estimates cost. This decides ai-listing-assist A1 and A2.
 - **The Gemini key must serve text, audio and video.** Not checked: no key in the build.
 - **The five-language check.** The Hindi, Gujarati, Urdu and Hinglish sentences were written by the build agent by hand from the English, with no translation tool and no native reader. Someone who reads them must check them (listing-chat Q15, A7; also the chat's first-message sentence, not yet added).
@@ -337,7 +337,7 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 - Two overlapping calls on one row after a worker dies mid-call can both run (not fixed).
 
 **video-input**
-- The spec says 300 MB; the TRD, code and tests use 200 MB (and 90 seconds). Choose which number the spec should say.
+- Wording fixed 2026-12-23: the spec and TRD examples now say over 90 seconds or over 200 MB; the limit is unchanged.
 - U4 review, left open: a Cancel while offline can leave one waiting upload until it expires; a resumed upload refused at the parts step shows no line; the camera-blocked copy and the "for buyers to watch" hint are not wired; progress is announced per percent, not per 25 percent; the line shows an icon, not a thumbnail.
 - U1 review, left open: a Cancel racing the upload start can orphan one multipart upload (the bucket's one-day abort bounds it); a second Cancel after success answers 404.
 - U5 review, left open: the chat has no team card (the team's chat has no photo sheet); a frame card older than 5 minutes shows broken pictures until the 30-second poll re-signs them.

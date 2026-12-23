@@ -42,12 +42,10 @@ export const STORE_POLICIES_COPY = {
   orderCodeItemReason: " with your order code, the item and the reason. We will tell you where to send it, or arrange a pickup where the courier offers one.",
   weCollectOnlyWhat: "We collect only what it takes to sell to you and deliver your order:",
   weShareDataOnly: "We share data only with the services that run the store, and only what each one needs:",
-  // The no-training sentence stands only once the provider's terms are confirmed (ai-listing-assist R15, Q28).
-  writingNotice: "To write product suggestions for you, the photos and notes you add to a product are sent to our AI provider. The provider uses them only to write the suggestion, does not use them to train its models, and does not show them to anyone else. You can always write a listing yourself instead.",
-  // voice-input V6 (R12): the sentence waits on the owner's wording and on what the provider's confirmed terms allow it to say.
-  voiceNotice: "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be.",
-  // video-input D6 (R10): ux.md's sentence, as its own paragraph after the voice one. The owner's wording is still to be confirmed (programme Q28).
-  videoNotice: "If you add a video to write your listing, it is sent to our AI provider to be read. Unless you choose to show it to buyers, we keep it privately and delete it once it has been read. What we found — the words you said and a few still pictures — is kept with your draft for up to 7 days for you to use.",
+  // The no-training claim holds only for a PAID Gemini key (a Cloud project with active billing), per Google's terms read 2026-12-23: docs/INTEGRATIONS.md.
+  writingNotice: "To write product suggestions for you, the photos and notes you add to a product are sent to our AI provider, Google (Gemini). The provider uses them only to write the suggestion and does not use them to train or improve its models. It keeps a copy for a limited time, only to detect misuse, and may handle it in other countries. You can always write a listing yourself instead.",
+  voiceNotice: "If you speak a note instead of typing, the recording is sent to our AI provider to be written out. As above, the provider does not use it to train or improve its models and keeps a copy only for a limited time, to detect misuse. We keep it privately, never show it to anyone, and delete it once it has been written out or can't be.",
+  videoNotice: "If you add a video to write your listing, it is sent to our AI provider to be read. As above, the provider does not use it to train or improve its models and keeps a copy only for a limited time, to detect misuse. Unless you choose to show it to buyers, we keep it privately and delete it once it has been read. What we found — the words you said and a few still pictures — is kept with your draft for up to 7 days for you to use.",
   weDoNotSell: "We do not sell your personal data. We set no advertising cookies; the only cookie keeps you signed in. Checkout remembers what you typed in your browser's own storage so a refresh does not lose it.",
   seeCorrectCloseAccount: "To see, correct or close your account, ",
   ifWeHaveNot: "If we have not resolved a complaint, write to our Grievance Officer, as provided by the Consumer Protection (E-Commerce) Rules, 2020:",
@@ -104,6 +102,7 @@ export const STORE_POLICIES_COPY = {
   shiprocketCourierPartnersDeliver: "Shiprocket and its courier partners, to deliver your order: your name, address and phone number.",
   resendSendOrderAccount: "Resend, to send order and account emails.",
   googleIfChooseSign: "Google, if you choose to sign in with Google.",
+  googleGeminiWrite: "Google (Gemini), to write product suggestions from the photos, notes, recordings and videos a shop adds to a product.",
   hostingImageStorageAbuse: "Oracle Cloud (hosting), Cloudflare (network delivery and image storage) and Upstash (protecting the site from abuse).",
   shopSellingItemBuy: "The shop selling an item you buy, to pack and send it.",
   usingSitePlacingOrder: "By using this site or placing an order, you accept these policies.",

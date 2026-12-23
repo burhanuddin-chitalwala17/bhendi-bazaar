@@ -1,7 +1,7 @@
 # UX — ai-listing/ai-listing-assist
 
 - **Status:** Signed off
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-23
 - **Prototype:** the programme's, signed off (programme Q43): https://claude.ai/artifact/MchpGHY4VWuEYWYRLv4ABN ·
   source [../prototype/](../prototype/). Screens this part uses: **3 · Photos and a few words**
   (`Photos.dc.html`: the notes box, "Write it for me" and the provider line, here inside the form's
@@ -226,11 +226,12 @@ n/a — nothing loads, fails or is refused beyond today's page.
 **Image enhancement**
 - "Enhancement is paused until 1 {month}: the platform's monthly limit is reached."
 
-**Privacy notice (approved by the owner, Q28; the no-training sentence waits on R15)**
-- "To write product suggestions for you, the photos and notes you add to a product are sent to our
-  AI provider. The provider uses them only to write the suggestion, does not use them to train its
-  models, and does not show them to anyone else. You can always write a listing yourself instead."
-  The no-training sentence stands only once the provider's terms are confirmed (R15).
+**Privacy notice (wording changed by the owner's request, Q46, 2026-12-23; Q28 superseded)**
+- "To write product suggestions for you, the photos and notes you add to a product are sent to our AI provider, Google (Gemini). The provider uses them only to write the suggestion and does not use them to train or improve its models. It keeps a copy for a limited time, only to detect misuse, and may handle it in other countries. You can always write a listing yourself instead."
+  The no-training claim is true only while the production key belongs to a Cloud project with active
+  billing (Google's terms read 2026-12-23; docs/INTEGRATIONS.md). "Does not show them to anyone else"
+  was removed: Google logs prompts for a limited time and may handle them in other countries.
+- The share-data list gains: "Google (Gemini), to write product suggestions from the photos, notes, recordings and videos a shop adds to a product."
 
 ## Decisions this UX raised
 Logged in [decisions.md](decisions.md) as Q21–Q34.

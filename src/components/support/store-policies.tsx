@@ -195,6 +195,7 @@ export function StorePolicies({
             STORE_POLICIES_COPY.shiprocketCourierPartnersDeliver,
             STORE_POLICIES_COPY.resendSendOrderAccount,
             STORE_POLICIES_COPY.googleIfChooseSign,
+            STORE_POLICIES_COPY.googleGeminiWrite,
             STORE_POLICIES_COPY.hostingImageStorageAbuse,
             STORE_POLICIES_COPY.shopSellingItemBuy,
           ]}
