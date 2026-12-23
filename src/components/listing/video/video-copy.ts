@@ -61,6 +61,32 @@ export const VIDEO_COPY = {
     announcePercent: (percent: number) => `Uploading your video, ${percent}%`,
     thumbnail: "Your video",
   },
+  /** D5, "What we found in your video" (video-input ux.md D5), exactly as signed off. */
+  found: {
+    title: "What we found in your video",
+    lead: "We watched your video. Here's what we found — check it before we write your listing.",
+    usePhotos: "Use these as photos?",
+    ticked: (n: number, of: number) => `${n} of ${of} ticked`,
+    clearest: (list: string) => `The clearest moments: ${list}.`,
+    heard: "What we heard",
+    correct: "correct any word",
+    writeIt: "Write it for me",
+    private: "The video stays private and is deleted now that we've read it.",
+    gallery: "The video will be in the product's gallery once it's ready.",
+    alreadyUsed: "What we found was already used on another device.",
+    expired: "What we found has expired — add photos or a new video.",
+    noWords: "We didn't hear anything — type a note if you like.",
+    noFrames: "No clear frames — add a photo or two.",
+    tooMany: (max: number) => `That's ${max} photos — untick one to add this.`,
+    addPhotos: "Add photos",
+    typeNote: "Type a note",
+    /** The empty read: what could not be made of it, then why. */
+    couldntMake: (why: string) => `We couldn't make much of this video — ${why}.`,
+    dark: "it was too dark",
+    nothingShown: "nothing was shown clearly",
+    heardNothing: "we heard nothing",
+    both: (a: string, b: string) => `${a} and ${b}`,
+  },
   /** The Drafts row's line for a product with a video (D10). */
   row: {
     watching: "Watching your video…",

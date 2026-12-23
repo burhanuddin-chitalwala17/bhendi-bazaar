@@ -11,8 +11,10 @@ export const WATCH_FAST_MS = 5_000;
 export const WATCH_SLOW_MS = 15_000;
 export const WATCH_FAST_LOOKS = 24;
 export const WATCH_SLOW_AFTER_MS = 15 * 60_000;
+/** A shown video's copy into the draft is looked for this many times after the read is done (D7): the poll adopts the version it moves. */
+export const WATCH_SHOWN_LOOKS = 40;
 
-export const WATCH = { NONE: "none", WATCHING: "watching", READY: "ready", COULD_NOT_READ: "could_not_read", UNUSABLE: "unusable" } as const;
+export const WATCH = { NONE: "none", WATCHING: "watching", READY: "ready", COULD_NOT_READ: "could_not_read", UNUSABLE: "unusable", EXPIRED: "expired" } as const;
 export type WatchKind = (typeof WATCH)[keyof typeof WATCH];
 
 export interface Watched {
@@ -27,7 +29,9 @@ const NOTHING: Watched = { kind: WATCH.NONE, readId: null, slow: false, read: nu
 
 /** What a read's state means for the line under the slots (D4). A read waiting for its upload belongs to the phone that sends it. */
 export function watchedOf(read: VideoReadDTO | null, slow: boolean): Watched {
-  if (!read || read.used || read.expired) return NOTHING;
+  if (!read || read.used) return NOTHING;
+  // Opened days later: what was found has gone (ux.md D5 Stale). Only a read that was done has such a line.
+  if (read.expired) return { kind: WATCH.EXPIRED, readId: read.id, slow: false, read };
   switch (read.state) {
     case VIDEO_READ_STATE.QUEUED:
     case VIDEO_READ_STATE.READING:
@@ -89,7 +93,9 @@ export function useVideoWatch({ orgId, team, productId, online, kick, pollMs, no
       const next = watchedOf(read, slow);
       setWatched({ ...next, looked: true });
       // Only a read that has yet to answer is worth asking after again; a waiting upload is the sender's own business.
-      const waiting = read && (read.state === VIDEO_READ_STATE.QUEUED || read.state === VIDEO_READ_STATE.READING || (kick > 0 && read.state === VIDEO_READ_STATE.WAITING_UPLOAD));
+      // The job's own gallery append of a shown video follows the read: keep looking until the draft's gallery holds it, so the version is adopted.
+      const shownPending = !!read && read.state === VIDEO_READ_STATE.DONE && read.showToBuyers && !read.used && !!read.gallery && !read.gallery.media.some((item) => item.kind === "VIDEO") && looks < WATCH_SHOWN_LOOKS;
+      const waiting = shownPending || read && (read.state === VIDEO_READ_STATE.QUEUED || read.state === VIDEO_READ_STATE.READING || (kick > 0 && read.state === VIDEO_READ_STATE.WAITING_UPLOAD));
       if (waiting) timer = setTimeout(() => void look(looks + 1), looks < WATCH_FAST_LOOKS ? fast : slowMs);
     };
     void look(0);

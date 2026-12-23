@@ -52,3 +52,18 @@ export type VideoRowLine = (typeof VIDEO_ROW_LINE)[keyof typeof VIDEO_ROW_LINE];
 
 /** A frame is a JPEG of at most 2,000 px: far under this. A larger object is not ours. */
 export const VIDEO_FRAME_MAX_BYTES = 8 * 1024 * 1024;
+
+/** What `use` did with the read's own suggestion (D6, Q13). */
+export const VIDEO_SUGGESTION_MODE = {
+  /** Nothing changed since the upload: the stored suggestion was applied to a draft's empty fields, with no call. */
+  APPLIED: "applied",
+  /** As above, on a product on sale: nothing is applied (ai-listing-assist Q30), the form is offered it. */
+  OFFERED: "offered",
+  /** Words, notes or photos changed: the device asks for a new suggestion, naming this read. */
+  WRITE_AGAIN: "write_again",
+  /** A photo the read saw has been removed: its suggestion is not used, and the device offers "Write it again?" (Q13, ai-listing-assist Q34). */
+  PHOTOS_CHANGED: "photos_changed",
+  /** The read had no suggestion to give. */
+  NONE: "none",
+} as const;
+export type VideoSuggestionMode = (typeof VIDEO_SUGGESTION_MODE)[keyof typeof VIDEO_SUGGESTION_MODE];

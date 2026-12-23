@@ -18,6 +18,8 @@ import { SAME_COPY } from "./chat-copy";
 import { PhotoSheet } from "./PhotoSheet";
 import { ensuredOf } from "./useChatVoice";
 import { useVideoAdd } from "@/components/listing/video/useVideoAdd";
+import { WhatWeFound } from "@/components/listing/video/WhatWeFound";
+import { useFoundInChat } from "./useFoundInChat";
 import { SetQuestions } from "./SetNotices";
 import { SuggestStatus } from "./SuggestStatus";
 import { SuggestionCard } from "./SuggestionCard";
@@ -42,8 +44,11 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
     ensure: ensuredOf(() => screen.draft.ensure({ tags: [] }), screen.online),
     usage: suggest.usage,
     hasPhotos: photos.count > 0,
-    watch: screen.sheet,
+    // One look when a draft opens, so what a video found waits here for the shop (Q9); then it follows the sheet or a send.
+    watch: screen.sheet || !!screen.draft.productId,
+    onGallery: onSale ? undefined : photos.adoptGallery,
   });
+  const found = useFoundInChat(screen, video.found, video.used);
   return (
     <div className="space-y-4">
       {team && (
@@ -55,6 +60,20 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
           <Icon name="photo" size="sm" />
           {CHAT_COPY.addPhotos}
         </Button>
+      )}
+      {video.found && (
+        <WhatWeFound
+          read={video.found}
+          galleryCount={photos.count}
+          notes={suggest.notes}
+          busy={found.busy}
+          problem={found.state}
+          onWrite={(body) => void found.write(body)}
+          onLeave={() => {
+            video.used();
+            if (!screen.sheet) screen.askFirst();
+          }}
+        />
       )}
       <SuggestStatus
         panel={suggest.panel}

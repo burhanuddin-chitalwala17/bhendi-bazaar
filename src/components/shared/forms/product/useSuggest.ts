@@ -56,7 +56,11 @@ export function useSuggest(options: Options) {
   const running = useRef(false);
   const controller = useRef<AbortController | null>(null);
 
-  const ask = useCallback(async () => {
+  /** The video read the next ask follows (video-input D6): kept until an answer, so Try again still names it. */
+  const following = useRef<string | null>(null);
+
+  /** `follow` names the video read this ask writes again from, and `notes` the words to send in place of the box's (video-input D6). */
+  const ask = useCallback(async (extra?: { follow?: string; notes?: string }) => {
     const o = latest.current;
     if (running.current) return;
     if (!o.online) {
@@ -68,6 +72,7 @@ export function useSuggest(options: Options) {
       setPanel({ kind: gate });
       return;
     }
+    if (extra?.follow) following.current = extra.follow;
     running.current = true;
     o.onBegin();
     const abort = new AbortController();
@@ -88,15 +93,19 @@ export function useSuggest(options: Options) {
       if (prepared.kind === PREPARED.BLOCKED) return;
       askId.current ??= crypto.randomUUID();
       const left = Math.max(1_000, SUGGEST_TIMEOUT_MS - (Date.now() - startedAt));
-      const result = await assistApiClient.suggest(o.orgId, prepared.id, { askId: askId.current, notes: notesNow.current }, o.team, abort.signal, left);
+      const result = await assistApiClient.suggest(o.orgId, prepared.id, { askId: askId.current, notes: extra?.notes ?? notesNow.current, ...(following.current ? { readId: following.current } : {}) }, o.team, abort.signal, left);
       askId.current = null;
+      following.current = null;
       if (abort.signal.aborted) return;
       o.onResult(result);
       finished = FROM_STATUS[result.status];
     } catch (error) {
       if (abort.signal.aborted) return;
       // Only an ask nothing answered is kept for a retry; a refusal or a result is final (Q36).
-      if (!(error instanceof ApiError) || error.status !== 0) askId.current = null;
+      if (!(error instanceof ApiError) || error.status !== 0) {
+        askId.current = null;
+        following.current = null;
+      }
       const state = failureOf(error);
       if (isTimeout(error)) o.onTimeout();
       finished = state.kind;
@@ -123,5 +132,7 @@ export function useSuggest(options: Options) {
   useEffect(() => () => controller.current?.abort(), []);
 
   const close = useCallback(() => setPanel({ kind: PANEL.IDLE }), []);
-  return { panel, notes, setNotes, slow, ask, close, running: panel.kind === PANEL.WRITING };
+  /** A state the panel is put in from outside an ask: a use of a video whose photos changed (video-input D6). */
+  const show = useCallback((kind: PanelKind) => setPanel({ kind }), []);
+  return { panel, notes, setNotes, slow, ask, close, show, running: panel.kind === PANEL.WRITING };
 }

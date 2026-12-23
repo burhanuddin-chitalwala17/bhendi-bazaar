@@ -9,6 +9,8 @@ import type { ProductMediaInput } from "@server/catalog/media";
 import { judgePhoto, MAX_PHOTOS, photoNote } from "./chat-photos";
 import type { ChatDraft } from "./useChatDraft";
 import type { CaptureWarning } from "@server/catalog/capture-checks";
+import { chatMediaOf } from "@/components/listing/video/video-use";
+import type { VideoGalleryDTO } from "@server/content/video/video.types";
 
 interface Args {
   orgId: string;
@@ -27,6 +29,8 @@ export function useChatPhotos({ orgId, orgCode, team, online, draft }: Args) {
   const store = useMemo(() => createDraftStore(browserBackend()), []);
   const [landed, setLanded] = useState<string[]>([]);
   const landedRef = useRef<string[]>([]);
+  /** The gallery as the server last said it stood, whole. */
+  const adopted = useRef<ProductMediaInput[]>([]);
   const [verdicts, setVerdicts] = useState<Array<CaptureWarning[] | null>>([]);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const [saveFailed, setSaveFailed] = useState(false);
@@ -49,7 +53,8 @@ export function useChatPhotos({ orgId, orgCode, team, online, draft }: Args) {
       const next = [...landedRef.current, ...urls.filter((url) => !landedRef.current.includes(url))].slice(0, MAX_PHOTOS);
       landedRef.current = next;
       setLanded(next);
-      const media: ProductMediaInput[] = next.map((ref, i) => ({ kind: "IMAGE", ref, isThumbnail: i === 0, slot: null }));
+      // What the server added (a use's frames, a shown video) is kept with its kind, slot and cover: a save replaces the whole gallery.
+      const media = chatMediaOf(adopted.current, next);
       // One save at a time, in the order the photos landed.
       saving.current = saving.current
         .then(() => draft.keepMedia(media))
@@ -68,6 +73,23 @@ export function useChatPhotos({ orgId, orgCode, team, online, draft }: Args) {
     [waiting],
   );
 
+  /**
+   * The server added to the draft's gallery (a use's frames): the photos here are the gallery's own, and the version the next save
+   * claims is the one it moved to, so the chat's save of a later photo neither conflicts nor drops them (video-input D7).
+   */
+  const adoptGallery = useCallback(
+    (gallery: VideoGalleryDTO) => {
+      if (gallery.version <= draft.versionRef.current) return;
+      draft.versionRef.current = gallery.version;
+      adopted.current = gallery.media.map((item) => ({ kind: item.kind, ref: item.ref, isThumbnail: item.isThumbnail, slot: item.slot }));
+      const images = gallery.media.filter((item) => item.kind === "IMAGE").map((item) => item.ref);
+      const next = [...images, ...landedRef.current.filter((url) => !images.includes(url))].slice(0, MAX_PHOTOS);
+      landedRef.current = next;
+      setLanded(next);
+    },
+    [draft],
+  );
+
   const tiles = waiting.tiles;
   const uploading = tiles.filter((t) => t.status === TILE_STATUS.UPLOADING || t.status === TILE_STATUS.WAITING).length;
   const failed = tiles.filter((t) => t.status === TILE_STATUS.FAILED).length;
@@ -81,6 +103,9 @@ export function useChatPhotos({ orgId, orgCode, team, online, draft }: Args) {
     uploading,
     failed,
     saveFailed,
+    adoptGallery,
+    /** What has landed this instant, for an ask made in the same tick as a gallery adoption. */
+    landedNow: () => landedRef.current.length,
     /** Resolves once every landed photo is on the draft: what Write it for me needs before it asks. */
     settled: () => saving.current,
     count: landed.length + tiles.filter((t) => t.status !== TILE_STATUS.REFUSED).length,

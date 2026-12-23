@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ASSIST_COPY } from "./assist-copy";
@@ -136,6 +136,16 @@ export function AssistPanel({ flow, places, packOf, onGoToPhotos, onFillMyself }
     },
   });
   const overLimit = length > NOTES_MAX_CHARS;
+  // Numbers heard in a video's words come here as rows to check, as a note's do; only the shop's Yes fills a field (video-input D5).
+  const { videoNumbers, giveVideoNumbers } = flow;
+  useEffect(() => {
+    if (!videoNumbers) return;
+    heard.take(videoNumbers);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- handed over once
+    giveVideoNumbers(null);
+    setReopened(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per hand-over
+  }, [videoNumbers]);
 
   return (
     <section aria-label={ASSIST_COPY.panel} className="space-y-3 rounded-card border border-border bg-card p-4" data-testid="assist-panel">

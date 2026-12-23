@@ -7,6 +7,7 @@ import type { Prisma } from "@prisma/client";
 
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
 import { productLookupRepository } from "@server/catalog/product-lookup.repository";
+import { productGalleryRepository } from "@server/catalog/product-gallery.repository";
 import { productsRepository, type ProductDb, type RawDb } from "@server/catalog/product.read.repository";
 import { categoryRepository } from "@server/catalog/category.read.repository";
 import { collectSubtreeIds } from "@server/catalog/category.tree";
@@ -229,6 +230,11 @@ export class ProductService {
   async assistBasis(orgId: string, id: string): Promise<{ onSale: boolean; photoAssetIds: string[] } | null> {
     const found = await productLookupRepository.assistBasis(orgId, id);
     return found && { onSale: found.putOnSaleAt !== null, photoAssetIds: found.media.flatMap((m) => (m.assetId ? [m.assetId] : [])) };
+  }
+
+  /** A draft's version and gallery as the device holds them to adopt (video-input D7); null for a product on sale. */
+  async galleryOf(orgId: string, id: string) {
+    return await productGalleryRepository.galleryOf(orgId, id);
   }
 
   /** The shop a product belongs to, for the admin twins that ask on its behalf (Q37); null when there is no such product. */

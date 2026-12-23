@@ -18,7 +18,7 @@ let readReplies: Array<VideoReadDTO | null> = [];
 let cancelReply = { cancelled: true };
 const read = (over: Partial<VideoReadDTO> = {}): VideoReadDTO => ({
   id: "r1", productId: "p1", state: "QUEUED", failure: null, attempt: 1, showToBuyers: false, seen: null, text: null, numbers: [], partial: false,
-  contactHeard: false, frames: [], expiresAt: null, used: false, expired: false, ...over,
+  contactHeard: false, frames: [], expiresAt: null, used: false, expired: false, gallery: null, ...over,
 });
 vi.mock("@/components/listing/video/videoApiClient", () => ({
   videoApiClient: {

@@ -37,7 +37,7 @@ export function useChatSuggest({ orgId, team, online, draft, photos, usageOn, af
 
   const suggest = useSuggest({
     orgId, team, online,
-    photos: () => ({ landed: photos.landed.length, uploading: photos.uploading, failed: photos.failed }),
+    photos: () => ({ landed: photos.landedNow(), uploading: photos.uploading, failed: photos.failed }),
     uploading: photos.uploading,
     prepare,
     onBegin: () => setAsked(true),
@@ -54,6 +54,15 @@ export function useChatSuggest({ orgId, team, online, draft, photos, usageOn, af
     },
     refreshUsage: usage.refresh,
   });
-  return { ...suggest, result, asked, usage: usage.usage, dismissResult: () => setResult(null) };
+  /** The read's own suggestion, applied by the server with no call (video-input D6): shown as a reply is, and the chat read again. */
+  const adopt = useCallback(
+    (reply: SuggestionResultDTO) => {
+      setResult(reply);
+      setAsked(true);
+      afterAsk();
+    },
+    [afterAsk],
+  );
+  return { ...suggest, result, asked, usage: usage.usage, dismissResult: () => setResult(null), adopt };
 }
 export type ChatSuggest = ReturnType<typeof useChatSuggest>;

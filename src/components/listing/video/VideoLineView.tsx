@@ -19,6 +19,8 @@ interface Props {
 export function VideoLineView({ line, announceRead, onCancel, onTryAgain, onPickAnother, onAddPhotos }: Props) {
   if (line.kind === LINE.NONE) return null;
   const L = VIDEO_COPY.line;
+  // What was found is the card's own words (D5); the line only announces that the read is done.
+  if (line.kind === LINE.READY) return <div className="sr-only"><p>{L.ready}</p><p aria-live="polite">{announceRead ? L.announceRead : ""}</p></div>;
   const percent = line.percent ?? 0;
   const failing = line.kind === LINE.FAILED || line.kind === LINE.UNUSABLE || line.kind === LINE.COULD_NOT_READ;
   const words =
@@ -28,7 +30,6 @@ export function VideoLineView({ line, announceRead, onCancel, onTryAgain, onPick
     : line.kind === LINE.FAILED ? L.failed
     : line.kind === LINE.UNUSABLE ? L.unusable
     : line.kind === LINE.COULD_NOT_READ ? L.couldNotRead
-    : line.kind === LINE.READY ? L.ready
     : L.watching;
   const bar = line.kind === LINE.UPLOADING || line.kind === LINE.PAUSED || line.kind === LINE.FAILED;
   return (

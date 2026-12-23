@@ -131,6 +131,7 @@ async function readDto(row: VideoReadRow, now: Date): Promise<VideoReadDTO> {
     expiresAt: row.expiresAt?.toISOString() ?? null,
     used: !!row.usedAt,
     expired,
+    gallery: offered ? await productService.galleryOf(row.orgId, row.productId) : null,
   };
 }
 
