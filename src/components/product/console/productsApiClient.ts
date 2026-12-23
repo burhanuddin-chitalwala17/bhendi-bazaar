@@ -5,6 +5,15 @@ import type { ProductFormInput, ProductDetails } from "./types";
 import type { BulkActionResultDTO } from "@server/catalog/product-bulk.types";
 import type { BulkProductActionInput, TeamBulkProductActionInput } from "@/lib/validation/schemas/product-bulk.schema";
 
+/** Put on sale's body: the version seen, the team's reason and the marketplaces ticked, each of which the server keeps or drops with a reason (sale-preview D2). */
+export interface PutOnSaleRequest {
+  seenVersion: number;
+  salePrice?: number;
+  reason?: string;
+  channels?: readonly string[];
+  activeSeconds?: number;
+}
+
 export class ProductsApiClient {
   /**
    * Which tree this client talks to. An org id means the org portal, whose handlers
@@ -38,7 +47,7 @@ export class ProductsApiClient {
    * Put on sale answers `422` with what is missing, which is a result and not a failure (ux.md S3): it comes back as a
    * value, and every other refusal stays an `ApiError`.
    */
-  async putOnSale(id: string, body: Record<string, unknown>): Promise<PutOnSaleResult> {
+  async putOnSale(id: string, body: PutOnSaleRequest): Promise<PutOnSaleResult> {
     try {
       return await apiRequest<PutOnSaleResult>(`${this.baseUrl}/${id}/put-on-sale`, { method: "POST", body });
     } catch (error) {

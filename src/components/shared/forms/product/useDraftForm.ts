@@ -15,6 +15,7 @@ import { formValue, missingNow, saleItemStep } from "./draft-payload";
 import { useActiveSeconds } from "./useActiveSeconds";
 import { TEAM_REASON_REQUIRED } from "@/lib/validation/schemas/product.schema";
 import { DRAFT_GONE, useDraftAutosave, type DraftFormHandle, type DraftGone } from "./useDraftAutosave";
+import { useReviewSale } from "./useReviewSale";
 import { usePutOnSale, type SoldProduct } from "./usePutOnSale";
 import { useWaitingPhotos } from "./useWaitingPhotos";
 import type { RebaseListener, useEditRebase } from "./useEditRebase";
@@ -225,9 +226,9 @@ export function useDraftForm(args: Args) {
     flush: autosave.flush,
     draftId: autosave.id,
     missingLocally,
-    command: () => {
+    command: (channels) => {
       const price = form.getValues().salePrice;
-      return autosave.putOnSale(typeof price === "number" && Number.isFinite(price) && price > 0 ? price : null);
+      return autosave.putOnSale(typeof price === "number" && Number.isFinite(price) && price > 0 ? price : null, channels);
     },
     online,
     goToStep: args.goToStep,
@@ -272,10 +273,14 @@ export function useDraftForm(args: Args) {
     });
   };
 
+  /** The ready card, preview and "Where it will sell" of this draft (sale-preview U5). */
+  const review = useReviewSale({ form, orgId, team: !!args.team, drafting: { autosave, stockTouched: touchedNow }, onReview: args.step === "review" });
+
   return {
     autosave,
     photos,
     sale,
+    review,
     online,
     draftId,
     reasonGiven,

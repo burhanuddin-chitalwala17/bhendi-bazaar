@@ -543,10 +543,54 @@ describe("ready and the marketplaces (A8, C7, C8)", () => {
     api.handlers.push((url, method) => (url.endsWith("/put-on-sale") && method === "POST" ? { status: "onSale", product: { id: "p-1", slug: "x", name: "Rayon kurta", price: 49900, thumbnail: "", version: 3, stock: 5 } } : undefined), reread(chatOf({ questions: [], product: { id: "p-1", name: "Rayon kurta", version: 3, onSale: true, missing: [] } })));
     renderChat({ initial: ready() });
     await waitFor(() => expect(screen.getByText("That's everything buyers on Bhendi-Bazaar.Com need. Your product is ready.")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" }));
     await waitFor(() => expect(api.calls.some((c) => c.url.endsWith("/put-on-sale"))).toBe(true));
     expect(api.calls.find((c) => c.url.endsWith("/put-on-sale"))?.body).toEqual({ seenVersion: 2 });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Put on sale" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" })).not.toBeInTheDocument());
+  });
+
+  const place = (over: Record<string, unknown> = {}) => ({ channel: "amazon", label: "Amazon", state: "ready", needs: [], moreNeeds: 0, status: null, ...over });
+  const placesOf = (marketplaces: unknown[], feeds: unknown[] = []) => (url: string, method: string) =>
+    method === "GET" && url.endsWith("/sell-places") ? { productId: "p-1", marked: 0, marketplaces, feeds } : undefined;
+  const sold = (url: string, method: string) => (url.endsWith("/put-on-sale") && method === "POST" ? { status: "onSale", product: { id: "p-1", slug: "x", name: "Rayon kurta", price: 49900, thumbnail: "", version: 3, stock: 5 } } : undefined);
+
+  it("the ready card shows the photo, name, price and stock, with Preview (A1, P1)", async () => {
+    api.handlers.push(placesOf([]));
+    renderChat({ initial: ready({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: false, missing: [], thumbnail: "https://cdn.example.com/1.jpg", price: 49900, stock: [{ orgAddressId: "l", quantity: 5 }] } }) });
+    await waitFor(() => expect(screen.getByText("₹499 · 5 in stock")).toBeInTheDocument());
+    expect(screen.getByText("Ready to put on sale")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
+  });
+
+  it("zero stock says it shows as out of stock (P1 Partial)", async () => {
+    api.handlers.push(placesOf([]));
+    renderChat({ initial: ready({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: false, missing: [], price: 49900, stock: [] } }) });
+    await waitFor(() => expect(screen.getByText("₹499 · 0 in stock — shows as out of stock")).toBeInTheDocument());
+  });
+
+  it("a ready Amazon is ticked, named on the button, and sent with Put on sale (A1, A5, P5)", async () => {
+    api.handlers.push(placesOf([place()]), sold, reread(chatOf({ questions: [], product: { id: "p-1", name: "Rayon kurta", version: 3, onSale: true, missing: [] } })));
+    renderChat({ initial: ready() });
+    const button = await screen.findByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com and Amazon" });
+    fireEvent.click(button);
+    await waitFor(() => expect(api.calls.some((c) => c.url.endsWith("/put-on-sale"))).toBe(true));
+    expect(api.calls.find((c) => c.url.endsWith("/put-on-sale"))?.body).toEqual({ seenVersion: 2, channels: ["amazon"] });
+  });
+
+  it("a marketplace that needs facts is not ticked and not sent (A3)", async () => {
+    api.handlers.push(placesOf([place({ state: "needs", needs: ["a barcode"] })]), sold, reread(chatOf({ questions: [], product: { id: "p-1", name: "Rayon kurta", version: 3, onSale: true, missing: [] } })));
+    renderChat({ initial: ready() });
+    await waitFor(() => api.calls.some((c) => c.url.endsWith("/sell-places")));
+    fireEvent.click(await screen.findByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" }));
+    await waitFor(() => expect(api.calls.some((c) => c.url.endsWith("/put-on-sale"))).toBe(true));
+    expect(api.calls.find((c) => c.url.endsWith("/put-on-sale"))?.body).toEqual({ seenVersion: 2 });
+  });
+
+  it("when Preview is tapped the form opens on Review with the preview up (A2, R6)", async () => {
+    api.handlers.push(placesOf([]));
+    renderChat({ initial: ready() });
+    fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    expect(router.push).toHaveBeenCalledWith("/org/org-1/products/p-1/edit?step=review&preview=1");
   });
 
   it("the ready line is in the chat's language (A7)", async () => {
@@ -557,14 +601,14 @@ describe("ready and the marketplaces (A8, C7, C8)", () => {
   it("things we wrote that were never checked are said under it and never stop it (C7 Partial)", async () => {
     renderChat({ initial: ready({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: false, marked: 2, missing: [] } }) });
     await waitFor(() => expect(screen.getByText("2 things we wrote for you haven't been checked.")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Put on sale" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" })).toBeInTheDocument();
   });
 
   it("a Put on sale that failed says the draft is saved and offers Try again (C7 Retryable error)", async () => {
     api.handlers.push((url, method) => (url.endsWith("/put-on-sale") && method === "POST" ? new ApiError("down", 503) : undefined), reread(ready()));
     renderChat({ initial: ready() });
-    await waitFor(() => screen.getByRole("button", { name: "Put on sale" }));
-    fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
+    await waitFor(() => screen.getByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" }));
     await waitFor(() => expect(screen.getByText("Couldn't put it on sale just now. Your draft is saved. Try again.")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
@@ -572,9 +616,9 @@ describe("ready and the marketplaces (A8, C7, C8)", () => {
   it("something the product still lacks turns the message back into the question it needs (C7 Stale)", async () => {
     api.handlers.push((url, method) => (url.endsWith("/put-on-sale") && method === "POST" ? { status: "missing", missing: ["stock"] } : undefined), reread(numbersChat()));
     const view = renderChat({ initial: ready() });
-    await waitFor(() => screen.getByRole("button", { name: "Put on sale" }));
-    fireEvent.click(screen.getByRole("button", { name: "Put on sale" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Put on sale" })).not.toBeInTheDocument());
+    await waitFor(() => screen.getByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" })).not.toBeInTheDocument());
     expect(screen.getByText("What's the price, how many do you have, and how heavy is it packed?")).toBeInTheDocument();
     view.unmount();
   });
@@ -627,7 +671,7 @@ describe("ready and the marketplaces (A8, C7, C8)", () => {
     renderChat({ initial: ready({ questions: [fit], ready: true }) });
     await waitFor(() => screen.getByText("Question 1 of 1"));
     expect(screen.queryByText("That's everything buyers on Bhendi-Bazaar.Com need. Your product is ready.")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Put on sale" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" })).not.toBeInTheDocument();
   });
 
   it("without the Channels plan on a product on sale no marketplace question opens either (C8 Refused)", async () => {

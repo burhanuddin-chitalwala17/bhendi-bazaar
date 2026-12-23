@@ -90,7 +90,7 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
         />
       )}
       {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && screen.ready && !onSale && (
-        <ReadyCard put={screen.put} language={screen.language} unchecked={dto?.product.marked ?? 0} />
+        <ReadyCard screen={screen} language={screen.language} unchecked={dto?.product.marked ?? 0} team={team} />
       )}
       {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && (
         <MarketplaceCard card={screen.market} voice={screen.cardVoice} language={screen.language} onSale={onSale} ready={screen.ready} saved={screen.marketSaved} />

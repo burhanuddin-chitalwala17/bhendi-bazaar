@@ -196,6 +196,7 @@ export const PRODUCT_STEPS_FORM_COPY = {
   introPhotos: "First photo is the cover. Tap 'Make cover' on another to change it.",
   introReview: "This is how buyers will see it.",
   save: "Put on sale",
+  backToPreview: "Back to preview",
 } as const;
 
 /** TeamBanner.tsx */

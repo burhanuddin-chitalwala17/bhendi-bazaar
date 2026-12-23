@@ -20,6 +20,9 @@ import type { CardVoiceArgs } from "./CardVoiceBox";
 import { useCopyAnswers } from "./useCopyAnswers";
 import { useNumbersCard } from "./useNumbersCard";
 import { usePutFromChat } from "./usePutFromChat";
+import { useSellPlaces } from "@/components/channel/useSellPlaces";
+import { useTickedChannels } from "@/components/channel/useTickedChannels";
+import { useReadyCard } from "@/components/shared/forms/product/useReadyCard";
 import { SENT, useChatSets } from "./useChatSets";
 import { useAnswerCard } from "./useAnswerCard";
 import { useChat } from "./useChat";
@@ -113,6 +116,12 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   const copy = useCopyAnswers({ orgId, productId: draft.productId, team, categoryId: dto?.product.categoryId, sets, copied: (messageId, name) => setCopiedFrom((now) => ({ ...now, [messageId]: name })) });
   const put = usePutFromChat({ api: draft.api, productId: draft.productId, team, reason: readReason, versionRef: draft.versionRef, reread: chat.reread });
 
+  // The ready card (sale-preview P1): the places read once the draft holds the minimum, ticks defaulting to every ready one (D8).
+  const readyNow = !!dto?.ready && !questions.some((q) => q.section === QUESTION_SECTION.REQUIRED);
+  const places = useSellPlaces({ orgId, productId: draft.productId, team, enabled: readyNow && !onSale, version: dto?.product.version });
+  const ticks = useTickedChannels(places.places);
+  const readyCard = useReadyCard({ missing: dto ? dto.product.missing : null, onSale, places: places.places });
+
   // A typed answer goes to the card its question belongs to; a number to the numbers card, never straight in (programme Q18).
   const sectionOf = (key: string) => questions.find((q) => q.key === key)?.section;
   const read = useChatRead({
@@ -144,7 +153,7 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   const numbersLeft = open.some((item) => !ASKED_HERE.includes(item) && item !== SALE_ITEM.PHOTO);
   const here = ASKED_HERE.find((item) => open.includes(item)) ?? null;
   return {
-    online, draft, chat, dto, voice, cardVoice, questions, onSale, sets, card, market, marketSaved, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
+    online, draft, chat, dto, voice, places, ticks, readyCard, cardVoice, questions, onSale, sets, card, market, marketSaved, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
     reason, setReason,
     sheet, setSheet, askFirst, write,
     myself, chooseMyself: () => { setSheet(false); setMyself(true); },

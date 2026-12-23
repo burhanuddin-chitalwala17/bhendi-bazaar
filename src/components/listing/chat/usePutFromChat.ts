@@ -24,22 +24,21 @@ interface Args {
 
 /**
  * Put on sale from the ready line (listing-chat C7). The command is listing-drafts': the server decides whether the minimum is
- * met, and a refusal turns the message back into the question it needs by the chat's next read. No channels are named here: the
- * marketplaces ticked at Put on sale are sale-preview's.
+ * met, and a refusal turns the message back into the question it needs by the chat's next read. The marketplaces ticked on the ready card go with it (sale-preview D2); none ticked is Bhendi-Bazaar.Com only.
  */
 export function usePutFromChat({ api, productId, team, reason, versionRef, reread }: Args) {
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<PutState>(PUT.IDLE);
   const running = useRef(false);
 
-  const put = useCallback(async () => {
+  const put = useCallback(async (channels: readonly string[] = []) => {
     if (!productId || running.current) return;
     if (team && reason().trim().length < 3) return setState(PUT.NEEDS_REASON);
     running.current = true;
     setBusy(true);
     setState(PUT.IDLE);
     try {
-      const result = await api.putOnSale(productId, { seenVersion: versionRef.current, ...(team ? { reason: reason().trim() } : {}) });
+      const result = await api.putOnSale(productId, { seenVersion: versionRef.current, ...(channels.length > 0 ? { channels } : {}), ...(team ? { reason: reason().trim() } : {}) });
       if (result.status === "onSale") versionRef.current = result.product.version;
       await reread();
     } catch (error) {

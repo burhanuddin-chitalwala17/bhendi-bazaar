@@ -22,8 +22,8 @@ interface Options {
   draftId: () => string | null;
   /** What the form still lacks right now, for a draft that does not exist yet and for the offline wait. */
   missingLocally: () => SaleItem[];
-  /** Runs the command on the version the last save returned. */
-  command: () => Promise<PutOnSaleResult>;
+  /** Runs the command on the version the last save returned, naming the marketplaces ticked (sale-preview P5). */
+  command: (channels: string[]) => Promise<PutOnSaleResult>;
   online: boolean;
   /** Opens the step holding the first missing item behind the sheet (Q18). */
   goToStep: (step: ProductStepKey) => void;
@@ -50,6 +50,8 @@ export function usePutOnSale(options: Options) {
   const [sheet, setSheet] = useState<{ missing: SaleItem[]; reason?: PutOnSaleReason } | null>(null);
   const [waitingForConnection, setWaitingForConnection] = useState(false);
   const running = useRef(false);
+  // What the last tap ticked: a retry that waited for the connection sends the same places.
+  const channels = useRef<string[]>([]);
 
   const showMissing = useCallback((missing: SaleItem[], reason?: PutOnSaleReason) => {
     setSheet({ missing, reason });
@@ -81,7 +83,7 @@ export function usePutOnSale(options: Options) {
         showMissing(o.missingLocally());
         return;
       }
-      const result = await o.command();
+      const result = await o.command(channels.current);
       if (result.status === "missing") showMissing(result.missing, result.reason);
       else o.onSold(result.product);
     } catch (error) {
@@ -105,8 +107,14 @@ export function usePutOnSale(options: Options) {
     void run();
   }, [waitingForConnection, options.online, run]);
 
+  /** `tap` with the places chosen; no argument sends Bhendi-Bazaar.Com only. */
+  const tap = useCallback((chosen?: string[]) => {
+    channels.current = chosen ?? [];
+    return run();
+  }, [run]);
+
   return {
-    tap: run,
+    tap,
     busy,
     failure,
     sheet,

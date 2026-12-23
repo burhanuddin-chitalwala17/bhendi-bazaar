@@ -301,7 +301,7 @@ export function useDraftAutosave(options: Options) {
   }, []);
 
   /** Put on sale: everything typed goes first (R5), then the command, on the version that save returned. */
-  const putOnSale = useCallback(async (salePrice: number | null): Promise<PutOnSaleResult> => {
+  const putOnSale = useCallback(async (salePrice: number | null, channels: readonly string[] = []): Promise<PutOnSaleResult> => {
     const o = latest.current;
     if (!id.current) throw new ApiError(DRAFT_MESSAGE.NOTHING_TO_SAVE, 400);
     const seconds = o.takeSeconds(SECONDS_CAP);
@@ -309,6 +309,7 @@ export function useDraftAutosave(options: Options) {
       return await o.api.putOnSale(id.current, {
         seenVersion: o.versionRef.current,
         ...(salePrice !== null && salePrice > 0 ? { salePrice } : {}),
+        ...(channels.length > 0 ? { channels } : {}),
         ...(o.getReason?.() ? { reason: o.getReason?.() } : {}),
       });
     } catch (error) {

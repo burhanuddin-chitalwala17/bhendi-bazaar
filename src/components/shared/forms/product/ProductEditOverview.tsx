@@ -18,6 +18,11 @@ import { useStepProblems } from "./useStepProblems";
 import { FIELD_LABEL, FIELD_STEP, PRODUCT_STEPS, formFieldsIn, sectionFromLink, stepLine, thingsToFix, type ProductStepKey } from "./product-steps";
 import { PRODUCT_EDIT_OVERVIEW_COPY, PRODUCT_EDIT_OVERVIEW_SAVE_COPY } from "./product-copy";
 import { AssistReview } from "./AssistReview";
+import { ReadyPreview } from "./ReadyPreview";
+import { useEditPreview } from "./useEditPreview";
+import { SellPlaces } from "@/components/channel/SellPlaces";
+import { PREVIEW_COPY, READY_CARD_COPY } from "@/components/channel/sell-places-copy";
+import { ROUTES } from "@server/shared/routes";
 import type { AssistFlow } from "./useAssistFlow";
 
 interface ProductEditOverviewProps {
@@ -47,6 +52,8 @@ interface ProductEditOverviewProps {
   saveLabel?: string;
   /** "Write it for me" on a product on sale: fills the form only; Save sends it (ai-listing-assist Q9). */
   assist?: AssistFlow;
+  /** The team acts for the shop: its routes and no shop-only links in the places list. */
+  team?: boolean;
 }
 
 /**
@@ -75,6 +82,7 @@ export function ProductEditOverview({
   kept,
   saveLabel = PRODUCT_EDIT_OVERVIEW_SAVE_COPY.save,
   assist,
+  team = false,
 }: ProductEditOverviewProps) {
   const steps = useProductSteps();
   const {
@@ -122,6 +130,9 @@ export function ProductEditOverview({
     handled.current = submitCount;
     showFirstError(errors, ["review"]);
   }, [submitCount, isSubmitting, errors, showFirstError]);
+
+  const orgId = orgs?.[0]?.id ?? "";
+  const editPreview = useEditPreview({ orgId, productId: product.id, team, values: () => form.getValues(), dirty: form.formState.isDirty });
 
   const current = steps.current;
   const keptHere = formFieldsIn(kept).filter((field) => FIELD_STEP[field] === current);
@@ -196,6 +207,7 @@ export function ProductEditOverview({
           <section hidden={current !== "review"} className="space-y-4">
             <p className="text-sm text-muted-foreground">{PRODUCT_EDIT_OVERVIEW_COPY.thisIsHowBuyersWill}</p>
             <div className="lg:hidden">{preview}</div>
+            <Button type="button" variant="outline" className="min-h-11" onClick={editPreview.show}>{READY_CARD_COPY.preview}</Button>
             {assist && <AssistReview assist={assist} categoryId={watch("categoryId")} values={watch()} onStep={steps.goTo} />}
             <ReviewReadiness
               hints={hints}
@@ -270,6 +282,27 @@ export function ProductEditOverview({
           {isSubmitting ? PRODUCT_EDIT_OVERVIEW_COPY.saving : saveLabel}
         </Button>
       </ActionBar>
+      <ReadyPreview
+        open={editPreview.open}
+        onClose={editPreview.close}
+        onEdit={editPreview.close}
+        preview={preview}
+        note={editPreview.unsaved ? PREVIEW_COPY.notSavedYet : null}
+        unchecked={0}
+        places={
+          <SellPlaces
+            readOnly
+            state={editPreview.state}
+            ticks={editPreview.ticks}
+            orgId={orgId}
+            productId={product.id}
+            productName={watch("name") ?? ""}
+            onSale
+            team={team}
+            chatHref={team ? ROUTES.admin.productChat(product.id) : ROUTES.org.productChat(orgId, product.id)}
+          />
+        }
+      />
     </form>
   );
 }

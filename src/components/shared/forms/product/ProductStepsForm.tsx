@@ -29,6 +29,12 @@ import { PRODUCT_STEPS_FORM_COPY } from "./product-copy";
 import { AssistReview } from "./AssistReview";
 import type { AssistFlow } from "./useAssistFlow";
 import { ROUTES } from "@server/shared/routes";
+import { rupeesToPaise } from "@/lib/format";
+import { ReadyCard } from "./ReadyCard";
+import { ReadyPreview } from "./ReadyPreview";
+import { SellPlaces } from "@/components/channel/SellPlaces";
+import { PREVIEW_COPY, READY_CARD_COPY } from "@/components/channel/sell-places-copy";
+import type { ReviewSale } from "./useReviewSale";
 
 /** A field error the server wrote, at the field or anywhere beneath it (media.0.ref). */
 function refusedByServer(error: unknown): boolean {
@@ -68,8 +74,10 @@ interface ProductStepsFormProps {
   onUploading?: (busy: boolean) => void;
   /** The team's banner, above the steps. */
   draft?: ReactNode;
-  /** Put on sale, the draft command (listing-drafts D12): saves what was typed, then asks the server. */
-  onPutOnSale: () => void;
+  /** Put on sale, the draft command (listing-drafts D12): saves what was typed, then asks the server, carrying the marketplaces ticked. */
+  onPutOnSale: (channels?: string[]) => void;
+  /** The ready card, preview and "Where it will sell" of this draft (sale-preview U5); absent where there is no draft to read. */
+  review?: ReviewSale;
   /** Put on sale is in flight. */
   putting: boolean;
   /** The save line over the button (ux.md S2). */
@@ -115,6 +123,7 @@ export function ProductStepsForm({
   onStartAnother,
   draft,
   onPutOnSale,
+  review,
   putting,
   save,
   failure,
@@ -142,7 +151,8 @@ export function ProductStepsForm({
 
   // Never disabled (A8): the hook ignores a second tap while one runs. Put on sale never validates on the device: what
   // is missing is listed by the server's own answer, and a refused field shows at its field (listing-drafts R5, R15).
-  const putOnSale = () => void onPutOnSale();
+  // The team's button keeps its own label and names no places, so it sends none.
+  const putOnSale = () => void onPutOnSale(review && !review.team ? review.ticks.tickedNow() : undefined);
   // The save line counts what the server refused (R15). A tab's own red marks (smooth-listing) are the schema's and
   // appear step by step, so they never count here; Review lists them in full.
   const toFix = Object.values(errors).filter((error) => refusedByServer(error)).length;
@@ -213,6 +223,23 @@ export function ProductStepsForm({
           />
 
           <section hidden={current !== "review"} className="space-y-4">
+              {review?.card.show && (
+                <ReadyCard
+                  name={watch("name") ?? ""}
+                  photo={review.photo}
+                  price={Number(watch("price")) > 0 ? rupeesToPaise(Number(watch("price"))) : null}
+                  stock={review.stock}
+                  unchecked={assist?.marked.length ?? 0}
+                  where={review.ticks.where}
+                  busy={putting}
+                  asking={review.card.asking}
+                  onAnswer={() => window.location.assign(review.chatHref)}
+                  onLater={review.card.later}
+                  onPreview={review.openPreview}
+                  onPut={putOnSale}
+                  retry={failure === SALE_FAILURE.FAILED}
+                />
+              )}
               <div className="lg:hidden">{preview}</div>
               {assist && <AssistReview assist={assist} categoryId={watch("categoryId")} values={form.getValues()} onStep={steps.goTo} />}
               <ReviewReadiness
@@ -285,9 +312,14 @@ export function ProductStepsForm({
             {PRODUCT_STEPS_FORM_COPY.back}
           </Button>
         )}
+        {review?.backToPreview && !review.previewOpen && (
+          <Button type="button" variant="outline" onClick={review.reopen}>
+            {PRODUCT_STEPS_FORM_COPY.backToPreview}
+          </Button>
+        )}
         {steps.isReview ? (
           <Button type="button" pending={putting} onClick={putOnSale}>
-            {putting ? PUT_ON_SALE_COPY.busy : saveLabel}
+            {putting ? PUT_ON_SALE_COPY.busy : review?.card.show && !review.team ? READY_CARD_COPY.putOnSaleTo(review.ticks.where) : saveLabel}
           </Button>
         ) : (
           <Button type="button" onClick={steps.next}>
@@ -295,6 +327,21 @@ export function ProductStepsForm({
           </Button>
         )}
       </ActionBar>
+      {review && (
+        <ReadyPreview
+          open={review.previewOpen}
+          onClose={review.closePreview}
+          onEdit={review.edit}
+          preview={preview}
+          note={PREVIEW_COPY.showingSaved}
+          unchecked={assist?.marked.length ?? 0}
+          places={<SellPlaces state={review.state} ticks={review.ticks} orgId={review.orgId} productId={review.productId ?? ""} productName={watch("name") ?? ""} onSale={false} team={review.team} chatHref={review.chatHref} beforeLeave={review.flush} />}
+          where={review.ticks.where}
+          busy={putting}
+          onPut={putOnSale}
+          failure={failure === SALE_FAILURE.FAILED ? <p role="alert" className="text-small text-destructive">{PUT_ON_SALE_COPY.failed}</p> : undefined}
+        />
+      )}
     </form>
   );
 }

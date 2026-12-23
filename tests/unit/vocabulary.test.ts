@@ -22,9 +22,9 @@ const EXTS = [".ts", ".tsx"];
  * beside them is still caught. Our own word for a shop stays "org" or "shop".
  */
 /** Only where the channel code lives; anywhere else the retired word is caught as before. */
-const EXTERNAL_IDENTIFIER_FILES = /(^|\/)(server\/channels\/|src\/components\/channel\/(channel|platform-listing)-copy\.ts$|src\/lib\/structured-data\.ts$)/;
+const EXTERNAL_IDENTIFIER_FILES = /(^|\/)(server\/channels\/|src\/components\/channel\/(channel|platform-listing|sell-places)-copy\.ts$|src\/lib\/structured-data\.ts$)/;
 const EXTERNAL_IDENTIFIERS =
-  /sellercentral\.amazon\.[a-z.]+|\/sellers\/v1\/|"Seller_Api"|Seller Central|Seller Hub|seller account|asks sellers|"seller-sku"|api\.flipkart\.net\/sellers|item\.sellerId|item\.SellerSKU|\bseller: \{ "@type"/gi;
+  /sellercentral\.amazon\.[a-z.]+|\/sellers\/v1\/|"Seller_Api"|Seller Central|Seller Hub|seller account|asks sellers|"seller-sku"|api\.flipkart\.net\/sellers|seller\.flipkart\.com|item\.sellerId|item\.SellerSKU|\bseller: \{ "@type"/gi;
 
 /** Retired words, and what replaced them. */
 const RETIRED: Record<string, string> = {

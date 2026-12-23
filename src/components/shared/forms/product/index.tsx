@@ -365,6 +365,7 @@ export function ProductForm({
           kept={rebaser.kept}
           assist={assist}
           saveLabel={team ? PRODUCT_FORM_SAVE_COPY.teamSave : undefined}
+          team={!!team}
         />
         {leaveSheet}
       </>
@@ -407,6 +408,7 @@ export function ProductForm({
           onUploading={assist.setManagerBusy}
           notices={notices}
           onPutOnSale={drafting.sale.tap}
+          review={drafting.review}
           putting={drafting.sale.busy}
           failure={drafting.sale.failure}
           onViewProduct={() => (drafting.sale.failure === SALE_FAILURE.ALREADY ? drafting.openProduct() : onCancel())}
@@ -441,10 +443,7 @@ export function ProductForm({
     );
   }
 
-  // The effect that mirrored the server's deriveThumbnail lived here until
-  // product-video (D18). It re-asserted `thumbnail = images[0]` on every gallery change,
-  // which is now the opposite of the rule: the cover is a flag the org sets, and
-  // reordering the gallery must leave it alone (R16). The form assigns no cover.
+  // The cover is a flag the shop sets; the form never assigns one (product-video R16).
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-6">
