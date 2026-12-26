@@ -11,6 +11,7 @@ import { OFFLINE_MESSAGE } from "@/lib/api-client";
 import { createVoiceStore, memoryVoiceBackend } from "@/lib/offline/draft-store";
 import type { VoiceNoteDTO } from "@server/content/voice/voice.types";
 import { VOICE_COPY } from "@/components/listing/voice/voice-copy";
+import { blocked, FakeRecorder, installMicrophone, microphone, stream, track } from "../helpers/fake-microphone";
 
 const router = { push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -51,9 +52,9 @@ let online = true;
 let usage: Parameters<typeof useVoiceBox>[0]["usage"] = null;
 let othersRefused: boolean | null = null;
 
-function Harness({ start = "" }: { start?: string }) {
+function Harness({ start = "", box = "NOTES", factKey = null }: { start?: string; box?: "NOTES" | "ANSWER"; factKey?: string | null }) {
   const [value, setValue] = useState(start);
-  const voice = useVoiceBox({ orgId: "org-1", team: false, online, enabled: true, box: "NOTES", productId: "p1", value, ensure, usage, store, onWords: (text) => setValue((typed) => appendWords(typed, text)) });
+  const voice = useVoiceBox({ orgId: "org-1", team: false, online, enabled: true, box, factKey, productId: "p1", value, ensure, usage, store, onWords: (text) => setValue((typed) => appendWords(typed, text)) });
   return (
     <div>
       <VoiceBox voice={voice} value={value} onChange={setValue} label="Notes" />
@@ -61,25 +62,6 @@ function Harness({ start = "" }: { start?: string }) {
     </div>
   );
 }
-
-// A recorder that records for as long as the test says and hands back bytes when stopped.
-class FakeRecorder {
-  static types = new Set(["audio/webm;codecs=opus", "audio/mp4"]);
-  static isTypeSupported = (type: string) => FakeRecorder.types.has(type);
-  state: "inactive" | "recording" = "inactive";
-  ondataavailable: ((event: { data: Blob }) => void) | null = null;
-  onstop: (() => void) | null = null;
-  constructor(public stream: unknown, public options: { mimeType: string }) {}
-  start() { this.state = "recording"; }
-  stop() {
-    this.state = "inactive";
-    this.ondataavailable?.({ data: new Blob(["voice"]) });
-    this.onstop?.();
-  }
-}
-let trackEnded: (() => void) | null = null;
-const stream = { getTracks: () => [{ stop: vi.fn() }], getAudioTracks: () => [{ addEventListener: (_: string, cb: () => void) => (trackEnded = cb) }] };
-let getUserMedia: () => Promise<unknown>;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -94,10 +76,8 @@ beforeEach(() => {
   usage = null;
   signedIn = "user-1";
   othersRefused = null;
-  getUserMedia = async () => stream;
-  vi.stubGlobal("MediaRecorder", FakeRecorder);
-  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => getUserMedia() } });
-  vi.stubGlobal("AudioContext", class { constructor() { throw new Error("no audio context in jsdom"); } });
+  installMicrophone();
+  FakeRecorder.types = new Set(["audio/webm;codecs=opus", "audio/mp4"]);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -201,7 +181,7 @@ describe("the box becomes the recorder (A2, A3)", () => {
     render(<Harness />);
     await startRecording();
     await settle(2_000);
-    await act(async () => void trackEnded?.());
+    await act(async () => void track.ended?.());
     expect(await screen.findByText(/^The microphone stopped at 0:0\d\.$/)).toBeInTheDocument();
   });
 
@@ -257,7 +237,7 @@ describe("the microphone is never left open (review)", () => {
   it("a stream that arrives after the box is gone is stopped (Q10)", async () => {
     const stop = vi.fn();
     let grant: (value: unknown) => void = () => undefined;
-    getUserMedia = () => new Promise((resolve) => (grant = resolve));
+    microphone.next = () => new Promise((resolve) => (grant = resolve));
     const view = render(<Harness />);
     fireEvent.click(mic());
     await screen.findByText(VOICE_COPY.starting);
@@ -268,7 +248,7 @@ describe("the microphone is never left open (review)", () => {
 
   it("a recorder that cannot be made releases the microphone it was given (D3)", async () => {
     const stop = vi.fn();
-    getUserMedia = async () => ({ getTracks: () => [{ stop }], getAudioTracks: () => [] });
+    microphone.next = async () => ({ getTracks: () => [{ stop }], getAudioTracks: () => [] });
     vi.stubGlobal("MediaRecorder", Object.assign(class { constructor() { throw new Error("no recorder"); } }, { isTypeSupported: () => true }));
     render(<Harness />);
     await act(async () => void fireEvent.click(mic()));
@@ -291,7 +271,7 @@ describe("a held note is never overwritten (Q14, Q16)", () => {
 
 describe("the microphone that will not start (V1, D8 one line until U4's sheet)", () => {
   it("a blocked microphone says so, with Try again and Type instead (A8's line)", async () => {
-    getUserMedia = async () => Promise.reject(Object.assign(new Error("no"), { name: "NotAllowedError" }));
+    microphone.next = blocked;
     render(<Harness />);
     await act(async () => void fireEvent.click(mic()));
     expect(await screen.findByText(new RegExp(VOICE_COPY.blocked.replace(/\./g, "\\.")))).toBeInTheDocument();
@@ -300,7 +280,7 @@ describe("the microphone that will not start (V1, D8 one line until U4's sheet)"
   });
 
   it("a busy microphone says another app has it, and Try again starts it (V1 Retryable)", async () => {
-    getUserMedia = vi.fn().mockRejectedValueOnce(Object.assign(new Error("busy"), { name: "NotReadableError" })).mockResolvedValue(stream);
+    microphone.next = vi.fn().mockRejectedValueOnce(Object.assign(new Error("busy"), { name: "NotReadableError" })).mockResolvedValue(stream);
     render(<Harness />);
     await act(async () => void fireEvent.click(mic()));
     expect(await screen.findByText(VOICE_COPY.micBusy)).toBeInTheDocument();
@@ -448,5 +428,23 @@ describe("offline and the phone's own copy (A9)", () => {
     render(<Harness />);
     await settle(100);
     expect(calls.filter((c) => c.startsWith("create:"))).toHaveLength(0);
+  });
+});
+
+describe("a card that changes question while its note is being written out (voice-input review)", () => {
+  it("the note stays on the phone under its own question and is delivered when that question is on screen again", async () => {
+    stateReplies = [{ state: "WRITING" }];
+    const view = render(<Harness box="ANSWER" factKey="fit" />);
+    await startRecording();
+    await sendIt();
+    await screen.findByText(VOICE_COPY.writing);
+    // The card shows another question: its box is gone (the poll stops), the note is not.
+    view.unmount();
+    expect(await store.get("user-1", "p1", "ANSWER", "fit")).toBeDefined();
+    stateReplies = [];
+    render(<Harness box="ANSWER" factKey="fit" />);
+    await waitFor(() => expect(screen.getByLabelText("Notes")).toHaveValue("ek sundar kurta"));
+    expect(calls).toContain("delivered");
+    expect(await store.get("user-1", "p1", "ANSWER", "fit")).toBeUndefined();
   });
 });

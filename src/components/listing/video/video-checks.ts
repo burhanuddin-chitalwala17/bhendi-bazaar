@@ -36,7 +36,7 @@ export function clockOf(durationMs: number): string {
 export const megabytesOf = (bytes: number) => Math.max(1, Math.round(bytes / MB));
 
 /** What the phone makes of a video: H.264 at about 2 Mbit/s with 96 kbit/s sound (D2). */
-export const SHRINK = { videoBps: 2_000_000, audioBps: 96_000, shortSide: 720 } as const;
+export const SHRINK = { videoBps: 2_000_000, audioBps: 96_000, shortSide: 720, /** A conversion that has not finished by then is given up, and the file goes as picked. */ giveUpMs: 5 * 60_000 } as const;
 
 /** "About {n} MB": the length times that rate, never more than the file itself; the file's own size where it cannot be made smaller. */
 export function estimateMb(durationMs: number, fileBytes: number, canShrink: boolean): number {

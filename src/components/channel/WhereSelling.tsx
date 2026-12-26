@@ -10,6 +10,7 @@ import { ListingStatusLine } from "./listing-status-line";
 import { AddMarketplace } from "./AddMarketplace";
 import { ExpandableLine } from "./expandable-line";
 import { SELL_PLACES_COPY } from "./sell-places-copy";
+import { whatToFix } from "./sell-places-view";
 import { WHERE_SELLING_COPY as COPY } from "./where-selling-copy";
 
 /**
@@ -115,6 +116,7 @@ function Refusal({ refusal, chatHref, listingHref }: { refusal: ListingRefusalDT
       {refusal.issues.map((issue) => (
         <ExpandableLine key={issue.message} className="text-sm">{COPY.says(refusal.label, issue.message)}</ExpandableLine>
       ))}
+      {fixable && <p className="text-sm text-muted-foreground">{COPY.fixAndResend(whatToFix(refusal.issues))}</p>}
       <div className="flex flex-wrap gap-2">
         {fixable && <Button asChild size="sm" className="min-h-10"><Link href={chatHref}>{COPY.fixInChat}</Link></Button>}
         <Button asChild variant="outline" size="sm" className="min-h-10"><Link href={listingHref}>{COPY.openListing(refusal.label)}</Link></Button>

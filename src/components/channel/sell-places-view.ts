@@ -29,3 +29,9 @@ export function joinFacts(facts: readonly string[]): string {
 
 /** Feeds worth a row: those on in the shop's settings (included, or left out with a reason). Off and locked feeds are the product page's (P7). */
 export const shownFeeds = (places: SellPlacesDTO) => places.feeds.filter((f) => f.state === FEED_STATE.INCLUDED || f.state === FEED_STATE.NOT_IN_FEED);
+
+/** "care instructions and fabric": the facts a refusal's issues name, in words, for "Fix {what}, and we'll send it again." Facts only; none: empty. */
+export function whatToFix(issues: ReadonlyArray<{ fact: string | null }>): string {
+  const words = [...new Set(issues.flatMap((i) => (i.fact ? [i.fact.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()] : [])))];
+  return joinFacts(words);
+}

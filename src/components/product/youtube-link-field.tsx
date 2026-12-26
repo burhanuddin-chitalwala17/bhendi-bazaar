@@ -12,6 +12,8 @@ interface YouTubeLinkFieldProps {
   /** Adds the pasted link; true when it went in, so the field empties. */
   onAdd: (link: string) => boolean;
   inputRef: Ref<HTMLInputElement>;
+  /** One line under the paste box, when the form also offers a video to be read (video-input D1). */
+  hint?: string;
 }
 
 /**
@@ -19,7 +21,7 @@ interface YouTubeLinkFieldProps {
  * video, so the field would otherwise sit open on every editor. The Add sheet's "Add YouTube
  * link" opens it too, through `open`.
  */
-export function YouTubeLinkField({ open, onOpenChange, onAdd, inputRef }: YouTubeLinkFieldProps) {
+export function YouTubeLinkField({ open, onOpenChange, onAdd, inputRef, hint }: YouTubeLinkFieldProps) {
   const [draft, setDraft] = useState("");
   const panelId = useId();
   const hintId = useId();
@@ -62,6 +64,7 @@ export function YouTubeLinkField({ open, onOpenChange, onAdd, inputRef }: YouTub
           </Button>
         </div>
       )}
+      {hint && <p className="text-caption text-muted-foreground">{hint}</p>}
     </div>
   );
 }

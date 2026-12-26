@@ -358,6 +358,8 @@ export function useDraftAutosave(options: Options) {
     /** Where this draft's queue is kept: its id, or the waiting key before there is one. */
     queueKey: key,
     refusedNow: () => [...refused.current.keys()],
+    /** The gallery refs the last save took, which is what the server held before it added anything of its own. */
+    takenMediaRefs: () => ((taken.current.media as Array<{ ref: string }> | undefined) ?? []).map((item) => item.ref),
     /** The fields typed that no save has taken. */
     unsaved: () => {
       const o = latest.current;

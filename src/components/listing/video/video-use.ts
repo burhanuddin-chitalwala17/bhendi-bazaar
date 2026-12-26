@@ -58,6 +58,16 @@ export function mergedMedia(server: readonly ProductMediaInput[], current: reado
   return [...server, ...current.filter((item) => !server.some((held) => held.ref === item.ref))].slice(0, MAX_MEDIA_PER_PRODUCT);
 }
 
+/**
+ * The gallery after the server moved it, with what the shop did in the form kept: the form's own order and removals stand, and only
+ * what the server added since the last save (`held` is what that save took) joins the end. An item the form removed that the server
+ * still holds is therefore not brought back, and the next save carries the removal.
+ */
+export function adoptedMedia(server: readonly ProductMediaInput[], current: readonly ProductMediaInput[], held: readonly string[]): ProductMediaInput[] {
+  const added = server.filter((item) => !held.includes(item.ref) && !current.some((mine) => mine.ref === item.ref));
+  return [...current, ...added].slice(0, MAX_MEDIA_PER_PRODUCT);
+}
+
 /** On a product on sale the ticked frames and a shown video are for the form to add; Save sends them (Q15). */
 export function addedOnSale(use: VideoUseDTO, current: readonly ProductMediaInput[]): ProductMediaInput[] {
   const items: ProductMediaInput[] = [

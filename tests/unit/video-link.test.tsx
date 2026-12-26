@@ -399,3 +399,51 @@ describe("review fixes (A2, A3)", () => {
     expect(await store.get("user-1", "p1")).toBeUndefined();
   });
 });
+
+describe("small gaps the reviews left open (video-input)", () => {
+  it("G-VID-1: a resumed upload the server refuses at the parts step shows the terminal line and lets go of the file (U4 review)", async () => {
+    await store.put({ userId: "user-1", productId: "p1", blob: new Blob([new Uint8Array(25)]), mime: "video/mp4", durationMs: 42_000, showToBuyers: false, askId: "a1" });
+    await store.patch("user-1", "p1", { readId: "r1" });
+    const { videoApiClient } = await import("@/components/listing/video/videoApiClient");
+    vi.mocked(videoApiClient.parts).mockRejectedValueOnce(Object.assign(new Error("gone"), { status: 409 }));
+    render(<Harness />);
+    expect(await screen.findByText(VIDEO_COPY.line.unusable)).toBeInTheDocument();
+    expect(await store.get("user-1", "p1")).toBeUndefined();
+  });
+
+  it("G-VID-2: the upload is announced every 25 percent, not every percent (U4 review)", async () => {
+    const { announcedPercent } = await import("@/components/listing/video/VideoLineView");
+    expect([0, 24, 25, 49, 50, 99, 100].map(announcedPercent)).toEqual([0, 0, 25, 25, 50, 75, 100]);
+  });
+
+  it("G-VID-3: a failed upload is not 'being read', so only a read in hand says 'still being read'", async () => {
+    const { UPLOAD } = await import("@/components/listing/video/useVideoUpload");
+    const src = await import("node:fs").then((fs) => fs.readFileSync("src/components/listing/video/useVideoAdd.ts", "utf8"));
+    expect(src).toMatch(/const IN_FLIGHT[^\n]*\[UPLOAD\.SHRINKING, UPLOAD\.UPLOADING, UPLOAD\.PAUSED\];/);
+    expect(UPLOAD.FAILED).toBe("failed");
+  });
+
+  it("G-VID-4: Record with the camera blocked says so with the steps, and Pick from your phone is still there (D2 Refused)", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("coarse"), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    Object.defineProperty(navigator, "permissions", { configurable: true, value: { query: async () => ({ state: "denied" }) } });
+    try {
+      render(<Harness />);
+      await open();
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: VIDEO_COPY.sheet.record })));
+      expect(await screen.findByText(VIDEO_COPY.sheet.cameraBlocked)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: VIDEO_COPY.sheet.pickFromPhone })).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, "permissions", { configurable: true, value: undefined });
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("G-VID-5: the paste-a-link field says Add video is for buyers to watch when the form offers a video to be read", async () => {
+    const { YouTubeLinkField } = await import("@/components/product/youtube-link-field");
+    const { MEDIA_COPY } = await import("@/components/product/media-copy");
+    const { rerender } = render(<YouTubeLinkField open={false} onOpenChange={() => undefined} onAdd={() => true} inputRef={null} hint={MEDIA_COPY.manager.buyersHint} />);
+    expect(screen.getByText(MEDIA_COPY.manager.buyersHint)).toBeInTheDocument();
+    rerender(<YouTubeLinkField open={false} onOpenChange={() => undefined} onAdd={() => true} inputRef={null} />);
+    expect(screen.queryByText(MEDIA_COPY.manager.buyersHint)).not.toBeInTheDocument();
+  });
+});

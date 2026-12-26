@@ -5,12 +5,23 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { FormDialog } from "@/components/shared/overlays/form-dialog";
+import { BROWSER, browserOf } from "@/components/listing/voice/voice-recorder";
 import { PICK } from "./useVideoPick";
 import { VIDEO_PROBLEM, clockOf, megabytesOf } from "./video-checks";
 import { VIDEO_COPY } from "./video-copy";
 import type { VideoAdd } from "./useVideoAdd";
 
 /** Record needs a camera app to hand the file back: a phone or a tablet, not a computer (D2 Phone / desktop). */
+/** Where the browser tells us the camera is blocked for the site; most cannot say, and then the camera app asks for itself. */
+async function cameraIsBlocked(): Promise<boolean> {
+  try {
+    const status = await navigator.permissions?.query({ name: "camera" as PermissionName });
+    return status?.state === "denied";
+  } catch {
+    return false;
+  }
+}
+
 const canRecord = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 /**
@@ -23,6 +34,14 @@ export function VideoSheet({ add, counts }: { add: VideoAdd; counts: boolean }) 
   const { state } = add.pick;
   const picked = state.picked;
   const [preview, setPreview] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  const startRecording = async () => {
+    if (await cameraIsBlocked()) return setBlocked(true);
+    setBlocked(false);
+    recordInput.current?.click();
+  };
+  const kind = browserOf(typeof navigator === "undefined" ? "" : navigator.userAgent);
+  const cameraSteps = kind === BROWSER.CHROME ? VIDEO_COPY.sheet.cameraStepsChrome : kind === BROWSER.SAFARI ? VIDEO_COPY.sheet.cameraStepsSafari : VIDEO_COPY.sheet.cameraStepsOther;
   const pickedFile = picked?.file ?? null;
   useEffect(() => {
     if (!pickedFile) return;
@@ -71,11 +90,17 @@ export function VideoSheet({ add, counts }: { add: VideoAdd; counts: boolean }) 
             <Button type="button" variant="outline" className="min-h-11" onClick={() => void add.pick.again()}>{VIDEO_COPY.sheet.tryAgain}</Button>
           </div>
         )}
+        {blocked && (
+          <div role="alert" className="space-y-1 rounded-field border border-border bg-muted/40 p-3">
+            <p className="text-small font-medium text-foreground">{VIDEO_COPY.sheet.cameraBlocked}</p>
+            <p className="text-small text-muted-foreground">{cameraSteps}</p>
+          </div>
+        )}
         {state.several && <p role="status" className="text-small text-muted-foreground">{VIDEO_COPY.sheet.oneAtATime}</p>}
 
         {showChoices && (
           <div className="flex flex-col gap-2">
-            {record && <Button type="button" className="min-h-11" onClick={() => recordInput.current?.click()}>{VIDEO_COPY.sheet.record}</Button>}
+            {record && <Button type="button" className="min-h-11" onClick={() => void startRecording()}>{VIDEO_COPY.sheet.record}</Button>}
             <Button type="button" variant={record ? "outline" : "default"} className="min-h-11" onClick={() => pickInput.current?.click()}>
               {record ? VIDEO_COPY.sheet.pickFromPhone : VIDEO_COPY.sheet.pickAVideo}
             </Button>
@@ -88,7 +113,7 @@ export function VideoSheet({ add, counts }: { add: VideoAdd; counts: boolean }) 
               <video src={preview ?? undefined} controls playsInline preload="metadata" className="aspect-video w-full rounded-field bg-muted" />
               <p className="text-small font-medium text-foreground">{VIDEO_COPY.sheet.yourVideo(clockOf(picked.durationMs))}</p>
               <div className="flex flex-wrap gap-2">
-                {record && <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => recordInput.current?.click()}>{VIDEO_COPY.sheet.recordAgain}</Button>}
+                {record && <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => void startRecording()}>{VIDEO_COPY.sheet.recordAgain}</Button>}
                 <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => pickInput.current?.click()}>{VIDEO_COPY.sheet.pickAnother}</Button>
               </div>
             </div>

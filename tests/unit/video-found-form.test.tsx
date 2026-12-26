@@ -241,3 +241,19 @@ describe("D7: the job's own append (H8)", () => {
     expect(api.calls.filter((c) => c.kind === "save")[0]?.body.seenVersion).toBe(8);
   });
 });
+
+describe("U5 review: notes typed while the form saves first are the shop's too", () => {
+  it("what is typed in the notes box after Write it for me is tapped, before the save lands, is what the use sends", async () => {
+    renderForm();
+    const notes = () => screen.getByPlaceholderText(ASSIST_COPY.notesPlaceholder) as HTMLTextAreaElement;
+    // Something unsaved is on the form (the photos step still shows the video card), so the tap saves first.
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Soft cotton." } });
+    api.next("save", () => {
+      fireEvent.change(notes(), { target: { value: "typed while saving" } });
+      return { id: "d-1", version: 4, lastEditedAt: new Date(), draftStep: null, putOnSaleAt: null };
+    });
+    await writeIt();
+    await waitFor(() => expect(useCalls).toHaveLength(1));
+        expect(useCalls[0]).toMatchObject({ notes: "typed while saving" });
+  });
+});

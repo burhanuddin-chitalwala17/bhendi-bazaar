@@ -1,6 +1,6 @@
 # ai-listing — acceptance report (build finished)
 
-- **Verified:** 2026-12-23
+- **Verified:** 2026-12-26
 - **Branch:** `ccr-4b1a676a-hyk21k` at the merge of all 45 units (b8ae77a8). Nothing is pushed.
 - **Removed:** with the build docs, once the owner has walked it and each part is Implemented.
 
@@ -208,7 +208,7 @@ Where: the chat's ready card, the form's Review step (`?step=review&preview=1`),
 | P3 "Where it will sell" | Below the preview | Needs a connected Amazon. No Channels plan: locks. Lapsed connection: "needs reconnecting". Nothing connected: "Sell on Amazon too?" |
 | P4 A marketplace that can't be ticked | Tap a row that is not ready | Not made from here (Flipkart), no category, family member, locked |
 | P5 Put on sale to the places chosen | The primary button on P1 or P2 | Already on sale on another phone. A marketplace lapsing meanwhile: the sale goes ahead |
-| P6 On sale now | After Put on sale | Amazon "Pending" then its answer. Refused: "Needs attention", "Fix it in chat". Page choice: "Choose". Status shown, not the "Amazon says" words on this screen (known gap) |
+| P6 On sale now | After Put on sale | Amazon "Pending" then its answer. Refused: "Needs attention", "Fix it in chat". Page choice: "Choose". Refused: "Amazon says: {reason}" and "Fix {what}, and we'll send it again." (Open its listing when no issue names a fact) |
 | P7 "Where it's selling" | A product on sale's page | "Add it" on a ready marketplace. Daily look refreshes states. Admin add route takes no reason (open question 2) |
 | P8 Home line | Home, "Needs you now" | "n Amazon listing needs a fix"; "n products: choose their Amazon page" (opens the marketplace's Listings) |
 
@@ -242,7 +242,7 @@ Where: the microphone inside the notes box, the chat's message box and a questio
 | V4 What you said | When written out | Contact heard: say a phone number. Numbers heard: "We heard some numbers" rows (form and chat). Edit then the voice mark stays until the box is cleared |
 | V5 Allow the microphone | Tap the microphone when blocked in the browser | Chrome, Safari and general steps; "Still blocked" on a second try |
 | V6 Privacy notice | `/policies#privacy` | Text only |
-| Not built | "Type it or speak it." in listing-chat's first message (needs the five-language check) | not built |
+| Chat first message | "Type it or speak it." ends the first message in all five languages (written by the build; needs the owner's native read, as the other chat sentences do) | chat-copy-languages |
 
 ---
 
@@ -266,8 +266,8 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 ### 7b. Screens (ux.md D1 to D6)
 | Screen | How to reach it | Force it |
 |---|---|---|
-| D1 "Add a video instead" | The photo sheet in the chat; the form's Photos and video step | Reads "Add a video too" once photos are in. Browser cannot pick video: old browser. Paused or off: lower the limit. Camera-blocked copy: not built |
-| D2 A short video | Tap D1 | Past 90 seconds (shown rounded up, 90.4 s reads 1:31) or over 200 MB or not a video. Offline Use this video. Camera blocked: not built. The "for buyers to watch" hint beside today's Add video: not built |
+| D1 "Add a video instead" | The photo sheet in the chat; the form's Photos and video step | Reads "Add a video too" once photos are in. Browser cannot pick video: old browser. Paused or off: lower the limit. Camera blocked: Record says so with the steps (Chrome, Safari, other) |
+| D2 A short video | Tap D1 | Past 90 seconds (shown rounded up, 90.4 s reads 1:31) or over 200 MB or not a video. Offline Use this video. Camera blocked: the sheet says so and Pick from your phone stays. The "for buyers to watch" hint sits under today's Add video link field |
 | D3 Uploading | Use this video | Airplane mode mid-upload ("Upload paused"). Close the app mid-way: it carries on at next open. Three failed parts: "Try again" |
 | D4 Watching your video | After upload | Draft's row in Drafts says "Watching your video...". Failed read: "Try again". Past 15 minutes: "taking longer than usual" |
 | D5 What we found | Where D1 was, or a chat message | Nothing found (dark video). Frames only or words only. Expired after 7 days: "What we found has expired". A frame picture older than 5 minutes may show broken until the next refresh (known) |
@@ -319,27 +319,25 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 - No real-device check of the shrinking canvas path.
 
 **listing-chat**
-- A typed message sent while reading is paused is kept in the chat but not recorded on the server (listing-chat Q11, by design).
-- The chat's refusal card reads only after a send, so arriving from "Fix it in chat" shows no card until then.
+- A typed message sent while reading is paused is kept in the chat but not recorded on the server (listing-chat Q11, by design; a line typed on a new product before its draft exists is also kept on the device only, and is not shown after the draft is made).
 - Row and page chat links build the path inline beside the Edit links.
 - The summary panel's "what's left" does not yet count the numbers card.
 
 **sale-preview**
 - Q1 has no live side-panel preview from `lg`; it stays "decided", not built.
-- The success screen shows the status, not the "Amazon says: reason" sentence; the home choose-a-page line opens the marketplace's Listings.
-- Three signed-off copy keys are unused (`fixAndResend`, `showMore`, `checking`).
+- The home choose-a-page line opens the marketplace's Listings.
+- `Show more` is the existing tap-to-expand line; the "Checking…" row of P7 is the product page's own server read, so it has no row of its own.
 - The admin "add marketplace" route takes no `reason`: a question for the owner (8d).
 
 **voice-input**
 - Wrong audio type is reported as TOO_LARGE (a new value would need a migration for no change on the device).
-- The unusual-price sentence says "this kind of product" (the form has no category name there).
-- Not covered by a test: a note still being written out when a card changes question.
+- The unusual-price sentence says "this kind of product" only before a category is picked.
 - Two overlapping calls on one row after a worker dies mid-call can both run (not fixed).
 
 **video-input**
 - Wording fixed 2026-12-23: the spec and TRD examples now say over 90 seconds or over 200 MB; the limit is unchanged.
-- U4 review, left open: a Cancel while offline can leave one waiting upload until it expires; a resumed upload refused at the parts step shows no line; the camera-blocked copy and the "for buyers to watch" hint are not wired; progress is announced per percent, not per 25 percent; the line shows an icon, not a thumbnail.
-- U1 review, left open: a Cancel racing the upload start can orphan one multipart upload (the bucket's one-day abort bounds it); a second Cancel after success answers 404.
+- U4 review, left open: a Cancel while offline can leave one waiting upload until it expires; the line shows an icon, not a thumbnail.
+- U1 review, left open: a Cancel racing the upload start can orphan one multipart upload (the bucket's one-day abort bounds it).
 - U5 review, left open: the chat has no team card (the team's chat has no photo sheet); a frame card older than 5 minutes shows broken pictures until the 30-second poll re-signs them.
 - The handoffs do not number the review items, so "items 2, 5 and 9" of the U5 review could not be matched; the open ones are the lines above.
 

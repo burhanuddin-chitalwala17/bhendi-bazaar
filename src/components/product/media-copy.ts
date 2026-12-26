@@ -9,6 +9,8 @@ export const MEDIA_COPY = {
     youtubeToggle: "YouTube video",
     youtubeToggleHint: "Add a YouTube video link here",
     addVideo: "Add video",
+    /** Beside Add video where the form also offers Add a video instead (video-input D1): that one is for buyers to watch. */
+    buyersHint: "For buyers to watch. To have a video read for your listing, use Add a video instead.",
     viewFullImage: "View full image",
     viewFullVideo: "Play video full screen",
     fullViewAlt: "Product photo",

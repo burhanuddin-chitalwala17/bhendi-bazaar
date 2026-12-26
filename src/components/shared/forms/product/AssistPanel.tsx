@@ -103,7 +103,7 @@ function Writing({ photos, slow }: { photos: number; slow: boolean }) {
  * last tap came to. The button keeps its look in every state and answers by explaining (R1); its tap is a busy
  * button while writing, never disabled. After a suggestion it folds to one line.
  */
-export function AssistPanel({ flow, places, packOf, onGoToPhotos, onFillMyself }: { flow: AssistFlow; places: readonly HeardPlace[]; packOf: boolean; onGoToPhotos: () => void; onFillMyself: () => void }) {
+export function AssistPanel({ flow, places, packOf, category, onGoToPhotos, onFillMyself }: { flow: AssistFlow; places: readonly HeardPlace[]; packOf: boolean; category?: string; onGoToPhotos: () => void; onFillMyself: () => void }) {
   const [reopened, setReopened] = useState(false);
   const { panel } = flow;
   const written = panel.kind === PANEL.DONE || (flow.result?.status === "written" && panel.kind === PANEL.IDLE);
@@ -175,7 +175,7 @@ export function AssistPanel({ flow, places, packOf, onGoToPhotos, onFillMyself }
                 </>
               }
             />
-            <HeardNumbers state={heard} />
+            <HeardNumbers state={heard} category={category} />
           </div>
           <Button
             type="button"

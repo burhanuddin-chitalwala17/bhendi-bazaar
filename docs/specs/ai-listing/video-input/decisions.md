@@ -1,6 +1,6 @@
 # Decisions — ai-listing/video-input
 
-- **Verified:** 2026-12-23
+- **Verified:** 2026-12-26
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented ones (ADR-0062).
 > Owner decides money, policy, irreversible data, external commitments, taste.
@@ -24,6 +24,7 @@
 | Q13 | Write it for me after the read: a new call? | Not when nothing changed since the upload: the read's suggestion is used. Words corrected, notes typed or photos added since: written again from the ticked frames, the photos and all the words, counting as the same product (programme Q31). A photo the read saw removed: as ai-listing-assist Q34 | Claude · reversible | 2026-12-13 | A change should change the listing; an unchanged read is already paid for | implemented (unit 3) |
 | Q14 | When is the count checked and reserved? | On Use this video, before any upload; nothing is refused for a limit once the upload starts | Claude · reversible | 2026-12-13 | hld.md D6 reserves before the call; reserving at upload saves the seller up to 200 MB of data spent on a video that would be refused | implemented (unit 1) |
 | Q15 | A video shown to buyers, added on a product on sale? | It joins the form's gallery and reaches buyers on Save changes, as today's Add video does; the suggestion likewise goes to the form only | Claude · reversible | 2026-12-13 | hld.md D10: nothing reaches a product on sale without the seller's Save | implemented (unit 3) |
+| Q16 | What does adopting the server's gallery do to an unsaved edit in the form? | The form's own order and removals stand; only what the server added since the last save joins the end. A second Cancel answers success; a conversion past five minutes sends the file as picked | Claude · reversible | 2026-12-26 | The U1, U4 and U5 reviews | implemented (gaps-b) |
 
 ## Parked (Later)
 - Q4 — Videos in the bulk queue: BACKLOG, Phase 12.

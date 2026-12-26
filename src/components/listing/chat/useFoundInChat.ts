@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PANEL } from "@/components/shared/forms/product/assist-panel";
 import { appendWords } from "@/components/listing/voice/voice-text";
 import { useUseVideo } from "@/components/listing/video/useUseVideo";
@@ -28,6 +28,9 @@ const asRead = (numbers: readonly HeardNumber[]): { numbers: ChatReadNumberDTO[]
 export function useFoundInChat(screen: ChatScreenState, read: VideoReadDTO | null, onUsed: () => void) {
   const { suggest, photos, draft } = screen;
   const video = useUseVideo({ orgId: screen.orgId, team: false, productId: draft.productId ?? "" });
+  // The notes as typed now, after the photo save has landed: words typed meanwhile are the shop's too.
+  const notesNow = useRef(suggest.notes);
+  notesNow.current = suggest.notes;
   /** Numbers heard wait here until the numbers card is open: only the shop's Yes fills a field (programme Q18). */
   const [heard, setHeard] = useState<{ readId: string; numbers: HeardNumber[] } | null>(null);
   const { numbersLeft } = screen;
@@ -44,7 +47,7 @@ export function useFoundInChat(screen: ChatScreenState, read: VideoReadDTO | nul
       if (!read || !draft.productId) return;
       // A photo save still on its way carries the old version: let it land before the use moves it.
       await photos.settled();
-      const notes = suggest.notes;
+      const notes = notesNow.current;
       const used = await video.use(read.id, { ...body, notes });
       if (!used) return;
       onUsed();

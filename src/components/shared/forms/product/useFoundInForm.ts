@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { PANEL } from "./assist-panel";
 import type { AssistFlow } from "./useAssistFlow";
 import { appendWords } from "@/components/listing/voice/voice-text";
@@ -17,13 +17,16 @@ import { PREPARED } from "./useSuggest";
  */
 export function useFoundInForm(assist: AssistFlow, read: VideoReadDTO | null, onUsed: () => void) {
   const video = useUseVideo({ orgId: assist.orgId, team: assist.team, productId: assist.productId ?? "" });
+  // The notes as typed now: the draft's save above can take a moment, and words typed meanwhile are the shop's too.
+  const notesNow = useRef(assist.notes);
+  notesNow.current = assist.notes;
 
   const write = useCallback(
     async (body: VideoUseBody) => {
       if (!read) return;
       const prepared = await assist.prepare();
       if (prepared.kind !== PREPARED.READY) return;
-      const typed = assist.notes;
+      const typed = notesNow.current;
       const used = await video.use(read.id, { ...body, notes: typed });
       if (!used) return;
       onUsed();

@@ -6,6 +6,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { CANCELLABLE, LINE, type VideoLine } from "./video-line";
 import { VIDEO_COPY } from "./video-copy";
 
+/** A screen reader hears the upload every quarter, not every percent (video-input D3). */
+export const announcedPercent = (percent: number) => Math.floor(percent / 25) * 25;
+
 interface Props {
   line: VideoLine;
   announceRead: boolean;
@@ -39,7 +42,7 @@ export function VideoLineView({ line, announceRead, onCancel, onTryAgain, onPick
           <Icon name="video" />
         </span>
         <div className="min-w-0 flex-1 space-y-1">
-          <p role="status" className={failing ? "text-small font-medium text-destructive" : "flex items-center gap-2 text-small font-medium text-foreground"}>
+          <p role={line.kind === LINE.UPLOADING ? undefined : "status"} className={failing ? "text-small font-medium text-destructive" : "flex items-center gap-2 text-small font-medium text-foreground"}>
             {(line.kind === LINE.SHRINKING || line.kind === LINE.WATCHING) && <Spinner />}
             {words}
           </p>
@@ -49,7 +52,7 @@ export function VideoLineView({ line, announceRead, onCancel, onTryAgain, onPick
         </div>
       </div>
       {bar && (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={L.announcePercent(percent)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={L.announcePercent(announcedPercent(percent))} aria-valuemin={0} aria-valuemax={100} aria-valuenow={announcedPercent(percent)}>
           <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
         </div>
       )}

@@ -133,6 +133,7 @@ export function ProductSections({
                       savedMedia={savedMedia}
                       onUploading={onUploading}
                       showRequired={photoRequired}
+                      videoRead={!!assist}
                     />
                   )}
                 />
@@ -143,7 +144,7 @@ export function ProductSections({
           <section hidden={current !== "what"} className="space-y-4">
               {assist && (
                 <>
-                  <AssistPanel flow={assist} places={heardPlaces} packOf={packOf} onGoToPhotos={() => onStep?.("photos")} onFillMyself={() => { assist.close(); focusAssistField("name"); }} />
+                  <AssistPanel flow={assist} places={heardPlaces} packOf={packOf} category={categoryId ? categoryPathOf(categoryId, categories).split(" › ").pop() : undefined} onGoToPhotos={() => onStep?.("photos")} onFillMyself={() => { assist.close(); focusAssistField("name"); }} />
                   {assist.questionsOpen && (
                   <BuyersWillAsk
                     items={buyersItems(assist, watch("categoryId"), form.getValues(), assist.stockRecorded())}

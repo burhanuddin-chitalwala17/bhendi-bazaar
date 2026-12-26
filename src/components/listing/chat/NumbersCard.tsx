@@ -13,8 +13,8 @@ import { NUMBER_KIND, NUMBER_KINDS, type NumberKind, type NumbersCardState } fro
 
 interface Props {
   card: NumbersCardState;
-  /** Whether a typed message is being read: "Reading your answer…" past 3 s (C5 Slow). The typing itself is the message box's. */
-  reading: { busy: boolean; slow: boolean };
+  /** Whether a typed message is being read: "Reading your answer…" at once (C5 Loading). The typing itself is the message box's. */
+  reading: { busy: boolean };
   orgId: string;
   language: ChatLanguage;
   /** The category in words, for "unusual for {category}". */
@@ -72,7 +72,7 @@ function Boxes({ card, only }: { card: NumbersCardState; only?: readonly NumberK
 function Where({ card, orgId, team }: { card: NumbersCardState; orgId: string; team: boolean }) {
   if (card.boxes.stock.trim() === "") return null;
   if (card.places.length === 0) {
-    return team ? null : (
+    return team ? <p role="status" className="text-small text-muted-foreground">{NUMBERS_COPY.noLocationTeam}</p> : (
       <div className="space-y-2">
         <p className="text-small text-muted-foreground">{NUMBERS_COPY.noLocation}</p>
         <PickupAddressSheet
@@ -142,7 +142,7 @@ export function NumbersCard({ card, reading, orgId, language, category, team }: 
       <section aria-label={NUMBERS_COPY.title} className="space-y-3 rounded-card border border-border bg-card p-4">
         <h3 className="text-label font-semibold text-foreground">{NUMBERS_COPY.title}</h3>
         <p className="text-small text-muted-foreground">{NUMBERS_COPY.hint}</p>
-        {reading.busy && reading.slow && <p role="status" className="text-small text-muted-foreground">{NUMBERS_COPY.reading}</p>}
+        {reading.busy && <p role="status" className="text-small text-muted-foreground">{NUMBERS_COPY.reading}</p>}
         {card.plainDigits && <p role="alert" className="text-small text-destructive">{sentenceFor(DEVICE_SENTENCE.NUMBERS_DIGITS, language)}</p>}
         <Button type="button" variant={card.plainDigits ? "default" : "ghost"} size="sm" className="min-h-10" onClick={card.toBoxes}>{NUMBERS_COPY.typeIt}</Button>
       </section>

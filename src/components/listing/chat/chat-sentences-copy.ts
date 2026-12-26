@@ -38,7 +38,10 @@ export const DEVICE_SENTENCE = {
   MARKET_SEND_FAILED: "marketSendFailed",
   MARKET_TURNED_DOWN: "marketTurnedDown",
   MARKET_READY: "marketReady",
+  MARKET_UNREAD: "marketUnread",
   CONTACT_LEFT_OUT: "contactLeftOut",
+  NUMBERS_LATER: "numbersLater",
+  MARKET_KEPT: "marketKept",
 } as const;
 export type DeviceSentence = (typeof DEVICE_SENTENCE)[keyof typeof DEVICE_SENTENCE];
 export type SentenceKey = ChatSentence | DeviceSentence;
@@ -48,11 +51,11 @@ const { EN, HI, GU, UR, HINGLISH } = CHAT_LANGUAGE;
 
 export const CHAT_SENTENCES: Record<SentenceKey, SentenceWords> = {
   openedNew: {
-    [EN]: "Let's list your product. Add a few photos — the front, the back, a close-up, and the label if it has one.\nThen tell me about it in your own words — English, Hindi, Gujarati, Urdu or Hinglish.",
-    [HI]: "आइए आपका प्रोडक्ट लिस्ट करते हैं। कुछ फ़ोटो जोड़िए — आगे का, पीछे का, पास से एक फ़ोटो, और लेबल अगर हो तो।\nफिर अपने शब्दों में इसके बारे में बताइए — अंग्रेज़ी, हिंदी, गुजराती, उर्दू या हिंग्लिश में।",
-    [GU]: "ચાલો તમારું પ્રોડક્ટ લિસ્ટ કરીએ. થોડા ફોટા ઉમેરો — આગળનો, પાછળનો, નજીકથી એક ફોટો, અને લેબલ હોય તો તે.\nપછી તમારા પોતાના શબ્દોમાં એના વિશે કહો — અંગ્રેજી, હિન્દી, ગુજરાતી, ઉર્દૂ કે હિંગ્લિશમાં.",
-    [UR]: "آئیے آپ کا پروڈکٹ لسٹ کرتے ہیں۔ کچھ تصویریں شامل کریں — سامنے کی، پیچھے کی، قریب سے ایک تصویر، اور لیبل اگر ہو تو۔\nپھر اپنے الفاظ میں اس کے بارے میں بتائیں — انگریزی، ہندی، گجراتی، اردو یا ہنگلش میں۔",
-    [HINGLISH]: "Chaliye aapka product list karte hain. Kuch photos add kijiye — aage ka, peeche ka, ek close-up, aur label agar ho to.\nPhir apne words mein iske baare mein bataiye — English, Hindi, Gujarati, Urdu ya Hinglish mein.",
+    [EN]: "Let's list your product. Add a few photos — the front, the back, a close-up, and the label if it has one.\nThen tell me about it in your own words — English, Hindi, Gujarati, Urdu or Hinglish. Type it or speak it.",
+    [HI]: "आइए आपका प्रोडक्ट लिस्ट करते हैं। कुछ फ़ोटो जोड़िए — आगे का, पीछे का, पास से एक फ़ोटो, और लेबल अगर हो तो।\nफिर अपने शब्दों में इसके बारे में बताइए — अंग्रेज़ी, हिंदी, गुजराती, उर्दू या हिंग्लिश में। लिखिए या बोलिए।",
+    [GU]: "ચાલો તમારું પ્રોડક્ટ લિસ્ટ કરીએ. થોડા ફોટા ઉમેરો — આગળનો, પાછળનો, નજીકથી એક ફોટો, અને લેબલ હોય તો તે.\nપછી તમારા પોતાના શબ્દોમાં એના વિશે કહો — અંગ્રેજી, હિન્દી, ગુજરાતી, ઉર્દૂ કે હિંગ્લિશમાં. લખો અથવા બોલો.",
+    [UR]: "آئیے آپ کا پروڈکٹ لسٹ کرتے ہیں۔ کچھ تصویریں شامل کریں — سامنے کی، پیچھے کی، قریب سے ایک تصویر، اور لیبل اگر ہو تو۔\nپھر اپنے الفاظ میں اس کے بارے میں بتائیں — انگریزی، ہندی، گجراتی، اردو یا ہنگلش میں۔ لکھیے یا بولیے۔",
+    [HINGLISH]: "Chaliye aapka product list karte hain. Kuch photos add kijiye — aage ka, peeche ka, ek close-up, aur label agar ho to.\nPhir apne words mein iske baare mein bataiye — English, Hindi, Gujarati, Urdu ya Hinglish mein. Type kijiye ya boliye.",
   },
   openedExisting: {
     [EN]: "Here's what buyers still want to know about this product",
@@ -259,6 +262,27 @@ export const CHAT_SENTENCES: Record<SentenceKey, SentenceWords> = {
     [GU]: "{marketplace} એ તેને પાછું મોકલ્યું: {reason}.",
     [UR]: "{marketplace} نے اسے واپس کر دیا: {reason}.",
     [HINGLISH]: "{marketplace} ne ise wapas kar diya: {reason}.",
+  },
+  numbersLater: {
+    [EN]: "Got those numbers. I'll show them for you to check after this question.",
+    [HI]: "ये नंबर मिल गए। इस सवाल के बाद मैं इन्हें जाँचने के लिए दिखाऊँगा।",
+    [GU]: "આ નંબર મળી ગયા. આ સવાલ પછી હું તમને તપાસવા માટે બતાવીશ.",
+    [UR]: "یہ نمبر مل گئے۔ اس سوال کے بعد میں انہیں جانچنے کے لیے دکھاؤں گا۔",
+    [HINGLISH]: "Yeh numbers mil gaye. Is question ke baad main inhe check karne ke liye dikhaunga.",
+  },
+  marketKept: {
+    [EN]: "Kept for the marketplaces' card: {fact}: {answer}.",
+    [HI]: "मार्केटप्लेस वाले कार्ड के लिए रखा गया: {fact}: {answer}।",
+    [GU]: "માર્કેટપ્લેસના કાર્ડ માટે રાખ્યું: {fact}: {answer}.",
+    [UR]: "مارکیٹ پلیس والے کارڈ کے لیے رکھ لیا گیا: {fact}: {answer}۔",
+    [HINGLISH]: "Marketplaces ke card ke liye rakha gaya: {fact}: {answer}.",
+  },
+  marketUnread: {
+    [EN]: "These save here. We can't check where to send them just now, so nothing goes to a marketplace yet.",
+    [HI]: "ये यहाँ सेव होंगे। अभी हम जाँच नहीं पा रहे कि इन्हें कहाँ भेजना है, इसलिए अभी कुछ भी किसी मार्केटप्लेस को नहीं जाएगा।",
+    [GU]: "આ અહીં સેવ થશે. હમણાં અમે તપાસી શકતા નથી કે ક્યાં મોકલવું, તેથી હમણાં કશું માર્કેટપ્લેસને જશે નહીં.",
+    [UR]: "یہ یہاں محفوظ ہوں گے۔ ابھی ہم جانچ نہیں پا رہے کہ انہیں کہاں بھیجنا ہے، اس لیے ابھی کچھ بھی کسی مارکیٹ پلیس کو نہیں جائے گا۔",
+    [HINGLISH]: "Yeh yahaan save honge. Abhi hum check nahi kar paa rahe ki inhe kahaan bhejna hai, isliye abhi kuch bhi marketplace ko nahi jayega.",
   },
   marketReady: {
     [EN]: "Ready for {marketplace} once saved.",

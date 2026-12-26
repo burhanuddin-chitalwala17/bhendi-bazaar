@@ -25,7 +25,7 @@ import { CHAT_AUTHOR, CHAT_MESSAGE, CHAT_MESSAGE_KIND, CHAT_SENTENCE, type ChatL
 
 const subjectOf = (productId: string) => `product:${productId}`;
 
-/** The message and the chat's reply to it are written under ids made of the ask, so a replayed read writes them once. */
+/** The message and the chat's reply to it are written under ids made of the message (its key across retries, else the ask), so a replayed or retried read writes them once. */
 const textSetId = (productId: string, askId: string) => `read:${productId}:${askId}`;
 
 function labelled(reply: ChatReadReply, questions: readonly ChatQuestion[], askId: string, replayed: boolean, contactStripped = false): ChatReadResult {
@@ -46,7 +46,7 @@ function labelled(reply: ChatReadReply, questions: readonly ChatQuestion[], askI
 }
 
 export const chatReadService = {
-  async read(orgId: string, productId: string, input: { askId: string; text: string; factKey: string | null }, actor: { userId: string }, signal: AbortSignal): Promise<ChatReadResult> {
+  async read(orgId: string, productId: string, input: { askId: string; text: string; factKey: string | null; messageKey?: string }, actor: { userId: string }, signal: AbortSignal): Promise<ChatReadResult> {
     // The shop's own product only; another shop's reads as missing and nothing is written.
     const summary = (await productService.batchSummaries(orgId, [productId])).get(productId);
     if (!summary) throw new NotFoundError("Product not found");
@@ -54,7 +54,7 @@ export const chatReadService = {
     const { questions } = await listingQuestionsService.forChat(orgId, productId, summary.missing);
 
     // Kept in the chat whatever happens next (Q11): a limit or a failure does not lose what the shop typed.
-    await chatRecordService.recordMessage({ productId, authorKind: CHAT_AUTHOR.SHOP, authorId: actor.userId, kind: CHAT_MESSAGE_KIND.SHOP_TEXT, text: input.text, setId: textSetId(productId, input.askId) });
+    await chatRecordService.recordMessage({ productId, authorKind: CHAT_AUTHOR.SHOP, authorId: actor.userId, kind: CHAT_MESSAGE_KIND.SHOP_TEXT, text: input.text, setId: textSetId(productId, input.messageKey ?? input.askId) });
 
     const seen = await writingService.usableReplyByKey(readKey(productId, input.askId), orgId);
     if (seen) return labelled(seen as ChatReadReply, questions, input.askId, true);
@@ -78,7 +78,7 @@ export const chatReadService = {
     // The chat speaks the language of the latest read message (Q15); an unusable reply says none.
     if (reply.language) await chatRepository.setLanguage(chat.id, reply.language as ChatLanguage);
     if (reply.intent === CHAT_READ_INTENT.OFF_TOPIC) {
-      await chatRecordService.recordMessage({ productId, authorKind: CHAT_AUTHOR.CHAT, kind: CHAT_MESSAGE_KIND.CHAT_SENTENCE, sentence: CHAT_SENTENCE.OFF_TOPIC, setId: `${textSetId(productId, input.askId)}:off` });
+      await chatRecordService.recordMessage({ productId, authorKind: CHAT_AUTHOR.CHAT, kind: CHAT_MESSAGE_KIND.CHAT_SENTENCE, sentence: CHAT_SENTENCE.OFF_TOPIC, setId: `${textSetId(productId, input.messageKey ?? input.askId)}:off` });
     }
     return labelled(reply, questions, input.askId, false, contactStripped);
   },

@@ -5,8 +5,6 @@ export const VIDEO_COPY = {
     first: "Add a video instead",
     too: "Add a video too",
     hint: "turn it round and talk",
-    /** Beside today's Add video: that one is for buyers to watch. */
-    buyersHint: "For buyers to watch. To have a video read for your listing, use Add a video instead.",
     unsupported: "This browser can't add a video here. Add photos instead.",
     stillRead: "Your video is still being read.",
     formWayOn: "You can fill it in yourself — everything else works.",
@@ -38,6 +36,11 @@ export const VIDEO_COPY = {
     tooBig: (mb: number) => `This video is ${mb} MB. Videos can be up to 200 MB — record a shorter one.`,
     notVideo: "That file isn't a video. Pick a video from your phone.",
     oneAtATime: "One video at a time — we used the first.",
+    /** Record, when the phone has blocked the camera for the site (D2 Refused): the steps are voice-input V5's, for the camera. */
+    cameraBlocked: "Your phone has blocked the camera for Bhendi-Bazaar.Com.",
+    cameraStepsChrome: "Tap the lock beside the address, then Permissions, then Camera: Allow.",
+    cameraStepsSafari: "Tap aA beside the address, then Website Settings, then Camera: Allow.",
+    cameraStepsOther: "Open your browser's settings for this site and allow the camera.",
     offline: "No connection. Try again when you're back online — your video stays here.",
   },
   line: {
