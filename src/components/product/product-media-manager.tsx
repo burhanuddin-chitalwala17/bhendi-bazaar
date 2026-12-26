@@ -75,6 +75,7 @@ import { CAPACITY_NOTICE, EXTRA_TILE, WAIT_NOTICE, releasePreviews, stillUploadi
 import { MediaThumb } from "@/components/product/media-thumb";
 import { YouTubeLinkField } from "@/components/product/youtube-link-field";
 import { useYouTubeLinkField } from "@/hooks/product/useYouTubeLinkField";
+import { useUploadStatus } from "@/hooks/product/useUploadStatus";
 import { CropDialog } from "@/components/product/crop-dialog";
 import { MEDIA_COPY, PRODUCT_VIEWER_COPY } from "./media-copy";
 import { SlotSilhouette } from "@/components/product/slot-silhouette";
@@ -130,9 +131,7 @@ export function ProductMediaManager({
    */
   const latest = useRef<ProductMediaInput[]>(media);
   latest.current = media;
-  const [isUploading, setIsUploading] = useState(false);
-  const [failedCount, setFailedCount] = useState(0);
-  useEffect(() => onUploading?.(isUploading, failedCount), [isUploading, failedCount, onUploading]);
+  const { isUploading, setIsUploading, setFailedCount } = useUploadStatus(onUploading);
   /** The slot whose button shows the spinner; null while the extras upload runs. */
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -220,15 +219,12 @@ export function ProductMediaManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the list changes, not on every edit
   }, [slotKeys]);
 
-  // Checks run on the picked file, not the stored copy, and after the photo is already in the
-  // gallery: the verdict arrives as a banner when it is ready and holds nothing up (spec R8).
+  // Checks run on the picked file, not the stored copy, after the photo is in the gallery (spec R8).
   const judge = async (files: File[], urls: string[]) => {
     await Promise.all(
       files.map(async (file, index) => {
         const frame = await analyseCapture(file);
-        if (!frame) return;
-        const verdict = judgeCapture({ ...frame, role: null });
-        setJudgements((current) => ({ ...current, [urls[index]]: verdict }));
+        if (frame) setJudgements((current) => ({ ...current, [urls[index]]: judgeCapture({ ...frame, role: null }) }));
       }),
     );
   };
