@@ -1,6 +1,6 @@
 # ai-listing — acceptance report (build finished)
 
-- **Verified:** 2026-12-23
+- **Verified:** 2026-12-26
 - **Branch:** `ccr-4b1a676a-hyk21k` at the merge of all 45 units (b8ae77a8). Nothing is pushed.
 - **Removed:** with the build docs, once the owner has walked it and each part is Implemented.
 
@@ -57,14 +57,14 @@ Routes: Products at `/org/<shop>/products`, Drafts at `?shelf=drafts`, a new pro
 ### 1b. Screens (ux.md S1 to S9)
 | Screen | How to reach it | Force it |
 |---|---|---|
-| S1 Drafts tab | Products, then Drafts, or the home line "drafts to finish" | Empty: a shop with no drafts. Error: airplane mode then reload. Stale refresh-on-focus: not built |
+| S1 Drafts tab | Products, then Drafts, or the home line "drafts to finish" | Empty: a shop with no drafts. Error: airplane mode then reload. Stale: change a draft on a second phone, then come back to this tab (it re-reads at most every 30 seconds) |
 | S2 Form on a draft (save line) | Add a product, type one field, wait 3 seconds: "Draft saved just now" | Offline: airplane mode and type ("Not saved yet"). Conflict: edit the same draft on two phones. Refused value: a SKU the shop already uses |
 | S3 "Almost there" sheet | Put on sale with something missing (no weight) | No pickup address: remove the shop's address then Put on sale with no stock row |
 | S4 On sale now | Put on sale with everything present | Zero stock: leave stock at 0. Already on sale: put on sale from a second phone. Slow: throttle to 3G |
 | S5 "Remove this draft?" sheet | A draft's row or page: Remove draft | Refused: put it on sale on a second phone first |
-| S6 A draft's own page | Tap a draft's name in Drafts | Unknown id: gives an empty "This product no longer exists." page, status 200, not a 404 (known gap) |
+| S6 A draft's own page | Tap a draft's name in Drafts | Unknown id, or another shop's id: a real 404 that says "This product no longer exists." with Back to products |
 | S7 Shop home | `/org/<shop>`: "n drafts to finish", "n on sale · m drafts", setup list | Setup step "Add your first product" stays open with only drafts |
-| S8 "Carry on?" notice | Needs an old unsaved product on the device from before the release | "Add photos" action in it: not built. Per-shop device key and add-rights check: not built |
+| S8 "Carry on?" notice | Needs an old unsaved product on the device from before the release | "Add photos" shows when its photos were device-only and opens the new draft on Photos. A member the server refuses (403) no longer sees the notice. The kept copy is per shop; one under the old device-wide key is moved to the first shop that opens it |
 | S9 Team form | `/admin/orgs/<shop>/products/new`, `/admin/products/<id>/edit`; admin products list `?shelf=` | A draft opened from the support view redirects to the team form |
 
 ---
@@ -299,21 +299,18 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 
 ### 8c. Open findings and deviations that matter, by part
 **listing-drafts**
-- The Drafts row may show no photo thumbnail: the row data carries one (the shop's logo when there is no renderable cover) but no handoff confirms it shows. Check it on the phone.
-- "Carry on?" has no "Add photos" action; its device key is global, not per shop; no add-rights check.
-- An unknown draft id on the shop's draft page is an empty page with status 200, not a 404.
-- Drafts list: no refresh on focus (S1 Stale); a few inline labels ("Changed", "Actions"); `agoWords` reads the clock in render (a minute-boundary mismatch is possible).
-- A create that times out is retried on reconnect and could double-create a draft (needs an idempotency key; parked).
+- Fixed 2026-12-26 (gaps-a): the row thumbnail (now pinned by a test), the draft page 404, "Carry on?" per shop with Add photos and the refused case, refresh on focus, the inline labels, the clock in render, and a create that timed out being made twice (the device sends its own draft id; listing-drafts Q43). Still not checked: how the thumbnail looks on a phone.
+- "Carry on?" refusal is learned from the server's 403 on Carry on, not before: the notice still shows to a member without add rights until they tap it.
 - A save naming stock and answers costs 11 statements, not 10 (the budget test says 11, Q38).
 
 **ai-listing-assist**
 - "Use this" on Category goes through today's category-change sheet; the mark is set when the form takes the value.
-- A failed upload inside the gallery reads as "no photo"; the focus helper finds nothing under a collapsed "More options"; the progress bar is a hand-made div.
+- Fixed 2026-12-26 (gaps-a): a failed upload inside the gallery now reads "haven't uploaded", and the focus helper waits for a hidden group to open. The progress bar stays a hand-made div: `ui/` has no progress primitive.
 - A new usage route for W7 was added beyond the TRD's list (Q45).
 - Over five key features cannot reach the eval report as a list; the script flags it instead.
 
 **bulk-photo-drop**
-- B1's "paused: reason" line shows the generic words when only AI listing is off; a spend-limit pause is named only after a sort (B3 shows the real reason).
+- B1's "paused: reason" line shows the generic words when AI listing is switched off (which is the true reason); a spend-limit pause is now named on B1 too, read from the shop's usage. Fixed 2026-12-26 (gaps-a) with: "Try again" on a failed Sort them myself, a specific message for a shop with no code, and the status constants.
 - A re-picked photo is a new photo of the batch.
 - B6 "Each its own" shows one list and one confirmation sheet listing each amount, not one sheet per product.
 - No real-device check of the shrinking canvas path.

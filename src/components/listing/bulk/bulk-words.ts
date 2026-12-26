@@ -20,14 +20,15 @@ export function pauseReasonWords(code: string, now: Date = new Date()): string {
   return BULK_COPY.reasons.off;
 }
 
-export type SortFailure = { kind: "failed" } | { kind: "paused"; reason: string } | { kind: "off" } | null;
+export const SORT_KIND = { FAILED: "failed", PAUSED: "paused", OFF: "off" } as const;
+export type SortFailure = { kind: typeof SORT_KIND.FAILED } | { kind: typeof SORT_KIND.PAUSED; reason: string } | { kind: typeof SORT_KIND.OFF } | null;
 
 /** What a sort that ended in one group says for itself (B3). `failedReason` is the batch's own code. */
 export function sortFailureOf(failedReason: string | null, now: Date = new Date()): SortFailure {
   if (!failedReason) return null;
-  if (failedReason === SORT_FAILURE.FEATURE_OFF) return { kind: "off" };
-  if (failedReason.startsWith(`${SORT_FAILURE.PAUSED}:`)) return { kind: "paused", reason: pauseReasonWords(failedReason.slice(SORT_FAILURE.PAUSED.length + 1), now) };
-  return { kind: "failed" };
+  if (failedReason === SORT_FAILURE.FEATURE_OFF) return { kind: SORT_KIND.OFF };
+  if (failedReason.startsWith(`${SORT_FAILURE.PAUSED}:`)) return { kind: SORT_KIND.PAUSED, reason: pauseReasonWords(failedReason.slice(SORT_FAILURE.PAUSED.length + 1), now) };
+  return { kind: SORT_KIND.FAILED };
 }
 
 /** "3 minutes" / "2 hours": an age for "Waiting to start · {age}". */

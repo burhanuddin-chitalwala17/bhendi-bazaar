@@ -61,6 +61,10 @@ const CENSUS: Record<string, { reads: Partial<Record<ReadClass, number>>; note: 
     reads: { "not a draft": 10, "sees drafts on purpose": 7 },
     note: "every write to Product (the console's reads moved to product-lookup.repository.ts in listing-drafts U8, D1). not a draft — setArchived's audit action and stock push, and bulkArchiveIn's lock, flag and update (its putOnSaleAt test leaves a selection's drafts out and archives the rest, D7); and what a marketplace link reaches, which is never a draft (D6): setImages' ownership check, fillFromMarketplace (putOnSaleAt in its SQL, D2), setMarketplaceAnswer and clearFactIf under their locks, marketplaceFacts, familyMembers (family-merge). sees drafts on purpose — the draft commands (D11, D12): lockDraft and noDraft read a draft to refuse or word the refusal, putOnSaleOnce reads it under the lock against the minimum, and its slug check reads every slug, as createInTransaction's does (a slug is reserved by every row); skuConflictError names the holder of a SKU, draft or not; updateProduct's compare-and-set and replaceFacts' lock (dynamic-form Q16) serve the form's save; bulkSetPriceIn's lock, flag and update, a shop's bulk edit of its own products",
   },
+  "server/catalog/product-draft-lookup.repository.ts": {
+    reads: { "sees drafts on purpose": 1 },
+    note: "byClientId finds the draft a device's own create id already made, so a retried create is answered by it and never makes a second (listing-drafts Q43); it is the shop's own product only, and refuses another shop's id without naming it",
+  },
   "server/catalog/product-suggestion.sql.ts": {
     reads: { "sees drafts on purpose": 2 },
     note: "sees drafts on purpose — the statement that applies a suggestion (ai-listing-assist D15) reads and updates a draft only: its subquery and its update both name `putOnSaleAt IS NULL`, so a product on sale is never reached",

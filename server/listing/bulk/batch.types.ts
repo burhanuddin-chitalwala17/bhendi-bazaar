@@ -252,6 +252,9 @@ export type ValuesResult =
   | { status: "unusual"; field: ValueField; category: string | null }
   | { status: "done"; field: ValueField; applied: number; products: ProductOutcomeDTO[]; version: number };
 
+/** The statuses a product's Put on sale outcome carries, for a screen to compare by constant. */
+export const SALE_STATUS = { ON_SALE: "onSale", MISSING: "missing", FAILED: "failed" } as const;
+
 /** One product's Put on sale (D9, Q16): on sale, short of the minimum with what it lacks, or failed on its own. */
 export type SaleOutcomeDTO =
   | { productId: string; name: string | null; status: "onSale"; version: number; channels?: PutOnSaleChannelsDTO }

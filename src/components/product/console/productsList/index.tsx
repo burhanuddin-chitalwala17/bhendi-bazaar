@@ -12,6 +12,7 @@ import { BULK_COPY } from "../bulk/bulk-copy";
 import { ProductsFilters } from "./components/ProductsFilters";
 import { ProductsTable } from "./components/ProductsTable";
 import { productTabs, type ProductTabKey } from "./product-tabs";
+import { useRefreshOnFocus } from "@/hooks/core/useRefreshOnFocus";
 import { useProducts } from "../useProducts";
 import type { ProductStats, ProductFilters, ProductListResult } from "../types";
 import { useProductsBasePath } from "@/components/product/console/useProductsBasePath";
@@ -75,6 +76,8 @@ export function ProductsContainer({
   batchLine = null,
 }: ProductsContainerProps) {
   const productsBasePath = useProductsBasePath();
+  // A shelf changed on another device shows its newer state when the tab is back (ux.md S1 Stale).
+  useRefreshOnFocus();
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();

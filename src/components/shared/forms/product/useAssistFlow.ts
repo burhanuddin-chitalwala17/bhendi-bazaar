@@ -73,7 +73,9 @@ export function useAssistFlow(args: AssistFlowArgs) {
   const { form, autosave, marks, orgId, team, product } = args;
   const [asked, setAsked] = useState(false);
   const router = useRouter();
-  const [managerBusy, setManagerBusy] = useState(false);
+  // The gallery's own upload: whether one is going up, and how many of the last one did not (a failed one is not "no photo").
+  const [manager, setManager] = useState({ busy: false, failed: 0 });
+  const setManagerBusy = useCallback((busy: boolean, failed = 0) => setManager((now) => (now.busy === busy && now.failed === failed ? now : { busy, failed })), []);
   const [offers, setOffers] = useState<Partial<Record<SuggestionField, { text: SuggestionFill[SuggestionField]; writingId: string }>>>({});
   const [result, setResult] = useState<SuggestionResultDTO | null>(null);
   const [askCategory, setAskCategory] = useState(false);
@@ -89,11 +91,11 @@ export function useAssistFlow(args: AssistFlowArgs) {
   useEffect(() => setStepSeen((n) => n + 1), [args.step]);
   const questions = useListingQuestions(orgId, team, args.enabled ? productId : null, [stepSeen, result?.askId]);
 
-  const uploading = (managerBusy ? 1 : 0) + args.waitingTiles.uploading;
+  const uploading = (manager.busy ? 1 : 0) + args.waitingTiles.uploading;
   const photosNow = (): PhotoCounts => ({
     landed: ((form.getValues().media ?? []) as Array<{ kind: string }>).filter((item) => item.kind === "IMAGE").length,
     uploading,
-    failed: args.waitingTiles.failed,
+    failed: args.waitingTiles.failed + manager.failed,
   });
 
   const prepare = useCallback(async (): Promise<Prepared> => {

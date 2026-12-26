@@ -68,7 +68,7 @@ interface ProductStepsFormProps {
   /** "Write it for me" (ai-listing-assist): the panel, marks and offers in What it is, W4 and W5 on Review. */
   assist?: AssistFlow;
   /** An upload started or ended in the gallery. */
-  onUploading?: (busy: boolean) => void;
+  onUploading?: (busy: boolean, failed: number) => void;
   /** The team's banner, above the steps. */
   draft?: ReactNode;
   /** Put on sale, the draft command (listing-drafts D12): saves what was typed, then asks the server, carrying the marketplaces ticked. */

@@ -25,7 +25,8 @@ import { useBatchUploads } from "./BatchUploadProvider";
 import { useBatch } from "./useBatch";
 import { useGroupEdits } from "./useGroupEdits";
 import { usePickedPhotos } from "./usePickedPhotos";
-import { useSortFlow } from "./useSortFlow";
+import { usePausedReason } from "./usePausedReason";
+import { FLOW, useSortFlow, type FlowPhase } from "./useSortFlow";
 
 interface ScreenProps {
   orgId: string;
@@ -64,6 +65,7 @@ function Stage({ orgId, batch, failed, gone, refresh, markClosed, uploads, locat
   const canSort = holds(features, FEATURE.AI_LISTING);
   const picked = usePickedPhotos(batch?.photos.length ?? 0);
   const flow = useSortFlow({ orgId, batch, picked, uploads, canSort, refresh });
+  const pausedReason = usePausedReason(orgId, canSort);
   const state = batch?.state ?? BATCH_STATE.UPLOADING;
   const [closing, setClosing] = useState(false);
   const clock = useActiveSeconds();
@@ -99,7 +101,7 @@ function Stage({ orgId, batch, failed, gone, refresh, markClosed, uploads, locat
       />
       {failed && !batch && <p role="status" className="text-small text-muted-foreground">{BULK_COPY.loadFailed}</p>}
       {(state === BATCH_STATE.UPLOADING) && (
-        <PickPhotos orgId={orgId} batch={batch} uploads={uploads} picked={picked} flow={flow} canSort={canSort} onChooseAgain={(lost) => void Promise.all(lost.map((key) => batchApiClient.reportPhoto(orgId, batch!.id, key, { state: "FAILED" }).catch(() => undefined))).then(() => refresh())} />
+        <PickPhotos orgId={orgId} batch={batch} uploads={uploads} picked={picked} flow={flow} canSort={canSort} pausedReason={pausedReason} onChooseAgain={(lost) => void Promise.all(lost.map((key) => batchApiClient.reportPhoto(orgId, batch!.id, key, { state: "FAILED" }).catch(() => undefined))).then(() => refresh())} />
       )}
       {state === BATCH_STATE.SORTING && batch && <Sorting orgId={orgId} batch={batch} onMoved={refresh} />}
       {state === BATCH_STATE.GROUPED && batch && <Grouped key={batch.id} orgId={orgId} batch={batch} canSort={canSort} refresh={refresh} onEmptyChoose={() => setClosing(true)} />}
@@ -110,22 +112,22 @@ function Stage({ orgId, batch, failed, gone, refresh, markClosed, uploads, locat
 
 function Grouped({ orgId, batch, canSort, refresh, onEmptyChoose }: { orgId: string; batch: ListingBatchDTO; canSort: boolean; refresh: () => Promise<ListingBatchDTO | null>; onEmptyChoose: () => void }) {
   const edits = useGroupEdits(orgId, batch);
-  const [make, setMake] = useState<"idle" | "busy" | "failed">("idle");
+  const [make, setMake] = useState<FlowPhase>(FLOW.IDLE);
   const [again, setAgain] = useState(false);
   const refs = useMemo(() => new Map(batch.photos.flatMap((p) => (p.assetId && p.ref ? [[p.assetId, p.ref] as const] : []))), [batch.photos]);
 
   const onMake = useCallback(async () => {
-    setMake("busy");
+    setMake(FLOW.BUSY);
     try {
       if ((await edits.flush()) !== "saved") {
-        setMake("failed");
+        setMake(FLOW.FAILED);
         return;
       }
       await batchApiClient.make(orgId, batch.id);
       await refresh();
-      setMake("idle");
+      setMake(FLOW.IDLE);
     } catch {
-      setMake("failed");
+      setMake(FLOW.FAILED);
     }
   }, [batch.id, edits, orgId, refresh]);
 

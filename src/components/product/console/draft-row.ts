@@ -3,8 +3,8 @@ import { saleMinimum } from "@server/catalog/product.sale-minimum";
 import { PUT_ON_SALE_COPY } from "@/components/shared/forms/product/draft-copy";
 import { DRAFTS_LIST_COPY } from "./console-copy";
 
-/** "just now", "3 hours ago": how long since a draft changed, in ux.md's words (S1 row). */
-export function agoWords(at: Date | string, now: Date = new Date()): string {
+/** "just now", "3 hours ago": how long since a draft changed, in ux.md's words (S1 row). `now` comes from `useClock`, never read here. */
+export function agoWords(at: Date | string, now: Date): string {
   const minutes = Math.floor((now.getTime() - new Date(at).getTime()) / 60_000);
   if (minutes < 1) return DRAFTS_LIST_COPY.ago.justNow;
   if (minutes < 60) return DRAFTS_LIST_COPY.ago.minutes(minutes);

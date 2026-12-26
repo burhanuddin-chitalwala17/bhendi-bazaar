@@ -11,7 +11,7 @@ import { FEATURE } from "@/components/subscriptions/features";
 import type { MarketplaceChannel } from "@server/channels/channel-connection.types";
 import { FormDialog } from "@/components/shared/overlays/form-dialog";
 import { ROUTES } from "@server/shared/routes";
-import { PRODUCT_REFUSAL } from "@server/listing/bulk/batch.types";
+import { PRODUCT_REFUSAL, SALE_STATUS } from "@server/listing/bulk/batch.types";
 import { SALE_PHASE, type SelectionSale } from "./useSelectionSale";
 import { BULK_COPY } from "./bulk-copy";
 
@@ -68,7 +68,7 @@ export function SelectionSaleSheet({ orgId, open, onClose, ticked, sale, pricesL
     if (phase === SALE_PHASE.BUSY) return BULK_COPY.sale.busy(ready.length);
     return ready.length === 0 ? BULK_COPY.sale.tickSome : BULK_COPY.sale.title(ready.length);
   })();
-  const failedItems = finished ? result.products.flatMap((p) => (p.status === "failed" && p.reason === PRODUCT_REFUSAL.ERROR ? [{ productId: p.productId, version: ticked.find((t) => t.productId === p.productId)?.version ?? 1 }] : [])) : [];
+  const failedItems = finished ? result.products.flatMap((p) => (p.status === SALE_STATUS.FAILED && p.reason === PRODUCT_REFUSAL.ERROR ? [{ productId: p.productId, version: ticked.find((t) => t.productId === p.productId)?.version ?? 1 }] : [])) : [];
 
   return (
     <>
@@ -106,7 +106,7 @@ export function SelectionSaleSheet({ orgId, open, onClose, ticked, sale, pricesL
         )}
         {!finished && ready.length === 0 && ticked.length > 0 && <p className="text-small text-muted-foreground">{BULK_COPY.sale.noneReady}</p>}
         {finished && result.onSale > 0 && <p className="text-small text-muted-foreground">{BULK_COPY.sale.now}{sale.sent.length > 0 && ` ${BULK_COPY.sale.sending}`}</p>}
-        {finished && result.products.some((p) => p.status === "failed" && p.reason === PRODUCT_REFUSAL.CHANGED) && <p role="status" className="text-small text-muted-foreground">{BULK_COPY.sale.changedElsewhere}</p>}
+        {finished && result.products.some((p) => p.status === SALE_STATUS.FAILED && p.reason === PRODUCT_REFUSAL.CHANGED) && <p role="status" className="text-small text-muted-foreground">{BULK_COPY.sale.changedElsewhere}</p>}
         {failure && <p role="alert" className="text-small text-destructive">{failure}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {finished ? (

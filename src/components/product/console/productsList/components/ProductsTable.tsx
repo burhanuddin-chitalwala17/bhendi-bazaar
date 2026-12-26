@@ -17,6 +17,7 @@ import { useProductsBasePath } from "@/components/product/console/useProductsBas
 import { productStatus } from "./product-status";
 import { CHANNEL_FILTER } from "../channel-filter-copy";
 import { DRAFTS_LIST_COPY, PRODUCT_CONSOLE_COPY } from "../../console-copy";
+import { useClock } from "@/hooks/core/useClock";
 import { agoWords, thingsLeftLine } from "../../draft-row";
 import { DraftRowMenu } from "./DraftRowMenu";
 
@@ -60,11 +61,12 @@ export function ProductsTable({
   onRemoveDraft,
 }: ProductsTableProps) {
   const basePath = useProductsBasePath();
+  const now = useClock();
 
   const draftColumns: ResourceColumn<ProductForTable>[] = [
     {
       key: "name",
-      label: "Product",
+      label: DRAFTS_LIST_COPY.columns.product,
       sortable: true,
       phone: "title",
       cell: (p) => (
@@ -88,20 +90,21 @@ export function ProductsTable({
     },
     {
       key: "changed",
-      label: "Changed",
+      label: DRAFTS_LIST_COPY.columns.changed,
       phone: "hidden",
-      cell: (p) => (p.draft?.lastEditedAt ? DRAFTS_LIST_COPY.changed(agoWords(p.draft.lastEditedAt)) : "—"),
+      // `now` is null until the page is mounted, so the words never differ from the server's HTML.
+      cell: (p) => (p.draft?.lastEditedAt && now ? DRAFTS_LIST_COPY.changed(agoWords(p.draft.lastEditedAt, now)) : DRAFTS_LIST_COPY.noTime),
     },
     {
       key: "status",
-      label: "Status",
+      label: DRAFTS_LIST_COPY.columns.status,
       // The shelf already says Drafts; on a phone the room goes to the name and Continue.
       phone: "hidden",
       cell: (p) => <StatusBadge tone={productStatus(p).tone}>{productStatus(p).label}</StatusBadge>,
     },
     {
       key: "actions",
-      label: "Actions",
+      label: DRAFTS_LIST_COPY.columns.actions,
       phone: "trailing",
       cell: (p) =>
         readOnly ? (

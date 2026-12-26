@@ -343,17 +343,18 @@ export class AdminProductsRepository {
      * Make a draft from its first change (listing-drafts D11): no slug, no weight unless given, `putOnSaleAt` null.
      * Inside the quiet scope, so making one clears no cached read.
      */
-    async createDraft(orgId: string, w: DraftWrite, editor: ProductEditor): Promise<DraftSavedDTO> {
-        return await this.asSku(orgId, w.sku, () => quietDraftWrites("new-draft", () => prisma.$transaction((tx) => this.createDraftIn(tx, orgId, w, editor))));
+    async createDraft(orgId: string, w: DraftWrite, editor: ProductEditor, clientId?: string): Promise<DraftSavedDTO> {
+        return await this.asSku(orgId, w.sku, () => quietDraftWrites("new-draft", () => prisma.$transaction((tx) => this.createDraftIn(tx, orgId, w, editor, clientId))));
     }
 
     /** The draft's write in the caller's transaction; no editor is a worker's (a batch's), which names no one (bulk-photo-drop D5). */
-    async createDraftIn(tx: Prisma.TransactionClient, orgId: string, w: DraftWrite, editor: ProductEditor | null): Promise<DraftSavedDTO> {
+    async createDraftIn(tx: Prisma.TransactionClient, orgId: string, w: DraftWrite, editor: ProductEditor | null, clientId?: string): Promise<DraftSavedDTO> {
         const now = new Date();
         const media = w.media ? draftMediaWrite(w.media) : null;
         const product = await tx.product.create({
             data: {
                 ...draftColumns(w),
+                ...(clientId ? { id: clientId } : {}),
                 orgId,
                 putOnSaleAt: null,
                 madeAsDraft: true,

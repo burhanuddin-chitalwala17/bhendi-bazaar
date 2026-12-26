@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { adminProductsRepository, type ProductEditor } from "@server/catalog/product.repository";
 import { productLookupRepository } from "@server/catalog/product-lookup.repository";
+import { productDraftLookupRepository } from "@server/catalog/product-draft-lookup.repository";
 import { productsRepository } from "@server/catalog/product.read.repository";
 import { resolveShotList, unknownSlots } from "@server/catalog/shot-list";
 import { productMeasureService } from "@server/listing/product-measure.service";
@@ -272,12 +273,16 @@ export class ProductsService {
   /** The first change makes the draft (R1); `copyFrom` starts it from one of the shop's own products (copy-product R2). */
   async createDraft(orgId: string, input: ProductDraftCreate, editor: ProductEditor): Promise<DraftSavedDTO> {
     if (!hasContent(input)) throw new DomainError(DRAFT_MESSAGE.NOTHING_TO_SAVE);
-    const { copyFrom, ...fields } = input;
+    const { copyFrom, clientId, ...fields } = input;
+    // A repeat of a create that may have landed (timeout, reconnect) is the draft already made.
+    const prior = clientId ? await productDraftLookupRepository.byClientId(orgId, clientId) : null;
+    if (prior) return prior;
     await marks.checked(orgId, null, fields.suggestionMarks);
     const copied = copyFrom ? await this.copyFields(copyFrom, orgId) : {};
     const merged: ProductDraftSave | ProductDraftCreate = { ...copied, ...fields };
     const write = await this.draftWrite(orgId, merged, null);
-    const draft = await adminProductsRepository.createDraft(orgId, write, editor);
+    // Two sends of one create racing: the second loses on the id and is answered with the first's draft.
+    const draft = await adminProductsRepository.createDraft(orgId, write, editor, clientId).catch((error: unknown) => productDraftLookupRepository.afterRace(orgId, clientId, error));
     const madeAs = editor.team ? MADE_AS.TEAM : copyFrom ? MADE_AS.COPY : MADE_AS.FORM;
     await productMeasureService.draftSaved({ productId: draft.id, orgId, madeAs, activeSeconds: input.activeSeconds, copied });
     if (input.stepChanged) await askCompleteness([orgId], [draft.id]);

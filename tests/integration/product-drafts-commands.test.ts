@@ -54,6 +54,30 @@ describe.skipIf(!isDisposableDb)("product draft commands (local db)", () => {
     return made;
   }
 
+  it("a create sent twice with one client id makes one draft and answers the same one both times (review: idempotency)", async () => {
+    const clientId = crypto.randomUUID();
+    const first = await service.createDraft(fixtures.orgId, { name: `${PREFIX}once ${suffix()}`, clientId } as never, me());
+    ids.push(first.id);
+    const again = await service.createDraft(fixtures.orgId, { name: `${PREFIX}once-again ${suffix()}`, clientId } as never, me());
+    expect(first.id).toBe(clientId);
+    expect(again).toMatchObject({ id: first.id, version: first.version });
+    expect(await prisma.product.count({ where: { id: clientId } })).toBe(1);
+  });
+
+  it("two creates racing on one client id make one draft; the loser answers with the winner's (review: idempotency)", async () => {
+    const clientId = crypto.randomUUID();
+    const [a, b] = await Promise.all([1, 2].map((n) => service.createDraft(fixtures.orgId, { name: `${PREFIX}race${n} ${suffix()}`, clientId } as never, me())));
+    ids.push(clientId);
+    expect(a.id).toBe(clientId);
+    expect(b.id).toBe(clientId);
+    expect(await prisma.product.count({ where: { id: clientId } })).toBe(1);
+  });
+
+  it("a client id that is another shop's product is refused, and its owner is not named", async () => {
+    const mine = await draft();
+    await expect(service.createDraft("another-shop", { name: `${PREFIX}steal`, clientId: mine.id } as never, me())).rejects.toThrow("That draft id is already in use.");
+  });
+
   it("a draft made by the first change has no slug and no weight, and is the team's own state (spec A1, A3)", async () => {
     const made = await draft({ name: `${PREFIX}first ${suffix()}`, price: 500 });
     expect(await row(made.id)).toMatchObject({ slug: null, weight: null, putOnSaleAt: null, madeAsDraft: true, price: 50_000, version: 0 });

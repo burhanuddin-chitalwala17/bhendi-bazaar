@@ -61,7 +61,7 @@ export function draftMediaWrite(media: ProductMediaInput[]) {
 export const asDraftStep = (value: string | null): DraftStep | null => DRAFT_STEPS.find((step) => step === value) ?? null;
 
 /** Whether a create body holds a change, as opposed to only saying how it was made (R1: the first change makes the draft). */
-const NOT_CONTENT = new Set(["copyFrom", "draftStep", "activeSeconds", "stepChanged"]);
+const NOT_CONTENT = new Set(["copyFrom", "clientId", "draftStep", "activeSeconds", "stepChanged"]);
 export const hasContent = (body: object): boolean =>
   Object.entries(body).some(([key, value]) => !NOT_CONTENT.has(key) && value !== undefined);
 

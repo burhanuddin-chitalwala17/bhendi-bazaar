@@ -18,6 +18,7 @@ export const BULK_COPY = {
     none: "Choose some photos first.",
     reading: "Reading your photos…",
     sortFailed: "Couldn't start sorting just now. Your photos are kept. Try again.",
+    noShopCode: "This shop has no shop code yet, so photos can't be uploaded. Ask the Bhendi-Bazaar.Com team to add one.",
     startFailed: "Couldn't start the batch just now. Try choosing your photos again.",
     tooMany: (n: number) => `You picked ${n}. We kept the first 50 — add the rest in your next batch.`,
     notPhoto: (file: string) => `${file} isn't a photo, so we left it out.`,
@@ -60,6 +61,7 @@ export const BULK_COPY = {
     sortMyself: "Sort them myself",
     backToProducts: "Back to products",
     couldntStart: "Couldn't start sorting just now. Your photos are kept. Try again.",
+    tryAgain: "Try again",
   },
   groups: {
     found: (n: number) => (n === 1 ? "We found 1 product" : `We found ${n} products`),

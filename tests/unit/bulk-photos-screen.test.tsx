@@ -25,6 +25,8 @@ const api = {
   saveGroups: vi.fn(), make: vi.fn(), close: vi.fn(),
 };
 vi.mock("@/components/listing/bulk/batchApiClient", () => ({ batchApiClient: api }));
+const usageRead = vi.fn();
+vi.mock("@/components/listing/assistApiClient", () => ({ assistApiClient: { usage: (...args: unknown[]) => usageRead(...args) } }));
 
 if (!URL.createObjectURL) URL.createObjectURL = () => "blob:x";
 if (!URL.revokeObjectURL) URL.revokeObjectURL = () => undefined;
@@ -50,10 +52,10 @@ const grouped = (groups: BatchGroupDTO[], photos: BatchPhotoDTO[], over: Partial
 let store = createBatchStore(memoryBatchBackend());
 const features = ALL_ON;
 
-function renderScreen(initial: ListingBatchDTO | null, plan = features) {
+function renderScreen(initial: ListingBatchDTO | null, plan = features, orgCode = "NOOR") {
   return render(
     <ShopPlanProvider shop="Noor" features={plan}>
-      <BatchUploadProvider orgId="org-1" orgCode="NOOR" store={store}>
+      <BatchUploadProvider orgId="org-1" orgCode={orgCode} store={store}>
         <BatchScreen orgId="org-1" initial={initial} />
       </BatchUploadProvider>
     </ShopPlanProvider>,
@@ -70,6 +72,8 @@ beforeEach(() => {
   vi.useRealTimers();
   Object.values(api).forEach((fn) => fn.mockReset());
   direct.mockReset();
+  usageRead.mockReset();
+  usageRead.mockResolvedValue({ standing: null });
   online = true;
   store = createBatchStore(memoryBatchBackend());
   api.current.mockResolvedValue({ batch: null });
@@ -252,6 +256,31 @@ describe("B2 sorting", () => {
     expect(screen.getByText("Usually a few minutes. You can leave — we'll keep going, and it's on your home when it's done.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to products" })).toHaveAttribute("href", "/org/org-1/products");
     expect(screen.queryByRole("button", { name: "Sort them myself" })).not.toBeInTheDocument();
+  });
+
+  it("a failed Sort them myself shows its words and a Try again button that sorts again (U5 leftover)", async () => {
+    const old = new Date(Date.now() - 31 * 60_000);
+    renderScreen(batch({ state: "SORTING", sort: { requestedAt: old, startedAt: null, failedReason: null, attempts: 1 } }));
+    api.sortMyself.mockRejectedValueOnce(new Error("down"));
+    fireEvent.click(await screen.findByRole("button", { name: "Sort them myself" }));
+    expect(await screen.findByText("Couldn't start sorting just now. Your photos are kept. Try again.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.sortMyself).toHaveBeenCalledTimes(2));
+  });
+
+  it("a shop with no code is told so, with no batch started and no upload sent (U5 leftover)", async () => {
+    renderScreen(null, features, "");
+    choose(files(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Sort into products" }));
+    expect(await screen.findByText(/no shop code yet/)).toBeInTheDocument();
+    expect(api.start).not.toHaveBeenCalled();
+    expect(direct).not.toHaveBeenCalled();
+  });
+
+  it("B1 Refused: a spend limit already reached is named on the pick screen before any sort, with AI listing on (acceptance 8c)", async () => {
+    usageRead.mockResolvedValue({ standing: { reason: "SHOP_DAY", until: null } });
+    renderScreen(null);
+    expect(await screen.findByText("Sorting and writing are paused: today's 50 are used — more from midnight. You can still make drafts from these photos and sort them yourself.")).toBeInTheDocument();
   });
 
   it("after 30 minutes waiting it offers Sort them myself (Q13)", async () => {

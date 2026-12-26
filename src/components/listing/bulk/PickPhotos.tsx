@@ -26,11 +26,13 @@ interface Props {
   picked: ReturnType<typeof usePickedPhotos>;
   flow: ReturnType<typeof useSortFlow>;
   canSort: boolean;
+  /** The real reason sorting is paused for a shop that holds AI listing (a spend limit), or null. */
+  pausedReason?: string | null;
   onChooseAgain: (lost: string[]) => void;
 }
 
 /** B1 "Add many products": pick, see, and send. Every state of ux.md's B1 matrix is a branch below. */
-export function PickPhotos({ orgId, batch, uploads, picked, flow, canSort, onChooseAgain }: Props) {
+export function PickPhotos({ orgId, batch, uploads, picked, flow, canSort, pausedReason = null, onChooseAgain }: Props) {
   const chooser = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const [showAll, setShowAll] = useState(false);
@@ -75,6 +77,7 @@ export function PickPhotos({ orgId, batch, uploads, picked, flow, canSort, onCho
       {!elsewhere && <p className="text-body text-muted-foreground">{BULK_COPY.pick.lead}</p>}
 
       {flow.batchOpen && <p role="status" className="rounded-card border border-border bg-muted p-3 text-small text-foreground">{BULK_COPY.pick.batchOpen}</p>}
+      {canSort && pausedReason && <p role="status" className="rounded-card border border-border bg-muted p-3 text-small text-foreground">{BULK_COPY.pick.paused(pausedReason)}</p>}
       {!canSort && <p className="rounded-card border border-border bg-muted p-3 text-small text-foreground">{BULK_COPY.pick.paused(BULK_COPY.reasons.off)}</p>}
 
       {!elsewhere && (
@@ -150,7 +153,7 @@ export function PickPhotos({ orgId, batch, uploads, picked, flow, canSort, onCho
 
       {flow.empty && total === 0 && <p role="status" className="text-small text-destructive">{BULK_COPY.pick.none}</p>}
       {flow.phase === FLOW.FAILED && (
-        <p role="alert" className="text-small text-destructive">{flow.problem?.at === "sort" ? BULK_COPY.pick.sortFailed : BULK_COPY.pick.startFailed}</p>
+        <p role="alert" className="text-small text-destructive">{flow.problem?.at === "sort" ? BULK_COPY.pick.sortFailed : flow.problem?.at === "code" ? BULK_COPY.pick.noShopCode : BULK_COPY.pick.startFailed}</p>
       )}
 
       {!elsewhere && (

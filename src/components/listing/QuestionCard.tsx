@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { LockedAction } from "@/components/subscriptions/locked-action";
 import type { Feature } from "@/components/subscriptions/features";
 import { cn } from "@/lib/utils";
+import { ANSWER } from "@server/listing/listing-facts";
 import { QUESTION_COPY } from "./question-copy";
 
 /** A question's permitted answer, or the typed one (a text, a number, a yes or no). */
@@ -186,11 +187,11 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
         </ul>
       )}
 
-      {question.answer === "choice" && question.options.length > CHIPS_BEFORE_SEARCH && (
+      {question.answer === ANSWER.CHOICE && question.options.length > CHIPS_BEFORE_SEARCH && (
         <Input type="search" aria-label={QUESTION_COPY.searchAnswers} value={search} onChange={(e) => setSearch(e.target.value)} />
       )}
       <div className="flex flex-wrap gap-2">
-        {question.answer === "choice" &&
+        {question.answer === ANSWER.CHOICE &&
           options.map((o) => <Chip key={o.key} pressed={value === o.key} disabled={busy} onClick={() => choose(o.key)}>{o.label}</Chip>)}
         {question.answer === "boolean" && (
           <>
@@ -199,7 +200,7 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
           </>
         )}
         {onNotSure && <Chip pressed={false} disabled={busy} onClick={onNotSure}>{QUESTION_COPY.notSure}</Chip>}
-        {question.answer === "choice" && other && (
+        {question.answer === ANSWER.CHOICE && other && (
           other.feature ? (
             <LockedAction feature={other.feature} label={QUESTION_COPY.other} variant="outline" size="sm" className="min-h-10">
               <Chip pressed={asking} onClick={() => setAsking((open) => !open)}>{QUESTION_COPY.other}</Chip>

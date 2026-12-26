@@ -102,8 +102,8 @@ interface ProductMediaManagerProps {
    * here was uploaded in this session and is processing.
    */
   savedMedia?: ReadonlyArray<Pick<ProductMediaDto, "ref" | "poster" | "state" | "renditions" | "durationMs">>;
-  /** Upload start/end, so "Write it for me" waits (assist A13). */
-  onUploading?: (busy: boolean) => void;
+  /** Upload start/end, so "Write it for me" waits (assist A13); `failed` is how many of the last upload's files did not go up. */
+  onUploading?: (busy: boolean, failed: number) => void;
   /** The section was left with no photograph: the empty tiles go red and say one is needed. */
   showRequired?: boolean;
 }
@@ -128,7 +128,8 @@ export function ProductMediaManager({
   const latest = useRef<ProductMediaInput[]>(media);
   latest.current = media;
   const [isUploading, setIsUploading] = useState(false);
-  useEffect(() => onUploading?.(isUploading), [isUploading, onUploading]);
+  const [failedCount, setFailedCount] = useState(0);
+  useEffect(() => onUploading?.(isUploading, failedCount), [isUploading, failedCount, onUploading]);
   /** The slot whose button shows the spinner; null while the extras upload runs. */
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -264,6 +265,7 @@ export function ProductMediaManager({
     if (files.length === 0 || !canAdd(files.length)) return;
 
     setIsUploading(true);
+    setFailedCount(0);
     setUploadingSlot(targetSlot);
     setUploadingKind("photo");
     setNotice(null);
@@ -287,6 +289,7 @@ export function ProductMediaManager({
       place(urls, landed, landed, targetSlot);
 
       if (failed.length > 0) {
+        setFailedCount(failed.length);
         setNotice(
           `Could not upload ${failed.join(", ")} (${firstError}).` +
             (urls.length > 0 ? " The rest were added." : ""),

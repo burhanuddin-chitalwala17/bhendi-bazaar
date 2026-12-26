@@ -29,6 +29,11 @@ export function CarryOnNotice() {
         <Button type="button" size="sm" className="min-h-10" pending={busy} onClick={() => void carryOn()}>
           {failed ? CARRY_ON_COPY.tryAgain : CARRY_ON_COPY.carryOn}
         </Button>
+        {photosLost && (
+          <Button type="button" size="sm" variant="outline" className="min-h-10" disabled={busy} onClick={() => void carryOn(true)}>
+            {CARRY_ON_COPY.addPhotos}
+          </Button>
+        )}
         <Button type="button" size="sm" variant="outline" className="min-h-10" disabled={busy} onClick={discard}>
           {CARRY_ON_COPY.discard}
         </Button>

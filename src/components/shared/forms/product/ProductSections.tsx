@@ -69,7 +69,7 @@ export interface ProductSectionsProps {
   /** Takes the person to a step (a question, the photos). */
   onStep?: (step: ProductStepKey) => void;
   /** An upload started or ended in the gallery, so "Write it for me" can wait for it (A13). */
-  onUploading?: (busy: boolean) => void;
+  onUploading?: (busy: boolean, failed: number) => void;
 }
 
 /**
