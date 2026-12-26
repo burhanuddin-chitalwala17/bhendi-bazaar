@@ -27,6 +27,8 @@ const { productTabs } = await import("@/components/product/console/productsList/
 const { draftRow } = await import("@/data-access-layer/admin/product-rows");
 const { thingsLeftLine, agoWords, missingOfDetails } = await import("@/components/product/console/draft-row");
 const { DraftPage } = await import("@/components/product/console/DraftPage");
+const { ShopPlanProvider } = await import("@/components/subscriptions/plan-context");
+const { ALL_ON } = await import("@server/subscriptions/feature-access.types");
 const { CarryOnNotice } = await import("@/components/shared/forms/product/CarryOnNotice");
 const { readKeptProduct, CREATION_DRAFT_KEY, creationDraftKey } = await import("@/components/shared/forms/product/carry-on");
 const { attentionLines } = await import("@/components/org/home/attention-lines");
@@ -286,6 +288,27 @@ describe("Carry on? (A17, R17)", () => {
     expect(readKeptProduct(kept({ name: "", price: 0 })).kind).toBe("none");
     expect(readKeptProduct("{not json").kind).toBe("unreadable");
     expect(readKeptProduct(null).kind).toBe("none");
+  });
+
+  it("F2: a member who may not add products is not asked, and the kept copy stays on the device", async () => {
+    localStorage.setItem(creationDraftKey("org-1"), kept({ name: "Old abaya" }));
+    render(
+      <ShopPlanProvider shop="Noor" features={ALL_ON} canAddProducts={false}>
+        <CarryOnNotice />
+      </ShopPlanProvider>,
+    );
+    await waitFor(() => expect(screen.queryByText(/carry on\?/)).toBeNull());
+    expect(localStorage.getItem(creationDraftKey("org-1"))).not.toBeNull();
+  });
+
+  it("F2: a member who may add is asked", async () => {
+    localStorage.setItem(creationDraftKey("org-1"), kept({ name: "Old abaya" }));
+    render(
+      <ShopPlanProvider shop="Noor" features={ALL_ON} canAddProducts>
+        <CarryOnNotice />
+      </ShopPlanProvider>,
+    );
+    expect(await screen.findByText("We kept a product you were making on this device — carry on?")).toBeInTheDocument();
   });
 
   it("A17: Carry on makes the draft, clears the copy, and opens it", async () => {

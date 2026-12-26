@@ -1,13 +1,16 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { useShopPlan } from "@/components/subscriptions/plan-context";
 import { CARRY_ON_COPY } from "./draft-copy";
 import { CARRY_ON, useCarryOn } from "./useCarryOn";
 
 /** "Carry on?" (ux.md S8): above the list and the add page, once per device, until the shop answers. */
 export function CarryOnNotice() {
   const { state, photosLost, busy, failed, carryOn, discard } = useCarryOn();
-  if (state === CARRY_ON.NONE) return null;
+  // A member who may not add products is not asked; the copy stays on the device and the server would refuse the tap anyway (S8 Refused).
+  const { canAddProducts } = useShopPlan();
+  if (!canAddProducts || state === CARRY_ON.NONE) return null;
   if (state === CARRY_ON.UNREADABLE) {
     return (
       <div role="status" className="flex flex-col gap-2 rounded-card border border-border bg-muted/40 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">

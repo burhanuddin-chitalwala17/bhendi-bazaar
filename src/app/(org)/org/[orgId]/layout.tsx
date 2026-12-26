@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireOrgMember } from "@/lib/org-auth";
+import { canAddProducts, requireOrgMember } from "@/lib/org-auth";
 import { OrgSidebar } from "@/components/layout/OrgSidebar";
 import { isDomainError } from "@server/shared/domain-error";
 import { orgMemberRepository } from "@server/catalog/org.member.repository";
@@ -34,8 +34,11 @@ export default async function OrgLayout({
   const { orgId } = await params;
 
   let features;
+  let mayAdd = false;
   try {
-    ({ features } = await requireOrgMember(orgId));
+    const scope = await requireOrgMember(orgId);
+    features = scope.features;
+    mayAdd = canAddProducts(scope.role);
   } catch (error) {
     if (isDomainError(error) && error.status === 401) {
       redirect(`${ROUTES.signIn}?callbackUrl=${ROUTES.org.home(orgId)}`);
@@ -78,7 +81,7 @@ export default async function OrgLayout({
         />
         {/* Phone: clear the fixed tab bar, so the last row of every page stays tappable. */}
         <main className="min-w-0 flex-1 p-4 pb-tabbar md:p-8">
-          <ShopPlanProvider shop={currentOrg?.name ?? ""} features={features}>
+          <ShopPlanProvider shop={currentOrg?.name ?? ""} features={features} canAddProducts={mayAdd}>
             <BatchUploadProvider orgId={orgId} orgCode={currentOrg?.code ?? ""}>{children}</BatchUploadProvider>
           </ShopPlanProvider>
         </main>

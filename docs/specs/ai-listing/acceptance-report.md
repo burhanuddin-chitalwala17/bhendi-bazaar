@@ -64,7 +64,7 @@ Routes: Products at `/org/<shop>/products`, Drafts at `?shelf=drafts`, a new pro
 | S5 "Remove this draft?" sheet | A draft's row or page: Remove draft | Refused: put it on sale on a second phone first |
 | S6 A draft's own page | Tap a draft's name in Drafts | Unknown id, or another shop's id: a real 404 that says "This product no longer exists." with Back to products |
 | S7 Shop home | `/org/<shop>`: "n drafts to finish", "n on sale · m drafts", setup list | Setup step "Add your first product" stays open with only drafts |
-| S8 "Carry on?" notice | Needs an old unsaved product on the device from before the release | "Add photos" shows when its photos were device-only and opens the new draft on Photos. A member the server refuses (403) no longer sees the notice. The kept copy is per shop; one under the old device-wide key is moved to the first shop that opens it |
+| S8 "Carry on?" notice | Needs an old unsaved product on the device from before the release | "Add photos" shows when its photos were device-only and opens the new draft on Photos. A member who may not add products (the server's one rule, passed down by the org layout) never sees the notice; the server still refuses a tap (403) and the notice then goes too (listing-drafts Q44). The kept copy is per shop; one under the old device-wide key is moved to the first shop that opens it |
 | S9 Team form | `/admin/orgs/<shop>/products/new`, `/admin/products/<id>/edit`; admin products list `?shelf=` | A draft opened from the support view redirects to the team form |
 
 ---
@@ -209,7 +209,7 @@ Where: the chat's ready card, the form's Review step (`?step=review&preview=1`),
 | P4 A marketplace that can't be ticked | Tap a row that is not ready | Not made from here (Flipkart), no category, family member, locked |
 | P5 Put on sale to the places chosen | The primary button on P1 or P2 | Already on sale on another phone. A marketplace lapsing meanwhile: the sale goes ahead |
 | P6 On sale now | After Put on sale | Amazon "Pending" then its answer. Refused: "Needs attention", "Fix it in chat". Page choice: "Choose". Refused: "Amazon says: {reason}" and "Fix {what}, and we'll send it again." (Open its listing when no issue names a fact) |
-| P7 "Where it's selling" | A product on sale's page | "Add it" on a ready marketplace. Daily look refreshes states. The team's add asks for a reason, shown to the shop (Q18, done 2026-12-26) |
+| P7 "Where it's selling" | A product on sale's page | "Add it" on a ready marketplace. Daily look refreshes states. The team's add asks for a reason, shown to the shop (Q18, done 2026-12-26). The team has the same block on its own product page for a product on sale (`/admin/products/[id]`, with the required Why box); a draft or archived product shows none (Q19, 2026-12-26) |
 | P8 Home line | Home, "Needs you now" | "n Amazon listing needs a fix"; "n products: choose their Amazon page" (opens the marketplace's Listings) |
 
 ---
@@ -300,7 +300,7 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 ### 8c. Open findings and deviations that matter, by part
 **listing-drafts**
 - Fixed 2026-12-26 (gaps-a): the row thumbnail (now pinned by a test), the draft page 404, "Carry on?" per shop with Add photos and the refused case, refresh on focus, the inline labels, the clock in render, and a create that timed out being made twice (the device sends its own draft id; listing-drafts Q43). Still not checked: how the thumbnail looks on a phone.
-- "Carry on?" refusal is learned from the server's 403 on Carry on, not before: the notice still shows to a member without add rights until they tap it.
+- Fixed 2026-12-26 (gaps-f): "Carry on?" is hidden for a member without add rights from the first render (`canAddProducts`, one rule in `org-auth`, enforced by the draft-create route). The Drafts tab's Continue and Home's "{n} drafts to finish" need no check: opening a draft is a read and a save is the draft routes' own guard (listing-drafts Q6: any member).
 - A save naming stock and answers costs 11 statements, not 10 (the budget test says 11, Q38).
 
 **ai-listing-assist**

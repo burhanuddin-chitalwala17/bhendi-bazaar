@@ -177,6 +177,10 @@ const CENSUS: Record<string, { reads: Partial<Record<ReadClass, number>>; note: 
     reads: { "sees drafts on purpose": 3 },
     note: "sees drafts on purpose — the seller's own row menu offers Archive or Restore by its archived flag",
   },
+  "src/app/(admin)/admin/products/[id]/page.tsx": {
+    reads: { "sees drafts on purpose": 1 },
+    note: "sees drafts on purpose — the team's page reads one product by id (a draft is sent to the form) and shows Where it's selling only when it is not archived",
+  },
   "src/data-access-layer/admin/product-rows.ts": {
     reads: { "sees drafts on purpose": 1 },
     note: "sees drafts on purpose — a draft's row on the shop's Drafts shelf is built with archivedAt null, since a draft is never archived (D16)",

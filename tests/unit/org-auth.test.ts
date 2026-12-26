@@ -146,3 +146,31 @@ describe("withOrg with a paid feature (subscriptions/feature-access D7)", () => 
     expect(handler).toHaveBeenCalledOnce();
   });
 });
+
+describe("who may add products (gap-fixes F2, listing-drafts S8)", () => {
+  it("F2: the one rule says an owner and a staff member may; the draft-create route is guarded by that same list", async () => {
+    const { canAddProducts, ADD_PRODUCT_ROLES } = await import("@/lib/org-auth");
+    expect(canAddProducts("OWNER")).toBe(true);
+    expect(canAddProducts("STAFF")).toBe(true);
+    const route = (await import("node:fs")).readFileSync("src/app/api/org/[orgId]/products/drafts/route.ts", "utf8");
+    expect(route).toContain("roles: ADD_PRODUCT_ROLES");
+    expect(ADD_PRODUCT_ROLES).toEqual(["OWNER", "STAFF"]);
+  });
+
+  it("F2: a route given roles refuses a member whose role is not listed, and never runs the handler", async () => {
+    signedInAs("user-1");
+    findMembership.mockResolvedValue({ id: "m1", orgId: "org-a", role: "STAFF" });
+    const handler = vi.fn(async () => new Response("ok"));
+    const response = await withOrg(handler, { roles: ["OWNER"] })(request, { params: Promise.resolve({ orgId: "org-a" }) });
+    expect(response.status).toBe(403);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("F2: a listed role reaches the handler", async () => {
+    signedInAs("user-1");
+    findMembership.mockResolvedValue({ id: "m1", orgId: "org-a", role: "STAFF" });
+    const handler = vi.fn(async () => new Response("ok"));
+    const response = await withOrg(handler, { roles: ["OWNER", "STAFF"] })(request, { params: Promise.resolve({ orgId: "org-a" }) });
+    expect(response.status).toBe(200);
+  });
+});

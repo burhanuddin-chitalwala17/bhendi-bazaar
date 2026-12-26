@@ -12,14 +12,16 @@ import { ALL_ON, type FeatureAccessDTO } from "@server/subscriptions/feature-acc
 interface ShopPlan {
   shop: string;
   features: FeatureAccessDTO;
+  /** Whether this member may make products, from the server's one rule; the server still refuses (listing-drafts S8). */
+  canAddProducts?: boolean;
 }
 
-const PlanContext = createContext<ShopPlan>({ shop: "", features: ALL_ON });
+const PlanContext = createContext<ShopPlan>({ shop: "", features: ALL_ON, canAddProducts: true });
 
-export function ShopPlanProvider({ shop, features, children }: ShopPlan & { children: ReactNode }) {
-  return <PlanContext.Provider value={{ shop, features }}>{children}</PlanContext.Provider>;
+export function ShopPlanProvider({ shop, features, canAddProducts = true, children }: ShopPlan & { children: ReactNode }) {
+  return <PlanContext.Provider value={{ shop, features, canAddProducts }}>{children}</PlanContext.Provider>;
 }
 
-export function useShopPlan(): ShopPlan {
-  return useContext(PlanContext);
+export function useShopPlan(): ShopPlan & { canAddProducts: boolean } {
+  return { canAddProducts: true, ...useContext(PlanContext) };
 }

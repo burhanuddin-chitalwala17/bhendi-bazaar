@@ -1,6 +1,6 @@
 import { cache } from "react";
 import type { NextRequest } from "next/server";
-import type { OrgRole } from "@prisma/client";
+import { OrgRole } from "@prisma/client";
 import { requireSession } from "@/lib/admin-auth";
 import { orgMemberRepository } from "@server/catalog/org.member.repository";
 import { DomainError, ForbiddenError } from "@server/shared/domain-error";
@@ -23,6 +23,13 @@ export interface OrgScope {
   /** What this shop may use of the paid features, read beside the membership (feature-access D6). */
   features: FeatureAccessDTO;
 }
+
+/**
+ * Who may make products (listing-drafts Q6: any member who may add products). The one rule: the draft-create route enforces it
+ * and the org layout tells the browser its answer, so a notice that would be refused is never shown.
+ */
+export const ADD_PRODUCT_ROLES: readonly OrgRole[] = [OrgRole.OWNER, OrgRole.STAFF];
+export const canAddProducts = (role: OrgRole): boolean => ADD_PRODUCT_ROLES.includes(role);
 
 export async function resolveOrgScope(orgId: string): Promise<OrgScope> {
   const session = await requireSession();
@@ -60,13 +67,14 @@ export const requireOrgMember = cache(resolveOrgScope);
  */
 export function withOrg<P extends { orgId: string }>(
   handler: (request: NextRequest, scope: OrgScope, params: P) => Promise<Response>,
-  options: { feature?: Feature } = {},
+  options: { feature?: Feature; roles?: readonly OrgRole[] } = {},
 ) {
   return async (request: NextRequest, context: { params: Promise<P> }) => {
     try {
       const params = await context.params;
       const scope = await resolveOrgScope(params.orgId);
       // A paid route refuses before its handler, from the scope already read (feature-access D7).
+      if (options.roles && !options.roles.includes(scope.role)) throw new ForbiddenError("You do not have permission to do this");
       if (options.feature && !holds(scope.features, options.feature)) throw lockedError(options.feature);
       return await handler(request, scope, params);
     } catch (error) {

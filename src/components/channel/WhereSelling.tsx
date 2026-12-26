@@ -49,6 +49,8 @@ export function WhereSelling({
         {places?.marketplaces.map((m) => {
           const refusal = refusals[m.channel];
           const listing = ROUTES.org.productListing(orgId, productId, m.channel);
+          // The team has no shop-portal screens to open: its links stay on its own pages, and what only the shop can do is left out.
+          const back = team ? ROUTES.admin.product(productId) : ROUTES.org.product(orgId, productId);
           const started = m.status !== null && m.status.status !== LISTING_STATUS.DRAFT;
           return (
             <li key={m.channel} className="flex flex-col gap-2">
@@ -65,7 +67,7 @@ export function WhereSelling({
                 )}
               </div>
               {!started && m.state === SELL_STATE.UNREAD && (
-                <Button asChild variant="outline" size="sm" className="min-h-10 self-start"><Link href={ROUTES.org.product(orgId, productId)}>{COPY.tryAgain}</Link></Button>
+                <Button asChild variant="outline" size="sm" className="min-h-10 self-start"><Link href={back}>{COPY.tryAgain}</Link></Button>
               )}
               {!started && (m.state === SELL_STATE.READY || m.state === SELL_STATE.NEEDS) && (
                 <AddMarketplace orgId={orgId} productId={productId} productName={productName} place={m} team={team} />
@@ -74,10 +76,10 @@ export function WhereSelling({
               {!started && m.state === SELL_STATE.FAMILY && <p className="text-xs text-muted-foreground">{SELL_PLACES_COPY.family}</p>}
               {!started && m.state === SELL_STATE.NO_CATEGORY && <p className="text-xs text-muted-foreground">{SELL_PLACES_COPY.noCategory(m.label)}</p>}
               {!started && m.state === SELL_STATE.MADE_IN_HUB && <p className="text-xs text-muted-foreground">{SELL_PLACES_COPY.madeInHub(m.label)}</p>}
-              {m.status?.status === LISTING_STATUS.CHOOSE_PAGE && (
+              {!team && m.status?.status === LISTING_STATUS.CHOOSE_PAGE && (
                 <Button asChild size="sm" className="min-h-10 self-start"><Link href={ROUTES.org.newProductListing(orgId, productId, m.channel)}>{COPY.choose}</Link></Button>
               )}
-              {refusal && <Refusal refusal={refusal} chatHref={ROUTES.org.productChat(orgId, productId)} listingHref={listing} />}
+              {refusal && <Refusal refusal={refusal} chatHref={team ? ROUTES.admin.productChat(productId) : ROUTES.org.productChat(orgId, productId)} listingHref={team ? null : listing} />}
               {m.status?.status === LISTING_STATUS.ATTENTION && <p className="text-xs text-muted-foreground">{COPY.stillSold}</p>}
             </li>
           );
@@ -85,12 +87,14 @@ export function WhereSelling({
         {places?.feeds.map((f) => {
           const name = CHANNEL_LABELS[f.channel];
           if (f.state === FEED_STATE.LOCKED) return null;
+          // Turning a feed on is the shop's own connection to make.
           return (
             <li key={f.channel} className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium">{name}</span>
               {f.state === FEED_STATE.INCLUDED && <span className="text-muted-foreground">{COPY.feedIncluded(name).replace(`${name}: `, "")}</span>}
               {f.state === FEED_STATE.NOT_IN_FEED && <span className="text-muted-foreground">{COPY.feedNotIn(name, f.gap ? SELL_PLACES_COPY.feedGap[f.gap] : "")}</span>}
-              {f.state === FEED_STATE.OFF && (
+              {f.state === FEED_STATE.OFF && team && <span className="text-muted-foreground">{COPY.feedOff}</span>}
+              {f.state === FEED_STATE.OFF && !team && (
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-muted-foreground">{COPY.feedOff}</span>
                   <Button asChild variant="outline" size="sm" className="min-h-10"><Link href={ROUTES.org.channels(orgId)}>{COPY.goToChannels}</Link></Button>
@@ -100,7 +104,7 @@ export function WhereSelling({
           );
         })}
       </ul>
-      {nothingElse && (
+      {nothingElse && !team && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">{COPY.connectLine}</p>
           <Button asChild variant="outline" size="sm" className="min-h-10"><Link href={ROUTES.org.channels(orgId)}>{COPY.connect}</Link></Button>
@@ -112,7 +116,7 @@ export function WhereSelling({
 }
 
 /** "Amazon says: {reason}", the fix button the reason has (a fact: the chat; none: the listing), and a team-only refusal with no fix (P7 Terminal error). */
-function Refusal({ refusal, chatHref, listingHref }: { refusal: ListingRefusalDTO; chatHref: string; listingHref: string }) {
+function Refusal({ refusal, chatHref, listingHref }: { refusal: ListingRefusalDTO; chatHref: string; listingHref: string | null }) {
   const fixable = refusal.issues.some((i) => i.fact !== null);
   return (
     <div className="flex flex-col gap-2 rounded-field border border-warning/40 bg-warning/10 p-3">
@@ -122,7 +126,7 @@ function Refusal({ refusal, chatHref, listingHref }: { refusal: ListingRefusalDT
       {fixable && <p className="text-sm text-muted-foreground">{COPY.fixAndResend(whatToFix(refusal.issues))}</p>}
       <div className="flex flex-wrap gap-2">
         {fixable && <Button asChild size="sm" className="min-h-10"><Link href={chatHref}>{COPY.fixInChat}</Link></Button>}
-        <Button asChild variant="outline" size="sm" className="min-h-10"><Link href={listingHref}>{COPY.openListing(refusal.label)}</Link></Button>
+        {listingHref && <Button asChild variant="outline" size="sm" className="min-h-10"><Link href={listingHref}>{COPY.openListing(refusal.label)}</Link></Button>}
       </div>
     </div>
   );

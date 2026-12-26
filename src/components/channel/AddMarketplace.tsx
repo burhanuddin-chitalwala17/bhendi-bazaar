@@ -53,7 +53,7 @@ export function AddMarketplace({ orgId, productId, productName, place, locked = 
     return (
       <>
         <Button type="button" size="sm" variant="outline" className="min-h-10 self-start" onClick={() => setSheet(true)}>{COPY.addIt}</Button>
-        <CantTickSheet place={sheet ? place : null} feed={null} onClose={() => setSheet(false)} orgId={orgId} productId={productId} productName={productName} onSale team={team} chatHref={ROUTES.org.productChat(orgId, productId)} />
+        <CantTickSheet place={sheet ? place : null} feed={null} onClose={() => setSheet(false)} orgId={orgId} productId={productId} productName={productName} onSale team={team} chatHref={team ? ROUTES.admin.productChat(productId) : ROUTES.org.productChat(orgId, productId)} />
       </>
     );
   }
