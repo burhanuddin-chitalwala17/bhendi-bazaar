@@ -33,6 +33,7 @@ import { PARCEL_ACTOR } from "../server/shipping/domain/shipping.types";
 import { assertSeedTargetIsAllowed } from "./seed-guard";
 import { handleCandidates } from "../server/catalog/org.handle";
 import { toJsonColumn } from "../server/shared/json";
+import { FEATURES } from "../server/subscriptions/feature-access.types";
 
 /** Per-unit markdown on a seeded line, or zero — the same guard the engine applies. */
 function markdownOf(item: { price: number; salePrice?: number }): number {
@@ -163,6 +164,7 @@ async function main() {
   await prisma.orgAddress.deleteMany(); // before orgs and addresses
   await prisma.userAddress.deleteMany(); // before users and addresses
   await prisma.address.deleteMany();
+  await prisma.creditLine.deleteMany(); // before orgs: a migration grants the platform shop a line, and the key is Restrict
   await prisma.org.deleteMany();
   await prisma.category.deleteMany();
   await prisma.profile.deleteMany();
@@ -293,6 +295,12 @@ async function main() {
     // `contactPerson` is a free-text name, so there is no owner to infer.
     await prisma.orgMember.create({
       data: { userId: ownerUserId, orgId: org.id, role: "OWNER" },
+    });
+
+    // A new shop opens with every paid feature on (feature-access Q37); the seed bypasses signup, so it says so here.
+    await prisma.orgFeature.createMany({
+      data: FEATURES.map((feature) => ({ orgId: org.id, feature, enabled: true })),
+      skipDuplicates: true,
     });
 
     // One pickup location per org — where its seeded stock sits (stock-locations).
