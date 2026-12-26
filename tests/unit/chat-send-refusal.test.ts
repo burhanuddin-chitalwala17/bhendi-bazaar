@@ -117,7 +117,7 @@ describe("the chat's set route sends after it saves (D6, spec A9)", () => {
     const res = await call(adminSets, "/x", { id: "p1" }, { ...set, sendTo: "amazon", reason: "The shop asked us to." });
     expect(res.status).toBe(200);
     expect(h.sendAfterSave).toHaveBeenCalledWith("org_9", "p1", "amazon");
-    expect(h.record).toHaveBeenCalledWith([expect.objectContaining({ adminId: "admin_1", resourceId: "p1", metadata: { orgId: "org_9", channel: "amazon" } })]);
+    expect(h.record).toHaveBeenCalledWith([expect.objectContaining({ adminId: "admin_1", resourceId: "p1", metadata: { orgId: "org_9", channel: "amazon", reason: "The shop asked us to." } })]);
   });
 
   it("a send that kept nothing records nothing", async () => {

@@ -1,6 +1,6 @@
 # ai-listing — acceptance report (build finished)
 
-- **Verified:** 2026-12-23
+- **Verified:** 2026-12-26
 - **Branch:** `ccr-4b1a676a-hyk21k` at the merge of all 45 units (b8ae77a8). Nothing is pushed.
 - **Removed:** with the build docs, once the owner has walked it and each part is Implemented.
 
@@ -209,7 +209,7 @@ Where: the chat's ready card, the form's Review step (`?step=review&preview=1`),
 | P4 A marketplace that can't be ticked | Tap a row that is not ready | Not made from here (Flipkart), no category, family member, locked |
 | P5 Put on sale to the places chosen | The primary button on P1 or P2 | Already on sale on another phone. A marketplace lapsing meanwhile: the sale goes ahead |
 | P6 On sale now | After Put on sale | Amazon "Pending" then its answer. Refused: "Needs attention", "Fix it in chat". Page choice: "Choose". Status shown, not the "Amazon says" words on this screen (known gap) |
-| P7 "Where it's selling" | A product on sale's page | "Add it" on a ready marketplace. Daily look refreshes states. Admin add route takes no reason (open question 2) |
+| P7 "Where it's selling" | A product on sale's page | "Add it" on a ready marketplace. Daily look refreshes states. The team's add asks for a reason, shown to the shop (Q18, done 2026-12-26) |
 | P8 Home line | Home, "Needs you now" | "n Amazon listing needs a fix"; "n products: choose their Amazon page" (opens the marketplace's Listings) |
 
 ---
@@ -328,7 +328,6 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 - Q1 has no live side-panel preview from `lg`; it stays "decided", not built.
 - The success screen shows the status, not the "Amazon says: reason" sentence; the home choose-a-page line opens the marketplace's Listings.
 - Three signed-off copy keys are unused (`fixAndResend`, `showMore`, `checking`).
-- The admin "add marketplace" route takes no `reason`: a question for the owner (8d).
 
 **voice-input**
 - Wrong audio type is reported as TOO_LARGE (a new value would need a migration for no change on the device).
@@ -343,8 +342,8 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 - U5 review, left open: the chat has no team card (the team's chat has no photo sheet); a frame card older than 5 minutes shows broken pictures until the 30-second poll re-signs them.
 - The handoffs do not number the review items, so "items 2, 5 and 9" of the U5 review could not be matched; the open ones are the lines above.
 
-### 8d. Two questions for the owner
-1. Should the team be asked for a reason when adding a marketplace to a product that is on sale? Today the admin "add marketplace" route takes none.
+### 8d. Questions for the owner
+1. Done 2026-12-26 (owner decision, sale-preview Q18): the team gives a reason when adding a marketplace to a product on sale; the admin route requires it and the shop reads it in its team history.
 2. Is `+91 84528 05732` the right shop phone in `src/lib/config.ts`? It came from main's later change (commit 1a409a3d "config: number updated") over this branch's 05730.
 
 ### 8e. Release order and migrations

@@ -1,6 +1,6 @@
 # Decisions — ai-listing/sale-preview
 
-- **Verified:** 2026-12-20
+- **Verified:** 2026-12-26
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented ones (ADR-0062).
 > Owner decides money, policy, irreversible data, external commitments, taste.
@@ -26,6 +26,7 @@
 | Q15 | bulk-photo-drop puts a selection on sale on Bhendi-Bazaar.Com only (its Q18). Who adds the marketplaces? | sale-preview: it extends bulk's selection Put on sale route and B7 sheet with per-channel publish and B7's per-channel counts, and restores B7's signed-off words; its TRD carries that unit | Claude · reversible | 2026-12-13 | Per-channel publish at Put on sale is built once, here (hld.md D2), and every way onto sale uses it | implemented (unit 6) |
 | Q16 | listing-chat's C8 saves marketplace answers on a product on sale but does not send them (its Q17). Who adds sending there? | sale-preview: its per-channel publish backs C8's **Save and send to {marketplace}** and its turned-down entry, restoring C8's signed-off words; its TRD carries that unit | Claude · reversible | 2026-12-13 | One way to send a product to a marketplace, built once here (hld.md D2) | implemented (unit 6) |
 | Q17 | A marketplace that needs facts: can it be ticked at Put on sale, under ADR-0053 (readiness never refuses a publish)? | Not from P3: it is unticked and opens P4, as R4 and A3 say. The server never drops a channel for missing facts, and once on sale the seller can send it from its listing screen as today, where Amazon's check-only answer decides; only the plan, a hub-made marketplace, a family, a missing category or a lapsed connection drop a channel | Owner | 2026-12-14 | ADR-0053 forbids a refused publish, not a default; ticking at Put on sale is a shortcut over today's publish, which stays open. Raised by the TRD review; confirmed by the owner with the TRD | implemented (unit 1) |
+| Q18 | Should the team give a reason when adding a marketplace to a product on sale? | Yes: the admin add route takes a required `reason` (as every team action), the audit entry carries it and the shop reads it in its team history; the shop's own add is unchanged. The chat's send rides the chat set's existing reason | Owner | 2026-12-26 | The shop should be told why the team acted for it, like every other team edit | implemented |
 
 > U5 deviations (Claude · reversible): the preview is a `TaskDialog` at every size (no live side panel from `lg:` yet); an unchecked suggestion is a line, not a link to its field; the no-category button reads "Ask the admin" (today's picker), not "Ask us".
 > U6 deviations (Claude · reversible): the home lines open the marketplace's Listings at "Needs fixing" (`?fix=1`, today's filter lives there), not Products; "Where it's selling" on the product page keeps the linked-listing rows (photos, stock, See listing) inside it; the chat's refusal card is a notice with **Answer** (opens the walk on the fact) or **Open its listing**, not a re-opened card; a marketplace's refusal is read on the success screen only through the listing status (no reason line there).
