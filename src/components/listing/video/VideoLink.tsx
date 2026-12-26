@@ -44,6 +44,7 @@ export function VideoLink({ add, counts, onAddPhotos }: Props) {
       )}
       <VideoLineView
         line={line}
+        thumbnail={add.thumbnail}
         announceRead={add.announceRead}
         onCancel={() => void add.upload.cancel()}
         onTryAgain={add.lineTryAgain}

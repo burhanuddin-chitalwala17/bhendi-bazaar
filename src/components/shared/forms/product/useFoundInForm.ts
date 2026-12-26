@@ -16,7 +16,7 @@ import { PREPARED } from "./useSuggest";
  * this surface's use; the card renders and `useUseVideo` makes the call.
  */
 export function useFoundInForm(assist: AssistFlow, read: VideoReadDTO | null, onUsed: () => void) {
-  const video = useUseVideo({ orgId: assist.orgId, team: assist.team, productId: assist.productId ?? "" });
+  const video = useUseVideo({ orgId: assist.orgId, team: assist.team, productId: assist.productId ?? "", onGallery: assist.onSale ? undefined : assist.adoptGallery });
   // The notes as typed now: the draft's save above can take a moment, and words typed meanwhile are the shop's too.
   const notesNow = useRef(assist.notes);
   notesNow.current = assist.notes;

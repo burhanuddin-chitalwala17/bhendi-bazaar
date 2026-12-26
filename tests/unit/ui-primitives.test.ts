@@ -69,6 +69,11 @@ describe("controls go through the primitives", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("has no hand-made progress bar", () => {
+    const offenders = consumers.filter((file) => /role="progressbar"/.test(readFileSync(file, "utf8")));
+    expect(offenders).toEqual([]);
+  });
+
   it("has no raw <select>", () => {
     const offenders = consumers.filter((file) =>
       /<select\b/.test(readFileSync(file, "utf8"))

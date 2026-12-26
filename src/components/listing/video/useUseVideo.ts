@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { ApiError } from "@/lib/api-error";
 import { OFFLINE_MESSAGE } from "@/lib/api-client";
 import { VIDEO_REASON_PATH, VIDEO_USE_PROBLEM } from "@server/content/video/video.constants";
-import type { VideoUseDTO } from "@server/content/video/video.types";
+import type { VideoGalleryDTO, VideoUseDTO } from "@server/content/video/video.types";
 import { videoApiClient, type VideoUseBody } from "./videoApiClient";
 
 /** Why "Write it for me" on what was found did not go (ux.md D5 Refused, Stale, Retryable). */
@@ -35,7 +35,7 @@ export function problemOfUse(error: unknown): UseState {
 }
 
 /** Use what was found (video-input D6): one call at a time; its answer or why it was refused. Nothing is charged. */
-export function useUseVideo(args: { orgId: string; team: boolean; productId: string }) {
+export function useUseVideo(args: { orgId: string; team: boolean; productId: string; onGallery?: (gallery: VideoGalleryDTO) => void }) {
   const [state, setState] = useState<UseState>({ kind: USE.IDLE });
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
@@ -52,7 +52,18 @@ export function useUseVideo(args: { orgId: string; team: boolean; productId: str
     try {
       return await videoApiClient.use(orgId, productId, readId, body, team);
     } catch (error) {
-      setState(problemOfUse(error));
+      const problem = problemOfUse(error);
+      setState(problem);
+      // The other device's use added frames this one has not seen: read the draft's gallery and version now, so the next autosave
+      // claims the right version and the gallery shows them without waiting for the poll (D7).
+      if (problem.kind === USE.ALREADY_USED) {
+        try {
+          const fresh = await videoApiClient.read(orgId, productId, readId, team);
+          if (fresh?.gallery) latest.current.onGallery?.(fresh.gallery);
+        } catch {
+          // The poll finds it within half a minute; the card already says what happened.
+        }
+      }
       return null;
     } finally {
       running.current = false;

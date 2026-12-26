@@ -14,6 +14,7 @@ import { useVideoWatch, WATCH } from "./useVideoWatch";
 import { canAddVideo } from "./video-checks";
 import { LINE, NO_LINE, type VideoLine } from "./video-line";
 import { VIDEO_COPY } from "./video-copy";
+import { drawVideoFrame } from "./video-thumbnail";
 
 interface Args {
   orgId: string;
@@ -33,6 +34,8 @@ interface Args {
   readDuration?: (file: File) => Promise<number>;
   canShrink?: () => boolean;
   pollMs?: { fast: number; slow: number };
+  /** For a test: draws the picked file's small picture. */
+  thumbnailOf?: (file: File) => Promise<string | null>;
   /** For a test: the phone's store. */
   store?: VideoStore;
   /** Whether to ask after the product's read now: the chat does so only while its photo sheet is open, so opening it makes no extra call. */
@@ -55,6 +58,9 @@ export function useVideoAdd(args: Args) {
   const [sheetNote, setSheetNote] = useState<string | null>(null);
   const [showToBuyers, setShowToBuyers] = useState(false);
   const [sent, setSent] = useState(0);
+  // A frame of the picked video, drawn on the phone; null keeps the icon, and nothing waits on it (D4).
+  const [thumbnail, setThumbnail] = useState<string | null>(null);
+  const thumbToken = useRef(0);
   const pick = useVideoPick({ readDuration: args.readDuration, canShrink: args.canShrink });
   const shrink = useCallback((file: File, signal?: AbortSignal) => shrinkVideo(file, args.tools, signal), [args.tools]);
   const upload = useVideoUpload({
@@ -144,8 +150,13 @@ export function useVideoAdd(args: Args) {
     if (!picked) return;
     if (!args.online) return setSheetNote(VIDEO_COPY.sheet.offline);
     setSheetNote(null);
+    const mine = ++thumbToken.current;
+    setThumbnail(null);
+    void (args.thumbnailOf ?? drawVideoFrame)(picked.file).then((picture) => {
+      if (thumbToken.current === mine) setThumbnail(picture);
+    }, () => undefined);
     void upload.submit(picked, showToBuyers);
-  }, [pick.state.picked, args.online, showToBuyers, upload]);
+  }, [pick.state.picked, args.online, args.thumbnailOf, showToBuyers, upload]);
 
   const choose = useCallback((files: readonly File[]) => {
     setSheetNote(null);
@@ -159,6 +170,8 @@ export function useVideoAdd(args: Args) {
   /** The line's "Try again" after three failed tries, or after a read that failed passing; "Add photos instead" lets go of the line. */
   const lineTryAgain = useCallback(() => (line.kind === LINE.COULD_NOT_READ ? tryAgain() : void upload.tryAgain()), [line.kind, tryAgain, upload]);
   const dismiss = useCallback(() => {
+    thumbToken.current += 1;
+    setThumbnail(null);
     void upload.dismiss();
     clear();
   }, [upload, clear]);
@@ -177,6 +190,8 @@ export function useVideoAdd(args: Args) {
     choose,
     upload,
     line,
+    /** The small picture on the line while this phone holds the picked file; null otherwise. */
+    thumbnail: line.kind === LINE.NONE ? null : thumbnail,
     working: phase === UPLOAD.SHRINKING,
     inFlight,
     tap,

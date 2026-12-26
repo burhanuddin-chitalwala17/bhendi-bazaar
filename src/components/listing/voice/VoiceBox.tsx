@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { FormDialog } from "@/components/shared/overlays/form-dialog";
@@ -122,9 +123,7 @@ export function VoiceBox({ voice, value, onChange, label, placeholder, hint, row
             <Spinner />
             <p className="text-small font-medium text-foreground">{VOICE_COPY.writing}</p>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={VOICE_COPY.writing}>
-            <div className="h-full w-1/2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
-          </div>
+          <Progress label={VOICE_COPY.writing} />
           {voice.sentByLimit && <p className="text-small text-foreground">{VOICE_COPY.limitSent}</p>}
           {notes.slow && <p className="text-small text-muted-foreground">{VOICE_COPY.stillWritingSlow}</p>}
         </div>
