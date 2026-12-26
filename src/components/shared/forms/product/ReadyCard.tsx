@@ -61,7 +61,7 @@ export function ReadyCard(props: ReadyCardProps) {
         <Button type="button" className="h-auto min-h-11 whitespace-normal" pending={busy} onClick={props.onPut}>
           {retry ? READY_CARD_COPY.tryAgain : READY_CARD_COPY.putOnSaleTo(where)}
         </Button>
-        <Button type="button" variant="outline" className="min-h-11" onClick={props.onPreview}>{READY_CARD_COPY.preview}</Button>
+        <Button type="button" variant="outline" className="min-h-11 lg:hidden" onClick={props.onPreview}>{READY_CARD_COPY.preview}</Button>
       </div>
     </section>
   );

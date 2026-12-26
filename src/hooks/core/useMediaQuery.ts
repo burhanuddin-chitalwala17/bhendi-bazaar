@@ -46,3 +46,8 @@ export const FORM_FACTOR_QUERY = {
 export function useIsTabletUp(): boolean {
   return useMediaQuery(FORM_FACTOR_QUERY.tablet);
 }
+
+/** Desktop and wider: where a surface that is a sheet on a phone can stand beside the page instead (ADR-0050). */
+export function useIsDesktopUp(): boolean {
+  return useMediaQuery(FORM_FACTOR_QUERY.desktop);
+}

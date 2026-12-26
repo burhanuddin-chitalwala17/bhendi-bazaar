@@ -20,7 +20,8 @@ import type { CardVoiceArgs } from "./CardVoiceBox";
 import { useCopyAnswers } from "./useCopyAnswers";
 import { useNumbersCard } from "./useNumbersCard";
 import { usePutFromChat } from "./usePutFromChat";
-import { useSellPlaces } from "@/components/channel/useSellPlaces";
+import { useIsDesktopUp } from "@/hooks/core/useMediaQuery";
+import { LIVE_SETTLE_MS, useSellPlaces } from "@/components/channel/useSellPlaces";
 import { useTickedChannels } from "@/components/channel/useTickedChannels";
 import { useReadyCard } from "@/components/shared/forms/product/useReadyCard";
 import { SENT, useChatSets } from "./useChatSets";
@@ -132,7 +133,9 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
 
   // The ready card (sale-preview P1): the places read once the draft holds the minimum, ticks defaulting to every ready one (D8).
   const readyNow = !!dto?.ready && !questions.some((q) => q.section === QUESTION_SECTION.REQUIRED);
-  const places = useSellPlaces({ orgId, productId: draft.productId, team, enabled: readyNow && !onSale, version: dto?.product.version });
+  // From `lg:` the preview stands beside the chat, so the places are read for it too (sale-preview Q1).
+  const live = useIsDesktopUp();
+  const places = useSellPlaces({ orgId, productId: draft.productId, team, enabled: live ? readyNow || onSale : readyNow && !onSale, version: dto?.product.version, settleMs: live ? LIVE_SETTLE_MS : 0 });
   const ticks = useTickedChannels(places.places);
   const readyCard = useReadyCard({ missing: dto ? dto.product.missing : null, onSale, places: places.places });
 
@@ -170,7 +173,7 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   const here = ASKED_HERE.find((item) => open.includes(item)) ?? null;
   minimumNow.current = !!(here ?? (!draft.productId && myself ? SALE_ITEM.NAME : null));
   return {
-    online, draft, chat, dto, voice, places, ticks, readyCard, cardVoice, questions, onSale, sets, card, market, marketSaved, marketSend: send, marketSendTo: send.channelFor, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
+    online, draft, chat, dto, voice, places, live, ticks, readyCard, cardVoice, questions, onSale, sets, card, market, marketSaved, marketSend: send, marketSendTo: send.channelFor, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
     reason, setReason,
     sheet, setSheet, askFirst, write,
     myself, chooseMyself: () => { setSheet(false); setMyself(true); },

@@ -5,6 +5,8 @@ export interface BatchProductSummary {
   id: string;
   name: string | null;
   thumbnail: string | null;
+  /** The saved description, for the chat's live preview panel (sale-preview Q1); never an answer. */
+  description?: string | null;
   /** Paise; null until one is set. A row says it once a price was confirmed (B6, A7). */
   price: number | null;
   version: number;

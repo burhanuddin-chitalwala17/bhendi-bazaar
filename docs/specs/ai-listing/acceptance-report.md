@@ -188,7 +188,7 @@ Where: the chat's ready card, the form's Review step (`?step=review&preview=1`),
 | Id | Do this, see this | Proof | Where |
 |---|---|---|---|
 | A1 | A draft gaining its packed weight (the last item) shows the ready card in the chat | sale-preview-ui: "the card stands only while the minimum holds on a draft" (+1); chat-reading: "the ready card shows the photo, name, price and stock, with Preview" (+1) | phone 360 |
-| A2 | Preview shows the product page as a buyer sees it: full screen on a phone, beside the form on a computer | sale-preview-ui: "Preview opens 'As buyers will see it' with the draft saved first"; chat-reading: "when Preview is tapped the form opens on Review with the preview up" (+2). The beside-the-form panel from `lg` is NOT built (Q1, open) | phone 360; desktop 1280 (open) |
+| A2 | Preview shows the product page as a buyer sees it: full screen on a phone, beside the form on a computer | sale-preview-ui: "Preview opens 'As buyers will see it' with the draft saved first"; chat-reading: "when Preview is tapped the form opens on Review with the preview up" (+2). From `lg` the panel stands beside the form and the chat (Q20): sale-preview-ui "the preview is a live side panel from lg" (Q1-L1 to L7), chat-reading Q1-C1, Q1-C2; the real layout at 1280px is an owner live check | phone 360; desktop 1280 (owner live check) |
 | A3 | Amazon missing a barcode is unticked, says "Needs a barcode", tapping offers the chat; once answered it is ticked | sell-places (integration): "reads Amazon as needing the fact it asks, and ready once that is answered" (+1); sale-preview-ui: "Amazon missing a barcode is unticked and says Needs a barcode"; chat-reading: "a marketplace that needs facts is not ticked and not sent" | phone 360 |
 | A4 | Google on in the shop's settings shows as included, not tickable per product | sell-places (integration): "shows a feed the shop turned on as included"; sale-preview-ui: "lists Bhendi-Bazaar.Com as always, Amazon ready and ticked, and a feed as the shop's setting" | phone 360 |
 | A5 | Unticking Amazon and Put on sale lists on Bhendi-Bazaar.Com only | start-listings: "Put on sale with no channels enqueues nothing for a marketplace"; put-on-sale-routes: "with no channels asks nothing of channels and starts nothing" (+3); sale-preview-ui: "unticking Amazon makes the button name Bhendi-Bazaar.Com only" (+2) | phone 360 |
@@ -204,7 +204,7 @@ Where: the chat's ready card, the form's Review step (`?step=review&preview=1`),
 | Screen | How to reach it | Force it |
 |---|---|---|
 | P1 Ready card | In the chat after the last answer; top of Review | Opening a ready draft again shows it again. Zero stock line. Unchecked marks line |
-| P2 Preview | Preview on the card or Review; a product's page | Offline: "Couldn't load the preview". Removed product. Unsaved typing: saved first, "Showing what's saved". Side panel from `lg`: not built |
+| P2 Preview | Preview on the card or Review; a product's page | Offline: "Couldn't load the preview". Removed product. Unsaved typing: saved first, "Showing what's saved". Side panel from `lg`: built (Q20), layout at 1280px unseen |
 | P3 "Where it will sell" | Below the preview | Needs a connected Amazon. No Channels plan: locks. Lapsed connection: "needs reconnecting". Nothing connected: "Sell on Amazon too?" |
 | P4 A marketplace that can't be ticked | Tap a row that is not ready | Not made from here (Flipkart), no category, family member, locked |
 | P5 Put on sale to the places chosen | The primary button on P1 or P2 | Already on sale on another phone. A marketplace lapsing meanwhile: the sale goes ahead |
@@ -321,7 +321,6 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 - The summary panel's "what's left" does not yet count the numbers card.
 
 **sale-preview**
-- Q1 has no live side-panel preview from `lg`; it stays "decided", not built.
 - The home choose-a-page line opens the marketplace's Listings.
 - `Show more` is the existing tap-to-expand line; the "Checking…" row of P7 is the product page's own server read, so it has no row of its own.
 

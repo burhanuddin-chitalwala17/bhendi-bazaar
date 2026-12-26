@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSellPlaces } from "@/components/channel/useSellPlaces";
+import { useIsDesktopUp } from "@/hooks/core/useMediaQuery";
+import { LIVE_SETTLE_MS, useSellPlaces } from "@/components/channel/useSellPlaces";
 import { useTickedChannels } from "@/components/channel/useTickedChannels";
 import { useReadyCard } from "./useReadyCard";
 import type { ProductFormInput } from "@/components/product/console/types";
@@ -28,8 +29,10 @@ export function useReviewSale({ form, orgId, team, drafting, onReview }: ReviewS
   const [previewOpen, setPreviewOpen] = useState(false);
   const [backToPreview, setBackToPreview] = useState(false);
   const missing = productId ? missingNow(form.getValues(), drafting.stockTouched()) : null;
-  const wanted = onReview || previewOpen;
-  const state = useSellPlaces({ orgId, productId, team, enabled: wanted && missing !== null && missing.length === 0, version: drafting.autosave.savedAt });
+  // From `lg:` the preview stands beside the form on every step, refreshed as the draft saves (sale-preview Q1).
+  const live = useIsDesktopUp();
+  const wanted = onReview || previewOpen || live;
+  const state = useSellPlaces({ orgId, productId, team, enabled: wanted && missing !== null && missing.length === 0, version: drafting.autosave.savedAt, settleMs: live ? LIVE_SETTLE_MS : 0 });
   const ticks = useTickedChannels(state.places);
   const card = useReadyCard({ missing, onSale: false, places: state.places });
 
@@ -48,6 +51,7 @@ export function useReviewSale({ form, orgId, team, drafting, onReview }: ReviewS
     state,
     ticks,
     card,
+    live,
     previewOpen,
     backToPreview,
     openPreview: () => void drafting.autosave.flush().finally(() => (setBackToPreview(false), setPreviewOpen(true))),

@@ -78,7 +78,7 @@ export const chatService = {
       chatId: chat.id,
       // English while reading is paused or the feature is off (D8, Q15).
       language: read.available ? chat.language : CHAT_LANGUAGE.EN,
-      product: { id: product.id, name: product.name, version: product.version, onSale: product.onSale, categoryId: product.categoryId ?? null, marked: product.marked ?? 0, thumbnail: product.thumbnail, price: product.price, stock: product.stock ?? [], missing: product.missing },
+      product: { id: product.id, name: product.name, version: product.version, onSale: product.onSale, categoryId: product.categoryId ?? null, marked: product.marked ?? 0, thumbnail: product.thumbnail, description: product.description ?? null, price: product.price, stock: product.stock ?? [], missing: product.missing },
       messages: page.messages,
       hasMore: page.hasMore,
       questions: walk.questions,

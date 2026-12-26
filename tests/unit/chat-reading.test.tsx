@@ -17,7 +17,8 @@ vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null, status: "un
 vi.mock("@/components/listing/voice/useSignedInUser", () => ({ useSignedInUserId: () => "" }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
-vi.mock("@/hooks/core/useMediaQuery", async (actual) => ({ ...(await actual<object>()), useIsTabletUp: () => true }));
+const wide = vi.hoisted(() => ({ desktop: false }));
+vi.mock("@/hooks/core/useMediaQuery", async (actual) => ({ ...(await actual<object>()), useIsTabletUp: () => true, useIsDesktopUp: () => wide.desktop }));
 
 const net = vi.hoisted(() => ({ online: true, listeners: new Set<() => void>() }));
 vi.mock("@/hooks/core/useOnline", () => ({
@@ -91,6 +92,7 @@ const sets = () => api.calls.filter((c) => c.url.endsWith("/chat/sets"));
 const reread = (dto: ChatDTO) => (url: string, method: string) => (method === "GET" && /\/chat$/.test(url) ? dto : undefined);
 
 beforeEach(() => {
+  wide.desktop = false;
   api.calls.length = 0;
   api.handlers.length = 0;
   router.push.mockReset();
@@ -584,6 +586,30 @@ describe("ready and the marketplaces (A8, C7, C8)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Put on sale · Bhendi-Bazaar.Com" }));
     await waitFor(() => expect(api.calls.some((c) => c.url.endsWith("/put-on-sale"))).toBe(true));
     expect(api.calls.find((c) => c.url.endsWith("/put-on-sale"))?.body).toEqual({ seenVersion: 2 });
+  });
+
+  it("Q1-C1: from lg the preview stands beside the chat with the buyer's view and where it will sell; below lg there is none", async () => {
+    api.handlers.push(placesOf([place()]));
+    const { unmount } = renderChat({ initial: ready({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: false, missing: [], description: "Soft rayon", price: 49900, thumbnail: null } }) });
+    await screen.findByText(/Put on sale/);
+    expect(screen.queryByRole("complementary", { name: "This product" })).toBeNull();
+    unmount();
+    wide.desktop = true;
+    renderChat({ initial: ready({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: false, missing: [], description: "Soft rayon", price: 49900, thumbnail: null } }) });
+    const panel = await screen.findByRole("complementary", { name: "This product" });
+    expect(within(panel).getByText("As buyers will see it")).toBeInTheDocument();
+    expect(within(panel).getByText("Soft rayon")).toBeInTheDocument();
+    expect(await within(panel).findByRole("checkbox", { name: /Amazon/ })).toBeChecked();
+    expect(within(panel).queryByRole("button", { name: /^Put on sale/ })).toBeNull();
+  });
+
+  it("Q1-C2: from lg a product on sale shows its saved places beside the chat, read-only", async () => {
+    wide.desktop = true;
+    api.handlers.push(placesOf([place()]));
+    renderChat({ initial: chatOf({ questions: [], product: { id: "p-1", name: "Rayon kurta", version: 3, onSale: true, missing: [], price: 49900, thumbnail: null } }) });
+    const panel = await screen.findByRole("complementary", { name: "This product" });
+    expect(await within(panel).findByText("Amazon")).toBeInTheDocument();
+    expect(within(panel).queryByRole("checkbox")).toBeNull();
   });
 
   it("when Preview is tapped the form opens on Review with the preview up (A2, R6)", async () => {

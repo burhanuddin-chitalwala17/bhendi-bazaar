@@ -82,6 +82,8 @@ export interface ChatProductDTO {
   marked?: number;
   /** The cover and the price (paise) as saved, for the ready card (sale-preview P1); null until set. */
   thumbnail?: string | null;
+  /** The saved description, for the live preview panel beside the chat (sale-preview Q1). */
+  description?: string | null;
   price?: number | null;
   /** What each pickup location holds now, so "In stock at {location}" can show it and a set can name the count seen (D7). */
   stock?: Array<{ orgAddressId: string; quantity: number }>;

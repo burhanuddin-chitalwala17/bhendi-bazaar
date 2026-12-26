@@ -17,7 +17,7 @@ vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null, status: "un
 vi.mock("@/components/listing/voice/useSignedInUser", () => ({ useSignedInUserId: () => "" }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
-vi.mock("@/hooks/core/useMediaQuery", async (actual) => ({ ...(await actual<object>()), useIsTabletUp: () => true }));
+vi.mock("@/hooks/core/useMediaQuery", async (actual) => ({ ...(await actual<object>()), useIsTabletUp: () => true, useIsDesktopUp: () => false }));
 
 const net = vi.hoisted(() => ({ online: true, listeners: new Set<() => void>() }));
 vi.mock("@/hooks/core/useOnline", () => ({
