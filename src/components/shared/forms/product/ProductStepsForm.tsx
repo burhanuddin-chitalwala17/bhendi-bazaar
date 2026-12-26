@@ -28,7 +28,7 @@ import { AssistReview } from "./AssistReview";
 import type { AssistFlow } from "./useAssistFlow";
 import { rupeesToPaise } from "@/lib/format";
 import { ReadyCard } from "./ReadyCard";
-import { ReadyPreview } from "./ReadyPreview";
+import { PreviewPanel, ReadyPreview } from "./ReadyPreview";
 import { SellPlaces } from "@/components/channel/SellPlaces";
 import { PREVIEW_COPY, READY_CARD_COPY } from "@/components/channel/sell-places-copy";
 import type { ReviewSale } from "./useReviewSale";
@@ -159,6 +159,9 @@ export function ProductStepsForm({
 
   const current = steps.current;
   const stepLabel = steps.visible[steps.index]?.label ?? "";
+  const places = review ? (
+    <SellPlaces state={review.state} ticks={review.ticks} orgId={review.orgId} productId={review.productId ?? ""} productName={watch("name") ?? ""} onSale={false} team={review.team} chatHref={review.chatHref} beforeLeave={review.flush} />
+  ) : null;
   const preview = (
     <BuyerPreview
       name={watch("name") ?? ""}
@@ -278,9 +281,13 @@ export function ProductStepsForm({
           )}
         </div>
 
-        <aside className="hidden lg:col-span-3 lg:block" aria-label={PRODUCT_STEPS_FORM_COPY.buyerPreview}>
-          {preview}
-        </aside>
+        {review ? (
+          <PreviewPanel label={PRODUCT_STEPS_FORM_COPY.buyerPreview} className="lg:col-span-4" clearsTabs preview={preview} places={places} note={PREVIEW_COPY.showingSaved} unchecked={assist?.marked.length ?? 0} />
+        ) : (
+          <aside className="hidden lg:col-span-3 lg:block" aria-label={PRODUCT_STEPS_FORM_COPY.buyerPreview}>
+            {preview}
+          </aside>
+        )}
       </div>
 
       {/* Pinned on every form factor, above the phone tab bar; the same bar for every step. */}
@@ -309,7 +316,7 @@ export function ProductStepsForm({
             {PRODUCT_STEPS_FORM_COPY.back}
           </Button>
         )}
-        {review?.backToPreview && !review.previewOpen && (
+        {review?.backToPreview && !review.previewOpen && !review.live && (
           <Button type="button" variant="outline" onClick={review.reopen}>
             {PRODUCT_STEPS_FORM_COPY.backToPreview}
           </Button>
@@ -332,7 +339,7 @@ export function ProductStepsForm({
           preview={preview}
           note={PREVIEW_COPY.showingSaved}
           unchecked={assist?.marked.length ?? 0}
-          places={<SellPlaces state={review.state} ticks={review.ticks} orgId={review.orgId} productId={review.productId ?? ""} productName={watch("name") ?? ""} onSale={false} team={review.team} chatHref={review.chatHref} beforeLeave={review.flush} />}
+          places={places}
           where={review.ticks.where}
           busy={putting}
           onPut={putOnSale}

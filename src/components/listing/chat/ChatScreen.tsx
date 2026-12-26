@@ -19,6 +19,7 @@ import { MessageList } from "./MessageList";
 import { ChatCards } from "./ChatCards";
 import { PendingSets, UndoButton, UndoError, WaitingLine } from "./SetNotices";
 import type { CategoryOption, ChatLocation } from "./chat-categories";
+import { ChatPreviewPanel } from "./ChatPreviewPanel";
 import { MessageBox } from "./MessageBox";
 import { CHAT_STATUS } from "./useChat";
 import { useChatScreen } from "./useChatScreen";
@@ -181,7 +182,8 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
             </>
           )}
         </div>
-        <SummaryPanel summary={summary} left={chat?.product.missing.length ?? 0} />
+        {/* From lg: the preview stands here once there is a draft to show; before it, the plain summary. */}
+        {productId && chat ? <ChatPreviewPanel screen={screen} team={team} /> : <SummaryPanel summary={summary} left={chat?.product.missing.length ?? 0} />}
       </div>
     </PageShell>
   );

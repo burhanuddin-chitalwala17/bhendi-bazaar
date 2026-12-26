@@ -13,7 +13,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null, status: "unauthenticated" }) }));
 vi.mock("@/components/listing/voice/useSignedInUser", () => ({ useSignedInUserId: () => "" }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
-vi.mock("@/hooks/core/useMediaQuery", async (actual) => ({ ...(await actual<object>()), useIsTabletUp: () => true }));
+// happy-dom is 1024px wide, which is `lg:`: the form factor is chosen here, not by the runner.
+const wide = vi.hoisted(() => ({ desktop: false }));
+vi.mock("@/hooks/core/useMediaQuery", async (actual) => ({ ...(await actual<object>()), useIsTabletUp: () => true, useIsDesktopUp: () => wide.desktop }));
 vi.mock("@/components/product/product-media-manager", () => ({ ProductMediaManager: () => <div /> }));
 const plan = vi.hoisted(() => ({ features: { channels: true, storefront: true, imageEnhancement: true } as Record<string, boolean> }));
 vi.mock("@/components/subscriptions/plan-context", () => ({ useShopPlan: () => ({ shop: "Noor", features: plan.features }), ShopPlanProvider: ({ children }: { children: React.ReactNode }) => children }));
@@ -62,6 +64,7 @@ beforeEach(() => {
   reads.fail = false;
   reads.places = placesDto([place()]);
   plan.features = { channels: true, storefront: true, imageEnhancement: true };
+  wide.desktop = false;
   router.push.mockReset();
   localStorage.clear();
 });
@@ -285,5 +288,116 @@ describe("Preview on a product on sale (A2, Q12)", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     // There is no Put on sale in a preview of a product already on sale.
     expect(screen.queryByRole("button", { name: /^Put on sale ·/ })).toBeNull();
+  });
+});
+
+describe("the preview is a live side panel from lg (Q1, Q47; A2)", () => {
+  it("Q1-L1: below lg there is no panel and Preview still opens the dialog", async () => {
+    renderForm(readyDraft());
+    expect(screen.queryByRole("complementary", { name: "Buyer preview" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("Q1-L2: from lg the panel stands beside the form unopened, with the buyer's view and where it will sell, and no dialog", async () => {
+    wide.desktop = true;
+    renderForm(readyDraft());
+    const panel = await screen.findByRole("complementary", { name: "Buyer preview" });
+    expect(within(panel).getByText("As buyers will see it")).toBeInTheDocument();
+    expect(within(panel).getByText("Emerald Abaya")).toBeInTheDocument();
+    expect(await within(panel).findByText("Where it will sell")).toBeInTheDocument();
+    expect(await within(panel).findByRole("checkbox", { name: /Amazon/ })).toBeChecked();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The form is beside it: no Edit, no second Put on sale in the panel; the pinned footer stays the one primary.
+    expect(within(panel).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: /^Put on sale/ })).toBeNull();
+  });
+
+  it("Q1-L3: from lg the card's Preview button is not shown and Back to preview never appears", async () => {
+    wide.desktop = true;
+    renderForm(readyDraft());
+    const preview = await screen.findByRole("button", { name: "Preview" });
+    expect(preview.className).toContain("lg:hidden");
+    expect(screen.queryByRole("button", { name: "Back to preview" })).toBeNull();
+  });
+
+  it("Q1-L6: from lg the places are read on a step before Review too, so the panel is live as the shop fills the form", async () => {
+    wide.desktop = true;
+    renderForm(readyDraft({ draftStep: "photos" } as never));
+    const panel = await screen.findByRole("complementary", { name: "Buyer preview" });
+    expect(await within(panel).findByRole("checkbox", { name: /Amazon/ })).toBeInTheDocument();
+    expect(screen.getByTestId("step-title")).not.toHaveTextContent("Review");
+  });
+
+  it("Q1-L7: widening the window after Edit does not leave a Back to preview beside a live panel", async () => {
+    const view = renderForm(readyDraft());
+    fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("button", { name: "Back to preview" })).toBeInTheDocument();
+    wide.desktop = true;
+    fireEvent.click(screen.getAllByRole("tab", { name: /^Review/ })[0]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Back to preview" })).toBeNull());
+    view.unmount();
+  });
+
+  it("Q1-L4: from lg the pinned footer's Put on sale still goes to the server's sheet when something is missing (Q42)", async () => {
+    wide.desktop = true;
+    api.next("putOnSale", api.missing(["weight"]));
+    renderForm(readyDraft());
+    const footer = (await screen.findAllByRole("button", { name: /^Put on sale · / })).at(-1)!;
+    fireEvent.click(footer);
+    expect(await screen.findByText("Almost there")).toBeInTheDocument();
+  });
+
+  it("Q1-L5: a product on sale shows the panel from lg with its on-screen values, ticks nothing and saves nothing", async () => {
+    wide.desktop = true;
+    renderForm(readyDraft({ isDraft: false, draftStep: null, productType: undefined } as never));
+    const panel = await screen.findByRole("complementary", { name: "Buyer preview" });
+    await waitFor(() => expect(reads.calls.some((c) => c.url.endsWith("/sell-places/preview") && c.method === "POST")).toBe(true));
+    expect(await within(panel).findByText("Amazon")).toBeInTheDocument();
+    expect(within(panel).queryByRole("checkbox")).toBeNull();
+    expect(api.calls).toEqual([]);
+  });
+});
+
+describe("a live read never storms (Q1: one in flight, a trailing refresh)", () => {
+  const Probe = ({ values, settleMs }: { values: { description: string }; settleMs: number }) => {
+    const state = useSellPlaces({ orgId: "org-1", productId: "d-1", team: false, enabled: true, version: 1, settleMs, values: { categoryId: "c", kind: null, familyId: null, brandId: null, facts: {}, description: values.description, photos: [] } });
+    return <output data-testid="n">{state.loading ? "loading" : "idle"}</output>;
+  };
+  const posts = () => reads.calls.filter((c) => c.method === "POST");
+
+  it("Q1-R1: a burst of changes settles into one read of the newest values", async () => {
+    vi.useFakeTimers();
+    const view = render(<Probe values={{ description: "a" }} settleMs={800} />);
+    for (const next of ["ab", "abc", "abcd"]) {
+      await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+      view.rerender(<Probe values={{ description: next }} settleMs={800} />);
+    }
+    expect(posts()).toHaveLength(0);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(900)));
+    expect(posts()).toHaveLength(1);
+    expect((posts()[0].body as { description: string }).description).toBe("abcd");
+  });
+
+  it("Q1-R2: a change while a read is in flight waits for it, then one trailing read goes with the newest values", async () => {
+    vi.useFakeTimers();
+    let release: (value: unknown) => void = () => undefined;
+    reads.places = new Promise((resolve) => (release = resolve));
+    const view = render(<Probe values={{ description: "a" }} settleMs={0} />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+    expect(posts()).toHaveLength(1);
+    view.rerender(<Probe values={{ description: "b" }} settleMs={0} />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+    view.rerender(<Probe values={{ description: "c" }} settleMs={0} />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+    // Well past the 5 s gap, the first read still holds the line.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
+    expect(posts()).toHaveLength(1);
+    reads.places = placesDto([place()]);
+    await act(async () => void release(placesDto([place()])));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
+    expect(posts()).toHaveLength(2);
+    expect((posts()[1].body as { description: string }).description).toBe("c");
   });
 });
