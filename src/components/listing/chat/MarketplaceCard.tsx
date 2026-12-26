@@ -88,6 +88,7 @@ export function MarketplaceCard({ card, language, onSale, ready, saved, send, or
       {savedLine}
       {refusal}
       {!(later && !open) && lines.map((line, i) => <p key={i} className="rounded-card bg-muted px-3 py-2 text-body text-foreground">{line}</p>)}
+      {open && !locked && onSale && send.unread && <p className="text-small text-muted-foreground">{sentenceFor(DEVICE_SENTENCE.MARKET_UNREAD, language)}</p>}
       {open && !locked && toLabel && <p className="text-small text-muted-foreground">{sentenceFor(DEVICE_SENTENCE.MARKET_READY, language, { marketplace: toLabel })}</p>}
       {locked && <p className="text-small text-muted-foreground">{MARKET_COPY.plan}</p>}
       {!open && !later && (

@@ -10,7 +10,7 @@ import { VIDEO_COPY } from "@/components/listing/video/video-copy";
 import { WhatWeFound } from "@/components/listing/video/WhatWeFound";
 import { USE, problemOfUse } from "@/components/listing/video/useUseVideo";
 import { FOUND, foundKindOf } from "@/components/listing/video/useVideoRead";
-import { AFTER_USE, addedOnSale, afterUse, formMediaOf, mergedMedia, resultOfUse } from "@/components/listing/video/video-use";
+import { AFTER_USE, addedOnSale, adoptedMedia, afterUse, formMediaOf, mergedMedia, resultOfUse } from "@/components/listing/video/video-use";
 
 vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => <span data-testid="frame" aria-label={alt} /> }));
 
@@ -182,6 +182,21 @@ describe("D5 reading of a read", () => {
     expect(foundKindOf(read({ frames: [] }))).toBe(FOUND.NO_FRAMES);
     expect(foundKindOf(read({ frames: [], text: null }))).toBe(FOUND.EMPTY);
     expect(foundKindOf(read({ failure: "NOTHING_SHOWN", seen: "NOTHING_SHOWN" }))).toBe(FOUND.EMPTY);
+  });
+});
+
+describe("D7: adopting the server's gallery keeps what the shop just did in the form (U5 review)", () => {
+  const img = (ref: string) => ({ kind: "IMAGE" as const, ref, isThumbnail: false, slot: null });
+  it("a photo removed in the form at that moment is not brought back, a frame the server added joins the end, and the form's order stands", () => {
+    const server = [img("a"), img("b"), img("f1")];
+    const mine = [img("b"), img("a")];
+    expect(adoptedMedia(server, mine, ["a", "b", "c"]).map((m) => m.ref)).toEqual(["b", "a", "f1"]);
+    const removed = [img("a")];
+    expect(adoptedMedia(server, removed, ["a", "b"]).map((m) => m.ref)).toEqual(["a", "f1"]);
+  });
+  it("is capped at the gallery's size", () => {
+    const many = Array.from({ length: 12 }, (_, i) => img(`m${i}`));
+    expect(adoptedMedia(many, [], []).length).toBeLessThanOrEqual(10);
   });
 });
 

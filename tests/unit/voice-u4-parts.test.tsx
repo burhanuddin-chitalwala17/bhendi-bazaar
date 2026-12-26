@@ -4,6 +4,7 @@
  */
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { HeardNumbers } from "@/components/listing/voice/HeardNumbers";
 import { AllowMicrophone } from "@/components/listing/voice/AllowMicrophone";
 import { useHeardNumbers, HOLD, type HeardFill } from "@/components/listing/voice/useHeardNumbers";
 import { browserOf, BROWSER } from "@/components/listing/voice/voice-recorder";
@@ -158,5 +159,34 @@ describe("the heard numbers' rules (V4, Q9, D6)", () => {
     const { view } = setup();
     act(() => view.result.current.take([{ kind: "mrp", amount: "900", unit: null, perSet: null }]));
     expect(view.result.current.heard).toBeNull();
+  });
+});
+
+describe("the unusual-price sentence names the category (voice-input review)", () => {
+  const unusual = (category?: string) => {
+    const fill: HeardFill = { price: vi.fn(), stock: vi.fn(), weightKg: vi.fn(), pack: vi.fn() };
+    const Harness = () => {
+      const state = useHeardNumbers({ fill, places: [{ id: "l1", name: "Shop", index: 0 }], packOf: true });
+      return (
+        <>
+          <button type="button" onClick={() => state.take([{ kind: "price", amount: "9", unit: null, perSet: null }])}>take</button>
+          <button type="button" onClick={() => state.heard && state.yes(state.heard.rows[0])}>yes</button>
+          <HeardNumbers state={state} category={category} />
+        </>
+      );
+    };
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "take" }));
+    fireEvent.click(screen.getByRole("button", { name: "yes" }));
+  };
+
+  it("says 'unusual for Kurtas' when the form knows the category", () => {
+    unusual("Kurtas");
+    expect(screen.getByRole("alert")).toHaveTextContent("unusual for Kurtas");
+  });
+
+  it("keeps 'this kind of product' while there is none", () => {
+    unusual(undefined);
+    expect(screen.getByRole("alert")).toHaveTextContent("unusual for this kind of product");
   });
 });

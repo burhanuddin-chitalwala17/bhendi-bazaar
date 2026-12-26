@@ -43,16 +43,19 @@ export function useCopyAnswers({ orgId, productId, team, categoryId, sets, copie
     const mine = ++run.current;
     const controller = new AbortController();
     setListFailed(false);
-    chatApiClient
-      .shopProducts(orgId, search, controller.signal)
+    // The newest of this product's own category is asked for by category, so a busy shop's latest kurta is found even when
+    // the newest products overall are sarees; the shop's newest and any search come beside it.
+    Promise.all([chatApiClient.shopProducts(orgId, search, controller.signal), categoryId ? chatApiClient.shopProducts(orgId, search, controller.signal, categoryId) : null])
       .then((found) => {
-        if (mine === run.current) setOptions(found.products.map((p) => ({ id: p.id, name: p.name, categoryId: p.categoryId })));
+        const seen = new Map<string, CopyOption>();
+        for (const list of found) for (const p of list?.products ?? []) seen.set(p.id, { id: p.id, name: p.name, categoryId: p.categoryId });
+        if (mine === run.current) setOptions([...seen.values()]);
       })
       .catch(() => {
         if (mine === run.current && !controller.signal.aborted) setListFailed(true);
       });
     return () => controller.abort();
-  }, [open, search, orgId, team]);
+  }, [open, search, orgId, team, categoryId]);
 
   const reset = useCallback(() => {
     setView(COPY_VIEW.LIST);

@@ -423,11 +423,15 @@ export const videoReadService = {
   },
 
   /**
-   * Cancel (D3): a compare-and-set on `WAITING_UPLOAD`, so a racing `uploaded` wins and the read goes on. The money comes back;
+   * Cancel (D3): a compare-and-set on `WAITING_UPLOAD`, so a racing `uploaded` wins and the read goes on; one already gone answers cancelled (idempotent). The money comes back;
    * the product stays counted for the day, since Cancel is the shop's choice.
    */
   async cancel(caller: VideoCaller, readId: string): Promise<VideoCancelDTO> {
-    const row = await readOf(caller, readId);
+    // A second Cancel (a double tap, a retry after a lost reply) finds the read gone and says so as success: the product is the
+    // shop's own (another shop's reads as missing first), and what the shop asked for has happened.
+    await owned(caller);
+    const row = await videoReadRepository.find(scopeOf(caller, readId));
+    if (!row) return { cancelled: true, state: null };
     const removed = await prisma.$transaction(async (tx) => {
       if (!(await videoReadRepository.removeWaiting(scopeOf(caller, row.id), tx))) return false;
       await release(row, "cancelled by the shop", tx);

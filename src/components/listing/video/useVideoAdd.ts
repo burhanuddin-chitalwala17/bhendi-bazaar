@@ -41,7 +41,8 @@ interface Args {
   onGallery?: (gallery: VideoGalleryDTO) => void;
 }
 
-const IN_FLIGHT: readonly string[] = [UPLOAD.SHRINKING, UPLOAD.UPLOADING, UPLOAD.PAUSED, UPLOAD.FAILED];
+// A failed upload is not being read: tapping the link then must not say so.
+const IN_FLIGHT: readonly string[] = [UPLOAD.SHRINKING, UPLOAD.UPLOADING, UPLOAD.PAUSED];
 
 /**
  * Everything "Add a video instead" does beyond drawing (video-input D1-D4): the link and what a tap may be refused for, the

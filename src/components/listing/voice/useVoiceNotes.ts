@@ -92,7 +92,6 @@ export function useVoiceNotes(options: Options) {
   }, []);
 
   const show = useCallback((next: VoiceView) => alive.current && setView(next), []);
-  const queueKey = () => latest.current.productId ?? waitingKey(orgId);
 
   /** The words, once, to the first device that asks (D6). */
   const receive = useCallback(
@@ -197,35 +196,32 @@ export function useVoiceNotes(options: Options) {
   /** A new recording: onto the phone first, then on its way (D3). */
   const submit = useCallback(
     async (recording: Recording) => {
-      const note: Omit<WaitingNote, "key" | "savedAt"> = { userId, productId: queueKey(), box, factKey, blob: recording.blob, mime: recording.mime, durationMs: recording.durationMs };
+      const note: Omit<WaitingNote, "key" | "savedAt"> = { userId, productId: (latest.current.productId ?? waitingKey(orgId)), box, factKey, blob: recording.blob, mime: recording.mime, durationMs: recording.durationMs };
       await store.put(note);
       const held = await store.get(userId, note.productId, box, factKey);
       // No store (a private window, no session): the note still goes, from memory.
       await drive(held ?? { ...note, key: "", savedAt: Date.now() });
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `queueKey` reads the product's id at the moment of sending
-    [userId, box, factKey, store, drive],
+    [userId, box, factKey, store, drive, orgId],
   );
 
   /** Try again sends the phone's own copy as a new note, never beside one that may still answer (Q16). */
   const retry = useCallback(async () => {
-    const held = await store.get(userId, queueKey(), box, factKey);
+    const held = await store.get(userId, (latest.current.productId ?? waitingKey(orgId)), box, factKey);
     if (!held) return show({ status: VOICE_STATUS.IDLE });
     await store.patch(userId, held.productId, box, factKey, { failed: false });
     const { noteId: _gone, uploadUrl: _link, linkUntil: _until, ...fresh } = held;
     await store.put({ ...fresh, userId, productId: held.productId, box, factKey });
     await drive({ ...fresh, key: held.key, savedAt: held.savedAt });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, box, factKey, store, drive, show]);
+  }, [userId, box, factKey, store, drive, show, orgId]);
 
   const close = useCallback(() => show({ status: VOICE_STATUS.IDLE }), [show]);
 
   /** The recording is not wanted any more: gone from the phone (Q14). */
   const drop = useCallback(async () => {
-    await store.delete(userId, queueKey(), box, factKey);
+    await store.delete(userId, (latest.current.productId ?? waitingKey(orgId)), box, factKey);
     show({ status: VOICE_STATUS.IDLE });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, box, factKey, store, show]);
+  }, [userId, box, factKey, store, show, orgId]);
 
   // What a closed page or a lost connection left: sent when the product is opened online, by the same person on this phone (Q11);
   // and words written out while this page was away, from any device (Q17).

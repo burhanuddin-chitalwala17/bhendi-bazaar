@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isMarketplaceChannel, type MarketplaceChannel } from "@server/channels/channel-connection.types";
+import { LISTING_STATUS } from "@server/channels/platform-listing.types";
 import { HARD_REASONS, type ListingRefusalDTO, type SellPlacesDTO } from "@server/channels/sell-places.types";
 import type { ListingQuestion } from "@server/listing/listing-questions.types";
 import { adminSellPlacesApiClient } from "@/components/channel/adminSellPlacesApiClient";
@@ -24,13 +25,15 @@ interface Args {
   onSale: boolean;
   /** "Where it will sell" for this product on sale: which marketplace a listing can be made for from here (Q7). */
   places: SellPlacesDTO | null;
+  /** The read of the places failed and nothing was ever read: a save here cannot say where it goes. */
+  placesFailed?: boolean;
 }
 
 /**
  * C8's send (sale-preview D6): which marketplace a card's set goes to once it saves, and what a marketplace's refusal says. The refusal
  * is read only after a send, never on opening the chat: a product with nothing sent has no listing there to read.
  */
-export function useMarketSend({ orgId, productId, team, onSale, places }: Args) {
+export function useMarketSend({ orgId, productId, team, onSale, places, placesFailed = false }: Args) {
   const [refusal, setRefusal] = useState<ListingRefusalDTO | null>(null);
   const run = useRef(0);
 
@@ -74,5 +77,15 @@ export function useMarketSend({ orgId, productId, team, onSale, places }: Args) 
     if (!onSale) setRefusal(null);
   }, [onSale]);
 
-  return { channelFor, afterSend, refusal, clear: () => setRefusal(null) };
+  // Arriving from "Fix it in chat" (or opening a product a marketplace turned down earlier): the refusal is read once the places say a
+  // listing needs attention, so the card is there without a send first (sale-preview D6).
+  const needing = onSale ? (places?.marketplaces.find((m) => m.status?.status === LISTING_STATUS.ATTENTION)?.channel ?? null) : null;
+  useEffect(() => {
+    if (needing) void refusalOf(needing);
+  }, [needing, refusalOf]);
+
+  /** The places could not be read, so a save here cannot say where it goes: the card says so rather than saving quietly (C8). */
+  const unread = onSale && !places && placesFailed;
+
+  return { channelFor, afterSend, refusal, unread, clear: () => setRefusal(null) };
 }

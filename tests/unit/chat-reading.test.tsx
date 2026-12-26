@@ -770,3 +770,113 @@ describe("removing a draft takes its chat too (A14, R16)", () => {
     expect(screen.getByText(/Its chat goes too\./)).toBeInTheDocument();
   });
 });
+
+describe("the small gaps the reviews left open (listing-chat)", () => {
+  it("G-CHAT-2: a retry after a failed read carries the same message key, a new message a new one, so the words are recorded once", async () => {
+    let fail = true;
+    api.handlers.push((url, method) => (url.endsWith("/chat/read") && method === "POST" ? (fail ? new ApiError("down", 503) : { askId: "x", language: "EN", replayed: false, intent: "OFF_TOPIC" }) : undefined), reread(chatOf()));
+    renderChat();
+    await waitFor(() => screen.getByText("Question 1 of 3"));
+    type("half sleeve");
+    sendMessage();
+    await waitFor(() => screen.getByRole("button", { name: "Try again" }));
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(reads()).toHaveLength(2));
+    expect(reads()[1].body.messageKey).toBe(reads()[0].body.messageKey);
+    expect(reads()[1].body.askId).not.toBe(reads()[0].body.askId);
+    type("half sleeve");
+    sendMessage();
+    await waitFor(() => expect(reads()).toHaveLength(3));
+    expect(reads()[2].body.messageKey).not.toBe(reads()[0].body.messageKey);
+  });
+
+  it("G-CHAT-3: numbers typed while the name card is open are kept for the numbers card, and the shop is told", async () => {
+    const chat = chatOf({ questions: [minimum(SALE_ITEM.NAME), minimum(SALE_ITEM.PRICE)], product: { id: "p-1", name: null, version: 2, onSale: false, categoryId: "cat-1", stock: [], missing: ["name", "price"] } as never });
+    api.handlers.push(readsAs({ intent: "NUMBERS", numbers: [{ kind: "price", amount: 150, unit: null }], perSet: null }), reread(chat));
+    renderChat({ initial: chat, locations });
+    await waitFor(() => screen.getByRole("textbox", { name: "Message" }));
+    type("dedh sau");
+    sendMessage();
+    await waitFor(() => expect(screen.getByText("Got those numbers. I'll show them for you to check after this question.")).toBeInTheDocument());
+  });
+
+  it("G-CHAT-5a: 'Reading your answer…' shows on the numbers card at once, not after 3 seconds (C5 Loading)", async () => {
+    api.handlers.push((url, method) => (url.endsWith("/chat/read") && method === "POST" ? new Promise(() => undefined) as never : undefined), reread(numbersChat()));
+    renderChat({ initial: numbersChat(), locations });
+    await waitFor(() => screen.getByRole("textbox", { name: "Message" }));
+    type("dedh sau");
+    sendMessage();
+    await waitFor(() => expect(screen.getByText("Reading your answer…")).toBeInTheDocument());
+  });
+
+  it("G-CHAT-5b: the team on a shop with no active pickup address is told why stock cannot be saved", async () => {
+    renderChat({ team: true, initial: numbersChat({ reading: { available: true, refusal: null, until: null } }), locations: [] });
+    await waitFor(() => screen.getByRole("textbox", { name: "Stock" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Stock" }), { target: { value: "5" } });
+    expect(screen.getByText("This shop has no active pickup address yet, so stock can't be saved. The shop adds one first.")).toBeInTheDocument();
+  });
+
+  it("G-CHAT-5c: a typed answer for a marketplace question while that card is hidden says where it was kept", async () => {
+    api.handlers.push(readsAs({ askId: "a-1", intent: "ANSWER", fact: { key: "brand", label: "Brand" }, answers: [{ key: "no brand", label: "No brand" }] }), reread(chatOf({ questions: [fit, amazonBarcode] })));
+    renderChat({ initial: chatOf({ questions: [fit, amazonBarcode] }) });
+    await waitFor(() => screen.getByText("Question 1 of 1"));
+    type("no brand");
+    sendMessage();
+    await waitFor(() => screen.getByText("Brand: No brand?"));
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(screen.getByText("Kept for the marketplaces' card: Brand: No brand.")).toBeInTheDocument());
+  });
+
+  it("G-CHAT-5d: the 'Saved. Amazon …' line goes once the shop starts on the next answer", async () => {
+    const colour = { ...choice("colour", "Colour", ["Red", "Blue"], QUESTION_SECTION.MARKETPLACE), askedBy: ["amazon"] } as ChatQuestion;
+    const readyChat = (questions: ChatQuestion[]) => chatOf({ questions, ready: true });
+    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["brand"] }) : undefined), reread(readyChat([colour])));
+    renderChat({ initial: readyChat([amazonBarcode, colour]) });
+    await waitFor(() => screen.getByRole("button", { name: "Answer now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Answer now" }));
+    fireEvent.click(screen.getByRole("button", { name: "No brand" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip ›" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save answers" }));
+    await waitFor(() => screen.getByText("Saved. Amazon will be ticked when you put it on sale."));
+    fireEvent.click(await screen.findByRole("button", { name: "Red" }));
+    await waitFor(() => expect(screen.queryByText("Saved. Amazon will be ticked when you put it on sale.")).not.toBeInTheDocument());
+  });
+
+  it("G-CHAT-4: Same as… also asks for this category's own products, ten at a time, so the latest of the kind is found", async () => {
+    const kurta = chatOf({ questions: [fabric], product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: false, categoryId: "cat-1", missing: [] } });
+    api.handlers.push(
+      (url) => (url.includes("/api/org/org-1/products?") ? (url.includes("category=cat-1") ? { products: [{ id: "p-5", name: "Old kurta", categoryId: "cat-1", category: { id: "cat-1", name: "Kurtas" } }] } : { products: [] }) : undefined),
+      reread(kurta),
+    );
+    renderChat({ initial: kurta });
+    await waitFor(() => screen.getByText("Question 1 of 1"));
+    fireEvent.click(screen.getByRole("button", { name: "Same as…" }));
+    await waitFor(() => expect(screen.getByText("Your latest Kurtas: Old kurta")).toBeInTheDocument());
+    const asked = api.calls.filter((c) => c.url.includes("/api/org/org-1/products?"));
+    expect(asked.map((c) => c.url).some((u) => u.includes("category=cat-1") && u.includes("limit=10"))).toBe(true);
+    expect(asked.every((u) => u.url.includes("limit=10"))).toBe(true);
+  });
+});
+
+describe("sale-preview gaps in the chat (U6 review)", () => {
+  const onSaleChat = () => chatOf({ product: { id: "p-1", name: "Rayon kurta", version: 2, onSale: true, missing: [] }, questions: [amazonBarcode] });
+  const place = (over: Record<string, unknown> = {}) => ({ channel: "amazon", label: "Amazon", state: "ready", needs: [], moreNeeds: 0, status: null, ...over });
+  const places = (marketplaces: unknown[]) => (url: string, method: string) => (method === "GET" && /\/sell-places$/.test(url) ? { productId: "p-1", marked: 0, marketplaces, feeds: [] } : undefined);
+
+  it("G-SP-6: a product on sale whose marketplace turned it down shows the refusal card on opening, with no send first", async () => {
+    api.handlers.push(
+      places([place({ state: "ready", status: { status: "attention", waiting: 0, issues: 1, at: null, nextCheckAt: null } })]),
+      (url, method) => (method === "GET" && url.includes("/sell-places/refusal") ? { refusal: { channel: "amazon", label: "Amazon", issues: [{ message: "Brand is needed.", fact: "brand" }] } } : undefined),
+    );
+    renderChat({ initial: onSaleChat() });
+    await waitFor(() => expect(screen.getByText("Amazon turned it down: Brand is needed.")).toBeInTheDocument());
+    expect(sets()).toHaveLength(0);
+  });
+
+  it("G-SP-4: when the places cannot be read the card says nothing will go to a marketplace yet", async () => {
+    api.handlers.push((url, method) => (method === "GET" && /\/sell-places$/.test(url) ? new ApiError("down", 503) : undefined));
+    renderChat({ initial: onSaleChat() });
+    await waitFor(() => expect(screen.getByText("These save here. We can't check where to send them just now, so nothing goes to a marketplace yet.")).toBeInTheDocument());
+  });
+});

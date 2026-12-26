@@ -76,10 +76,12 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   const sets = useChatSets({ productId: draft.productId, team, online, store, writer: draft.writer, versionRef: draft.versionRef, onSale, reason: readReason, append, reread: chat.reread });
   const reading = dto?.reading ?? null;
   const [marketSaved, setMarketSaved] = useState<MarketSaved | null>(null);
+  /** Whether the minimum's own card (name, description) is showing, which holds the numbers card back. */
+  const minimumNow = useRef(false);
   // On a product on sale the places say which marketplace a set can be sent to (sale-preview D6).
   const hasMarketQuestions = questions.some((q) => q.section === QUESTION_SECTION.MARKETPLACE);
   const marketPlaces = useSellPlaces({ orgId, productId: draft.productId, team, enabled: onSale && hasMarketQuestions, version: dto?.product.version });
-  const send = useMarketSend({ orgId, productId: draft.productId, team, onSale, places: marketPlaces.places });
+  const send = useMarketSend({ orgId, productId: draft.productId, team, onSale, places: marketPlaces.places, placesFailed: marketPlaces.failed });
   const card = useAnswerCard({ store, productId: draft.productId, questions, sets, orgId, team, reading });
   const market = useAnswerCard({
     store, productId: draft.productId, questions, sets, orgId, team, reading, part: CARD_PART.MARKETPLACE,
@@ -89,6 +91,10 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
       setMarketSaved({ names: [...new Set(asked.filter((q) => keys.includes(q.key)).flatMap((q) => askersOf(q).map((c) => CHANNEL_LABELS[c])))], sent });
     },
   });
+  // The "Saved. {marketplace} …" line is about the save just made; the next pick on the card is a new piece of work.
+  useEffect(() => {
+    if (market.count > 0) setMarketSaved((now) => (now ? null : now));
+  }, [market.count]);
   const photos = useChatPhotos({ orgId, orgCode, team, online, draft });
   const suggest = useChatSuggest({ orgId, team, online, draft, photos, usageOn: sheet && online, afterAsk: () => void chat.reread() });
 
@@ -139,6 +145,8 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
     accept: (match) => (match.fact && sectionOf(match.fact.key) === QUESTION_SECTION.MARKETPLACE ? market.accept(match) : card.accept(match)),
     sendFields,
     onNumbers: numbers.adopt,
+    numbersWaiting: () => !!minimumNow.current,
+    isMarketFact: (key) => sectionOf(key) === QUESTION_SECTION.MARKETPLACE,
     reread: chat.reread,
     append,
   });
@@ -160,6 +168,7 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   const open = minimumItems(questions);
   const numbersLeft = open.some((item) => !ASKED_HERE.includes(item) && item !== SALE_ITEM.PHOTO);
   const here = ASKED_HERE.find((item) => open.includes(item)) ?? null;
+  minimumNow.current = !!(here ?? (!draft.productId && myself ? SALE_ITEM.NAME : null));
   return {
     online, draft, chat, dto, voice, places, ticks, readyCard, cardVoice, questions, onSale, sets, card, market, marketSaved, marketSend: send, marketSendTo: send.channelFor, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
     reason, setReason,

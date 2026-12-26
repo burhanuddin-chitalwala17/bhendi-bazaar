@@ -20,7 +20,7 @@ const figure = (row: HeardRow) => (row.kind === HEARD.PRICE ? showRupees(row.fig
  * card words. Yes writes the figure into the form's field; Type it and Change leave the field to the shop. Nothing is
  * filled until then (programme Q18). It renders; `useHeardNumbers` holds the state.
  */
-export function HeardNumbers({ state }: { state: HeardNumbersState }) {
+export function HeardNumbers({ state, category }: { state: HeardNumbersState; /** The product's category in words, for "unusual for {category}"; none yet reads "this kind of product". */ category?: string }) {
   const { heard } = state;
   if (!heard) return null;
   const price = heard.rows.find((r) => r.kind === HEARD.PRICE);
@@ -77,7 +77,7 @@ export function HeardNumbers({ state }: { state: HeardNumbersState }) {
       </ul>
       {state.unusual && (
         <div className="space-y-2">
-          <p role="alert" className="text-small text-destructive">{sentenceFor(DEVICE_SENTENCE.UNUSUAL, CHAT_LANGUAGE.EN, { x: showRupees(state.unusual.figure), category: NUMBERS_COPY.unusualGeneric })}</p>
+          <p role="alert" className="text-small text-destructive">{sentenceFor(DEVICE_SENTENCE.UNUSUAL, CHAT_LANGUAGE.EN, { x: showRupees(state.unusual.figure), category: category || NUMBERS_COPY.unusualGeneric })}</p>
           <div className="flex items-center gap-2">
             <Input aria-label={NUMBERS_COPY.priceBox} className="min-h-11" inputMode="decimal" placeholder={NUMBERS_COPY.typeRupees} value={state.unusual.typed} onChange={(e) => state.typeUnusual(e.target.value)} />
             <Button type="button" size="sm" className="min-h-11" onClick={state.confirmTyped}>{NUMBERS_COPY.yes}</Button>

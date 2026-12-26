@@ -18,7 +18,7 @@ import { FLUSH, type FlushOutcome } from "./useDraftAutosave";
 import type { ProductStepKey } from "./product-steps";
 import type { HeardNumber } from "@server/content/voice/voice.types";
 import type { ProductMediaInput } from "@server/catalog/media";
-import { formMediaOf, mergedMedia } from "@/components/listing/video/video-use";
+import { adoptedMedia, formMediaOf } from "@/components/listing/video/video-use";
 import type { VideoGalleryDTO } from "@server/content/video/video.types";
 
 /** The form, as the flow needs it. */
@@ -30,7 +30,7 @@ interface AssistForm {
 
 export interface AssistFlowArgs {
   form: AssistForm;
-  autosave: { flush: () => Promise<FlushOutcome>; id: () => string | null; adopt: (fields: Record<string, unknown>) => void; adoptVersion: (version: number, fields: Record<string, unknown>) => boolean };
+  autosave: { flush: () => Promise<FlushOutcome>; id: () => string | null; adopt: (fields: Record<string, unknown>) => void; adoptVersion: (version: number, fields: Record<string, unknown>) => boolean; takenMediaRefs: () => string[] };
   marks: ReturnType<typeof useSuggestionMarks>;
   orgId: string;
   team: boolean;
@@ -199,8 +199,10 @@ export function useAssistFlow(args: AssistFlowArgs) {
     (gallery: VideoGalleryDTO) => {
       const current = (form.getValues().media ?? []) as ProductMediaInput[];
       const server = formMediaOf(gallery, current);
+      const held = autosave.takenMediaRefs();
       if (!autosave.adoptVersion(gallery.version, { media: server })) return;
-      form.setValue("media" as never, mergedMedia(server, current) as never, { shouldDirty: false });
+      // What the shop removed or moved in the form at this moment stands; the next save carries it (the server's gallery was `held` plus what it added).
+      form.setValue("media" as never, adoptedMedia(server, current, held) as never, { shouldDirty: false });
     },
     [form, autosave],
   );

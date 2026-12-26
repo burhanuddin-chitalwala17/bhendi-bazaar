@@ -40,7 +40,7 @@ export const chatApiClient = {
   },
 
   /** One typed message read as an answer, a field, numbers or neither; shown back, never saved by this call (D4). */
-  read(orgId: string, productId: string, body: { askId: string; text: string; factKey: string | null }, signal?: AbortSignal, timeoutMs?: number): Promise<ChatReadResult> {
+  read(orgId: string, productId: string, body: { askId: string; text: string; factKey: string | null; messageKey?: string }, signal?: AbortSignal, timeoutMs?: number): Promise<ChatReadResult> {
     return apiRequest<ChatReadResult>(`${base(orgId, productId)}/read`, { method: "POST", body, signal, timeoutMs });
   },
 
@@ -49,9 +49,9 @@ export const chatApiClient = {
     return apiRequest<CopyPreviewDTO>(`${base(orgId, productId)}/copy-preview?from=${encodeURIComponent(fromProductId)}`, { signal });
   },
 
-  /** The shop's products on sale, newest first, for "Same as…" (D6); `search` narrows by name. */
-  shopProducts(orgId: string, search: string, signal?: AbortSignal): Promise<ShopProductsDTO> {
-    const query = search.trim() ? `&search=${encodeURIComponent(search.trim())}` : "";
-    return apiRequest<ShopProductsDTO>(`/api/org/${encodeURIComponent(orgId)}/products?limit=20${query}`, { signal, retrySafe: true });
+  /** The shop's products on sale, newest first, for "Same as…" (D6); `search` narrows by name, `categoryId` to one category (one page of 10: a page size the route allows). */
+  shopProducts(orgId: string, search: string, signal?: AbortSignal, categoryId?: string): Promise<ShopProductsDTO> {
+    const query = (search.trim() ? `&search=${encodeURIComponent(search.trim())}` : "") + (categoryId ? `&category=${encodeURIComponent(categoryId)}` : "");
+    return apiRequest<ShopProductsDTO>(`/api/org/${encodeURIComponent(orgId)}/products?limit=10${query}`, { signal, retrySafe: true });
   },
 };

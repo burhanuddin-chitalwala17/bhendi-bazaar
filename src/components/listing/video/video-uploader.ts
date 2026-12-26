@@ -20,7 +20,7 @@ export interface PartDeps {
   onPaused(paused: boolean): void;
 }
 
-export const SENT = { DONE: "done", CANCELLED: "cancelled", FAILED: "failed" } as const;
+export const SENT = { DONE: "done", CANCELLED: "cancelled", FAILED: "failed", /** The server will not take the parts any more: trying again cannot help. */ REFUSED: "refused" } as const;
 export type SentResult = (typeof SENT)[keyof typeof SENT];
 
 /** Part `n` (from 1) of a file of `total` bytes cut in `partBytes`: the last is the shorter. */
@@ -76,7 +76,7 @@ export async function sendParts(file: Blob, partBytes: number, deps: PartDeps, d
         if (deps.cancelled()) return SENT.CANCELLED;
         if (!deps.online()) continue;
         // The read is no longer waiting for parts: trying again cannot help.
-        if (typeof (error as { status?: unknown })?.status === "number" && [409, 410, 422].includes((error as { status: number }).status)) return SENT.FAILED;
+        if (typeof (error as { status?: unknown })?.status === "number" && [404, 409, 410, 422].includes((error as { status: number }).status)) return SENT.REFUSED;
         if (tries >= delays.length) return SENT.FAILED;
         await deps.sleep(delays[tries]!);
         tries += 1;

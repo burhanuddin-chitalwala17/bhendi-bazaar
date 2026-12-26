@@ -11,12 +11,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({
 const plan = vi.hoisted(() => ({ features: { channels: true } as Record<string, boolean> }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null, status: "unauthenticated" }) }));
 vi.mock("@/components/subscriptions/plan-context", () => ({ useShopPlan: () => ({ shop: "Noor", features: plan.features }) }));
-const net = vi.hoisted(() => ({ calls: [] as Array<{ url: string; method: string; body?: unknown }>, places: null as unknown, addFails: false }));
+const net = vi.hoisted(() => ({ calls: [] as Array<{ url: string; method: string; body?: unknown }>, places: null as unknown, refusal: null as unknown, addFails: false }));
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<object>()),
   apiRequest: (url: string, init: { method?: string; body?: unknown } = {}) => {
     net.calls.push({ url, method: init.method ?? "GET", body: init.body });
     if (init.method === "POST" && net.addFails) return Promise.reject(new Error("down"));
+    if (url.includes("/sell-places/refusal")) return Promise.resolve({ refusal: net.refusal });
     return Promise.resolve(init.method === "POST" ? { productId: "p-1", kept: ["amazon"], dropped: [] } : net.places);
   },
 }));
@@ -33,6 +34,7 @@ beforeEach(() => {
   net.calls.length = 0;
   net.places = dto([]);
   net.addFails = false;
+  net.refusal = null;
   plan.features = { channels: true };
   router.push.mockReset();
   router.refresh.mockReset();
@@ -74,6 +76,31 @@ describe("P6 On sale now (A6)", () => {
     render(<SaleDone product={sold({ channels: { kept: ["amazon"], dropped: [] } })} orgId="org-1" team={false} onStartAnother={vi.fn()} />);
     expect(await screen.findByText("Needs attention · 2 problems")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Fix it in chat" })).toHaveAttribute("href", "/org/org-1/products/p-1/chat");
+  });
+
+  it("G-SP-2: a turned-down listing on the success screen says what the marketplace said and what to fix, then offers Fix it in chat", async () => {
+    net.places = dto([place({ status: status("attention", { issues: 1 }) })]);
+    net.refusal = { channel: "amazon", label: "Amazon", issues: [{ message: "Fabric is needed.", fact: "material" }, { message: "Pattern is needed.", fact: "pattern" }] };
+    render(<SaleDone product={sold({ channels: { kept: ["amazon"], dropped: [] } })} orgId="org-1" team={false} onStartAnother={vi.fn()} />);
+    expect(await screen.findByText("Amazon says: Fabric is needed.")).toBeInTheDocument();
+    expect(screen.getByText("Amazon says: Pattern is needed.")).toBeInTheDocument();
+    expect(screen.getByText("Fix material and pattern, and we'll send it again.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Fix it in chat" })).toBeInTheDocument();
+  });
+
+  it("G-SP-3: a refusal none of whose issues has a fact offers Open Amazon listing, not Fix it in chat", async () => {
+    net.places = dto([place({ status: status("attention", { issues: 1 }) })]);
+    net.refusal = { channel: "amazon", label: "Amazon", issues: [{ message: "Barcode isn't valid.", fact: null }] };
+    render(<SaleDone product={sold({ channels: { kept: ["amazon"], dropped: [] } })} orgId="org-1" team={false} onStartAnother={vi.fn()} />);
+    expect(await screen.findByText("Amazon says: Barcode isn't valid.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Fix it in chat" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Amazon listing" })).toHaveAttribute("href", "/org/org-1/products/p-1/listings/amazon");
+  });
+
+  it("G-SP-2b: on the product page the refusal also says what to fix and we'll send it again", () => {
+    const refusal = { channel: "amazon" as const, label: "Amazon", issues: [{ message: "Brand is needed.", fact: "brand" }] };
+    render(<WhereSelling orgId="org-1" productId="p-1" productName="Abaya" places={dto([place({ status: status("attention", { issues: 1 }) })])} refusals={{ amazon: refusal }} details={null} />);
+    expect(screen.getByText("Fix brand, and we'll send it again.")).toBeInTheDocument();
   });
 
   it("A12: a choice of pages reads as a choice with Choose, never as a failure", async () => {

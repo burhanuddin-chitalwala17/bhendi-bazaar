@@ -106,6 +106,8 @@ interface ProductMediaManagerProps {
   onUploading?: (busy: boolean, failed: number) => void;
   /** The section was left with no photograph: the empty tiles go red and say one is needed. */
   showRequired?: boolean;
+  /** The form also offers "Add a video instead": this one is for buyers to watch (video-input D1). */
+  videoRead?: boolean;
 }
 
 export function ProductMediaManager({
@@ -119,6 +121,7 @@ export function ProductMediaManager({
   savedMedia = [],
   onUploading,
   showRequired = false,
+  videoRead = false,
 }: ProductMediaManagerProps) {
   const media = value ?? [];
   /**
@@ -727,7 +730,7 @@ export function ProductMediaManager({
       )}
 
       <section aria-label={MEDIA_COPY.manager.youtubeToggle}>
-        <YouTubeLinkField {...youTube.field} onAdd={addVideo} />
+        <YouTubeLinkField {...youTube.field} onAdd={addVideo} hint={videoRead ? MEDIA_COPY.manager.buyersHint : undefined} />
 
         <input
           ref={fileInputRef}

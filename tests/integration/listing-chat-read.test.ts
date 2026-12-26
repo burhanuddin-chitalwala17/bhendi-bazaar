@@ -37,8 +37,8 @@ describe.skipIf(!isDisposableDb)("reading a chat's typed message (local db)", ()
     await chat.ensure(fixtures.orgId, made.id);
     return made;
   };
-  const read = (productId: string, text: string, over: Partial<{ askId: string; factKey: string | null; orgId: string }> = {}) =>
-    reading.read(over.orgId ?? fixtures.orgId, productId, { askId: over.askId ?? askId(), text, factKey: over.factKey === undefined ? "material" : over.factKey }, { userId: fixtures.userId }, new AbortController().signal);
+  const read = (productId: string, text: string, over: Partial<{ askId: string; factKey: string | null; orgId: string; messageKey: string }> = {}) =>
+    reading.read(over.orgId ?? fixtures.orgId, productId, { askId: over.askId ?? askId(), text, factKey: over.factKey === undefined ? "material" : over.factKey, ...(over.messageKey ? { messageKey: over.messageKey } : {}) }, { userId: fixtures.userId }, new AbortController().signal);
   const refusedWith = async (promise: Promise<unknown>) => {
     const error = (await promise.then(() => null, (e: unknown) => e)) as { status?: number; details?: Array<{ path: string; message: string }> } | null;
     expect(error).not.toBeNull();
@@ -129,6 +129,15 @@ describe.skipIf(!isDisposableDb)("reading a chat's typed message (local db)", ()
     expect(await prisma.writing.count({ where: { idempotencyKey: `chat:${made.id}:${id}` } })).toBe(1);
     expect((await prisma.writing.findUniqueOrThrow({ where: { idempotencyKey: `chat:${made.id}:${id}` } })).costPaise).toBe(before);
     expect(await prisma.chatMessage.count({ where: { chat: { productId: made.id }, text: "suti hai" } })).toBe(1);
+  });
+
+  it("a retry of the same typed message under a new ask id keeps one copy of the shop's words (listing-chat gap 2)", async () => {
+    const made = await draft();
+    const key = askId();
+    await read(made.id, "suti hai", { messageKey: key });
+    await read(made.id, "suti hai", { messageKey: key });
+    await read(made.id, "suti hai");
+    expect(await prisma.chatMessage.count({ where: { chat: { productId: made.id }, text: "suti hai" } })).toBe(2);
   });
 
   it("\"dedh sau\" is read to 150 and \"500 for 3\" to the set as said, nothing saved; the confirmed numbers store paise and the pack (spec A5)", async () => {

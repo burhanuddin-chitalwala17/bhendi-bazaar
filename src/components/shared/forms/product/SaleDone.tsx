@@ -16,7 +16,9 @@ import { CHANNEL_LABELS } from "@server/shared/channels";
 import { ROUTES } from "@server/shared/routes";
 import { isMarketplaceChannel } from "@server/channels/channel-connection.types";
 import { LISTING_STATUS } from "@server/channels/platform-listing.types";
-import { SELL_STATE, type MarketplacePlaceDTO } from "@server/channels/sell-places.types";
+import { SELL_STATE, type ListingRefusalDTO, type MarketplacePlaceDTO } from "@server/channels/sell-places.types";
+import { ExpandableLine } from "@/components/channel/expandable-line";
+import { whatToFix } from "@/components/channel/sell-places-view";
 import { PUT_ON_SALE_COPY } from "./draft-copy";
 import type { SoldProduct } from "./usePutOnSale";
 
@@ -36,6 +38,9 @@ export function SaleDone({ product, orgId, team, onStartAnother }: { product: So
   const [places, setPlaces] = useState<MarketplacePlaceDTO[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
+  // What a marketplace turned it down for, read once its listing needs attention: "Amazon says: {reason}" (P6 Terminal error).
+  const [refusals, setRefusals] = useState<Record<string, ListingRefusalDTO>>({});
+  const attention = kept.filter((c) => places?.find((p) => p.channel === c)?.status?.status === LISTING_STATUS.ATTENTION && !refusals[c]);
 
   // The sale has the job queued; each row reads "Pending" until the listing says more, and is asked again while it waits.
   useEffect(() => {
@@ -56,6 +61,19 @@ export function SaleDone({ product, orgId, team, onStartAnother }: { product: So
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `kept` is the sale's own answer, fixed for this screen
   }, [round, product.id, orgId, team]);
+
+  useEffect(() => {
+    if (attention.length === 0 || !orgId) return;
+    let live = true;
+    for (const channel of attention) {
+      const read = team ? adminSellPlacesApiClient.refusal(product.id, channel) : sellPlacesApiClient.refusal(orgId, product.id, channel);
+      read.then((out) => live && out.refusal && setRefusals((now) => ({ ...now, [channel]: out.refusal! }))).catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each marketplace that comes to need attention
+  }, [attention.join(","), product.id, orgId, team]);
 
   const link = () => new URL(ROUTES.product(product.slug), window.location.origin).toString();
   const share = () => window.open(`https://wa.me/?text=${encodeURIComponent(`${product.name}\n${link()}`)}`, "_blank");
@@ -111,8 +129,20 @@ export function SaleDone({ product, orgId, team, onStartAnother }: { product: So
                 {status?.status === LISTING_STATUS.CHOOSE_PAGE && !team && (
                   <Button asChild size="sm" className="min-h-10 self-start"><Link href={ROUTES.org.newProductListing(orgId, product.id, channel)}>{COPY.choose}</Link></Button>
                 )}
+                {status?.status === LISTING_STATUS.ATTENTION && refusals[channel] && (
+                  <div className="space-y-1">
+                    {refusals[channel].issues.map((issue) => (
+                      <ExpandableLine key={issue.message} className="text-sm">{COPY.says(label, issue.message)}</ExpandableLine>
+                    ))}
+                    {!team && refusals[channel].issues.some((i) => i.fact !== null) && <p className="text-sm text-muted-foreground">{COPY.fixAndResend(whatToFix(refusals[channel].issues))}</p>}
+                  </div>
+                )}
                 {status?.status === LISTING_STATUS.ATTENTION && !team && (
-                  <Button asChild size="sm" className="min-h-10 self-start"><Link href={ROUTES.org.productChat(orgId, product.id)}>{COPY.fixInChat}</Link></Button>
+                  refusals[channel]?.issues.every((i) => i.fact === null) ? (
+                    <Button asChild variant="outline" size="sm" className="min-h-10 self-start"><Link href={ROUTES.org.productListing(orgId, product.id, channel)}>{COPY.openListing(label)}</Link></Button>
+                  ) : (
+                    <Button asChild size="sm" className="min-h-10 self-start"><Link href={ROUTES.org.productChat(orgId, product.id)}>{COPY.fixInChat}</Link></Button>
+                  )
                 )}
               </li>
             );

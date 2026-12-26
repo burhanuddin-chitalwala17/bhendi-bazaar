@@ -1,6 +1,6 @@
 # Decisions — ai-listing/listing-chat
 
-- **Verified:** 2026-12-13
+- **Verified:** 2026-12-26
 
 > Replace a Q in place until it is implemented (end its why with "was: …"); supersede only implemented ones (ADR-0062).
 > Owner decides money, policy, irreversible data, external commitments, taste.
@@ -27,6 +27,7 @@
 | Q16 | "₹500 for 3": when the seller says it's for a set, what is saved? | The product is the set, priced ₹500, with "Set of 3" recorded; the per-piece figure is shown only as a guide and never saved | Owner | 2026-12-13 | Money (Invariants 1, 3): ₹167 × 3 is ₹501, so a per-piece price can't represent the set exactly. Was: open, recommended | implemented (unit 2) |
 | Q17 | On a product on sale, does "Save and send to {marketplace}" (C8) send before sale-preview is built? | No: it saves the answers; sending, and opening on a marketplace's refusal, arrive with sale-preview's per-channel publish (sale-preview Q16). Until then C8 uses interim words (ux.md, Changes after sign-off) | Claude · reversible, confirmed by the owner with the TRD, 2026-12-14 | 2026-12-13 | Sending is built once, in sale-preview (hld.md D2); the chat is built two parts before it (TRD) | implemented (sale-preview unit 6) |
 | Q18 | Which origin do answers the chat read or copied carry? | `assistant` for an answer read from the seller's words and confirmed; `copy` for Same as…; a tapped chip is `product`. The server decides it from the read or the source product a set cites, never the device; stored in the answer only, the value's inherited-level `source` staying `product` | Claude · reversible | 2026-12-13 | hld.md D10 adds the assistant origin; M8 and the measure row count answers by who gave them (TRD D5); origin is the server's word (Invariant 4), and the read copy's levels are for inheritance, which these answers are not (TRD review) | implemented (unit 2) |
+| Q19 | A retry after a failed read writes the shop's message again? | No: the device keeps one `messageKey` for one typed message across its tries and the server records the words under it (an optional field; a new ask id still replays nothing). "Same as…" asks the server for the newest of the product's own category too, ten at a time; a number typed while the name card is open is kept for the numbers card and the shop is told | Claude · reversible | 2026-12-26 | The review found the words written twice and "No other kurta yet" wrong for a busy shop | implemented (gaps-b) |
 
 ## Parked (Later)
 - Q6 — Chat about orders and shipping: BACKLOG, Phase 12.

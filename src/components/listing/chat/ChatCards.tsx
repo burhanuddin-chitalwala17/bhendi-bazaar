@@ -96,7 +96,7 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
         <MinimumCard key={screen.minimum} item={screen.minimum} categories={categories} onSave={screen.sendFields} />
       )}
       {!noChat && !screen.minimum && !suggest.running && screen.numbersOpen && (
-        <NumbersCard card={screen.numbers} reading={{ busy: screen.read.busy, slow: screen.read.slow }} orgId={screen.orgId} language={screen.language} category={category} team={team} />
+        <NumbersCard card={screen.numbers} reading={{ busy: screen.read.busy }} orgId={screen.orgId} language={screen.language} category={category} team={team} />
       )}
       {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && (
         <AnswerCard

@@ -21,7 +21,7 @@ export const canShrinkHere = () => typeof VideoEncoder !== "undefined";
  * Converts to MP4, H.264 at 720p and about 2 Mbit/s, with AAC sound where the browser encodes it and the sound as it is
  * otherwise (video-input D2). Any failure, or a result no smaller, answers the file as picked: the video still goes.
  */
-export async function shrinkVideo(file: File, tools: () => Promise<MediaTools> = loadMediaTools, signal?: AbortSignal): Promise<Shrunk> {
+export async function shrinkVideo(file: File, tools: () => Promise<MediaTools> = loadMediaTools, signal?: AbortSignal, giveUpMs: number = SHRINK.giveUpMs): Promise<Shrunk> {
   const asPicked: Shrunk = { blob: file, mime: file.type, shrunk: false };
   if (!canShrinkHere()) return asPicked;
   let conversion: Awaited<ReturnType<MediaTools["Conversion"]["init"]>> | null = null;
@@ -46,9 +46,16 @@ export async function shrinkVideo(file: File, tools: () => Promise<MediaTools> =
     if (!conversion.isValid) return asPicked;
     const stop = () => void conversion?.cancel();
     signal?.addEventListener("abort", stop, { once: true });
+    // One overall limit: a conversion that hangs would hold the shop at "Making it smaller" for ever (D2).
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), giveUpMs)));
     try {
-      await conversion.execute();
+      if ((await Promise.race([conversion.execute().then(() => "done" as const), late])) === "late") {
+        stop();
+        return asPicked;
+      }
     } finally {
+      clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
     }
     const buffer = target.buffer;

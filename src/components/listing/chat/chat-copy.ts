@@ -153,8 +153,6 @@ export const MESSAGE_COPY = {
 export const NUMBERS_COPY = {
   title: "What's the price, how many do you have, and how heavy is it packed?",
   hint: "Type it — e.g. 899, 5 pieces, 300 g.",
-  label: "Your numbers",
-  read: "Read my numbers",
   check: "Check these numbers",
   pricePiece: "Price, per piece",
   price: "Price",
@@ -174,10 +172,8 @@ export const NUMBERS_COPY = {
   asSetSaves: (x: string, n: number, each: string) => `Saves price ${x} and Pack of ${n}. About ${each} each, as a guide only.`,
   asEach: (x: string) => `${x} each`,
   asEachSaves: (x: string) => `Saves price ${x} for one.`,
-  eachOnly: (x: string) => `${x} each`,
   unusualGeneric: "this kind of product",
   confirmEach: "Tap Yes on each number, or change it.",
-  oneLocation: (location: string) => location,
   whereKept: "Where is it kept?",
   priceBox: "Price (₹)",
   stockBox: "Stock",
@@ -187,8 +183,9 @@ export const NUMBERS_COPY = {
   tryAgain: "Try again",
   reading: "Reading your answer…",
   noLocation: "Where is this kept? Add your shop address once.",
+  /** The team cannot add a pickup address for a shop: it says so instead of a stock box that goes nowhere (C5 Many items). */
+  noLocationTeam: "This shop has no active pickup address yet, so stock can't be saved. The shop adds one first.",
   addAddress: "Add pickup address",
-  location: "Location",
 } as const;
 
 /** "Same as…" (ux.md C6): a card's words, so English. */

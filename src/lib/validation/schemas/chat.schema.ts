@@ -106,5 +106,7 @@ export const chatReadSchema = z
     askId,
     text: z.string().trim().min(1, "Type something first.").max(CHAT_TEXT_MAX, "Keep it shorter."),
     factKey: key.nullable().optional(),
+    /** One typed message across its tries: a retry after a failed read keeps it, so the shop's words are recorded once. */
+    messageKey: askId.optional(),
   })
   .strict();

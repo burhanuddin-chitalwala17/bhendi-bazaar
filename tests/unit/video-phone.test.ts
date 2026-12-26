@@ -109,7 +109,7 @@ describe("the part sender resumes and retries (A2)", () => {
       },
       sleep: async (ms) => void waits.push(ms),
     });
-    expect(await sendParts(blob(5), 10, base)).toBe(SENT.FAILED);
+    expect(await sendParts(blob(5), 10, base)).toBe(SENT.REFUSED);
     expect(waits).toEqual([]);
   });
 
@@ -229,6 +229,49 @@ describe("making it smaller (D2)", () => {
       const small = await shrinkVideo(picked, same(400));
       expect(small).toMatchObject({ shrunk: true, mime: "video/mp4" });
       expect(small.blob.size).toBe(400);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("making it smaller: what is asked of the encoder, and the overall limit (D2, U4 review)", () => {
+  const picked = new File([new Uint8Array(1000)], "a.mov", { type: "video/quicktime" });
+  const toolsWith = (conversion: { isValid: boolean; execute: () => Promise<void>; cancel: () => Promise<void> }, track = { displayWidth: 1080, displayHeight: 1920 }, seen: { init?: Record<string, unknown> } = {}) =>
+    (async () => ({
+      canEncodeVideo: async () => true,
+      canEncodeAudio: async () => true,
+      ALL_FORMATS: [],
+      Input: class { getPrimaryVideoTrack = async () => track; },
+      BlobSource: class {},
+      BufferTarget: class { buffer = new ArrayBuffer(400); },
+      Output: class {},
+      Mp4OutputFormat: class {},
+      Conversion: { init: async (options: Record<string, unknown>) => ((seen.init = options), conversion) },
+    }) as unknown as MediaTools);
+
+  it("asks for H.264 at 2 Mbit/s, scaled to a 720 short side, with AAC sound", async () => {
+    vi.stubGlobal("VideoEncoder", class {});
+    try {
+      const seen: { init?: Record<string, unknown> } = {};
+      await shrinkVideo(picked, toolsWith({ isValid: true, execute: async () => undefined, cancel: async () => undefined }, { displayWidth: 1080, displayHeight: 1920 }, seen));
+      expect(seen.init?.video).toEqual({ codec: "avc", bitrate: 2_000_000, width: 720 });
+      expect(seen.init?.audio).toEqual({ codec: "aac", bitrate: 96_000 });
+      const landscape: { init?: Record<string, unknown> } = {};
+      await shrinkVideo(picked, toolsWith({ isValid: true, execute: async () => undefined, cancel: async () => undefined }, { displayWidth: 1920, displayHeight: 1080 }, landscape));
+      expect(landscape.init?.video).toEqual({ codec: "avc", bitrate: 2_000_000, height: 720 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a conversion that never finishes is given up on and the file goes as picked", async () => {
+    vi.stubGlobal("VideoEncoder", class {});
+    try {
+      const cancel = vi.fn(async () => undefined);
+      const out = await shrinkVideo(picked, toolsWith({ isValid: true, execute: () => new Promise<void>(() => undefined), cancel }), undefined, 20);
+      expect(out).toMatchObject({ blob: picked, shrunk: false });
+      expect(cancel).toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }

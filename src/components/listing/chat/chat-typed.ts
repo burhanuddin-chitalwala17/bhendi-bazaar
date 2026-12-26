@@ -21,9 +21,9 @@ interface Args {
 
 /**
  * One typed message, read once and never saved by this call (D4). A fresh `askId` every try, since a failed read is not replayed as
- * usable. A limit the server decided keeps its own words; paused or off, nothing is called and the card's words are returned.
+ * usable; the `messageKey` stays the same across tries, so the server records the shop's words once. A limit the server decided keeps its own words; paused or off, nothing is called and the card's words are returned.
  */
-export async function readTyped(args: Args, text: string): Promise<TypedOutcome> {
+export async function readTyped(args: Args, text: string, messageKey?: string): Promise<TypedOutcome> {
   const unreadable = args.reading ? unreadableWords(args.reading) : null;
   if (unreadable) return { kind: TYPED.WORDS, words: unreadable, recorded: false };
   const gaveUp = sentenceFor(DEVICE_SENTENCE.GAVE_UP, args.language);
@@ -34,7 +34,7 @@ export async function readTyped(args: Args, text: string): Promise<TypedOutcome>
     return { kind: TYPED.WORDS, words: gaveUp, recorded: false };
   }
   try {
-    return { kind: TYPED.READ, result: await chatApiClient.read(args.orgId, id, { askId: crypto.randomUUID(), text, factKey: args.factKey }, undefined, READ_GIVE_UP_MS) };
+    return { kind: TYPED.READ, result: await chatApiClient.read(args.orgId, id, { askId: crypto.randomUUID(), text, factKey: args.factKey, ...(messageKey ? { messageKey } : {}) }, undefined, READ_GIVE_UP_MS) };
   } catch (error) {
     // The server writes the shop's words before it asks the model, so a limit or a failure there has kept them.
     if (error instanceof ApiError && error.status === 429) return { kind: TYPED.WORDS, words: error.message, recorded: true };

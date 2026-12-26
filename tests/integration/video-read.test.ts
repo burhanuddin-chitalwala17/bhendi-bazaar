@@ -333,6 +333,8 @@ describe.skipIf(!isDisposableDb)("a video read's server half (local db)", () => 
     const { readId } = await ask.create(caller(p), body());
     const uploadId = (await row(readId)).uploadId!;
     expect(await video.cancel(caller(p), readId)).toEqual({ cancelled: true, state: null });
+    // A second Cancel is idempotent: the read is gone and the answer is still success (video-input U1 review).
+    expect(await video.cancel(caller(p), readId)).toEqual({ cancelled: true, state: null });
     expect(await prisma.videoRead.count({ where: { id: readId } })).toBe(0);
     expect(store.aborted).toContain(uploadId);
     expect(await ledger(readId)).toMatchObject({ state: "FAILED", costPaise: 0 });

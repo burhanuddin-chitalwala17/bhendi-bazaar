@@ -149,6 +149,11 @@ export function useVideoUpload(options: Options) {
         };
         const result = await sendParts(held.blob, VIDEO_PART_BYTES, deps);
         if (result === SENT.CANCELLED) return;
+        if (result === SENT.REFUSED) {
+          // The read is gone or no longer takes parts (a resumed upload the server refuses): the file is no use, so the terminal line.
+          await store.delete(userId, held.productId);
+          return show({ phase: UPLOAD.UNUSABLE, minutes: null });
+        }
         if (result === SENT.FAILED) return show({ phase: UPLOAD.FAILED, minutes: null });
         const done = await videoApiClient.uploaded(orgId, held.productId, readId, team, controller.signal);
         if (done.state === VIDEO_READ_STATE.FAILED_FINAL) {
