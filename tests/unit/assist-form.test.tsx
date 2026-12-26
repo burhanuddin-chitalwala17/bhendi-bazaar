@@ -34,9 +34,9 @@ vi.mock("@/components/listing/voice/voiceApiClient", () => ({
   },
 }));
 vi.mock("sonner", () => ({ toast }));
-let uploadingNow: ((busy: boolean) => void) | undefined;
+let uploadingNow: ((busy: boolean, failed?: number) => void) | undefined;
 vi.mock("@/components/product/product-media-manager", () => ({
-  ProductMediaManager: ({ onChange, onUploading }: { onChange: (media: unknown[]) => void; onUploading?: (busy: boolean) => void }) => {
+  ProductMediaManager: ({ onChange, onUploading }: { onChange: (media: unknown[]) => void; onUploading?: (busy: boolean, failed?: number) => void }) => {
     uploadingNow = onUploading;
     return (
       <button type="button" onClick={() => onChange([{ kind: "IMAGE", ref: "https://cdn.example.com/1.jpg", isThumbnail: true, slot: null }])}>
@@ -322,6 +322,15 @@ describe("the panel before a call (spec A10, A11, A13)", () => {
     expect(assistCalls).toHaveLength(0);
     await act(async () => void uploadingNow?.(false));
     await waitFor(() => expect(assistCalls).toHaveLength(1));
+  });
+
+  it("a photo that failed to upload in the gallery reads as 'your photos haven't uploaded', not as no photo (U6 nit)", async () => {
+    renderForm(draftProduct({ media: [] }));
+    act(() => uploadingNow?.(false, 1));
+    await tap();
+    expect(screen.getByText(ASSIST_COPY.photosFailed)).toBeInTheDocument();
+    expect(screen.queryByText(ASSIST_COPY.noPhoto)).toBeNull();
+    expect(assistCalls).toHaveLength(0);
   });
 
   it("shows the count only at five or fewer left, naming the closer limit (spec A10)", async () => {

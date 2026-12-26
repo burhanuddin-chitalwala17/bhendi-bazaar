@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 import { ThumbPicture } from "@/components/product/media-thumb";
 import type { ListingBatchDTO } from "@server/listing/bulk/batch.types";
 import { BULK_COPY } from "./bulk-copy";
-import { sortFailureOf } from "./bulk-words";
+import { SORT_KIND, sortFailureOf } from "./bulk-words";
+import { FLOW, type FlowPhase } from "./useSortFlow";
 import { coloursIn, type EditGroup } from "./group-edits";
 import { SAVE, type GroupEdits } from "./useGroupEdits";
 
@@ -23,7 +24,7 @@ interface Props {
   edits: GroupEdits;
   /** assetId to its stored URL. */
   refs: ReadonlyMap<string, string>;
-  makeState: "idle" | "busy" | "failed";
+  makeState: FlowPhase;
   canSort: boolean;
   sortAgainBusy: boolean;
   onMake: () => void;
@@ -40,7 +41,7 @@ export function CheckGroups({ batch, edits, refs, makeState, canSort, sortAgainB
   const empty = edits.groups.length === 0;
   const notSure = edits.groups.find((g) => g.notSure);
   const products = edits.products;
-  const canTryAgain = failure?.kind === "failed" && batch.sort.attempts < 2 && canSort;
+  const canTryAgain = failure?.kind === SORT_KIND.FAILED && batch.sort.attempts < 2 && canSort;
 
   const moveTo = (target: Parameters<GroupEdits["move"]>[1]) => {
     edits.move(edits.selected, target);
@@ -64,14 +65,14 @@ export function CheckGroups({ batch, edits, refs, makeState, canSort, sortAgainB
         <p className="text-small text-muted-foreground">{BULK_COPY.groups.lead}</p>
       </div>
 
-      {failure?.kind === "failed" && (
+      {failure?.kind === SORT_KIND.FAILED && (
         <div role="status" className="space-y-2 rounded-card border border-warning/40 bg-warning/10 p-3">
           <p className="text-small text-foreground">{BULK_COPY.groups.failedSort}</p>
           {canTryAgain && <Button type="button" size="sm" variant="outline" pending={sortAgainBusy} onClick={onSortAgain}>{BULK_COPY.groups.tryAgainSort}</Button>}
         </div>
       )}
-      {failure?.kind === "paused" && <p role="status" className="rounded-card border border-warning/40 bg-warning/10 p-3 text-small text-foreground">{BULK_COPY.groups.pausedSort(failure.reason)}</p>}
-      {failure?.kind === "off" && <p role="status" className="rounded-card border border-border bg-muted p-3 text-small text-foreground">{BULK_COPY.pick.paused(BULK_COPY.reasons.off)}</p>}
+      {failure?.kind === SORT_KIND.PAUSED && <p role="status" className="rounded-card border border-warning/40 bg-warning/10 p-3 text-small text-foreground">{BULK_COPY.groups.pausedSort(failure.reason)}</p>}
+      {failure?.kind === SORT_KIND.OFF && <p role="status" className="rounded-card border border-border bg-muted p-3 text-small text-foreground">{BULK_COPY.pick.paused(BULK_COPY.reasons.off)}</p>}
 
       {edits.save === SAVE.FAILED && <p role="status" className="text-small text-warning">{BULK_COPY.groups.saveFailed}</p>}
       {edits.save === SAVE.CHANGED && (
@@ -103,7 +104,7 @@ export function CheckGroups({ batch, edits, refs, makeState, canSort, sortAgainB
       )}
 
       {edits.overLimit && <p role="alert" className="text-small text-destructive">{BULK_COPY.groups.tooMany}</p>}
-      {makeState === "failed" && <p role="alert" className="text-small text-destructive">{BULK_COPY.groups.makeFailed}</p>}
+      {makeState === FLOW.FAILED && <p role="alert" className="text-small text-destructive">{BULK_COPY.groups.makeFailed}</p>}
 
       {edits.selected.length > 0 && (
         <div className="sticky bottom-28 z-20 flex items-center gap-2 rounded-card bg-foreground py-2 pl-4 pr-2 text-background">
@@ -122,7 +123,7 @@ export function CheckGroups({ batch, edits, refs, makeState, canSort, sortAgainB
       )}
 
       <ActionBar>
-        <Button type="button" size="lg" pending={makeState === "busy"} onClick={edits.overLimit ? undefined : onMake}>
+        <Button type="button" size="lg" pending={makeState === FLOW.BUSY} onClick={edits.overLimit ? undefined : onMake}>
           {BULK_COPY.groups.makeDrafts(products)}
         </Button>
       </ActionBar>

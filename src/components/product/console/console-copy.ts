@@ -131,6 +131,8 @@ export const DRAFTS_LIST_COPY = {
     `${n === 1 ? "1 thing left" : `${n} things left`} · ${firstTwo.join(", ")}${n > firstTwo.length ? ` +${n - firstTwo.length} more` : ""}`,
   madeByTeam: "Made by the Bhendi-Bazaar.Com team",
   leftToDo: "Left to do",
+  columns: { product: "Product", changed: "Changed", status: "Status", actions: "Actions" },
+  noTime: "—",
   changed: (when: string) => `Changed ${when}`,
   /** R14: a draft a batch made says which (bulk-photo-drop ux.md B9). */
   fromBatch: (date: string) => `from batch of ${date}`,

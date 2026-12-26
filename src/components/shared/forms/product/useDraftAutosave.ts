@@ -102,6 +102,10 @@ export function useDraftAutosave(options: Options) {
   /** What the server holds for each field, in the payload's shape. */
   const taken = useRef<Record<string, unknown>>(baseline(options.opened, { stockTouched: options.stockRecorded, productType: options.productType }));
   const refused = useRef(new Map<string, string>());
+  /** This create's own id, sent with every try: a retry after a timeout cannot make a second draft (the server answers the first). */
+  const createId = useRef<string | null>(null);
+  /** The first create that may have landed: only its fields are known to be on the server if a retry is answered by that draft. */
+  const attempted = useRef<Record<string, unknown> | null>(null);
   const inFlight = useRef<Promise<FlushOutcome> | null>(null);
   const dirty = useRef(false);
   const stepWas = useRef<DraftStep>(options.step);
@@ -185,9 +189,12 @@ export function useDraftAutosave(options: Options) {
       const sentAs = id.current;
       const saved = sentAs
         ? await o.api.saveDraft(sentAs, { ...call, seenVersion: o.versionRef.current })
-        : await o.api.createDraft({ ...call, ...(o.copyFromId ? { copyFrom: o.copyFromId } : {}), ...(o.getReason?.() ? { reason: o.getReason?.() } : {}) });
+        : await o.api.createDraft({ ...call, clientId: (createId.current ??= crypto.randomUUID()), ...(o.copyFromId ? { copyFrom: o.copyFromId } : {}), ...(o.getReason?.() ? { reason: o.getReason?.() } : {}) });
       o.versionRef.current = Math.max(o.versionRef.current, saved.version);
-      Object.assign(taken.current, body);
+      // A retry answered by the draft its first try made holds only that try's fields: the rest goes in the next save.
+      const landed = !sentAs && attempted.current ? attempted.current : body;
+      Object.assign(taken.current, landed);
+      if (landed !== body) dirty.current = true;
       stepWas.current = o.step;
       for (const field of Object.keys(body)) refused.current.delete(field);
       publishRefused();
@@ -197,7 +204,7 @@ export function useDraftAutosave(options: Options) {
       if (!sentAs) {
         id.current = saved.id;
         await store.move(waitingKey(o.orgId), saved.id);
-        await store.clearChanges(saved.id, body as DraftChanges);
+        await store.clearChanges(saved.id, landed as DraftChanges);
         o.onCreated(saved.id);
       } else {
         await store.clearChanges(sentAs, body as DraftChanges);
@@ -206,6 +213,7 @@ export function useDraftAutosave(options: Options) {
       return FLUSH.DONE;
     } catch (error) {
       o.giveSeconds(seconds);
+      if (!id.current && (!(error instanceof ApiError) || error.mayHaveLanded)) attempted.current ??= body;
       return await failed(error, body, values);
     }
   };

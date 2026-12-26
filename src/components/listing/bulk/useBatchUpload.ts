@@ -203,7 +203,9 @@ export function useBatchUpload({ orgId, orgCode, online, store }: Options) {
   const waiting = local.filter((p) => p.status !== TILE.UPLOADED && p.status !== TILE.FAILED).length;
   /** Resolves when everything queued so far has been tried. */
   const whenIdle = useCallback(() => chain.current.then(() => undefined), []);
-  return { ready, local, here, online, begin, retry, settle, whenIdle, minutesLeft: minutesLeft(tookMs, waiting) };
+  /** A shop with no code has no upload path the store will sign: say so before a batch is begun. */
+  const canUpload = orgCode.trim() !== "";
+  return { ready, local, here, online, canUpload, begin, retry, settle, whenIdle, minutesLeft: minutesLeft(tookMs, waiting) };
 }
 
 export type BatchUploads = ReturnType<typeof useBatchUpload>;

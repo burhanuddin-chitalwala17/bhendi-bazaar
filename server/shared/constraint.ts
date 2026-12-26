@@ -40,6 +40,8 @@ const asStrings = (raw: unknown): string[] =>
  * to the unattributed case below, which is right: neither is a field a form can highlight.
  */
 function parseUniqueConstraintName(name: string): string[] {
+  // A primary key is `<Model>_pkey`: the one column every model here calls `id`.
+  if (/^[A-Za-z][A-Za-z0-9]*_pkey(\s*\(index\))?$/.test(name)) return ["id"];
   // Some engine versions append " (index)" to the constraint name.
   const match = /^([A-Za-z][A-Za-z0-9]*)_(.+)_key$/.exec(name.replace(/\s*\(index\)\s*$/, ""));
   return match ? match[2].split("_") : [];

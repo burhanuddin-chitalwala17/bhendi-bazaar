@@ -258,6 +258,19 @@ describe("no connection (spec A14, Q16)", () => {
     expect(await screen.findByText("Draft saved just now")).toBeInTheDocument();
   });
 
+  it("a create that timed out is retried with the same client id, so a draft that did land is not made twice (review: idempotency)", async () => {
+    api.next("create", new ApiError("Request timed out.", 0, [], true));
+    renderNew();
+    typeName("Emerald Abaya");
+    await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
+    await waitFor(() => expect(api.of("create")).toHaveLength(1));
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(api.of("create")).toHaveLength(2));
+    const [first, second] = api.of("create").map((call) => (call.body as { clientId?: string }).clientId);
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toBe(first);
+  });
+
   it("a photo added offline is 'Waiting to upload' and the line counts it; both go when the signal returns (spec A14)", async () => {
     online = false;
     batch.mockResolvedValue({ urls: ["https://cdn.example.com/a.jpg"], assetIds: [null], failed: [], firstError: null, reused: 0 });

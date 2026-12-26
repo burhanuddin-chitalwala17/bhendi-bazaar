@@ -69,6 +69,13 @@ describe("unique violations, whichever shape Prisma reports", () => {
     expect(isUniqueViolation(error, "slug")).toBe(true);
   });
 
+  it("reads a primary key's name as the id column, so a repeated client id is told from a sku clash", () => {
+    const error = { code: "P2002", meta: { driverAdapterError: { cause: { constraint: { index: "Product_pkey" } } } } };
+    expect(uniqueViolationFields(error)).toEqual(["id"]);
+    expect(isUniqueViolation(error, "id")).toBe(true);
+    expect(isUniqueViolation(error, "sku")).toBe(false);
+  });
+
   it("does not invent fields for the hand-written partial indexes", () => {
     // These two live in migration SQL and express a rule, not a field a form can
     // highlight, so the right answer is "a uniqueness failure, unattributed".

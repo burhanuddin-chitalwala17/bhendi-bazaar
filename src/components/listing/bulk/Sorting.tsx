@@ -54,7 +54,7 @@ export function Sorting({ orgId, batch, onMoved }: { orgId: string; batch: Listi
         <div className="space-y-2">
           <p className="text-small text-foreground">{BULK_COPY.sorting.longer}</p>
           <Button type="button" variant="outline" pending={pending} onClick={() => void sortMyself()}>
-            {BULK_COPY.sorting.sortMyself}
+            {failed ? BULK_COPY.sorting.tryAgain : BULK_COPY.sorting.sortMyself}
           </Button>
         </div>
       )}

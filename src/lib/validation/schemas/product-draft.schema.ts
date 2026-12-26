@@ -91,13 +91,13 @@ const salePriceBelowPrice: [(d: { salePrice?: number; price?: number | null }) =
 ];
 
 /** The first change makes the draft; `copyFrom` starts it from one of the shop's own products (D11). */
-export const productDraftCreateSchema = draftFields.safeExtend({ copyFrom: z.string().trim().min(1).max(64).optional() }).refine(...salePriceBelowPrice);
+export const productDraftCreateSchema = draftFields.safeExtend({ copyFrom: z.string().trim().min(1).max(64).optional(), clientId: z.string().uuid().optional() }).refine(...salePriceBelowPrice);
 
 /** An autosave: only what changed, and the version the device holds (compare-and-set, D11). */
 export const productDraftSaveSchema = draftFields.safeExtend({ seenVersion: z.number().int().min(0) }).refine(...salePriceBelowPrice);
 
 /** The team's twins: the same bodies plus the reason the shop will read (product-form D11), required where history is written. */
-export const teamProductDraftCreateSchema = draftFields.safeExtend({ copyFrom: z.string().trim().min(1).max(64).optional(), reason: teamReasonField }).refine(...salePriceBelowPrice);
+export const teamProductDraftCreateSchema = draftFields.safeExtend({ copyFrom: z.string().trim().min(1).max(64).optional(), clientId: z.string().uuid().optional(), reason: teamReasonField }).refine(...salePriceBelowPrice);
 
 export type ProductDraftCreateInput = z.infer<typeof productDraftCreateSchema>;
 export type ProductDraftSaveInput = z.infer<typeof productDraftSaveSchema>;

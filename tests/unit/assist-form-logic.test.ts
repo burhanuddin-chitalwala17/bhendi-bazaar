@@ -1,8 +1,8 @@
 /** The pure rules of "Write it for me" on the form (ai-listing-assist U6): what a reply does to a field, and what a failed tap reads as. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-error";
 import { OFFLINE_MESSAGE } from "@/lib/api-client";
-import { planApply } from "@/components/shared/forms/product/assist-fields";
+import { FOCUS_ATTEMPTS, focusAssistField, planApply } from "@/components/shared/forms/product/assist-fields";
 import { failureOf, PANEL, photoGate } from "@/components/shared/forms/product/assist-panel";
 
 const empty = { name: "", description: "", keyFeatures: [] as string[], categoryId: "" };
@@ -95,5 +95,25 @@ describe("what a tap does before any call (spec A13)", () => {
     expect(photoGate({ landed: 0, uploading: 1, failed: 0 })).toBe(PANEL.WAITING_UPLOAD);
     expect(photoGate({ landed: 2, uploading: 1, failed: 0 })).toBe(PANEL.WAITING_UPLOAD);
     expect(photoGate({ landed: 2, uploading: 0, failed: 1 })).toBeNull();
+  });
+});
+
+describe("taking the person to a field (U6 nit)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+  });
+
+  it("waits for a field under a hidden group to show before focusing it, and focuses it once it does", () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<section id="more" hidden><input name="brandId" /></section>';
+    const input = document.querySelector<HTMLInputElement>("input")!;
+    focusAssistField("brandId");
+    vi.advanceTimersByTime(100);
+    expect(document.activeElement).not.toBe(input);
+    document.getElementById("more")!.hidden = false;
+    vi.advanceTimersByTime(100);
+    expect(document.activeElement).toBe(input);
+    expect(FOCUS_ATTEMPTS).toBeGreaterThan(1);
   });
 });

@@ -4,6 +4,9 @@ import { DRAFT_FORM_FIELDS, draftPayload } from "./draft-payload";
 /** Where the pre-release create form kept an unsaved new product on this device (product-form D9). */
 export const CREATION_DRAFT_KEY = "product-creation-form-draft";
 
+/** One kept product per shop per device (ux.md S8): a shop's own key, so another shop on the same phone never sees it. */
+export const creationDraftKey = (orgId: string) => `${CREATION_DRAFT_KEY}:${orgId}`;
+
 export type KeptProduct =
   | { kind: "none" }
   | { kind: "unreadable" }

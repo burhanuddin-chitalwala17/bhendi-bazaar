@@ -20,8 +20,8 @@ interface Options {
 }
 
 export interface Problem {
-  /** "start": the batch or the photos did not register; "sort": the sort did not start. */
-  at: "start" | "sort";
+  /** "start": the batch or the photos did not register; "sort": the sort did not start; "code": the shop has no code to upload under. */
+  at: "start" | "sort" | "code";
 }
 
 /**
@@ -77,6 +77,11 @@ export function useSortFlow({ orgId, batch, picked, uploads, canSort, refresh }:
     }
     setEmpty(false);
     setProblem(null);
+    if (uploads.canUpload === false) {
+      setProblem({ at: "code" });
+      setPhase(FLOW.FAILED);
+      return;
+    }
     setPhase(FLOW.BUSY);
     try {
       let batchId = batch?.id;

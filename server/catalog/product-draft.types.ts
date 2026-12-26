@@ -31,6 +31,7 @@ export const DRAFT_MESSAGE = {
   USE_THE_DRAFT_SAVE: "This is a draft. Use the draft save.",
   NOTHING_TO_SAVE: "A draft is made by its first change.",
   SALE_ABOVE_PRICE: "The sale price must be below the price.",
+  CLIENT_ID_TAKEN: "That draft id is already in use.",
 } as const;
 
 /** The fields a draft may hold, each optional: absent leaves it, `null` or blank clears it. Money in rupees as typed. */
@@ -71,6 +72,8 @@ export interface ProductDraftFields {
 export interface ProductDraftCreate extends ProductDraftFields {
   /** Start from one of the shop's own products (copy-product R2): its description, category, tags, flags and answers. */
   copyFrom?: string;
+  /** The device's own id for this create: a repeat of it (a retry after a timeout) returns the draft already made, never a second. */
+  clientId?: string;
 }
 
 export interface ProductDraftSave extends ProductDraftFields {

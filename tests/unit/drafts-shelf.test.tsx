@@ -28,7 +28,7 @@ const { draftRow } = await import("@/data-access-layer/admin/product-rows");
 const { thingsLeftLine, agoWords, missingOfDetails } = await import("@/components/product/console/draft-row");
 const { DraftPage } = await import("@/components/product/console/DraftPage");
 const { CarryOnNotice } = await import("@/components/shared/forms/product/CarryOnNotice");
-const { readKeptProduct, CREATION_DRAFT_KEY } = await import("@/components/shared/forms/product/carry-on");
+const { readKeptProduct, CREATION_DRAFT_KEY, creationDraftKey } = await import("@/components/shared/forms/product/carry-on");
 const { attentionLines } = await import("@/components/org/home/attention-lines");
 const { SetupList } = await import("@/components/org/home/setup-list");
 const { HOME_COPY } = await import("@/components/org/home/home-copy");
@@ -116,6 +116,46 @@ describe("the Drafts shelf on screen (R8)", () => {
     expect(screen.getByText(/Drafts are saved as you go/)).toBeInTheDocument();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(screen.getAllByText("Draft").length).toBeGreaterThan(0);
+  });
+
+  it("S1: a draft's row shows its photo, or the placeholder picture when it has none", () => {
+    const { container } = showDrafts([draftRow(draftRead({ id: "d-a", thumbnail: "https://placehold.co/600x600" }), false), draftRow(draftRead({ id: "d-b" }), false)]);
+    const sources = Array.from(container.querySelectorAll("img")).map((img) => decodeURIComponent(img.getAttribute("src") ?? ""));
+    expect(sources.some((src) => src.includes("placehold.co/600x600"))).toBe(true);
+    expect(sources.some((src) => src.includes("bhendi-bazaar.png"))).toBe(true);
+  });
+
+  it("S1 Stale: coming back to the tab re-reads the list, not more than once in 30 seconds", () => {
+    vi.useFakeTimers();
+    try {
+      showDrafts([draftRow(draftRead(), false)]);
+      const back = () => {
+        Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      back();
+      expect(h.refresh).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(31_000);
+      back();
+      expect(h.refresh).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(5_000);
+      back();
+      expect(h.refresh).toHaveBeenCalledTimes(1);
+      // Going away is not coming back.
+      vi.advanceTimersByTime(60_000);
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(h.refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("S1: 'Changed {time ago}' reads the clock after mount, and its column labels come from the copy module", async () => {
+    showDrafts([draftRow(draftRead(), false)]);
+    expect(await screen.findByText("Changed 3 hours ago")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Changed" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
   });
 
   it("video-input A3: a draft whose video is being read says so on its own row, and says when it is read; others say nothing", () => {
@@ -249,42 +289,76 @@ describe("Carry on? (A17, R17)", () => {
   });
 
   it("A17: Carry on makes the draft, clears the copy, and opens it", async () => {
-    localStorage.setItem(CREATION_DRAFT_KEY, kept({ name: "Old abaya" }));
+    localStorage.setItem(creationDraftKey("org-1"), kept({ name: "Old abaya" }));
     h.apiRequest.mockResolvedValue({ id: "d-7", version: 1, lastEditedAt: new Date(), draftStep: null, putOnSaleAt: null });
     render(<CarryOnNotice />);
     expect(await screen.findByText("We kept a product you were making on this device — carry on?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Carry on" }));
     await waitFor(() => expect(h.push).toHaveBeenCalledWith("/org/org-1/products/d-7/edit"));
     expect(h.apiRequest).toHaveBeenCalledWith("/api/org/org-1/products/drafts", expect.objectContaining({ method: "POST", body: expect.objectContaining({ name: "Old abaya" }) }));
-    expect(localStorage.getItem(CREATION_DRAFT_KEY)).toBeNull();
+    expect(localStorage.getItem(creationDraftKey("org-1"))).toBeNull();
   });
 
   it("A17: a failed Carry on says so, keeps the copy, and offers Try again", async () => {
-    localStorage.setItem(CREATION_DRAFT_KEY, kept({ name: "Old abaya" }));
+    localStorage.setItem(creationDraftKey("org-1"), kept({ name: "Old abaya" }));
     h.apiRequest.mockRejectedValue(new ApiError("boom", 500));
     render(<CarryOnNotice />);
     fireEvent.click(await screen.findByRole("button", { name: "Carry on" }));
     expect(await screen.findByText("Couldn't make the draft just now. Try again.")).toBeInTheDocument();
-    expect(localStorage.getItem(CREATION_DRAFT_KEY)).not.toBeNull();
+    expect(localStorage.getItem(creationDraftKey("org-1"))).not.toBeNull();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
   it("A17: Discard drops the copy and the notice never returns", async () => {
-    localStorage.setItem(CREATION_DRAFT_KEY, kept({ name: "Old abaya" }));
+    localStorage.setItem(creationDraftKey("org-1"), kept({ name: "Old abaya" }));
     const { unmount } = render(<CarryOnNotice />);
     fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
-    expect(localStorage.getItem(CREATION_DRAFT_KEY)).toBeNull();
+    expect(localStorage.getItem(creationDraftKey("org-1"))).toBeNull();
     unmount();
     render(<CarryOnNotice />);
     expect(screen.queryByText(/carry on\?/)).toBeNull();
   });
 
   it("A17: an unreadable copy is discarded with its own words", async () => {
-    localStorage.setItem(CREATION_DRAFT_KEY, "{broken");
+    localStorage.setItem(creationDraftKey("org-1"), "{broken");
     render(<CarryOnNotice />);
     expect(await screen.findByText("We couldn't read what was kept on this device.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(localStorage.getItem(creationDraftKey("org-1"))).toBeNull();
+  });
+
+  it("S8: the kept copy is per shop: another shop on the same device does not see it", async () => {
+    localStorage.setItem(creationDraftKey("org-2"), kept({ name: "Other shop's abaya" }));
+    render(<CarryOnNotice />);
+    await waitFor(() => expect(screen.queryByText(/carry on\?/)).toBeNull());
+    expect(localStorage.getItem(creationDraftKey("org-2"))).not.toBeNull();
+  });
+
+  it("S8: a copy under the old device-wide key is offered once, moved to this shop's key, never orphaned", async () => {
+    localStorage.setItem(CREATION_DRAFT_KEY, kept({ name: "Old abaya" }));
+    render(<CarryOnNotice />);
+    expect(await screen.findByText("We kept a product you were making on this device — carry on?")).toBeInTheDocument();
     expect(localStorage.getItem(CREATION_DRAFT_KEY)).toBeNull();
+    expect(localStorage.getItem(creationDraftKey("org-1"))).not.toBeNull();
+  });
+
+  it("S8 Refused: a member the server refuses to make a draft does not see the notice, and the copy stays", async () => {
+    localStorage.setItem(creationDraftKey("org-1"), kept({ name: "Old abaya" }));
+    h.apiRequest.mockRejectedValue(new ApiError("no", 403));
+    render(<CarryOnNotice />);
+    fireEvent.click(await screen.findByRole("button", { name: "Carry on" }));
+    await waitFor(() => expect(screen.queryByText(/carry on\?/)).toBeNull());
+    expect(screen.queryByText("Couldn't make the draft just now. Try again.")).toBeNull();
+    expect(localStorage.getItem(creationDraftKey("org-1"))).not.toBeNull();
+  });
+
+  it("S8 Partial: when its photos were device-only, Add photos makes the draft and opens its photos step", async () => {
+    localStorage.setItem(creationDraftKey("org-1"), kept({ name: "Old abaya", media: [{ ref: "blob:x" }] }));
+    h.apiRequest.mockResolvedValue({ id: "d-8", version: 1, lastEditedAt: new Date(), draftStep: null, putOnSaleAt: null });
+    render(<CarryOnNotice />);
+    expect(await screen.findByText("Its photos weren't uploaded — add them again.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add photos" }));
+    await waitFor(() => expect(h.push).toHaveBeenCalledWith("/org/org-1/products/d-8/edit?step=photos"));
   });
 });
 

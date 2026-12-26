@@ -73,15 +73,28 @@ export function valueOfProduct(product: { name: string; description: string; key
   }
 }
 
-/** Takes the person to a field: after the step shows, focus the control that carries `data-assist-field`. */
+/** Frames to wait for a step or a collapsed group to show before giving up on a field. */
+export const FOCUS_ATTEMPTS = 12;
+
+const findAssistField = (field: string) =>
+  document.querySelector<HTMLElement>(`[data-assist-field="${field}"]`) ??
+  document.querySelector<HTMLElement>(`[name="${field}"]`) ??
+  document.querySelector<HTMLElement>(`[name^="${field}."]`) ??
+  document.getElementById(field);
+
+/**
+ * Takes the person to a field: once its step shows, focus the control that carries `data-assist-field`. A field under a
+ * group that is still hidden (a step opening, "More options") is waited for a few frames rather than focused while hidden.
+ */
 export function focusAssistField(field: string): void {
   if (typeof window === "undefined") return;
-  requestAnimationFrame(() => {
-    const target =
-      document.querySelector<HTMLElement>(`[data-assist-field="${field}"]`) ??
-      document.querySelector<HTMLElement>(`[name="${field}"]`) ??
-      document.querySelector<HTMLElement>(`[name^="${field}."]`);
-    target?.scrollIntoView?.({ block: "center" });
-    target?.focus();
-  });
+  const attempt = (left: number) =>
+    requestAnimationFrame(() => {
+      const target = findAssistField(field);
+      if (target?.closest("[hidden]") && left > 0) return void attempt(left - 1);
+      if (!target && left > 0) return void attempt(left - 1);
+      target?.scrollIntoView?.({ block: "center" });
+      target?.focus();
+    });
+  attempt(FOCUS_ATTEMPTS);
 }

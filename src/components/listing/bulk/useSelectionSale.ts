@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { ApiError } from "@/lib/api-error";
-import type { SelectionSaleResult } from "@server/listing/bulk/batch.types";
+import { SALE_STATUS, type SelectionSaleResult } from "@server/listing/bulk/batch.types";
 import type { MarketplaceChannel } from "@server/channels/channel-connection.types";
 import type { BulkPlacesDTO } from "@server/channels/sell-places.types";
 import { batchApiClient } from "./batchApiClient";
@@ -81,7 +81,7 @@ function merge(before: SelectionSaleResult, retry: SelectionSaleResult): Selecti
   const again = new Map(retry.products.map((p) => [p.productId, p]));
   const products = before.products.map((p) => again.get(p.productId) ?? p);
   const count = (status: string) => products.filter((p) => p.status === status).length;
-  return { ...retry, products, onSale: count("onSale"), missing: count("missing"), failed: count("failed") };
+  return { ...retry, products, onSale: count(SALE_STATUS.ON_SALE), missing: count(SALE_STATUS.MISSING), failed: count(SALE_STATUS.FAILED) };
 }
 
 export type SelectionSale = ReturnType<typeof useSelectionSale>;
