@@ -63,6 +63,8 @@ export const VIDEO_COPY = {
     announceRead: "Your video has been read",
     announcePercent: (percent: number) => `Uploading your video, ${percent}%`,
     thumbnail: "Your video",
+    /** The small picture of the picked video, taken on the phone; the words a screen reader hears for it. */
+    thumbnailPicture: "A picture from your video",
   },
   /** D5, "What we found in your video" (video-input ux.md D5), exactly as signed off. */
   found: {

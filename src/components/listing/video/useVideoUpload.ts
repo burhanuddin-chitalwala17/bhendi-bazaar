@@ -104,6 +104,22 @@ export function useVideoUpload(options: Options) {
     setView(merged);
   }, []);
 
+  /**
+   * The read goes back; with no connection the phone remembers it owes the cancel and sends it when it can (D3). A cancel the server
+   * has no read for any more is done, not owed.
+   */
+  const giveBack = useCallback(
+    async (productId: string, readId: string) => {
+      try {
+        return await videoApiClient.cancel(orgId, productId, readId, team);
+      } catch (error) {
+        if (!(error instanceof ApiError && [403, 404].includes(error.status))) await store.oweCancel({ userId, productId, readId, orgId, team });
+        return null;
+      }
+    },
+    [orgId, team, userId, store],
+  );
+
   /** The create (once), then every part, then `uploaded`. A cut-off ends in a state the line can show, the file still on the phone. */
   const drive = useCallback(
     async (held: WaitingVideo, resumed: boolean) => {
@@ -126,8 +142,8 @@ export function useVideoUpload(options: Options) {
           await store.patch(userId, held.productId, { readId });
           if (cancelled.current) {
             // Cancel raced the create: the read exists now, so it goes back too.
-            await videoApiClient.cancel(orgId, held.productId, readId, team).catch(() => null);
             await store.delete(userId, held.productId);
+            await giveBack(held.productId, readId);
             return;
           }
         }
@@ -175,7 +191,7 @@ export function useVideoUpload(options: Options) {
         running.current = false;
       }
     },
-    [orgId, team, userId, store, show],
+    [orgId, team, userId, store, show, giveBack],
   );
 
   /** Use this video: onto the phone (smaller, if it can be), then on its way. A new tap is a new ask id (D3). */
@@ -224,12 +240,12 @@ export function useVideoUpload(options: Options) {
     await store.delete(userId, productId);
     if (!readId) return;
     // A racing `uploaded` wins: the read goes on and the watcher shows it.
-    const out = await videoApiClient.cancel(orgId, productId, readId, team).catch(() => null);
+    const out = await giveBack(productId, readId);
     if (out && !out.cancelled) {
       show({ phase: UPLOAD.SENT, readId, percent: 100 });
       latest.current.onSent?.(readId);
     }
-  }, [orgId, team, userId, store, show]);
+  }, [userId, store, show, giveBack]);
 
   /** Try again after three failed tries: the same file, from the parts the store already holds. */
   const tryAgain = useCallback(async () => {
@@ -268,6 +284,32 @@ export function useVideoUpload(options: Options) {
     const productId = latest.current.productId;
     if (productId) await store.delete(userId, productId);
   }, [userId, store]);
+
+  // A Cancel taken offline is sent when the connection is back or the app next opens; the server's cancel is idempotent (D3).
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    const sweep = async () => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      for (const owed of await store.owedCancels(userId)) {
+        if (!live) return;
+        try {
+          await videoApiClient.cancel(owed.orgId, owed.productId, owed.readId, owed.team);
+        } catch (error) {
+          if (!(error instanceof ApiError && [403, 404].includes(error.status))) continue;
+        }
+        await store.settleCancel(userId, owed.productId, owed.readId);
+      }
+    };
+    if (options.online) void sweep();
+    // The browser's own word that the connection is back, for a screen that has not yet re-rendered with it.
+    const back = () => void sweep();
+    window.addEventListener("online", back);
+    return () => {
+      live = false;
+      window.removeEventListener("online", back);
+    };
+  }, [options.online, userId, store]);
 
   // What a closed page or a lost connection left: picked up where it stopped when the product is opened online, by the same
   // person on this phone (D2, Q8).

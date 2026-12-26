@@ -47,13 +47,14 @@ let usage: Parameters<typeof useVideoAdd>[0]["usage"] = null;
 let ensure: () => Promise<{ kind: "ready"; id: string } | { kind: "offline" } | { kind: "blocked" }> = async () => ({ kind: "ready", id: "p1" });
 let lengthMs = 42_000;
 let hasPhotos = false;
+let thumbnailOf: (file: File) => Promise<string | null> = async () => null;
 const addPhotos = vi.fn();
 const noUsage = { today: 1, thisMonth: 1, dailyLimit: 50, monthlyLimit: 600, dayLeft: 49, monthLeft: 599, left: 49, limitedBy: "day", showCount: false, standing: null } as const;
 
 function Harness({ counts = true }: { counts?: boolean }) {
   const add = useVideoAdd({
     orgId: "org-1", team: false, online, enabled: true, productId: "p1", ensure, usage, hasPhotos, store,
-    readDuration: async () => lengthMs, canShrink: () => false, pollMs: { fast: 20, slow: 20 }, wayOn: VIDEO_COPY.link.formWayOn,
+    readDuration: async () => lengthMs, canShrink: () => false, thumbnailOf: (file) => thumbnailOf(file), pollMs: { fast: 20, slow: 20 }, wayOn: VIDEO_COPY.link.formWayOn,
   });
   return <VideoLink add={add} counts={counts} onAddPhotos={addPhotos} />;
 }
@@ -69,6 +70,7 @@ beforeEach(() => {
   ensure = async () => ({ kind: "ready", id: "p1" });
   lengthMs = 42_000;
   hasPhotos = false;
+  thumbnailOf = async () => null;
   signedIn = "user-1";
   vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined }));
 });
@@ -264,6 +266,34 @@ describe("D3: the upload (A2, A3)", () => {
     expect(calls).not.toContain("uploaded");
   });
 
+  it("D4: the line shows a picture of the picked video once the phone has drawn it, and the upload never waits for it", async () => {
+    let draw: (picture: string | null) => void = () => undefined;
+    thumbnailOf = () => new Promise((resolve) => (draw = resolve));
+    const { videoApiClient } = await import("@/components/listing/video/videoApiClient");
+    vi.mocked(videoApiClient.putPart).mockImplementationOnce(() => new Promise<void>(() => undefined));
+    render(<Harness />);
+    await open();
+    await choose(clip({ size: 2_500 }));
+    await useIt();
+    await screen.findByText(/Uploading your video/);
+    expect(videoApiClient.putPart).toHaveBeenCalled();
+    expect(screen.queryByRole("img", { name: VIDEO_COPY.line.thumbnailPicture })).not.toBeInTheDocument();
+    await act(async () => draw("data:image/jpeg;base64,AAAA"));
+    expect(screen.getByRole("img", { name: VIDEO_COPY.line.thumbnailPicture })).toHaveAttribute("src", "data:image/jpeg;base64,AAAA");
+  });
+
+  it("D4: a picture that cannot be drawn keeps the icon and the upload goes on", async () => {
+    thumbnailOf = async () => {
+      throw new Error("no canvas");
+    };
+    render(<Harness />);
+    await open();
+    await choose(clip({ size: 25 }));
+    await useIt();
+    await waitFor(() => expect(calls).toContain("uploaded"));
+    expect(screen.queryByRole("img", { name: VIDEO_COPY.line.thumbnailPicture })).not.toBeInTheDocument();
+  });
+
   it("a Cancel that loses to a racing 'uploaded' carries on to watching (D3)", async () => {
     cancelReply = { cancelled: false };
     const { videoApiClient } = await import("@/components/listing/video/videoApiClient");
@@ -397,6 +427,57 @@ describe("review fixes (A2, A3)", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(calls.some((c) => c.startsWith("create:"))).toBe(false);
     expect(await store.get("user-1", "p1")).toBeUndefined();
+  });
+});
+
+describe("D3: a Cancel taken offline is remembered and sent (U4 review)", () => {
+  const offlineError = async () => (await import("@/lib/api-client")).OFFLINE_MESSAGE;
+
+  it("G-VID-5: Cancel with no connection drops the file at once, keeps the owed cancel and sends it when the connection returns", async () => {
+    const { videoApiClient } = await import("@/components/listing/video/videoApiClient");
+    vi.mocked(videoApiClient.putPart).mockImplementationOnce(() => new Promise<void>(() => undefined));
+    render(<Harness />);
+    await open();
+    await choose(clip({ size: 2_500 }));
+    await useIt();
+    await screen.findByText(/Uploading your video/);
+    vi.mocked(videoApiClient.cancel).mockRejectedValueOnce(new ApiError(await offlineError(), 0));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: VIDEO_COPY.line.cancel })));
+    await waitFor(async () => expect(await store.owedCancels("user-1")).toEqual([expect.objectContaining({ productId: "p1", readId: "r1", orgId: "org-1", team: false })]));
+    expect(await store.get("user-1", "p1")).toBeUndefined();
+    expect(calls).not.toContain("cancel");
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(calls).toContain("cancel"));
+    await waitFor(async () => expect(await store.owedCancels("user-1")).toEqual([]));
+  });
+
+  it("G-VID-6: an owed cancel is sent when the app next opens, and a read the server no longer has settles it", async () => {
+    const { videoApiClient } = await import("@/components/listing/video/videoApiClient");
+    await store.oweCancel({ userId: "user-1", productId: "p9", readId: "gone", orgId: "org-1", team: false });
+    await store.oweCancel({ userId: "user-1", productId: "p8", readId: "later", orgId: "org-1", team: true });
+    vi.mocked(videoApiClient.cancel).mockImplementation(async (_o, _p, readId) => {
+      if (readId === "gone") throw new ApiError("no read", 404);
+      throw new ApiError("later", 500);
+    });
+    render(<Harness />);
+    await waitFor(async () => expect((await store.owedCancels("user-1")).map((c) => c.readId)).toEqual(["later"]));
+    vi.mocked(videoApiClient.cancel).mockImplementation(async () => (calls.push("cancel"), { ...cancelReply, state: "CANCELLED" } as never));
+  });
+
+  it("G-VID-7: another person's owed cancel is dropped, never sent", async () => {
+    await store.oweCancel({ userId: "user-1", productId: "p9", readId: "mine", orgId: "org-1", team: false });
+    signedIn = "user-2";
+    render(<Harness />);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(calls).not.toContain("cancel");
+    expect(await store.owedCancels("user-1")).toEqual([]);
+  });
+
+  it("G-VID-8: an owed cancel does not stop a new video on the same product", async () => {
+    await store.oweCancel({ userId: "user-1", productId: "p1", readId: "old", orgId: "org-1", team: false });
+    await store.put({ userId: "user-1", productId: "p1", blob: new Blob([new Uint8Array(5)]), mime: "video/mp4", durationMs: 1000, showToBuyers: false, askId: "a2" });
+    expect((await store.get("user-1", "p1"))?.askId).toBe("a2");
+    expect(await store.owedCancels("user-1")).toHaveLength(1);
   });
 });
 

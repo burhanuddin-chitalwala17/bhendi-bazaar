@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { SELECTION_BAR_COPY } from "./shared-copy";
 
@@ -107,19 +108,7 @@ export function SelectionBar({
             {busy ? busy.label : count > 0 ? `${count} ${noun}` : hint}
           </p>
           {busy && (
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={busy.total}
-              aria-valuenow={busy.done}
-              aria-label={busy.label}
-              className="mt-1 h-1 overflow-hidden rounded-full bg-background/20"
-            >
-              <div
-                className="h-full rounded-full bg-background transition-all duration-base ease-standard"
-                style={{ width: `${busy.total > 0 ? (busy.done / busy.total) * 100 : 0}%` }}
-              />
-            </div>
+            <Progress label={busy.label} value={busy.done} max={busy.total} tone="inverse" size="sm" className="mt-1" />
           )}
         </div>
         {busy ? (

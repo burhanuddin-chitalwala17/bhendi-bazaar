@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { CANCELLABLE, LINE, type VideoLine } from "./video-line";
 import { VIDEO_COPY } from "./video-copy";
@@ -11,6 +12,8 @@ export const announcedPercent = (percent: number) => Math.floor(percent / 25) * 
 
 interface Props {
   line: VideoLine;
+  /** A frame of the picked video drawn on this phone, or null: the icon stays (D4). */
+  thumbnail?: string | null;
   announceRead: boolean;
   onCancel: () => void;
   onTryAgain: () => void;
@@ -19,7 +22,7 @@ interface Props {
 }
 
 /** The line under the photo slots (video-input D3, D4): Making it smaller, Uploading with a bar and Cancel, Watching, and what went wrong. */
-export function VideoLineView({ line, announceRead, onCancel, onTryAgain, onPickAnother, onAddPhotos }: Props) {
+export function VideoLineView({ line, thumbnail, announceRead, onCancel, onTryAgain, onPickAnother, onAddPhotos }: Props) {
   if (line.kind === LINE.NONE) return null;
   const L = VIDEO_COPY.line;
   // What was found is the card's own words (D5); the line only announces that the read is done.
@@ -38,8 +41,14 @@ export function VideoLineView({ line, announceRead, onCancel, onTryAgain, onPick
   return (
     <div className="space-y-2 rounded-card border border-border bg-card p-3" data-testid="video-line">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-field bg-muted" aria-label={L.thumbnail}>
-          <Icon name="video" />
+        <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-field bg-muted" aria-label={thumbnail ? undefined : L.thumbnail}>
+          {thumbnail ? (
+            // A data link drawn on this phone: nothing to optimise or fetch.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumbnail} alt={L.thumbnailPicture} className="size-full object-cover" />
+          ) : (
+            <Icon name="video" />
+          )}
         </span>
         <div className="min-w-0 flex-1 space-y-1">
           <p role={line.kind === LINE.UPLOADING ? undefined : "status"} className={failing ? "text-small font-medium text-destructive" : "flex items-center gap-2 text-small font-medium text-foreground"}>
@@ -52,9 +61,7 @@ export function VideoLineView({ line, announceRead, onCancel, onTryAgain, onPick
         </div>
       </div>
       {bar && (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={L.announcePercent(announcedPercent(percent))} aria-valuemin={0} aria-valuemax={100} aria-valuenow={announcedPercent(percent)}>
-          <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
-        </div>
+        <Progress label={L.announcePercent(announcedPercent(percent))} value={announcedPercent(percent)} />
       )}
       <div className="flex flex-wrap gap-2">
         {(line.kind === LINE.FAILED || line.kind === LINE.COULD_NOT_READ) && <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={onTryAgain}>{L.tryAgain}</Button>}

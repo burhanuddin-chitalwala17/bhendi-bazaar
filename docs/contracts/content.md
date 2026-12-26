@@ -1,6 +1,6 @@
 # Contracts — content
 
-- **Verified:** 2026-12-23
+- **Verified:** 2026-12-26
 - **Covers:** `server/content/*.types.ts`
 
 The content shapes that cross the browser/server boundary. Rules, the error envelope and pagination are in
@@ -164,7 +164,7 @@ and honouring its switch); a read of another shop or product reads as `404`. The
   reports where the read is. The job's handler is U2's: until then a queued read waits. Answers a **`VideoReadDTO`**.
 - **`GET …/video-reads/[readId]`** and **`GET …/video-reads?latest`** answer a **`VideoReadDTO`** (or `null` when the product has none): `{ id, productId, state
   (WAITING_UPLOAD, QUEUED, READING, DONE, FAILED_PASSING, FAILED_FINAL), failure (TOO_DARK, NOTHING_SHOWN, NOTHING_HEARD, UNREADABLE, UNAVAILABLE, TOO_LARGE),
-  attempt, showToBuyers, seen, text, numbers, partial, contactHeard, frames [{ n, atMs, caption, url (5 minutes) }], expiresAt, used, expired, gallery }`. `gallery` (video-input U5, D7) is the draft's `{ version, media [{ kind, ref, isThumbnail, slot }] }` while the read is offered (null once used and on a product on sale): the job's own append of a shown video moves the version, so the device adopts both before its next autosave. The words,
+  attempt, showToBuyers, seen, text, numbers, partial, contactHeard, frames [{ n, atMs, caption, url (5 minutes) }], expiresAt, used, expired, gallery }`. `gallery` (video-input U5, D7) is the draft's `{ version, media [{ kind, ref, isThumbnail, slot }] }` while the read is offered, or once used, so a device told `ALREADY_USED` adopts what the other device added (null on a product on sale): the job's own append of a shown video moves the version, so the device adopts both before its next autosave. The words,
   numbers, `seen` and frames are present only while the read is `DONE`, unused and unexpired.
 - **`DELETE …/video-reads/[readId]`** (Cancel) answers **`VideoCancelDTO`** `{ cancelled, state }`: a compare-and-set on `WAITING_UPLOAD`, so a racing `uploaded`
   wins (`cancelled: false`, the read goes on and is paid for). Cancelling aborts the upload, deletes the object and releases the money; the product stays counted for the day.

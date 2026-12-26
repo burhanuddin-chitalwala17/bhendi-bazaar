@@ -186,13 +186,16 @@ describe.skipIf(!isDisposableDb)("using a read video, trying again and the Draft
     expect(deleted.filter((k) => k.startsWith(`frames/${readId}/`)).sort()).toEqual([1, 2, 3, 4].map((n) => `frames/${readId}/${n}.jpg`));
   });
 
-  it("the polled read carries the draft's version and gallery while it is offered, none once used, none on a product on sale (D7, H8)", async () => {
+  it("the polled read carries the draft's version and gallery while it is offered and after it is used (so a device told ALREADY_USED can adopt it), none on a product on sale (D7, H8)", async () => {
     const p = await draft(2);
     const { readId } = await done(p.id);
     const offered = await video.latest(caller(p.id));
     expect(offered?.gallery).toEqual({ version: (await row(p.id)).version, media: (await gallery(p.id)).map((m) => ({ kind: m.kind, ref: m.ref, isThumbnail: m.isThumbnail, slot: m.slot })) });
     await use(p.id, readId, { frames: [1] });
-    expect((await video.latest(caller(p.id)))?.gallery).toBeNull();
+    const afterUse = await video.latest(caller(p.id));
+    expect(afterUse?.used).toBe(true);
+    expect(afterUse?.gallery).toEqual({ version: (await row(p.id)).version, media: (await gallery(p.id)).map((m) => ({ kind: m.kind, ref: m.ref, isThumbnail: m.isThumbnail, slot: m.slot })) });
+    expect(afterUse?.frames).toEqual([]);
   });
 
   it("a second use is refused plainly, and so is a read that is not yet read or one past its seven days (spec A6; ux D5 Refused, Stale)", async () => {

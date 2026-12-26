@@ -20,22 +20,42 @@ export interface WaitingVideo {
   savedAt: number;
 }
 
+/**
+ * A Cancel taken with no connection (video-input D3): the file is gone from the phone at once, but the read it made is still on the
+ * server, so the phone remembers to cancel it. Its own key, so a new video on the same product never overwrites it.
+ */
+export interface OwedCancel {
+  key: string;
+  owed: true;
+  userId: string;
+  productId: string;
+  readId: string;
+  orgId: string;
+  team: boolean;
+  savedAt: number;
+}
+
+export type StoredVideoRow = WaitingVideo | OwedCancel;
+
 export interface VideoBackend {
   get(key: string): Promise<WaitingVideo | undefined>;
-  put(key: string, value: WaitingVideo): Promise<void>;
+  put(key: string, value: StoredVideoRow): Promise<void>;
   delete(key: string): Promise<void>;
-  all(): Promise<WaitingVideo[]>;
+  all(): Promise<StoredVideoRow[]>;
 }
+
+const isOwed = (row: StoredVideoRow): row is OwedCancel => "owed" in row;
 
 /** The file is gone from the phone after a week (D2). */
 export const VIDEO_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const waitingVideoKey = (userId: string, productId: string) => `${userId}|${productId}`;
+export const owedCancelKey = (userId: string, productId: string, readId: string) => `cancel|${userId}|${productId}|${readId}`;
 
 export function memoryVideoBackend(): VideoBackend {
-  const rows = new Map<string, WaitingVideo>();
+  const rows = new Map<string, StoredVideoRow>();
   return {
-    get: async (key) => rows.get(key),
+    get: async (key) => rows.get(key) as WaitingVideo | undefined,
     put: async (key, value) => void rows.set(key, value),
     delete: async (key) => void rows.delete(key),
     all: async () => [...rows.values()],
@@ -60,7 +80,7 @@ export function browserVideoBackend(): VideoBackend | null {
     get: (key) => run("readonly", (store) => store.get(key) as IDBRequest<WaitingVideo | undefined>),
     put: async (key, value) => void (await run("readwrite", (store) => store.put(value, key))),
     delete: async (key) => void (await run("readwrite", (store) => store.delete(key))),
-    all: () => run("readonly", (store) => store.getAll() as IDBRequest<WaitingVideo[]>),
+    all: () => run("readonly", (store) => store.getAll() as IDBRequest<StoredVideoRow[]>),
   };
 }
 
@@ -107,6 +127,15 @@ export function createVideoStore(backend: VideoBackend | null, now: () => number
         if (held) await backend!.put(key, { ...held, ...change });
       }),
     delete: (userId: string, productId: string) => guarded(userId, undefined, async () => backend!.delete(waitingVideoKey(userId, productId))),
+    /** Remember to cancel this read once the server can be reached (D3). */
+    oweCancel: (cancel: Omit<OwedCancel, "key" | "owed" | "savedAt">) =>
+      guarded(cancel.userId, undefined, async () => {
+        const key = owedCancelKey(cancel.userId, cancel.productId, cancel.readId);
+        await backend!.put(key, { ...cancel, key, owed: true, savedAt: now() });
+      }),
+    /** The cancels this person's phone still owes the server; the sweep has already dropped anyone else's and the stale. */
+    owedCancels: (userId: string) => guarded<OwedCancel[]>(userId, [], async () => ((await backend!.all()).filter(isOwed) as OwedCancel[]).filter((row) => row.userId === userId)),
+    settleCancel: (userId: string, productId: string, readId: string) => guarded(userId, undefined, async () => backend!.delete(owedCancelKey(userId, productId, readId))),
     /** Everything held, whoever's: sign-out (`clearOfflineStores`). */
     clearAll: () =>
       exclusive(async () => {

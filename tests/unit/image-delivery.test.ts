@@ -52,6 +52,11 @@ const ALLOWLIST: Record<string, { rules: readonly string[]; reason: string }> = 
     reason:
       "Same local blob: preview as image-upload.tsx; the bypass is only on a YouTube poster, whose host is not ours to optimize.",
   },
+  "src/components/listing/video/VideoLineView.tsx": {
+    rules: ["raw <img> elements"],
+    reason:
+      "A 40px frame of the picked video drawn on the phone and held as a data: link (video-input D4); it is never uploaded, and next/image cannot take it.",
+  },
   "src/components/content/styled-shot-dialog.tsx": {
     rules: ["raw <img> elements"],
     reason:

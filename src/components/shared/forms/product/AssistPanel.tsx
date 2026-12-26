@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { ASSIST_COPY } from "./assist-copy";
 import { NOTES_COUNTER_FROM, NOTES_MAX_CHARS, PANEL, type PanelState } from "./assist-panel";
@@ -89,9 +90,7 @@ function Writing({ photos, slow }: { photos: number; slow: boolean }) {
         <Spinner />
         <p className="text-small font-medium text-foreground">{ASSIST_COPY.writing}</p>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={ASSIST_COPY.writing}>
-        <div className="h-full w-1/2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
-      </div>
+      <Progress label={ASSIST_COPY.writing} />
       <p className="text-small text-muted-foreground">{ASSIST_COPY.looking(photos)}</p>
       <p className="text-caption text-muted-foreground">{slow ? ASSIST_COPY.slow : ASSIST_COPY.usually}</p>
     </div>

@@ -27,7 +27,7 @@ const asRead = (numbers: readonly HeardNumber[]): { numbers: ChatReadNumberDTO[]
  */
 export function useFoundInChat(screen: ChatScreenState, read: VideoReadDTO | null, onUsed: () => void) {
   const { suggest, photos, draft } = screen;
-  const video = useUseVideo({ orgId: screen.orgId, team: false, productId: draft.productId ?? "" });
+  const video = useUseVideo({ orgId: screen.orgId, team: false, productId: draft.productId ?? "", onGallery: screen.onSale ? undefined : photos.adoptGallery });
   // The notes as typed now, after the photo save has landed: words typed meanwhile are the shop's too.
   const notesNow = useRef(suggest.notes);
   notesNow.current = suggest.notes;

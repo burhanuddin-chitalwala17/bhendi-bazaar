@@ -242,6 +242,33 @@ describe("D7: the job's own append (H8)", () => {
   });
 });
 
+describe("gap fixes D: ALREADY_USED re-reads the draft at once (U5)", () => {
+  it("G-VID-9: after ALREADY_USED the other device's frames and version are adopted, so the next save claims that version", async () => {
+    const { videoApiClient } = await import("@/components/listing/video/videoApiClient");
+    useReply = new ApiError("What we found was already used on another device.", 409, [{ path: "reason", message: "ALREADY_USED" }]);
+    const theirs = { version: 11, media: [{ kind: "IMAGE" as const, ref: "https://cdn.example.com/1.jpg", isThumbnail: true, slot: null }, { kind: "IMAGE" as const, ref: "https://cdn.example.com/other-frame.jpg", isThumbnail: false, slot: null }] };
+    vi.mocked(videoApiClient.read).mockResolvedValue(found({ used: true, gallery: theirs }));
+    renderForm();
+    await writeIt();
+    expect(await screen.findByText(VIDEO_COPY.found.alreadyUsed)).toBeInTheDocument();
+    expect(videoApiClient.read).toHaveBeenCalledWith("org-1", expect.any(String), "r1", false);
+    fireEvent.click(screen.getAllByRole("tab", { name: /^What it is/ })[0] ?? screen.getAllByRole("button", { name: /^What it is/ })[0]);
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Soft cotton." } });
+    await act(async () => void vi.advanceTimersByTime(AUTOSAVE_QUIET_MS + 100));
+    const save = api.calls.filter((c) => c.kind === "save")[0];
+    expect(save?.body.seenVersion).toBe(11);
+  });
+
+  it("G-VID-10: a re-read that fails changes nothing: the card still says it was used elsewhere", async () => {
+    const { videoApiClient } = await import("@/components/listing/video/videoApiClient");
+    useReply = new ApiError("used", 409, [{ path: "reason", message: "ALREADY_USED" }]);
+    vi.mocked(videoApiClient.read).mockRejectedValue(new Error("offline"));
+    renderForm();
+    await writeIt();
+    expect(await screen.findByText(VIDEO_COPY.found.alreadyUsed)).toBeInTheDocument();
+  });
+});
+
 describe("U5 review: notes typed while the form saves first are the shop's too", () => {
   it("what is typed in the notes box after Write it for me is tapped, before the save lands, is what the use sends", async () => {
     renderForm();

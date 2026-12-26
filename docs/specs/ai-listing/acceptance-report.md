@@ -305,7 +305,7 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 
 **ai-listing-assist**
 - "Use this" on Category goes through today's category-change sheet; the mark is set when the form takes the value.
-- Fixed 2026-12-26 (gaps-a): a failed upload inside the gallery now reads "haven't uploaded", and the focus helper waits for a hidden group to open. The progress bar stays a hand-made div: `ui/` has no progress primitive.
+- Fixed 2026-12-26 (gaps-a): a failed upload inside the gallery now reads "haven't uploaded", and the focus helper waits for a hidden group to open. Fixed 2026-12-26 (gaps-d): `ui/progress.tsx` is the one progress bar, and the four hand-made ones (assist, voice, video line, selection bar) use it; a test fails on any new `role="progressbar"` outside `ui/`.
 - A new usage route for W7 was added beyond the TRD's list (Q45).
 - Over five key features cannot reach the eval report as a list; the script flags it instead.
 
@@ -332,7 +332,8 @@ Where: "Add a video instead" under the photo slots, in the chat's photo sheet an
 
 **video-input**
 - Wording fixed 2026-12-23: the spec and TRD examples now say over 90 seconds or over 200 MB; the limit is unchanged.
-- U4 review, left open: a Cancel while offline can leave one waiting upload until it expires; the line shows an icon, not a thumbnail.
+- U4 review, fixed 2026-12-26 (gaps-d): a Cancel taken offline is remembered on the phone and sent when the connection returns or the app next opens (the server's cancel is idempotent), and the video line shows a small picture of the picked video drawn on the phone, the icon where the browser cannot. Not checked: the picture on a real phone and a real encode.
+- U5, fixed 2026-12-26 (gaps-d): after `ALREADY_USED` the device re-reads the draft's gallery and version at once and adopts them (a used read's poll now also carries the gallery).
 - U1 review, left open: a Cancel racing the upload start can orphan one multipart upload (the bucket's one-day abort bounds it).
 - U5 review, left open: the chat has no team card (the team's chat has no photo sheet); a frame card older than 5 minutes shows broken pictures until the 30-second poll re-signs them.
 - The handoffs do not number the review items, so "items 2, 5 and 9" of the U5 review could not be matched; the open ones are the lines above.
