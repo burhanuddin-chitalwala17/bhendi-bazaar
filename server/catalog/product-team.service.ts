@@ -19,7 +19,7 @@ import { listResourceActions, recordAdminAction } from "@server/shared/audit/aud
 import { ConflictError, NotFoundError } from "@server/shared/domain-error";
 import type { ProductDraftCreate, ProductDraftSave, PutOnSaleInput } from "@server/catalog/product-draft.types";
 import { productBulkService } from "@server/catalog/product-bulk.service";
-import { BULK_ACTION, BULK_ACTOR, type BulkActionResultDTO, type BulkPriceChange, type BulkStockRow } from "@server/catalog/product-bulk.types";
+import { BULK_ACTION, BULK_ACTOR, PRODUCT_AUDIT_ACTION, type BulkActionResultDTO, type BulkPriceChange, type BulkStockRow } from "@server/catalog/product-bulk.types";
 
 type TeamInput = Omit<ProductFormInput, "orgId" | "reason"> & { reason: string };
 type ProductRecord = Awaited<ReturnType<typeof productsService.getProductById>>;
@@ -132,7 +132,7 @@ export class ProductTeamService {
 
   /** The shop's history of the team's saves on one of its products, newest first (D13). */
   async history(productId: string, orgId: string): Promise<ProductTeamEditDto[]> {
-    const entries = await listResourceActions("Product", productId, Object.values(PRODUCT_TEAM_ACTION));
+    const entries = await listResourceActions("Product", productId, [...Object.values(PRODUCT_TEAM_ACTION), PRODUCT_AUDIT_ACTION.SENT]);
     return toTeamEdits(entries, orgId);
   }
 

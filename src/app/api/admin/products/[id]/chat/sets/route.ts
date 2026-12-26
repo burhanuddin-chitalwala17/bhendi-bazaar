@@ -19,7 +19,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!sendTo || saved.status !== "saved") return NextResponse.json(saved);
     // The team's send is recorded as the team's add is: one entry per marketplace started (sale-preview D4, D6).
     const sent = await sellPlacesService.sendAfterSave(orgId, id, sendTo);
-    await recordAdminActions((sent.sent?.kept ?? []).map((channel) => ({ adminId, action: PRODUCT_AUDIT_ACTION.SENT, resource: "Product", resourceId: id, metadata: { orgId, channel } })));
+    await recordAdminActions((sent.sent?.kept ?? []).map((channel) => ({ adminId, action: PRODUCT_AUDIT_ACTION.SENT, resource: "Product", resourceId: id, metadata: { orgId, channel, reason } })));
     return NextResponse.json({ ...saved, ...sent });
   } catch (error) {
     return toErrorResponse(error, "Couldn't save. Try again.");

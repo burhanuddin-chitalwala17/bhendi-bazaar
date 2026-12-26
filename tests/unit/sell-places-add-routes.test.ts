@@ -52,21 +52,34 @@ describe("the add-a-marketplace routes (sale-preview D4)", () => {
   it("an unknown marketplace, an empty list or an org in the body is a 400 that adds nothing (Invariant 4)", async () => {
     for (const body of [{ channels: ["ebay"] }, { channels: [] }, { channels: ["amazon"], orgId: "org_2" }]) {
       expect((await call(orgPost, body, { orgId: "org_1", id: "p1" })).status).toBe(400);
-      expect((await call(adminPost, body, { id: "p1" })).status).toBe(400);
+      expect((await call(adminPost, { ...body, reason: "Shop asked us" }, { id: "p1" })).status).toBe(400);
     }
     expect(h.add).not.toHaveBeenCalled();
   });
 
   it("the team's route adds for the product's own shop and records one entry per marketplace started (spec A8)", async () => {
-    const res = await call(adminPost, { channels: ["amazon"] }, { id: "p1" });
+    const res = await call(adminPost, { channels: ["amazon"], reason: "Shop asked us to" }, { id: "p1" });
     expect(res.status).toBe(200);
     expect(h.add).toHaveBeenCalledWith("org_9", "p1", ["amazon"]);
-    expect(h.record).toHaveBeenCalledWith([expect.objectContaining({ adminId: "admin_1", resource: "Product", resourceId: "p1", metadata: { orgId: "org_9", channel: "amazon" } })]);
+    expect(h.record).toHaveBeenCalledWith([expect.objectContaining({ adminId: "admin_1", resource: "Product", resourceId: "p1", metadata: { orgId: "org_9", channel: "amazon", reason: "Shop asked us to" } })]);
   });
 
   it("a marketplace dropped for a hard reason records nothing (H4)", async () => {
     h.add.mockResolvedValue({ productId: "p1", kept: [], dropped: [{ channel: "amazon", reason: "locked" }] });
-    await call(adminPost, { channels: ["amazon"] }, { id: "p1" });
+    await call(adminPost, { channels: ["amazon"], reason: "Shop asked us to" }, { id: "p1" });
     expect(h.record).toHaveBeenCalledWith([]);
+  });
+
+  it("the team's route refuses a missing, blank or too-short reason and adds nothing (team actions give a reason)", async () => {
+    for (const reason of [undefined, "", "   ", "ab", "x".repeat(201)]) {
+      const res = await call(adminPost, { channels: ["amazon"], ...(reason === undefined ? {} : { reason }) }, { id: "p1" });
+      expect(res.status).toBe(400);
+    }
+    expect(h.add).not.toHaveBeenCalled();
+    expect(h.record).not.toHaveBeenCalled();
+  });
+
+  it("the shop's route takes no reason: one in the body is a 400, as any unknown field", async () => {
+    expect((await call(orgPost, { channels: ["amazon"], reason: "Shop asked us to" }, { orgId: "org_1", id: "p1" })).status).toBe(400);
   });
 });

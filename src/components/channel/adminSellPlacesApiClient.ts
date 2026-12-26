@@ -11,8 +11,8 @@ export const adminSellPlacesApiClient = {
     return apiRequest<SellPlacesDTO>(base(productId), { signal });
   },
 
-  add(productId: string, channels: AddSellPlacesBody["channels"]): Promise<KeptChannelsDTO> {
-    return apiRequest<KeptChannelsDTO>(base(productId), { method: "POST", body: { channels } });
+  add(productId: string, channels: AddSellPlacesBody["channels"], reason: string): Promise<KeptChannelsDTO> {
+    return apiRequest<KeptChannelsDTO>(base(productId), { method: "POST", body: { channels, reason } });
   },
 
   preview(productId: string, values: SellPlacesPreviewBody, signal?: AbortSignal): Promise<SellPlacesDTO> {

@@ -129,6 +129,22 @@ describe("P7 Where it's selling (A8, A12)", () => {
     expect(net.calls.find((c) => c.method === "POST")).toMatchObject({ url: "/api/org/org-1/products/p-1/sell-places", body: { channels: ["amazon"] } });
   });
 
+  it("the team's Add it needs a reason, blocks an empty one, and sends it to the admin route (sale-preview Q-reason)", async () => {
+    render(<WhereSelling orgId="org-1" productId="p-1" productName="Emerald Abaya" places={dto([place()])} refusals={{}} details={null} team />);
+    fireEvent.click(screen.getByRole("button", { name: "Add it" }));
+    expect(screen.getByText("Say why: the shop reads it beside the change.")).toBeInTheDocument();
+    expect(net.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText(/Why \(the shop will read this\)/), { target: { value: "Shop asked us to" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add it" }));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(net.calls.find((c) => c.method === "POST")).toMatchObject({ url: "/api/admin/products/p-1/sell-places", body: { channels: ["amazon"], reason: "Shop asked us to" } });
+  });
+
+  it("the shop's own Add it has no reason box", () => {
+    view(dto([place()]));
+    expect(screen.queryByLabelText(/Why \(the shop will read this\)/)).toBeNull();
+  });
+
   it("A8: a failed add says so and leaves the row to try again", async () => {
     net.addFails = true;
     view(dto([place()]));

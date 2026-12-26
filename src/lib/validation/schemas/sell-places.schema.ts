@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { MARKETPLACE_CHANNELS } from "@server/channels/channel-connection.types";
-import { listingAnswerFields } from "./product.schema";
+import { listingAnswerFields, teamReasonField } from "./product.schema";
 
 /** One marketplace, from the closed set: the one place a schema outside channels names it (sale-preview D5, D6). */
 export const marketplaceField = z.enum(MARKETPLACE_CHANNELS);
@@ -32,7 +32,13 @@ export const addSellPlacesSchema = z
   .object({ channels: z.array(z.enum(MARKETPLACE_CHANNELS)).min(1).max(MARKETPLACE_CHANNELS.length) })
   .strict();
 
+/** The team's twin: the same body plus the reason the shop will read, like every other team action (sale-preview Q-reason). */
+export const teamAddSellPlacesSchema = z
+  .object({ channels: z.array(z.enum(MARKETPLACE_CHANNELS)).min(1).max(MARKETPLACE_CHANNELS.length), reason: teamReasonField })
+  .strict();
+
 export type AddSellPlacesBody = z.infer<typeof addSellPlacesSchema>;
+export type TeamAddSellPlacesBody = z.infer<typeof teamAddSellPlacesSchema>;
 
 /** `GET …/sell-places/refusal?channel=`: which marketplace's refusal to map to the chat's facts (sale-preview D6). */
 export const refusalQuerySchema = z.object({ channel: z.enum(MARKETPLACE_CHANNELS) }).strict();

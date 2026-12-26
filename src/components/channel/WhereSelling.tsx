@@ -23,10 +23,13 @@ export function WhereSelling({
   places,
   refusals,
   details,
+  team = false,
 }: {
   orgId: string;
   productId: string;
   productName: string;
+  /** The team acting for the shop: Add it asks for a reason. */
+  team?: boolean;
   /** Null: the read failed; the section keeps the store row and the linked details only. */
   places: SellPlacesDTO | null;
   refusals: Record<string, ListingRefusalDTO>;
@@ -64,9 +67,9 @@ export function WhereSelling({
                 <Button asChild variant="outline" size="sm" className="min-h-10 self-start"><Link href={ROUTES.org.product(orgId, productId)}>{COPY.tryAgain}</Link></Button>
               )}
               {!started && (m.state === SELL_STATE.READY || m.state === SELL_STATE.NEEDS) && (
-                <AddMarketplace orgId={orgId} productId={productId} productName={productName} place={m} />
+                <AddMarketplace orgId={orgId} productId={productId} productName={productName} place={m} team={team} />
               )}
-              {!started && m.state === SELL_STATE.LOCKED && <AddMarketplace orgId={orgId} productId={productId} productName={productName} place={m} locked />}
+              {!started && m.state === SELL_STATE.LOCKED && <AddMarketplace orgId={orgId} productId={productId} productName={productName} place={m} locked team={team} />}
               {!started && m.state === SELL_STATE.FAMILY && <p className="text-xs text-muted-foreground">{SELL_PLACES_COPY.family}</p>}
               {!started && m.state === SELL_STATE.NO_CATEGORY && <p className="text-xs text-muted-foreground">{SELL_PLACES_COPY.noCategory(m.label)}</p>}
               {!started && m.state === SELL_STATE.MADE_IN_HUB && <p className="text-xs text-muted-foreground">{SELL_PLACES_COPY.madeInHub(m.label)}</p>}

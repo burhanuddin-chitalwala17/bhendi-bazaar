@@ -6,6 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { PRODUCT_AUDIT_ACTION } from "@server/catalog/product-bulk.types";
 import { toTeamEdits, PRODUCT_TEAM_ACTION, type ProductTeamEditDto } from "@server/catalog/product-team";
 import type { HomeAttentionDto } from "@/data-access-layer/org/home.dal";
 
@@ -31,6 +32,7 @@ const edit = (id: string, over: Partial<ProductTeamEditDto> = {}): ProductTeamEd
   at,
   created: false,
   putOnSale: false,
+  sentTo: null,
   reason: "Shop asked to fix the price",
   changes: metadata.changes,
   ...over,
@@ -62,8 +64,23 @@ describe("the team's history as the shop reads it", () => {
       "o1",
     );
     expect(edits.map((e) => [e.id, e.created])).toEqual([["log-1", false], ["log-4", true]]);
-    expect(Object.keys(edits[0]).sort()).toEqual(["at", "changes", "created", "id", "putOnSale", "reason"]);
+    expect(Object.keys(edits[0]).sort()).toEqual(["at", "changes", "created", "id", "putOnSale", "reason", "sentTo"]);
     expect(JSON.stringify(edits)).not.toContain("Asma");
+  });
+});
+
+describe("the team's add of a marketplace, as the shop reads it (sale-preview Q-reason)", () => {
+  const sent = (id: string, meta: Record<string, unknown>) => entry({ id, action: PRODUCT_AUDIT_ACTION.SENT, metadata: meta });
+
+  it("reads a send entry with its reason as a line naming the marketplace", () => {
+    const [one] = toTeamEdits([sent("s1", { orgId: "o1", channel: "amazon", reason: "Shop asked us to" })], "o1");
+    expect(one.sentTo).toBe("amazon");
+    expect(historyLine(one)).toBe("Bhendi-Bazaar.Com team added Amazon · Shop asked us to");
+  });
+
+  it("leaves out the shop's own send (no reason), another shop's, and one with no channel", () => {
+    const edits = toTeamEdits([sent("s1", { orgId: "o1", channel: "amazon" }), sent("s2", { orgId: "o2", channel: "amazon", reason: "x y z" }), sent("s3", { orgId: "o1", reason: "Shop asked us to" })], "o1");
+    expect(edits).toEqual([]);
   });
 });
 

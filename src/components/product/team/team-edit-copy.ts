@@ -1,4 +1,5 @@
 import type { FieldChange, ProductTeamEditDto } from "@server/catalog/product-team";
+import { CHANNEL_LABELS } from "@server/shared/channels";
 import { formatCurrency, formatDate, formatTime } from "@/lib/format";
 
 /** The shop's words for the team's edits (product-form ux.md "Shop product notice and history"). */
@@ -13,6 +14,8 @@ export const TEAM_EDIT_COPY = {
   created: "Added this product",
   /** ux.md copy deck, Team: the team's Put on sale, read by the shop. */
   putOnSaleLine: (reason: string) => `Bhendi-Bazaar.Com team put this on sale · ${reason}`,
+  /** The team added a marketplace to a product on sale, and why (sale-preview Q-reason). */
+  sentLine: (marketplace: string, reason: string) => `Bhendi-Bazaar.Com team added ${marketplace} · ${reason}`,
 } as const;
 
 /** The anchor "See what changed" opens on the product page. */
@@ -73,6 +76,7 @@ export function changeText(change: FieldChange): string {
 /** "Bhendi-Bazaar.Com team · 30 Oct, 4:12 pm · Price ₹2,499 → ₹2,299 · 'Shop asked to fix the price'". */
 export function historyLine(edit: ProductTeamEditDto): string {
   // The team's Put on sale reads in ux.md's own words (copy deck, Team).
+  if (edit.sentTo) return TEAM_EDIT_COPY.sentLine(CHANNEL_LABELS[edit.sentTo as keyof typeof CHANNEL_LABELS] ?? edit.sentTo, edit.reason);
   if (edit.putOnSale) return TEAM_EDIT_COPY.putOnSaleLine(edit.reason);
   const what = edit.created ? TEAM_EDIT_COPY.created : edit.changes.map(changeText).join(" · ");
   return [`Bhendi-Bazaar.Com team · ${day(edit.at)}, ${formatTime(edit.at)}`, what, `'${edit.reason}'`].filter(Boolean).join(" · ");

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRODUCT_AUDIT_ACTION } from "@server/catalog/product-bulk.types";
 
 /**
  * What a Bhendi Bazaar team save changed, in the order the shop should read it (product-form D11,
@@ -109,6 +110,8 @@ export interface ProductTeamEditDto {
   created: boolean;
   /** The entry is the team's Put on sale, which carries no field changes (listing-drafts D12). */
   putOnSale: boolean;
+  /** The marketplace the team added the product to, when the entry is that (sale-preview Q-reason); else null. */
+  sentTo: string | null;
   reason: string;
   changes: FieldChange[];
 }
@@ -117,7 +120,8 @@ const value = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const teamMetadata = z.object({
   orgId: z.string(),
   reason: z.string(),
-  changes: z.array(z.object({ field: z.string(), at: z.string().optional(), before: value, after: value })),
+  channel: z.string().optional(),
+  changes: z.array(z.object({ field: z.string(), at: z.string().optional(), before: value, after: value })).default([]),
 });
 
 interface StoredEntry {
@@ -136,6 +140,8 @@ export function toTeamEdits(entries: StoredEntry[], orgId: string): ProductTeamE
     const parsed = teamMetadata.safeParse(entry.metadata);
     if (!parsed.success || parsed.data.orgId !== orgId) return [];
     const { reason, changes } = parsed.data;
-    return [{ id: entry.id, at: entry.createdAt, created: entry.action === PRODUCT_TEAM_ACTION.CREATED, putOnSale: entry.action === PRODUCT_TEAM_ACTION.PUT_ON_SALE, reason, changes }];
+    // A send entry with no channel is not one this history can word.
+    if (entry.action === PRODUCT_AUDIT_ACTION.SENT && !parsed.data.channel) return [];
+    return [{ id: entry.id, at: entry.createdAt, created: entry.action === PRODUCT_TEAM_ACTION.CREATED, putOnSale: entry.action === PRODUCT_TEAM_ACTION.PUT_ON_SALE, sentTo: entry.action === PRODUCT_AUDIT_ACTION.SENT ? (parsed.data.channel ?? null) : null, reason, changes }];
   });
 }
