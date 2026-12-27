@@ -59,7 +59,7 @@ function Slot({ item, label, photos, onPick }: { item: Item | undefined; label: 
   if (item.kind === "landed") {
     return (
       <div className="space-y-1">
-        <MediaThumb item={{ kind: "IMAGE", ref: item.url, isThumbnail: false, slot: null }} preview={null} tile />
+        <div className="relative aspect-square overflow-hidden rounded-field"><MediaThumb item={{ kind: "IMAGE", ref: item.url, isThumbnail: false, slot: null }} preview={null} tile /></div>
         <p className="text-caption text-muted-foreground">{label}</p>
       </div>
     );
@@ -68,7 +68,7 @@ function Slot({ item, label, photos, onPick }: { item: Item | undefined; label: 
   const words = tile.status === TILE_STATUS.REFUSED ? tile.reason ?? "" : tile.status === TILE_STATUS.FAILED ? PHOTO_COPY.uploadFailed : tile.status === TILE_STATUS.UPLOADING ? PHOTO_COPY.uploading : PHOTO_COPY.waiting;
   return (
     <div className="space-y-1">
-      {tile.preview ? <MediaThumb item={{ kind: "IMAGE", ref: tile.preview, isThumbnail: false, slot: null }} preview={tile.preview} tile /> : <div className="aspect-square rounded-field bg-muted" aria-hidden />}
+      {tile.preview ? <div className="relative aspect-square overflow-hidden rounded-field"><MediaThumb item={{ kind: "IMAGE", ref: tile.preview, isThumbnail: false, slot: null }} preview={tile.preview} tile /></div> : <div className="aspect-square rounded-field bg-muted" aria-hidden />}
       <p role="status" className={tile.status === TILE_STATUS.FAILED || tile.status === TILE_STATUS.REFUSED ? "text-caption text-destructive" : "text-caption text-muted-foreground"}>{words}</p>
       <div className="flex gap-1">
         {tile.status === TILE_STATUS.FAILED && <Button type="button" size="sm" variant="outline" className="min-h-10" onClick={() => void photos.retry(tile.id)}>{PHOTO_COPY.tryAgain}</Button>}
