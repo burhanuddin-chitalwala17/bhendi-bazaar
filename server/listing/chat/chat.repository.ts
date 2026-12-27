@@ -127,13 +127,16 @@ export const chatRepository = {
    * newer one, so two sets landing out of order leave Undo on the latest.
    */
   async replaceUndo(chatId: string, u: { messageId: string; previous: object; stock: object | null; version: number }): Promise<void> {
-    const data = { messageId: u.messageId, previous: u.previous as Prisma.InputJsonValue, stock: u.stock === null ? Prisma.JsonNull : (u.stock as Prisma.InputJsonValue), version: u.version };
-    try {
-      await prisma.chatUndo.create({ data: { chatId, ...data } });
-    } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
-      await prisma.chatUndo.updateMany({ where: { chatId, version: { lt: u.version } }, data: { ...data, createdAt: new Date() } });
-    }
+    const previous = JSON.stringify(u.previous);
+    const stock = u.stock === null ? null : JSON.stringify(u.stock);
+    // One statement, so a second set never trips the primary key and logs an error: it updates the row, and only to a newer version.
+    await prisma.$executeRaw`
+      INSERT INTO "ChatUndo" ("chatId", "messageId", "previous", "stock", "version")
+      VALUES (${chatId}::text, ${u.messageId}::text, ${previous}::jsonb, ${stock}::jsonb, ${u.version}::int)
+      ON CONFLICT ("chatId") DO UPDATE SET
+        "messageId" = EXCLUDED."messageId", "previous" = EXCLUDED."previous", "stock" = EXCLUDED."stock",
+        "version" = EXCLUDED."version", "createdAt" = now()
+      WHERE "ChatUndo"."version" < EXCLUDED."version"`;
   },
 
   /** Takes the undo record if it is still the one for this message: two taps of Undo undo once. */

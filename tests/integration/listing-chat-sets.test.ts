@@ -4,7 +4,7 @@
  * stock and the pack fact, a copy takes only answers, and the team's twin is the team's. Nothing reaches a network.
  */
 import "dotenv/config";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ensureFixtures, grantAllFeatures, isDisposableDb } from "../helpers/test-db";
 
 describe.skipIf(!isDisposableDb)("a chat's sets and their undo (local db)", () => {
@@ -392,6 +392,26 @@ describe.skipIf(!isDisposableDb)("a chat's sets and their undo (local db)", () =
     await chatRepository.replaceUndo(chatRow.id, { messageId: "newer", previous: {}, stock: null, version: 5 });
     await chatRepository.replaceUndo(chatRow.id, { messageId: "older", previous: {}, stock: null, version: 4 });
     expect((await chatRepository.undoOf(chatRow.id))?.messageId).toBe("newer");
+  });
+
+  it("a second set on the same chat replaces Undo without a failed insert, and a concurrent pair leaves one row (Q3)", async () => {
+    const made = await draft();
+    const chatRow = await prisma.productChat.findUniqueOrThrow({ where: { productId: made.id } });
+    const { chatRepository } = await import("@server/listing/chat/chat.repository");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await chatRepository.replaceUndo(chatRow.id, { messageId: "first", previous: { a: 1 }, stock: null, version: 1 });
+    await chatRepository.replaceUndo(chatRow.id, { messageId: "second", previous: { b: 2 }, stock: { here: 3 }, version: 2 });
+    await Promise.all([
+      chatRepository.replaceUndo(chatRow.id, { messageId: "third", previous: {}, stock: null, version: 3 }),
+      chatRepository.replaceUndo(chatRow.id, { messageId: "third-b", previous: {}, stock: null, version: 3 }),
+    ]);
+    expect(await prisma.chatUndo.count({ where: { chatId: chatRow.id } })).toBe(1);
+    expect(["third", "third-b"]).toContain((await chatRepository.undoOf(chatRow.id))?.messageId);
+    // The row is replaced with the newer set's own previous values and stock, not merged with the old.
+    await chatRepository.replaceUndo(chatRow.id, { messageId: "fourth", previous: { c: 4 }, stock: { here: 9 }, version: 4 });
+    expect(await chatRepository.undoOf(chatRow.id)).toMatchObject({ messageId: "fourth", previous: { c: 4 }, stock: { here: 9 }, version: 4 });
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it("a read stored under another shop earns no assistant origin (D3, Q18)", async () => {
