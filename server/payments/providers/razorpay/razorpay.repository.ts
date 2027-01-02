@@ -8,6 +8,7 @@
 import crypto from "crypto";
 import { RAZORPAY_NOTES_ORDER_KEY } from "@server/payments/notes";
 import type {
+  GatewayPayment,
   GatewayPaymentState,
   GatewayRefundResult,
   ServerPaymentOrder,
@@ -17,11 +18,15 @@ import type {
   WebhookVerificationResult,
 } from "@server/payments/payment.types";
 import { OUTBOUND_TIMEOUT_MS } from "@server/shared/deadline";
+import { NonRetryableError } from "@server/shared/retry";
 
 // Razorpay API configuration
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || "";
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || "";
 const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || "";
+
+/** The browser return's capture lookup; short, because a buyer waits on it and the webhook is the backstop. */
+export const PAYMENT_LOOKUP_TIMEOUT_MS = 4_000;
 
 /** A refund call that has not answered by now is reported unconfirmed, never retried blind (D17). */
 export const REFUND_TIMEOUT_MS = 10_000;
@@ -85,6 +90,13 @@ export class RazorpayRepository {
             [RAZORPAY_NOTES_ORDER_KEY]: input.localOrderId,
             customerName: input.customer?.name || "",
             customerEmail: input.customer?.email || "",
+          },
+          // Per order, so a dashboard left on manual capture cannot refund every payment again.
+          // Nothing here captures by hand, so a late authorisation is refunded at once rather than
+          // held authorised (and its stock held in-flight) for Razorpay's 5-day default.
+          payment: {
+            capture: "automatic",
+            capture_options: { automatic_expiry_period: 12, manual_expiry_period: 12, refund_speed: "normal" },
           },
         }),
       });
@@ -227,6 +239,32 @@ export class RazorpayRepository {
       return { kind: "in-flight" };
     }
     return { kind: "none" };
+  }
+
+  /**
+   * One payment as the gateway holds it: what the browser return checks before writing paid,
+   * since a valid signature is issued at authorisation, before any money is captured.
+   */
+  async fetchPayment(paymentId: string): Promise<GatewayPayment> {
+    const response = await fetch(`${this.apiUrl}/payments/${encodeURIComponent(paymentId)}`, {
+      headers: { Authorization: `Basic ${this.basicAuth()}` },
+      // A buyer is waiting on this, and the webhook confirms anyway if it gives up.
+      signal: AbortSignal.timeout(PAYMENT_LOOKUP_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      const message = `Razorpay payment lookup failed with ${response.status}`;
+      // A 4xx will answer the same on a retry; only a fault or a timeout is worth asking again.
+      throw response.status < 500 ? new NonRetryableError(message) : new Error(message);
+    }
+    const body = (await response.json()) as { id?: string; order_id?: string; status?: string; amount?: number };
+    if (typeof body.order_id !== "string" || typeof body.amount !== "number") {
+      throw new Error("Razorpay payment lookup returned no order_id or amount");
+    }
+    return {
+      gatewayOrderId: body.order_id,
+      amount: body.amount,
+      captured: body.status === "captured",
+    };
   }
 
   /**

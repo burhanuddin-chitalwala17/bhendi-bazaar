@@ -1,6 +1,7 @@
 import { apiRequest } from "@/lib/api-client";
 import { ApiError } from "@/lib/api-error";
 import type { PaymentGatewayOrder } from "@/domain/payment";
+import type { PaymentStatus } from "@server/checkout/order.types";
 
 export interface CreatePaymentOrderInput {
   /** The server derives the amount from this order's persisted grandTotal (ADR-0002). */
@@ -10,6 +11,16 @@ export interface CreatePaymentOrderInput {
     email?: string;
     contact?: string;
   };
+}
+
+/** The verify route's answer (docs/contracts/payments.md). `awaitingCapture`: nothing written yet; the order page watches. */
+export interface VerifyPaymentResult {
+  orderId: string;
+  paymentStatus: PaymentStatus | null;
+  alreadyConfirmed: boolean;
+  awaitingCapture?: boolean;
+  /** The gateway could not be asked; rechecking now would only wait on it again. */
+  lookupFailed?: boolean;
 }
 
 const BASE_URL = "/api/payments";
@@ -39,7 +50,7 @@ export const paymentGatewayApiClient = {
     razorpay_order_id: string;
     razorpay_payment_id: string;
     razorpay_signature: string;
-  }): Promise<{ orderId: string; paymentStatus: "paid" }> {
+  }): Promise<VerifyPaymentResult> {
     return apiRequest(`${BASE_URL}/verify`, { method: "POST", body: input });
   },
 

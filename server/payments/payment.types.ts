@@ -62,6 +62,13 @@ export interface WebhookVerificationResult {
 }
 
 
+/** One payment at the gateway. Only a captured one is money the store holds. */
+export interface GatewayPayment {
+  gatewayOrderId: string;
+  amount: number; // paise
+  captured: boolean;
+}
+
 /**
  * What the gateway reports about one order, reduced to the three answers the store
  * acts on (checkout-abandonment D1). Gateway-specific statuses stay inside

@@ -14,6 +14,9 @@ import { ApiError } from "@/lib/api-error";
 import { ROUTES } from "@server/shared/routes";
 import { CHECKOUT_PAYMENT_ERROR_COPY } from "@/components/checkout/checkout-copy";
 
+const CAPTURE_RECHECKS = 3;
+const CAPTURE_RECHECK_MS = 2_000;
+
 interface ProcessPaymentInput {
   items: CartItem[];
   totals: CartTotals;
@@ -137,24 +140,29 @@ export function useCheckoutPayment() {
             // The server verifies the signature against the persisted order and
             // writes the paid state — the browser reports, it does not decide
             // (ADR-0005). The webhook is the second, independent trigger.
-            await paymentGatewayApiClient.confirmPayment({
+            const confirmation = {
               localOrderId: order.id,
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
-            });
-            // The server removed the bought lines inside the order transaction
-            // (inventory-reservation R6); the local store drops the same ones. Buy Now
-            // included — anything else in the cart stays (seamless-sign-in D12).
-            useCartStore.getState().removeLines(allItems);
-
-            router.push(ROUTES.order(order.id));
+            };
+            // Razorpay captures moments after authorising; ask again briefly, then the order page keeps watching.
+            let result = await paymentGatewayApiClient.confirmPayment(confirmation);
+            for (let i = 0; result.awaitingCapture && !result.lookupFailed && i < CAPTURE_RECHECKS; i++) {
+              await new Promise((resolve) => setTimeout(resolve, CAPTURE_RECHECK_MS));
+              // A failed recheck is still "awaiting": the first answer already matched the order.
+              result = await paymentGatewayApiClient.confirmPayment(confirmation).catch(() => result);
+            }
           } catch (error) {
+            // Logged, not shown: the gateway took the money, so the order page (which watches the
+            // payment) is the answer. Pay is never offered again here — it would charge twice.
             console.error("Failed to process after payment:", error);
-            setError(
-              `Your payment went through, but we couldn't finish up here. Your order ${order.code} is saved — check Your orders.`,
-            );
           }
+          // The server removed the bought lines inside the order transaction
+          // (inventory-reservation R6); the local store drops the same ones. Buy Now
+          // included — anything else in the cart stays (seamless-sign-in D12).
+          useCartStore.getState().removeLines(allItems);
+          router.push(ROUTES.order(order.id));
         },
         onFailure: async (error) => {
           console.error("Payment failed:", error);

@@ -17,6 +17,7 @@ import { PARCEL_REFUND } from "@server/checkout/parcel-cancel.types";
 import { ParcelTimeline } from "@/components/order/timeline/parcel-timeline";
 import { TIMELINE_READER } from "@/components/order/timeline/timeline-copy";
 import { orderHeadline } from "./order-headline";
+import { PaymentWatch } from "./payment-watch";
 import { PageHeader } from "@/components/shared/page-shell";
 import { BUYER_COPY, ORDER_CLIENT_COPY } from "./order-copy";
 import { ROUTES } from "@server/shared/routes";
@@ -181,6 +182,7 @@ export function OrderClient({ order, timelines, cancelView, viewerOwns }: OrderC
 
   return (
     <div className="space-y-6">
+      <PaymentWatch awaiting={order.status === ORDER_STATUS.PENDING_PAYMENT} />
       <PageHeader
         eyebrow={`Order ${order.code}`}
         back={viewerOwns ? { href: ROUTES.orders, label: ORDER_CLIENT_COPY.yourOrders } : undefined}

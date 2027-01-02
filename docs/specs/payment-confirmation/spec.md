@@ -5,7 +5,7 @@
 - **Domain:** payments, checkout
 - **Phase:** 2 — Transaction integrity
 - **Verified:** 2026-08-03
-- **References:** `431ed6e7:docs/specs/payment-confirmation/trd.md`, [ADR-0005](../../adr/0005-payment-state-server-only.md), [INTEGRATIONS.md](../../INTEGRATIONS.md)
+- **References:** `431ed6e7:docs/specs/payment-confirmation/trd.md`, [decisions.md](decisions.md) (capture fix, 2027-01-02), [ADR-0005](../../adr/0005-payment-state-server-only.md), [INTEGRATIONS.md](../../INTEGRATIONS.md)
 
 > Requirements and product approach only. Technical approach lives in `431ed6e7:docs/specs/payment-confirmation/trd.md`.
 

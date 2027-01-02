@@ -1,6 +1,6 @@
 # DEPENDENCIES.md — dependency registry
 
-- **Verified:** 2026-11-25
+- **Verified:** 2027-01-02
 - **Covers:** `package.json`
 
 `package.json` says *what*. This file says *why*, *who uses it*, and *when it was last checked*.
@@ -63,6 +63,7 @@
 | `@types/*` | — | Type definitions |
 | `vite` | `^7.3.0` | Not imported — declared to satisfy the `overrides` entry that pins Vitest's transitive copy onto one patched version |
 | `effect` (override only) | `3.22.5` | Not declared or imported. `prisma`'s `@prisma/config@7.10.1` pins `effect@3.20.0`, which carries GHSA-7589-6fvf-x4pw (high, ReDoS); the override lifts it to the patched release in the same major. Drop it once a Prisma release ships `effect` ≥3.22.1 |
+| `mysql2` (override only) | `3.27.0` | Not declared or imported: `prisma@7.10.1` carries it for MySQL, and this store runs on PostgreSQL. Its `3.24.4` has GHSA-f763-mv98-7rv9 (high, SQL injection under `NO_BACKSLASH_ESCAPES`); the override lifts it to a patched release. Drop it once prisma ships `mysql2` ≥3.25.0 |
 | `unzipper` (override only) | `0.12.5` | Not declared or imported. `exceljs@4.4.0` asks for `^0.10.11`, which carries GHSA-2756-j7rr-9464 (high, Zip Slip on extraction); the override lifts it to the patched release. Only exceljs's streaming reader uses it, which the bulk import does not call (`xlsx.load` reads through JSZip). Drop it once exceljs ships `unzipper` ≥0.12.4 |
 
 ## Removed

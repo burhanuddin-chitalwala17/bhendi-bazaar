@@ -10,6 +10,7 @@ import { paymentService } from "@server/payments/payment.service";
 import { limitRequest } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/validation";
 import { createPaymentOrderSchema } from "@/lib/validation/schemas/payment.schemas";
+import { toErrorResponse } from "@/lib/api-error-response";
 
 export async function POST(request: NextRequest) {
   const session = await optionalActiveSession({ onBlocked: "allow" });
@@ -24,21 +25,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const paymentOrder = await paymentService.createPaymentOrder(
-      validation.data,
-    );
+    const paymentOrder = await paymentService.createPaymentOrder(validation.data, {
+      userId: session?.user?.id ?? null,
+    });
 
     return NextResponse.json(paymentOrder);
   } catch (error) {
-    console.error("Failed to create payment order:", error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to create payment order",
-      },
-      { status: 400 },
-    );
+    return toErrorResponse(error, "Failed to create payment order");
   }
 }
