@@ -260,7 +260,7 @@ describe("a payment captured after its order was released (unmatched-payments)",
     expect(onPaymentConfirmed).not.toHaveBeenCalled();
   });
 
-  it("records nothing from the browser's return, which cannot tell authorised from captured (D1)", async () => {
+  it("records nothing without a captured amount (unmatched-payments Q12)", async () => {
     const { amount: _amount, ...browser } = capture;
     void _amount;
     await expect(paymentService.confirmPayment(browser)).rejects.toThrow(/released before this payment/i);

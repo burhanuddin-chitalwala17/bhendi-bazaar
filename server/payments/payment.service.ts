@@ -8,6 +8,7 @@
 import { razorpayRepository } from "@server/payments/providers/razorpay/razorpay.repository";
 import { ORDER_STATUS, PAYMENT_STATUS } from "@server/checkout/order.types";
 import type {
+  GatewayPayment,
   ReleaseOutcome,
   ServerPaymentOrder,
   CreatePaymentOrderInput,
@@ -21,6 +22,7 @@ import { orderRepository } from "@server/checkout/order.repository";
 import { decideConfirmation } from "@server/payments/confirmation";
 import { RAZORPAY_NOTES_ORDER_KEY } from "@server/payments/notes";
 import { refundService } from "@server/payments/refund.service";
+import { retryWithBackoff } from "@server/shared/retry";
 
 /**
  * How long an unpaid order keeps its reservation before any sweep will release it.
@@ -36,14 +38,26 @@ export class PaymentService {
    * Create a payment order
    */
   async createPaymentOrder(
-    input: CreatePaymentOrderInput
+    input: CreatePaymentOrderInput,
+    requester: { userId: string | null }
   ): Promise<ServerPaymentOrder> {
     // The amount is read from the persisted order, never from the request — the
     // order's grandTotal was itself computed from the catalogue inside the creation
     // transaction (ADR-0002). checkout is called through its public surface.
     const order = await orderService.getOrderById(input.localOrderId); // throws NotFound itself
+    // Same rule as releaseIfUnpaid: a guest order is reachable by id; an owned one only by its owner.
+    if (order.userId !== null && requester.userId !== order.userId) {
+      throw new NotFoundError("Order not found");
+    }
     if (order.paymentStatus === PAYMENT_STATUS.PAID) {
       throw new ConflictError("This order is already paid");
+    }
+    if (order.status === ORDER_STATUS.EXPIRED) {
+      throw new ConflictError("This checkout has expired. Start again from your bag.");
+    }
+    // A second bill would orphan a payment made against the first: confirmation matches the one persisted.
+    if (order.gatewayOrderId) {
+      throw new ConflictError("A payment is already open for this order. Start again from your bag.");
     }
 
     const amount = order.grandTotal;
@@ -58,7 +72,9 @@ export class PaymentService {
 
     // The confirmation matches against this persisted linkage — a signal for some
     // other gateway order then proves nothing about this order.
-    await orderRepository.attachGatewayOrder(input.localOrderId, gatewayOrder.gatewayOrderId);
+    if (!(await orderRepository.attachGatewayOrder(input.localOrderId, gatewayOrder.gatewayOrderId))) {
+      throw new ConflictError("A payment is already open for this order. Start again from your bag.");
+    }
 
     return gatewayOrder;
   }
@@ -75,9 +91,12 @@ export class PaymentService {
     paymentId: string;
     /** Browser-return trigger: the per-payment signature. Absent for webhook calls. */
     signature?: string;
-    /** Webhook trigger: the captured amount in paise. */
+    /** Webhook trigger: the captured amount in paise. The browser return reads it from the gateway. */
     amount?: number;
   }) {
+    let amount = input.amount;
+    let awaitingCapture = false;
+    let lookupFailed = false;
     if (input.signature !== undefined) {
       const verification = await razorpayRepository.verifyPayment({
         gatewayOrderId: input.gatewayOrderId,
@@ -87,9 +106,33 @@ export class PaymentService {
       if (!verification.isValid) {
         throw new DomainError("Payment could not be verified", { status: 400 });
       }
+      // The signature is issued at authorisation; an uncaptured payment is refunded by the
+      // gateway, so paid waits for the capture, and its amount, as the webhook does.
+      const payment = await this.lookUpPayment(input.paymentId);
+      if (payment === null) {
+        awaitingCapture = true;
+        lookupFailed = true;
+      } else {
+        if (payment.gatewayOrderId !== input.gatewayOrderId) {
+          throw new ConflictError("Payment does not belong to this order");
+        }
+        amount = payment.amount;
+        awaitingCapture = !payment.captured;
+      }
     }
 
     const order = await orderService.getOrderById(input.localOrderId);
+
+    if (awaitingCapture) {
+      if (order.gatewayOrderId !== input.gatewayOrderId) {
+        throw new ConflictError("Payment does not belong to this order");
+      }
+      if (order.paymentStatus === PAYMENT_STATUS.PAID && order.paymentId === input.paymentId) {
+        return { orderId: order.id, paymentStatus: PAYMENT_STATUS.PAID, alreadyConfirmed: true };
+      }
+      // Not an error: the payment.captured webhook, or the sweep, confirms it once captured.
+      return { orderId: order.id, paymentStatus: order.paymentStatus, alreadyConfirmed: false, awaitingCapture: true, lookupFailed };
+    }
 
     const decision = decideConfirmation(
       {
@@ -101,7 +144,7 @@ export class PaymentService {
       {
         paymentId: input.paymentId,
         gatewayOrderId: input.gatewayOrderId,
-        amount: input.amount,
+        amount,
       }
     );
 
@@ -120,9 +163,9 @@ export class PaymentService {
         return { orderId: order.id, paymentStatus: PAYMENT_STATUS.PAID, alreadyConfirmed: true };
       }
       // Captured after the order was released: owed back, recorded where the admin refunds it
-      // (unmatched-payments D1, D2). Only the webhook carries an amount, so only it records.
-      if (now.status === ORDER_STATUS.EXPIRED && now.paymentStatus !== PAYMENT_STATUS.PAID && input.amount !== undefined) {
-        await refundService.recordUnmatched({ orderId: order.id, gatewayPaymentId: input.paymentId, amountPaise: input.amount });
+      // (unmatched-payments D1, D2). Only a captured amount records, never the browser's bare word.
+      if (now.status === ORDER_STATUS.EXPIRED && now.paymentStatus !== PAYMENT_STATUS.PAID && amount !== undefined) {
+        await refundService.recordUnmatched({ orderId: order.id, gatewayPaymentId: input.paymentId, amountPaise: amount });
         return { orderId: order.id, paymentStatus: now.paymentStatus, alreadyConfirmed: false, recordedUnmatched: true };
       }
       throw new ConflictError(
@@ -135,6 +178,19 @@ export class PaymentService {
     await orderService.onPaymentConfirmed(order.id);
 
     return { orderId: order.id, paymentStatus: PAYMENT_STATUS.PAID, alreadyConfirmed: false };
+  }
+
+  /**
+   * The browser return's capture lookup, retried briefly. Null when the gateway cannot be asked:
+   * the browser return is only the fast trigger, so the webhook and the sweep confirm instead.
+   */
+  private async lookUpPayment(paymentId: string): Promise<GatewayPayment | null> {
+    try {
+      return await retryWithBackoff(() => razorpayRepository.fetchPayment(paymentId), { maxRetries: 1, baseDelay: 300 });
+    } catch (error) {
+      console.error("[PaymentService] payment lookup failed; leaving confirmation to the webhook", { paymentId, error });
+      return null;
+    }
   }
 
   /**

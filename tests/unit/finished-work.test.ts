@@ -22,7 +22,7 @@ const PREDATES_DECISION_LOGS = new Map<string, string>(
     "multi-vendor-marketplace/portal-separation", "multi-vendor-marketplace/stock-locations-and-allocation",
     "org-storefront", "org-storefront/org-handle", "org-storefront/org-withdrawal", "org-storefront/seller-identity",
     "org-storefront/storefront-branding", "org-storefront/storefront-browse", "org-storefront/storefront-discovery",
-    "org-storefront/storefront-pages", "payment-confirmation", "product-archive", "product-reviews",
+    "org-storefront/storefront-pages", "product-archive", "product-reviews",
     "product-reviews/review-media", "product-video", "product-weight-and-rates", "seller-profile",
     "seller-profile/brand-page", "server-side-pricing-authority", "shared-phone-numbers", "shipment-lifecycle",
     "shopfront-feeds", "worker-foundation",

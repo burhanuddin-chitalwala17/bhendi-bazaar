@@ -399,8 +399,10 @@ export class OrderRepository {
   }
 
   /** Links the order to the gateway order created to charge it (payment-confirmation). */
-  async attachGatewayOrder(orderId: string, gatewayOrderId: string): Promise<void> {
-    await prisma.order.update({ where: { id: orderId }, data: { gatewayOrderId } });
+  /** Attach once: a second bill would orphan a payment made against the first. False if one is already attached. */
+  async attachGatewayOrder(orderId: string, gatewayOrderId: string): Promise<boolean> {
+    const result = await prisma.order.updateMany({ where: { id: orderId, gatewayOrderId: null }, data: { gatewayOrderId } });
+    return result.count === 1;
   }
 
   /**
