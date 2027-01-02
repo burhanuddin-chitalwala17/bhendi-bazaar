@@ -180,6 +180,19 @@ async function save(actor: ChatActor, basis: ProductChangeBasis, change: Product
   return actor.team && actor.reason ? await productTeamService.audited(basis.id, actor.userId, actor.reason, run) : await run();
 }
 
+/**
+ * The winner's message is written after its commit (D1), so a loser that met the winner's version can look before it
+ * exists. A few short looks cover that gap; a set that truly lost to someone else's edit finds nothing and keeps its conflict.
+ */
+async function winnersMessage(setId: string) {
+  for (let look = 0; look < 5; look++) {
+    const found = await chatRepository.messageBySetId(setId);
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+  return null;
+}
+
 export const chatSetService = {
   /** `POST …/chat/sets` (D3). */
   async save(orgId: string, productId: string, input: ChatSetInput, actor: ChatActor): Promise<ChatSetResult> {
@@ -220,7 +233,7 @@ export const chatSetService = {
       saved = await save(actor, basis, change);
     } catch (error) {
       // The same set sent twice at once: the loser meets the winner's version, and is answered from the winner's line.
-      const won = error instanceof ConflictError ? await chatRepository.messageBySetId(input.setId) : null;
+      const won = error instanceof ConflictError ? await winnersMessage(input.setId) : null;
       if (won && won.chatId === chat.id) return await chatSetService.save(orgId, productId, input, actor);
       throw error;
     }

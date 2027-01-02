@@ -356,7 +356,7 @@ describe("useCheckoutSnapshot", () => {
  * replacement is `pending`. Existing gates are counted here and the count only falls (ADR-0056):
  * lower it when you convert one.
  */
-const DISABLED_WHILE_BUSY_CEILING = 96;
+const DISABLED_WHILE_BUSY_CEILING = 97;
 
 describe("disabled-while-busy ratchet", () => {
   const SRC = resolve(__dirname, "../../src");

@@ -275,9 +275,11 @@ export interface RequestEnhancementInput {
 }
 
 /** How the person in a styled picture is shown (ai-images Q3): the run's `preset`. */
-export const STYLED_FACE = { NO_FACE: "no-face", WITH_FACE: "with-face" } as const;
+/** PRODUCT_ONLY is the automatic pictures' choice (no person at all); the Improve dialog offers the other two. */
+export const STYLED_FACE = { NO_FACE: "no-face", WITH_FACE: "with-face", PRODUCT_ONLY: "product-only" } as const;
 export type StyledFace = (typeof STYLED_FACE)[keyof typeof STYLED_FACE];
-export const STYLED_FACES = Object.values(STYLED_FACE);
+/** What the Improve dialog may send; product-only is the server's own choice for the automatic pictures. */
+export const STYLED_FACES = [STYLED_FACE.NO_FACE, STYLED_FACE.WITH_FACE] as const;
 
 /** The shapes a styled picture can be asked in: the generation module's own set (improve-with-ai Q42). */
 export const STYLED_ASPECT = GENERATION_ASPECT;

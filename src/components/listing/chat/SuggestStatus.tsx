@@ -8,6 +8,8 @@ import { PANEL, type PanelState } from "@/components/shared/forms/product/assist
 
 interface Props {
   panel: PanelState;
+  /** The automatic try about to be made after a failure, and how many there are in all. */
+  retrying?: { attempt: number; of: number } | null;
   slow: boolean;
   photos: number;
   onTryAgain: () => void;
@@ -34,9 +36,17 @@ function Reply({ children, actions }: { children: string; actions?: Array<{ labe
  * What the chat says while a suggestion is written and when it could not be (listing-chat C3): ai-listing-assist's own lines
  * as chat replies. Questions never need the model, so every failure ends with a way on.
  */
-export function SuggestStatus({ panel, slow, photos, onTryAgain, onFillMyself, onReplacePhoto }: Props) {
+export function SuggestStatus({ panel, retrying = null, slow, photos, onTryAgain, onFillMyself, onReplacePhoto }: Props) {
   const fill = { label: ASSIST_COPY.fillMyself, run: onFillMyself, ghost: true };
   const again = { label: ASSIST_COPY.tryAgain, run: onTryAgain };
+  if (retrying) {
+    return (
+      <div role="status" className="flex items-center gap-2 rounded-card border border-border bg-muted/40 p-4">
+        <Spinner />
+        <p className="text-body text-foreground">{SUGGEST_COPY.retrying(retrying.attempt, retrying.of)}</p>
+      </div>
+    );
+  }
   switch (panel.kind) {
     case PANEL.WRITING:
       return (

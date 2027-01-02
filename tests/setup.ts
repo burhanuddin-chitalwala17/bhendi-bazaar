@@ -19,6 +19,12 @@ process.env.ENCRYPTION_KEY ??=
   "0000000000000000000000000000000000000000000000000000000000000000";
 process.env.CREDENTIAL_KEYS ??= `1:${"0".repeat(64)}`;
 
+// A dev's .env may name a fallback model; tests queue one reply per call and expect the default single model. An empty
+// value wins over the .env that dotenv loads later (it never overrides) and reads as "use the default".
+for (const purpose of ["LISTING_SUGGEST", "BULK_GROUP", "BULK_SUGGEST", "ANSWER_READ", "VOICE_TRANSCRIBE", "CHAT_READ", "VIDEO_READ"]) {
+  process.env[`WRITING_MODEL_${purpose}`] = "";
+}
+
 // Fail loudly on network access; tests never call a live service.
 vi.stubGlobal(
   "fetch",

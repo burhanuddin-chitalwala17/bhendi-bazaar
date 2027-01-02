@@ -144,6 +144,7 @@ export function ProductEditOverview({
       price={Number(watch("price"))}
       salePrice={watch("salePrice") as number | undefined}
       media={(watch("media") ?? []) as ProductMediaInput[]}
+      keyFeatures={(watch("keyFeatures") ?? []) as string[]}
     />
   );
 

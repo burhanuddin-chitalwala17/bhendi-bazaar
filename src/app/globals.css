@@ -990,6 +990,22 @@
   height: var(--tab-bar-h);
 }
 
+/* Inside the chat, anything scrolled or focused into view stops above the pinned message box, never behind it. */
+@utility scroll-clear-composer {
+  & * {
+    scroll-margin-bottom: calc(var(--phone-bar-h) + env(safe-area-inset-bottom) + 8rem);
+  }
+}
+
+/* The chat column fills the screen under the portal header and page bar, so its message box rests at the bottom
+   even before there is anything to scroll; the box itself is sticky, so it stays there once there is. */
+@utility min-h-chat {
+  min-height: calc(100dvh - 9.25rem - var(--phone-bar-h) - env(safe-area-inset-bottom));
+  @media (min-width: 768px) {
+    min-height: calc(100dvh - 11.75rem);
+  }
+}
+
 /* A layout with no phone bottom bar (the admin portal): the bar's height is 0 there. */
 .no-phone-bar {
   --phone-bar-h: 0rem;

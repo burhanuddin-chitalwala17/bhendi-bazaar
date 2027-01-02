@@ -64,6 +64,7 @@ export const ORG_ROUTE_FEATURES: Record<string, Classification> = {
   "POST /api/org/[orgId]/enhancements": ENH,
   "GET /api/org/[orgId]/enhancements/usage": ENH,
   "POST /api/org/[orgId]/enhancements/styled": ENH,
+  "POST /api/org/[orgId]/products/[id]/auto-scenes": ENH,
   "GET /api/org/[orgId]/enhancements/styled/quote": ENH,
 
   "POST /api/org/[orgId]/families": { core: FREE },

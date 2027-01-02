@@ -22,11 +22,29 @@ $TSC"
 # vitest picks the suites that import the changed modules; the full suite stays in CI.
 RELATED=$(printf '%s\n' "$CODE" | grep -E '\.(ts|tsx)$' | tr '\n' ' ')
 if [ -n "$RELATED" ]; then
-  OUT=$(npx vitest related $RELATED --run --reporter=dot 2>&1)
+  # The JSON reporter, because the dot reporter's failure summary crashes on Node < 21 (Map.groupBy)
+  # and the failure text never reaches us.
+  REPORT=$(mktemp)
+  npx vitest related $RELATED --run --reporter=json --outputFile="$REPORT" >/dev/null 2>&1
   if [ $? -ne 0 ]; then
+    FAILED=$(node -e '
+      try {
+        const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+        const lines = [];
+        for (const s of r.testResults) {
+          const name = s.name.replace(process.cwd() + "/", "");
+          const failed = s.assertionResults.filter((a) => a.status === "failed");
+          for (const a of failed) lines.push(name + " > " + a.fullName + "\n    " + (a.failureMessages[0] || "").split("\n")[0]);
+          if (!failed.length && s.status !== "passed") lines.push(name + " (suite failed to run) " + (s.message || "").split("\n")[0]);
+        }
+        console.log(lines.slice(0, 30).join("\n"));
+      } catch (e) { console.log("vitest failed and wrote no readable report: " + e.message); }
+    ' "$REPORT")
+    rm -f "$REPORT"
     block "tests related to the changed files fail:
-$(printf '%s\n' "$OUT" | grep -E 'FAIL|AssertionError|expected|→' | head -30)"
+$FAILED"
   fi
+  rm -f "$REPORT"
 fi
 
 # A DTO or schema moved, so CONTRACTS.md moves with it and the commit carries [CONTRACT] (ADR-0078).

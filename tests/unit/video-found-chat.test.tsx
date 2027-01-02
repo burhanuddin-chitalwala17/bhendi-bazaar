@@ -110,7 +110,8 @@ describe("D5 in the chat (A5, A6)", () => {
     expect(uses[0]).toEqual({ frames: [2], text: "cotton hai", notes: "" });
     await waitFor(() => expect(screen.queryByTestId("what-we-found")).toBeNull());
     expect(suggests).toHaveLength(0);
-    expect(await screen.findByText("Blue Cotton Kurta")).toBeInTheDocument();
+    // The words are checked in the preview now: the chat keeps no card of its own for them.
+    expect(screen.queryByText(/Here's what we (wrote|could write)/)).not.toBeInTheDocument();
   });
 
   it("a changed read is written again naming the read, from the corrected words (Q13)", async () => {

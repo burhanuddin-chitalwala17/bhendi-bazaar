@@ -133,13 +133,12 @@ describe("the microphone in the chat's message box (A1)", () => {
     expect(await screen.findByText("Check these numbers")).toBeInTheDocument();
   });
 
-  it("the send arrow says 'Send or bin your voice note first' while recording (Q19)", async () => {
+  it("while recording, the pop-over covers the chat, so nothing is sent from the box underneath (Q19)", async () => {
     renderChat();
     await screen.findByRole("textbox", { name: "Message" });
     await act(async () => void fireEvent.click(mics()[0]));
     await screen.findByTestId("voice-recorder");
-    fireEvent.click(screen.getAllByRole("button", { name: "Send" }).find((b) => b.closest("[data-testid=voice-recorder]") === null) as HTMLElement);
-    expect(await screen.findByText(VOICE_COPY.sendOrBin)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: VOICE_COPY.recordingTitle })).toBeInTheDocument();
     expect(reads()).toHaveLength(0);
   });
 
@@ -173,7 +172,7 @@ describe("the chat says why it cannot hear a note, in its own words (A11, Q8)", 
 describe("the team has no voice in the chat (D6, R14)", () => {
   it("shows no microphone: the team's chat has no message box", async () => {
     renderChat({ team: true });
-    await screen.findByRole("heading", { name: "Rayon kurta" });
+    await screen.findByRole("heading", { name: "Rayon kurta", level: 1 });
     expect(mics()).toHaveLength(0);
   });
 });
@@ -182,6 +181,8 @@ describe("a question card's Other box (A1, journey 3)", () => {
   const open = async () => {
     renderChat();
     await screen.findByRole("textbox", { name: "Message" });
+    // The detail questions wait behind "Add more details" (auto-listing).
+    fireEvent.click(await screen.findByRole("button", { name: "Add more details" }));
     fireEvent.click(await screen.findByRole("button", { name: "Other" }));
   };
 

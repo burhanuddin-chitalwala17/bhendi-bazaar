@@ -82,6 +82,11 @@ export interface ChatProductDTO {
   marked?: number;
   /** The cover and the price (paise) as saved, for the ready card (sale-preview P1); null until set. */
   thumbnail?: string | null;
+  /** The gallery in order and the key features, so the preview beside the chat is the form's own (auto-listing). */
+  media?: Array<{ kind: string; ref: string; isThumbnail: boolean }>;
+  keyFeatures?: string[];
+  /** Packed weight in kilograms, as saved, for the preview's inline edit. */
+  weight?: number | null;
   /** The saved description, for the live preview panel beside the chat (sale-preview Q1). */
   description?: string | null;
   price?: number | null;

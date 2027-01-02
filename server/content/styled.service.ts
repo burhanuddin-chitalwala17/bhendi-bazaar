@@ -202,7 +202,7 @@ export const styledService = {
         mimeType: image.mimeType ?? "image/jpeg",
         assetId: ids[index] as string,
       }));
-      const face: StyledFace = row.preset === STYLED_FACE.WITH_FACE ? STYLED_FACE.WITH_FACE : STYLED_FACE.NO_FACE;
+      const face: StyledFace = row.preset === STYLED_FACE.WITH_FACE || row.preset === STYLED_FACE.PRODUCT_ONLY ? row.preset : STYLED_FACE.NO_FACE;
       const prompt = listingPrompt(face, row.brief ?? "");
       const result = await generate(
         {
@@ -214,8 +214,8 @@ export const styledService = {
           aspect: asAspect(row.aspect),
           size: SIZE,
           idempotencyKey: `enhancement:${row.id}:styled`,
-          // A listing picture may show a person; recorded so publishing can tag it (handoff, compliance).
-          containsPerson: true,
+          // A listing picture may show a person; recorded so publishing can tag it (handoff, compliance). A product-only one asks for none.
+          containsPerson: face !== STYLED_FACE.PRODUCT_ONLY,
           enhancementId: row.id,
         },
         now,

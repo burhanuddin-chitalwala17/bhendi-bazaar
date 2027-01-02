@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Icon } from "@/components/ui/icon";
+import { ResponsivePicker } from "@/components/shared/overlays/responsive-picker";
 import { LockedAction } from "@/components/subscriptions/locked-action";
 import type { Feature } from "@/components/subscriptions/features";
 import { cn } from "@/lib/utils";
@@ -89,8 +91,8 @@ export interface QuestionCardProps {
 
 /** A read still out after this long says so (listing-chat C4 Slow). */
 export const READ_SLOW_MS = 3_000;
-/** More answers than this and a search box sits above the chips (B5 Many items). */
-export const CHIPS_BEFORE_SEARCH = 12;
+/** More answers than this and the chips become one searchable dropdown (B5 Many items; auto-listing). */
+export const CHIPS_BEFORE_SEARCH = 6;
 /** Product names listed before "+{n} more" (B5 Long content). */
 export const NAMES_SHOWN = 5;
 
@@ -188,10 +190,10 @@ export function QuestionCard({ question, title, value, onValue, products, dots, 
       )}
 
       {question.answer === ANSWER.CHOICE && question.options.length > CHIPS_BEFORE_SEARCH && (
-        <Input type="search" aria-label={QUESTION_COPY.searchAnswers} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <AnswerCombobox label={question.label} options={question.options} value={typeof value === "string" ? value : null} disabled={busy} onChoose={(key) => choose(key)} />
       )}
       <div className="flex flex-wrap gap-2">
-        {question.answer === ANSWER.CHOICE &&
+        {question.answer === ANSWER.CHOICE && question.options.length <= CHIPS_BEFORE_SEARCH &&
           options.map((o) => <Chip key={o.key} pressed={value === o.key} disabled={busy} onClick={() => choose(o.key)}>{o.label}</Chip>)}
         {question.answer === "boolean" && (
           <>
@@ -262,5 +264,43 @@ function Chip({ pressed, onClick, disabled, children }: { pressed: boolean; onCl
     <Button type="button" size="sm" variant={pressed ? "default" : "outline"} aria-pressed={pressed} className="min-h-10" disabled={disabled} onClick={onClick}>
       {children}
     </Button>
+  );
+}
+
+/** Type to narrow, pick from the list: a combobox for a question with many permitted answers. */
+function AnswerCombobox({ label, options, value, disabled, onChoose }: { label: string; options: ReadonlyArray<{ key: string; label: string }>; value: string | null; disabled?: boolean; onChoose: (key: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const labelId = useId();
+  const valueId = useId();
+  const chosen = options.find((o) => o.key === value) ?? null;
+  const needle = query.trim().toLowerCase();
+  const matches = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+  return (
+    <ResponsivePicker
+      open={open}
+      onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}
+      title={label}
+      className="w-80"
+      trigger={
+        <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-labelledby={`${labelId} ${valueId}`} disabled={disabled} className="h-auto min-h-10 w-full justify-between whitespace-normal py-2 text-left">
+          <span id={labelId} className="sr-only">{label}</span>
+          <span id={valueId} className={chosen ? "text-foreground" : "text-muted-foreground"}>{chosen?.label ?? QUESTION_COPY.searchAnswers}</span>
+          <Icon name="expand" size="sm" />
+        </Button>
+      }
+    >
+      <Input type="search" autoFocus aria-label={QUESTION_COPY.searchAnswers} placeholder={QUESTION_COPY.searchAnswers} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <ul role="listbox" aria-label={label} className="max-h-64 space-y-0.5 overflow-y-auto">
+        {matches.map((o) => (
+          <li key={o.key} role="option" aria-selected={o.key === value}>
+            <Button type="button" variant={o.key === value ? "secondary" : "ghost"} className="h-auto min-h-10 w-full justify-start whitespace-normal py-2 text-left" onClick={() => { onChoose(o.key); setOpen(false); setQuery(""); }}>
+              {o.label}
+            </Button>
+          </li>
+        ))}
+        {matches.length === 0 && <li className="px-2 py-2 text-small text-muted-foreground">{QUESTION_COPY.noMatchShort}</li>}
+      </ul>
+    </ResponsivePicker>
   );
 }

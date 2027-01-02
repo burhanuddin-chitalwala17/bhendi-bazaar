@@ -57,3 +57,6 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 assist-eval-report.md
+.e2e-store/
+e2e/demo/out/
+e2e/demo/videos/

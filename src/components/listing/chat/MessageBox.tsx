@@ -19,8 +19,10 @@ const NOTE_MAX = 2_000;
  * sentence for a message that fitted nothing, paused reading or a read that gave up (C1 Slow, C4 Refused).
  */
 export function MessageBox({ read, language, voice }: { read: ChatRead; language: ChatLanguage; voice: VoiceBoxView }) {
+  // While a note records, Send stays live so it can say "send or bin your voice note first" (Q19).
+  const sendOff = read.busy || (read.text.trim() === "" && !voice.recording);
   return (
-    <div className="sticky bottom-tabbar z-10 -mx-4 space-y-2 border-t border-border bg-background px-4 pb-3 pt-3 sm:mx-0 sm:rounded-card sm:border sm:px-3">
+    <div className="sticky bottom-tabbar z-10 -mx-4 mt-auto space-y-2 bg-background px-4 pb-3 pt-2 sm:mx-0 sm:px-0 md:bottom-0 md:pb-4">
       {read.backed && (
         <div role="status" className="space-y-2">
           <p className="text-body text-foreground">{read.backed.words}</p>
@@ -38,18 +40,27 @@ export function MessageBox({ read, language, voice }: { read: ChatRead; language
         <Button type="button" variant="link" size="sm" className="h-auto min-h-10 p-0" onClick={() => void read.tryAgain()}>{MESSAGE_COPY.tryAgain}</Button>
       )}
       <form
-        className="flex items-end gap-2"
+        className="flex items-end gap-2 rounded-card border border-border bg-card p-1.5 shadow-raised transition-shadow duration-fast focus-within:ring-2 focus-within:ring-ring/50"
+        onKeyDown={(event) => {
+          // Enter sends, as in any chat; Shift+Enter keeps a new line, and a composing keyboard (Hindi, Gujarati) is left alone.
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          if (!(event.target instanceof HTMLTextAreaElement)) return;
+          event.preventDefault();
+          if (!sendOff) event.currentTarget.requestSubmit();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
+          if (sendOff) return;
           if (voice.guardOthers()) return;
           if (read.text.length > NOTE_MAX) return voice.say(VOICE_COPY.shorten);
           void read.send();
         }}
       >
         <div className="min-w-0 flex-1">
-          <VoiceBox voice={voice} value={read.text} onChange={read.setText} label={MESSAGE_COPY.box} placeholder={MESSAGE_COPY.box} rows={1} />
+          <VoiceBox voice={voice} value={read.text} onChange={read.setText} label={MESSAGE_COPY.box} placeholder={MESSAGE_COPY.box} rows={1} bare />
         </div>
-        <Button type="submit" shape="icon" size="lg" aria-label={MESSAGE_COPY.send} pending={read.busy} disabled={false}>
+        {/* The owner's call (2026-12-31): a send in flight greys the button out rather than spinning; nothing typed, nothing to send. */}
+        <Button type="submit" shape="icon" size="lg" aria-label={MESSAGE_COPY.send} disabled={sendOff}>
           <Icon name="send" size="sm" />
         </Button>
       </form>

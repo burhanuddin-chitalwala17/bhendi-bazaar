@@ -17,7 +17,7 @@ import { CHAT_AUTHOR, CHAT_LANGUAGE, CHAT_MESSAGE_KIND, CHAT_SENTENCE, type Chat
 import { CHAT_COPY } from "./chat-copy";
 import { MessageList } from "./MessageList";
 import { ChatCards } from "./ChatCards";
-import { PendingSets, UndoButton, UndoError, WaitingLine } from "./SetNotices";
+import { PendingSets, WaitingLine } from "./SetNotices";
 import type { CategoryOption, ChatLocation } from "./chat-categories";
 import { ChatPreviewPanel } from "./ChatPreviewPanel";
 import { MessageBox } from "./MessageBox";
@@ -146,7 +146,7 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
       {header}
       {!productId && !team && <CarryOnNotice />}
       <div className="lg:grid lg:grid-cols-12 lg:gap-6">
-        <div className="mx-auto w-full max-w-2xl space-y-4 lg:col-span-8">
+        <div className="scroll-clear-composer mx-auto flex min-h-chat w-full max-w-2xl flex-col gap-4 lg:col-span-8">
           <p className="flex items-center gap-2 text-small text-muted-foreground">
             <StatusBadge tone={onSale ? "success" : "info"}>{onSale ? CHAT_COPY.onSaleLine : CHAT_COPY.draftLine}</StatusBadge>
           </p>
@@ -171,11 +171,8 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
                 earlier={earlier}
                 newSinceId={newSinceId}
                 onLoadEarlier={() => void loadEarlier()}
-                after={(message) =>
-                  sets.undoable?.messageId === message.id ? <UndoButton sets={sets} /> : null
-                }
+                after={() => null}
               />
-              <UndoError sets={sets} />
               <PendingSets sets={sets} questions={questions} onSale={onSale} language={language} />
               <ChatCards screen={screen} categories={categories} team={team} />
               {!team && <MessageBox read={screen.read} language={language} voice={screen.voice} />}
@@ -183,7 +180,7 @@ export function ChatScreen({ orgId, productId: startId, team, initial, summary, 
           )}
         </div>
         {/* From lg: the preview stands here once there is a draft to show; before it, the plain summary. */}
-        {productId && chat ? <ChatPreviewPanel screen={screen} team={team} /> : <SummaryPanel summary={summary} left={chat?.product.missing.length ?? 0} />}
+        {productId && chat ? <ChatPreviewPanel screen={screen} team={team} categories={categories} /> : <SummaryPanel summary={summary} left={chat?.product.missing.length ?? 0} />}
       </div>
     </PageShell>
   );

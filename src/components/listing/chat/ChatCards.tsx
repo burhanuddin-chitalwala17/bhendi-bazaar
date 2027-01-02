@@ -1,12 +1,14 @@
 "use client";
 
+import { useState } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { PANEL } from "@/components/shared/forms/product/assist-panel";
 import { QUESTION_SECTION } from "@server/listing/listing-questions.types";
 import { categoryPathOf } from "@/components/shared/forms/product/CategoryPicker";
-import { CARD_COPY, CHAT_COPY } from "./chat-copy";
+import { CARD_COPY, CHAT_COPY, PHOTO_COPY } from "./chat-copy";
 import type { CategoryOption } from "./chat-categories";
 import { AnswerCard } from "./AnswerCard";
 import { MarketplaceCard } from "./MarketplaceCard";
@@ -22,7 +24,10 @@ import { WhatWeFound } from "@/components/listing/video/WhatWeFound";
 import { useFoundInChat } from "./useFoundInChat";
 import { SetQuestions } from "./SetNotices";
 import { SuggestStatus } from "./SuggestStatus";
+import { ChatPreviewCard } from "./ChatPreviewPanel";
+import { AUTO_TRIES } from "./useChatSuggest";
 import { SuggestionCard } from "./SuggestionCard";
+import { ScenesCard } from "./ScenesCard";
 import type { ChatScreenState } from "./useChatScreen";
 
 /**
@@ -34,6 +39,9 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
   const category = dto?.product.categoryId ? (categoryPathOf(dto.product.categoryId, categories).split(" › ").pop() || SAME_COPY.thisCategory) : SAME_COPY.thisCategory;
   const reasonMissing = team && screen.reason.trim().length < 3;
   const noChat = !dto;
+  // Optional details are shown only once the shop says yes; a required one is always asked (Put on sale needs it).
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const requiredOpen = screen.questions.some((q) => q.section === QUESTION_SECTION.REQUIRED);
   // The photo sheet's "Add a video instead": the draft is made as a spoken note's is, and the chat has its own "I'll write it myself" (D1).
   const video = useVideoAdd({
     orgId: screen.orgId,
@@ -77,28 +85,43 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
       )}
       <SuggestStatus
         panel={suggest.panel}
+        retrying={suggest.retrying ? { attempt: suggest.retrying, of: AUTO_TRIES } : null}
         slow={suggest.slow}
         photos={photos.count}
-        onTryAgain={() => void suggest.ask()}
+        onTryAgain={() => void suggest.retry()}
         onFillMyself={screen.chooseMyself}
         onReplacePhoto={screen.askFirst}
       />
-      {suggest.result && suggest.panel.kind !== PANEL.WRITING && (
+      {suggest.result && suggest.result.onSale && suggest.panel.kind !== PANEL.WRITING && (
         <SuggestionCard
           result={suggest.result}
           categories={categories}
-          onSale={onSale}
+          onSale
           onChange={screen.sendFields}
           onUse={screen.sendFields}
         />
       )}
+      <ChatPreviewCard screen={screen} categories={categories} />
+      <ScenesCard scenes={screen.scenes} />
       {!noChat && screen.minimum && !suggest.running && (
         <MinimumCard key={screen.minimum} item={screen.minimum} categories={categories} onSave={screen.sendFields} />
       )}
       {!noChat && !screen.minimum && !suggest.running && screen.numbersOpen && (
         <NumbersCard card={screen.numbers} reading={{ busy: screen.read.busy }} orgId={screen.orgId} language={screen.language} category={category} team={team} />
       )}
-      {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && (
+      {/* Ready comes before the optional questions: Put on sale is the next step, not something below a walk (auto-listing ux.md step 6). */}
+      {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && screen.ready && !onSale && (
+        <ReadyCard screen={screen} language={screen.language} unchecked={dto?.product.marked ?? 0} team={team} />
+      )}
+      {/* The optional details wait to be asked for: a required question still shows, since Put on sale needs it. */}
+      {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && !detailsOpen && !requiredOpen && screen.questions.length > 0 && (
+        <section aria-label={CARD_COPY.moreDetailsTitle} className="space-y-3 rounded-card border border-border bg-card p-4">
+          <p className="text-body text-foreground">{CARD_COPY.moreDetailsAsk}</p>
+          <p className="text-small text-muted-foreground">{CARD_COPY.moreDetailsWhy}</p>
+          <Button type="button" variant="outline" className="min-h-10" onClick={() => setDetailsOpen(true)}>{CARD_COPY.moreDetailsYes}</Button>
+        </section>
+      )}
+      {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && (detailsOpen || requiredOpen) && (
         <AnswerCard
           card={card}
           onSale={onSale}
@@ -107,9 +130,6 @@ export function ChatCards({ screen, categories, team }: { screen: ChatScreenStat
             question.section === QUESTION_SECTION.TYPE && !team ? <SameAsPicker copy={screen.copy} questions={screen.questions} category={category} /> : null
           }
         />
-      )}
-      {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && screen.ready && !onSale && (
-        <ReadyCard screen={screen} language={screen.language} unchecked={dto?.product.marked ?? 0} team={team} />
       )}
       {!noChat && !screen.minimum && !suggest.running && !screen.numbersLeft && (
         <MarketplaceCard card={screen.market} voice={screen.cardVoice} language={screen.language} onSale={onSale} ready={screen.ready} saved={screen.marketSaved} send={screen.marketSend} orgId={screen.orgId} productId={screen.draft.productId} team={team} />

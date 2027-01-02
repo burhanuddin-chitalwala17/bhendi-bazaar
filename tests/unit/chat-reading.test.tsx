@@ -91,6 +91,23 @@ const saved = (over: Partial<{ version: number; facts: string[]; messageId: stri
 const sets = () => api.calls.filter((c) => c.url.endsWith("/chat/sets"));
 const reread = (dto: ChatDTO) => (url: string, method: string) => (method === "GET" && /\/chat$/.test(url) ? dto : undefined);
 
+/**
+ * Most tests here are about the detail questions themselves, so they stand in for the shop saying yes to "Add more details"
+ * as soon as it shows; the gate has its own test, which turns this off.
+ */
+const autoDetails = { on: true };
+let detailsWatch: MutationObserver | null = null;
+beforeEach(() => {
+  autoDetails.on = true;
+  detailsWatch?.disconnect();
+  detailsWatch = new MutationObserver(() => {
+    if (!autoDetails.on) return;
+    const yes = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Add more details");
+    if (yes) fireEvent.click(yes);
+  });
+  detailsWatch.observe(document.body, { childList: true, subtree: true });
+});
+
 beforeEach(() => {
   wide.desktop = false;
   api.calls.length = 0;
@@ -274,8 +291,11 @@ describe("the numbers card (A5, C5, D7)", () => {
   it("asks for the three numbers in one question with a hint, and never fills one in (A5, Q18)", async () => {
     renderChat({ initial: numbersChat(), locations });
     await waitFor(() => expect(screen.getByText("What's the price, how many do you have, and how heavy is it packed?")).toBeInTheDocument());
-    expect(screen.getByText("Type it — e.g. 899, 5 pieces, 300 g.")).toBeInTheDocument();
-    expect(screen.queryByText("Check these numbers")).not.toBeInTheDocument();
+    // The boxes are open from the start: the shop is shown what to fill, not asked to open it (auto-listing ux.md step 5).
+    expect(screen.getByRole("textbox", { name: "Price (₹)" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Stock" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Packed weight (g)" })).toBeInTheDocument();
+    expect(screen.getByText("We only ever use the numbers you give us. Nothing here is filled in for you.")).toBeInTheDocument();
   });
 
   it("'dedh sau' is shown back as ₹150, 5 pieces at the shop's place and 300 g, saved in one set on All correct (A5)", async () => {

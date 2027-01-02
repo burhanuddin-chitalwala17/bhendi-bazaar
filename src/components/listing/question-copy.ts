@@ -11,6 +11,7 @@ export const QUESTION_COPY = {
   no: "No",
   more: (n: number) => `+${n} more`,
   searchAnswers: "Search the answers",
+  noMatchShort: "Nothing matches. Try another word, or Other.",
   noMatch: (fact: string) => `We couldn't match that to ${fact}. Pick one of these, or say it another way.`,
   readFailed: "Couldn't read that just now. Try again.",
   products: "Products this applies to",

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { QuestionCard, type CardAnswer } from "@/components/listing/QuestionCard";
 import { CARD_COPY } from "./chat-copy";
 import { CardVoiceBox, type CardVoiceArgs } from "./CardVoiceBox";
@@ -31,8 +31,19 @@ export function AnswerCard({ card, onSale, lead = CARD_COPY.lead, titleOf, under
   saveLabel?: string;
 }) {
   const { walk, picks } = card;
+  const [reopened, setReopened] = useState(false);
   if (walk.walk.length === 0) return null;
   const note = walk.inForm;
+
+  // Nothing picked and nothing left to ask: the list is folded to one line the shop can open, so it never sits in the chat.
+  if (walk.reviewing && card.count === 0 && !reopened) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-card border border-border bg-card px-4 py-2">
+        <p className="text-small text-muted-foreground">{CARD_COPY.detailsFolded(walk.walk.length)}</p>
+        <Button type="button" variant="ghost" size="sm" className="min-h-10" onClick={() => setReopened(true)}>{CARD_COPY.reopen}</Button>
+      </div>
+    );
+  }
 
   if (walk.reviewing) {
     return (

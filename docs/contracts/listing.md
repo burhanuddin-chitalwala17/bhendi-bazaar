@@ -83,8 +83,12 @@ and a unique `setId`) and `ChatUndo` (one row per chat, the last saved set's pre
 Migration `20261224090000_listing_chat` also adds `ProductMeasure.switchesToForm`, `switchesToChat`, `switchQuestions`.
 
 - `GET /api/org/[orgId]/products/[id]/chat` is `{ core: FREE }` and answers `ChatDTO` (`chatId`, `language`, `product`,
-  `messages` oldest first, `hasMore`, `questions`, `noType`, `ready`, `reading`); `?before=<id>` / `?after=<id>` answer
+  `messages` oldest first, `hasMore`, `questions`, `noType`, `ready`, `reading`); `product` carries `media` (the gallery in order,
+  each `{ kind, ref, isThumbnail }`), `keyFeatures` and `weight` (kilograms or null) for the preview beside the chat (auto-listing); `?before=<id>` / `?after=<id>` answer
   `ChatPageDTO`. The chat is made on first opening (R11); another shop's product is a 404. `language` is `EN` while reading is paused.
+- `POST /api/org/[orgId]/products/[id]/auto-scenes` is `IMAGE_ENHANCEMENT`, no body: two Improve with AI runs on the draft's cover
+  (`product-only` face, a brief from the product type, name and key features). Answers `{ runs: EnhancementDto[] }`; any refusal
+  (plan, credit, allowance, cap, no photo) answers `{ runs: [] }`, never an error the shop must act on.
 - `POST …/chat/switch` is `{ core: FREE }`, strict body `{ to: "FORM" | "CHAT", question? }`: one atomic statement counts the
   switch and appends the open question key (at most 50 kept).
 - `GET /api/admin/products/[id]/chat` is the team's twin, guarded as the admin product routes.
@@ -196,7 +200,7 @@ fact. Every route is under `/api/org/[orgId]/listing-batches/`, `{ core: FREE }`
 - `GET current?since={version}` answers `BatchCurrentDTO`: `{ batch: null }`, `{ unchanged: true, version }` (one statement)
   when `since` equals the batch's version, else `{ batch: ListingBatchDTO }`. `ListingBatchDTO` carries `state`, `version`,
   `photos` (`clientKey`, `state`, `assetId`, `ref`: the stored URL while the batch is uploading, sorting or grouped, null after), `sort` (the request and start times, `failedReason`, `attempts`), `rows`
-  (`BatchRowDTO`: the `group`, its `product` as `BatchProductSummary` from catalog (`id`, `name`, `thumbnail`, `price` in paise or null, `version`, `onSale`, `missing`), a `state` of `unmade`, `removed`, `onSale`,
+  (`BatchRowDTO`: the `group`, its `product` as `BatchProductSummary` from catalog (`id`, `name`, `thumbnail`, `price` in paise or null, `version`, `onSale`, `missing`; optional `media`, `keyFeatures`, `weight`, read by the chat's preview), a `state` of `unmade`, `removed`, `onSale`,
   `waiting`, `writing`, `needs` or `ready`, and `missing`), `summary` counted from those rows, `finished` and
   `closeRequested`. A read never finishes a batch; the next command does.
 - `POST [id]/photos` registers up to 50 files `{ clientKey, contentHash? }` before any bytes move; known keys are kept, so a

@@ -299,8 +299,12 @@ describe.skipIf(!isDisposableDb)("sorting a batch (local db)", () => {
   it("when the guard refuses the fallback, the batch takes the failure path in one group (D3)", async () => {
     const b = await uploaded(3);
     const probe = await port.prepare({ purpose: "bulk_group", orgId: b.orgId, subjectKey: "probe", attempt: 1, input: { notes: "", categories: [] }, imageAssetIds: b.assetIds, tier: "flex" });
-    // Room for the Flex reservation, and not for the standard one on top of it.
-    process.env.SHOP_MONTHLY_PAISE = String(probe.reservedPaise * 2);
+    // Room for the Flex reservation, and not for the standard one on top of it — on top of whatever the shop
+    // already spent this month, which a shared dev database may hold.
+    const { writingRepository } = await import("@server/content/writing.repository");
+    const { istMonthWindow } = await import("@server/shared/ist-windows");
+    const { shop: already } = await writingRepository.spendPaise(istMonthWindow(new Date()), b.orgId);
+    process.env.SHOP_MONTHLY_PAISE = String(already + probe.reservedPaise * 2);
     fetchMock.mockRejectedValueOnce(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
     await sortNow(b);
     const after = await state(b.id);

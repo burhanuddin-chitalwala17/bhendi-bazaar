@@ -385,6 +385,25 @@ describe.skipIf(!isDisposableDb)("a chat's sets and their undo (local db)", () =
     expect(await prisma.chatMessage.count({ where: { chat: { productId: made.id }, kind: "SAVED_SET" } })).toBe(1);
   });
 
+  it("a loser that looks before the winner's message exists is still answered as a replay (D3)", async () => {
+    const made = await draft();
+    const body = answersSet(made.version, { material: "cotton" });
+    const { chatRecordService } = await import("@server/listing/chat/chat-record.service");
+    const real = chatRecordService.recordMessage.bind(chatRecordService);
+    // The winner has committed but not yet written its line: the very gap the loser can fall into.
+    const slow = vi.spyOn(chatRecordService, "recordMessage").mockImplementationOnce(async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return await real(...args);
+    });
+    try {
+      const [a, b] = await Promise.allSettled([sets.save(fixtures.orgId, made.id, body, actor()), sets.save(fixtures.orgId, made.id, body, actor())]);
+      expect([a.status, b.status]).toEqual(["fulfilled", "fulfilled"]);
+      expect(await prisma.chatMessage.count({ where: { chat: { productId: made.id }, kind: "SAVED_SET" } })).toBe(1);
+    } finally {
+      slow.mockRestore();
+    }
+  });
+
   it("two sets landing out of order leave Undo on the newer (Q3)", async () => {
     const made = await draft();
     const chatRow = await prisma.productChat.findUniqueOrThrow({ where: { productId: made.id } });

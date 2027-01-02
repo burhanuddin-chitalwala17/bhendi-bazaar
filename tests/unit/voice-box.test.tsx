@@ -3,7 +3,7 @@
  * routes are stubbed: what only a phone can confirm is the real microphone, the browser's prompt and both audio types.
  * Each test name carries the acceptance id it closes.
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { ApiError } from "@/lib/api-error";
@@ -108,13 +108,14 @@ describe("the microphone in the notes box (A1)", () => {
 });
 
 describe("the box becomes the recorder (A2, A3)", () => {
-  it("turns into the recorder with the clock, the hint, the bin and the arrow, and nothing else moves (A2)", async () => {
+  it("records in a centred pop-over with the clock, the hint, Start over and Done; the box stays under it (A2; owner 2026-12-31)", async () => {
     render(<Harness start="cotton" />);
     await startRecording();
-    expect(screen.getByText(VOICE_COPY.listening("0:00"))).toBeInTheDocument();
-    expect(screen.getByText(VOICE_COPY.hint)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: VOICE_COPY.startOver })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Notes")).toBeNull();
+    const pop = screen.getByRole("dialog", { name: VOICE_COPY.recordingTitle });
+    expect(within(pop).getByText(VOICE_COPY.listening("0:00"))).toBeInTheDocument();
+    expect(within(pop).getByText(VOICE_COPY.hint)).toBeInTheDocument();
+    expect(within(pop).getByRole("button", { name: /Start over/ })).toBeInTheDocument();
+    expect(within(pop).getByRole("button", { name: VOICE_COPY.send })).toBeInTheDocument();
   });
 
   it("sends the note and lands the words after what was typed, marked 'From your voice' (A2)", async () => {
@@ -192,12 +193,11 @@ describe("the box becomes the recorder (A2, A3)", () => {
     expect(screen.queryByText(VOICE_COPY.cantHear)).toBeNull();
   });
 
-  it("refuses Write it for me and the like while recording: 'Send or bin your voice note first.' (Q19)", async () => {
+  it("while recording, the pop-over is the only thing on screen: nothing behind it can be tapped (Q19)", async () => {
     render(<Harness />);
     await startRecording();
-    fireEvent.click(screen.getByRole("button", { name: "other action" }));
-    expect(othersRefused).toBe(true);
-    expect(screen.getByText(VOICE_COPY.sendOrBin)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: VOICE_COPY.recordingTitle })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "other action" })).toBeNull();
   });
 
   it("lets other actions through when not recording (Q19)", async () => {

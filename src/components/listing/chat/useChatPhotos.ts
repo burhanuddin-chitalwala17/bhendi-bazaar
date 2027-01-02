@@ -43,24 +43,32 @@ export function useChatPhotos({ orgId, orgCode, team, online, draft }: Args) {
     void store.move(waitingKey(orgId), draft.productId);
   }, [draft.productId, orgId, store]);
 
-  const waiting = useWaitingPhotos({
-    store,
-    queueKey,
-    online,
-    endpoints: useMemo(() => (team ? teamUploadEndpoints(orgId) : orgUploadEndpoints(orgId)), [orgId, team]),
-    pathFor: (file) => buildImagePath("org", file.name, null, orgCode),
-    onUploaded: (urls) => {
+  /** Pictures that reached the draft's gallery: the shop's own, or ones we made and they kept. */
+  const keep = useCallback(
+    (urls: string[]) => {
       const next = [...landedRef.current, ...urls.filter((url) => !landedRef.current.includes(url))].slice(0, MAX_PHOTOS);
       landedRef.current = next;
       setLanded(next);
       // What the server added (a use's frames, a shown video) is kept with its kind, slot and cover: a save replaces the whole gallery.
       const media = chatMediaOf(adopted.current, next);
+      // No draft yet: the photos wait here until Write it for me makes one with them (commit).
+      if (!draft.idNow()) return;
       // One save at a time, in the order the photos landed.
       saving.current = saving.current
         .then(() => draft.keepMedia(media))
         .then(() => setSaveFailed(false))
         .catch(() => setSaveFailed(true));
     },
+    [draft],
+  );
+
+  const waiting = useWaitingPhotos({
+    store,
+    queueKey,
+    online,
+    endpoints: useMemo(() => (team ? teamUploadEndpoints(orgId) : orgUploadEndpoints(orgId)), [orgId, team]),
+    pathFor: (file) => buildImagePath("org", file.name, null, orgCode),
+    onUploaded: (urls) => keep(urls),
   });
 
   const add = useCallback(
@@ -90,6 +98,13 @@ export function useChatPhotos({ orgId, orgCode, team, online, draft }: Args) {
     [draft],
   );
 
+  /** The draft, made now with every photo that landed if there is none yet: what Write it for me and a typed name start. */
+  const commit = useCallback(async (fields: { name?: string } = {}): Promise<string> => {
+    const id = draft.idNow();
+    if (id) return id;
+    return await draft.ensure({ ...fields, media: chatMediaOf(adopted.current, landedRef.current) });
+  }, [draft]);
+
   const tiles = waiting.tiles;
   const uploading = tiles.filter((t) => t.status === TILE_STATUS.UPLOADING || t.status === TILE_STATUS.WAITING).length;
   const failed = tiles.filter((t) => t.status === TILE_STATUS.FAILED).length;
@@ -104,6 +119,8 @@ export function useChatPhotos({ orgId, orgCode, team, online, draft }: Args) {
     failed,
     saveFailed,
     adoptGallery,
+    keep,
+    commit,
     /** What has landed this instant, for an ask made in the same tick as a gallery adoption. */
     landedNow: () => landedRef.current.length,
     /** Resolves once every landed photo is on the draft: what Write it for me needs before it asks. */

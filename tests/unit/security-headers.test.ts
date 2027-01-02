@@ -154,6 +154,8 @@ describe("static security headers", () => {
     // Razorpay's card and UPI flows use it; `payment=()` fails as a payment method that
     // is silently unavailable rather than as an error anyone would trace back to here.
     expect(byKey.get("Permissions-Policy")).toContain("payment=(self");
+    // The listing chat's voice notes need the microphone on our own pages, and only there (voice-input).
+    expect(byKey.get("Permissions-Policy")).toContain("microphone=(self)");
   });
 });
 

@@ -38,7 +38,8 @@ interface Unusual {
  * set. Nothing is filled in for the shop (programme Q18): a number not said stays an empty box. One job: this card's state.
  */
 export function useNumbersCard({ sets, locations, held, packOf, boxesOnly }: Args) {
-  const [checking, setChecking] = useState(boxesOnly);
+  // Boxes from the start: the shop is shown what to fill, not asked to open it (auto-listing ux.md step 5).
+  const [checking, setChecking] = useState(true);
   /** A message was read into this card, so it shows even when the minimum no longer asks for numbers (changing a price). */
   const [engaged, setEngaged] = useState(false);
   const [boxes, setBoxes] = useState<NumberBoxes>(NO_BOXES);
@@ -119,7 +120,7 @@ export function useNumbersCard({ sets, locations, held, packOf, boxesOnly }: Arg
     setAskId(null);
     setMisses(0);
     setUnusual(null);
-    setChecking(boxesOnly);
+    setChecking(true);
     setEngaged(false);
     attempt.current = null;
   }, [boxesOnly]);

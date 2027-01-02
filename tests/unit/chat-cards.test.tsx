@@ -92,6 +92,23 @@ const saved = (over: Partial<{ version: number; facts: string[]; messageId: stri
 const sets = () => api.calls.filter((c) => c.url.endsWith("/chat/sets"));
 const reread = (dto: ChatDTO) => (url: string, method: string) => (method === "GET" && /\/chat$/.test(url) ? dto : undefined);
 
+/**
+ * Most tests here are about the detail questions themselves, so they stand in for the shop saying yes to "Add more details"
+ * as soon as it shows; the gate has its own test, which turns this off.
+ */
+const autoDetails = { on: true };
+let detailsWatch: MutationObserver | null = null;
+beforeEach(() => {
+  autoDetails.on = true;
+  detailsWatch?.disconnect();
+  detailsWatch = new MutationObserver(() => {
+    if (!autoDetails.on) return;
+    const yes = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Add more details");
+    if (yes) fireEvent.click(yes);
+  });
+  detailsWatch.observe(document.body, { childList: true, subtree: true });
+});
+
 beforeEach(() => {
   api.calls.length = 0;
   api.handlers.length = 0;
@@ -230,13 +247,31 @@ describe("the question card: dots, Back, review and Save answers (A3, C4)", () =
     expect(screen.getByRole("button", { name: "Half" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("a many-answer question gets a search box above the chips (C4 Many items)", async () => {
+  it("a many-answer question is one searchable dropdown, not a wall of chips (C4 Many items)", async () => {
     const colours = choice("colour", "Colour", Array.from({ length: 14 }, (_, i) => `Shade ${i + 1}`));
     renderChat({ initial: chatOf({ questions: [colours] }) });
-    await waitFor(() => screen.getByText("Question 1 of 1"));
+    // Wait on the text first: a role query over the whole screen is slow enough to run out its own timeout here.
+    await screen.findByText("Search the answers");
+    const box = screen.getByRole("combobox");
+    expect(box).toHaveTextContent("Colour");
+    expect(screen.queryByRole("button", { name: "Shade 1" })).not.toBeInTheDocument();
+    fireEvent.click(box);
     fireEvent.change(screen.getByRole("searchbox", { name: "Search the answers" }), { target: { value: "shade 14" } });
     expect(screen.getByRole("button", { name: "Shade 14" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Shade 1" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Shade 14" }));
+    // A pick on the last question moves the card on to its review, which names the answer.
+    await waitFor(() => expect(screen.getByText("Shade 14")).toBeInTheDocument());
+  });
+
+  it("the optional details wait behind 'Add more details': nothing is asked until the shop says yes", async () => {
+    autoDetails.on = false;
+    const style = choice("style", "Style", ["Casual", "Festive"], QUESTION_SECTION.TYPE);
+    renderChat({ initial: chatOf({ questions: [style, care] }) });
+    const yes = await screen.findByRole("button", { name: "Add more details" });
+    expect(screen.queryByText("Question 1 of 2")).not.toBeInTheDocument();
+    fireEvent.click(yes);
+    await waitFor(() => expect(screen.getByText("Question 1 of 2")).toBeInTheDocument());
   });
 
   it("the form answered a question meanwhile: it drops out, the dots recount and the chat says so once (C4 Stale, C10)", async () => {
@@ -255,7 +290,7 @@ describe("a saved set: the line, Undo and its refusal (C4 Success, Q3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save answers" }));
   };
 
-  it("the reply is in the chat at once, with Undo under it, and Undo says what is back as it was (C4)", async () => {
+  it("the reply is in the chat at once, with no Undo under it (the owner, 2026-12-31: a change is made again in the preview)", async () => {
     api.handlers.push(
       (url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["fit"] }) : undefined),
       (url, method) => (url.endsWith("/chat/undo") && method === "POST" ? { version: 4, facts: ["fit"], messageId: "m-undo" } : undefined),
@@ -263,32 +298,9 @@ describe("a saved set: the line, Undo and its refusal (C4 Success, Q3)", () => {
     );
     await saveAll();
     await waitFor(() => expect(screen.getByText("Saved: fit.")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(screen.getByText("Undone — fit back as they were.")).toBeInTheDocument());
-    expect(api.calls.find((c) => c.url.endsWith("/chat/undo"))?.body).toEqual({ messageId: "m-set", seenVersion: 3 });
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   });
 
-  it("an Undo the product has moved past is refused in the server's words and offered no more (Q3)", async () => {
-    api.handlers.push(
-      (url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["fit"] }) : undefined),
-      (url) => (url.endsWith("/chat/undo") ? new ApiError("This changed since — Undo isn't possible now.", 409) : undefined),
-      reread(chatOf({ questions: [fit] })),
-    );
-    await saveAll();
-    await waitFor(() => screen.getByRole("button", { name: "Undo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(screen.getByText("This changed since — Undo isn't possible now.")).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
-  });
-
-  it("no Undo when the server says there is none (the message could not be written)", async () => {
-    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["fit"], messageId: null, undoAvailable: false }) : undefined), reread(chatOf({ questions: [fit] })));
-    await saveAll();
-    await waitFor(() => expect(sets()).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Save answers" })).not.toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
-  });
 
   it("a save that failed keeps the picks and says so, then Try again sends the same set (C4 Retryable error)", async () => {
     let first = true;
@@ -525,12 +537,19 @@ describe("a new product: photos, the suggestion, then the questions (A1, C2, C3)
       fireEvent.change(input, { target: { files: [new File(["a"], "front.jpg", { type: "image/jpeg" }), new File(["b"], "back.jpg", { type: "image/jpeg" })] } });
     });
   };
+  /** Two photos, then Write it for me, as a shop does: nothing is made or read before the tap. */
+  const addTwoAndClose = async () => {
+    await addTwo();
+    fireEvent.click(screen.getByRole("button", { name: "Write it for me" }));
+  };
+  /** The chat as read once something was written: the saved name, words and both photos, as the server returns them. */
+  const writtenChat = chatOf({ product: { id: "p-9", name: "Cotton kurta", description: "Block print.", keyFeatures: ["Cotton"], version: 2, onSale: false, missing: [], media: [{ kind: "IMAGE", ref: "https://cdn.example.com/front.jpg", isThumbnail: true }, { kind: "IMAGE", ref: "https://cdn.example.com/back.jpg", isThumbnail: false }] }, messages: [msg({ id: "f1", sentence: CHAT_SENTENCE.OPENED_NEW })], questions: [] });
 
   it("opens with the first message and no request; Add photos shows the sheet with four slots and the notes box (A1, C2 First use)", () => {
     renderChat({ productId: null, initial: null, summary: null });
-    expect(screen.queryByText("Photos and a few words")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add your photos")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add photos" }));
-    expect(screen.getByText("Photos and a few words")).toBeInTheDocument();
+    expect(screen.getByText("Add your photos")).toBeInTheDocument();
     for (const slot of ["Front", "Back", "Close-up", "Label"]) expect(screen.getByRole("button", { name: `Add a photo: ${slot}` })).toBeInTheDocument();
     expect(screen.getByLabelText("Tell us about it")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Write it for me" })).toBeInTheDocument();
@@ -547,49 +566,73 @@ describe("a new product: photos, the suggestion, then the questions (A1, C2, C3)
     expect(api.calls.filter((c) => c.url.endsWith("/suggest"))).toHaveLength(0);
   });
 
-  it("two photos make the draft (one request), the address is replaced, and 'cotton kurta, M L XL' written leads to the card with Change on each field (A1)", async () => {
+  it("photos alone make nothing; Write it for me makes the draft with both photos (one request), then reads them (auto-listing)", async () => {
     wire();
     const replace = vi.spyOn(window.history, "replaceState");
     renderChat({ productId: null, initial: null, summary: null });
     await addTwo();
+    // The sheet stays open and nothing is made or read until the shop taps.
+    expect(screen.getByText("Add your photos")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(api.calls.filter((c) => c.url.endsWith("/products/drafts") || c.url.endsWith("/suggest"))).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Write it for me" }));
     await waitFor(() => expect(api.calls.filter((c) => c.url.endsWith("/products/drafts"))).toHaveLength(1));
     const create = api.calls.find((c) => c.url.endsWith("/products/drafts"))!;
     expect(create.body.media).toEqual([expect.objectContaining({ ref: "https://cdn.example.com/front.jpg", isThumbnail: true }), expect.objectContaining({ ref: "https://cdn.example.com/back.jpg", isThumbnail: false })]);
     await waitFor(() => expect(replace).toHaveBeenCalledWith(null, "", "/org/org-1/products/p-9/chat"));
-    await waitFor(() => expect(screen.getByText(/^2 photos/)).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText("Tell us about it"), { target: { value: "cotton kurta, M L XL" } });
-    fireEvent.click(screen.getByRole("button", { name: "Write it for me" }));
-    await waitFor(() => expect(screen.getByText("Here's what we wrote. Check it and change anything.")).toBeInTheDocument());
-    expect(api.calls.find((c) => c.url.endsWith("/suggest"))?.body).toMatchObject({ notes: "cotton kurta, M L XL" });
-    expect(screen.getAllByRole("button", { name: "Change" }).length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByText("Cotton kurta")).toBeInTheDocument();
-    expect(api.calls.find((c) => c.url.includes("/p-9/chat"))?.url).toContain("fresh=1");
+    await waitFor(() => expect(api.calls.filter((c) => c.url.endsWith("/suggest"))).toHaveLength(1));
+    // The words land on the draft and show in the preview; the chat holds no copy of them with its own buttons.
+    await waitFor(() => expect(api.calls.filter((c) => c.url.includes("/p-9/chat")).length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use this" })).not.toBeInTheDocument();
     replace.mockRestore();
   });
 
-  it("Change on the name edits inline and sends a field set (A1, C3)", async () => {
-    wire();
-    api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["name"] }) : undefined));
-    renderChat({ productId: null, initial: null, summary: null });
-    await addTwo();
-    await waitFor(() => screen.getByRole("button", { name: "Write it for me" }));
-    fireEvent.click(screen.getByRole("button", { name: "Write it for me" }));
-    await waitFor(() => screen.getByText("Cotton kurta"));
-    fireEvent.click(screen.getAllByRole("button", { name: "Change" })[0]);
+  it("the preview shows every photo and the key features, and Edit there changes the name with a field set", async () => {
+    api.handlers.push(
+      (url, method) => (method === "GET" && url.includes("/p-9/chat") ? writtenChat : undefined),
+      (url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["name"] }) : undefined),
+    );
+    renderChat({ productId: "p-9", initial: writtenChat, summary: null });
+    const preview = await screen.findByRole("region", { name: "As buyers will see it" });
+    // The cover and one thumbnail per photo: both photos, not just the cover.
+    expect(preview.querySelectorAll("img").length).toBeGreaterThanOrEqual(3);
+    expect(within(preview).getByText("Cotton")).toBeInTheDocument();
+    fireEvent.click(within(preview).getByRole("button", { name: "Edit name" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Block print kurta" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sets()).toHaveLength(1));
     expect(sets()[0].body).toMatchObject({ setKind: "ANSWERS", fields: { name: "Block print kurta" } });
-    await waitFor(() => expect(screen.getByText("Block print kurta")).toBeInTheDocument());
   });
+
+  it("a reading that fails is tried again on its own, twice; after the third failure Try again is the shop's, and it works", async () => {
+    wire();
+    let left = 3;
+    api.handlers.unshift((url, method) => {
+      if (method !== "POST" || !url.endsWith("/suggest") || left === 0) return undefined;
+      left -= 1;
+      return { ...written, status: "unavailable", offers: {}, applied: [] };
+    });
+    renderChat({ productId: null, initial: null, summary: null });
+    await addTwoAndClose();
+    await waitFor(() => expect(screen.getByText("That didn't work. Trying again (2 of 3)…")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("That didn't work. Trying again (3 of 3)…")).toBeInTheDocument(), { timeout: 5_000 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument(), { timeout: 8_000 });
+    expect(api.calls.filter((c) => c.url.endsWith("/suggest"))).toHaveLength(3);
+    // Nothing came back, so there is no "what we wrote" card over an empty list.
+    expect(screen.queryByText("Here's what we could write. Check it and change anything.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.calls.filter((c) => c.url.endsWith("/suggest"))).toHaveLength(4));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument());
+  }, 20_000);
 
   it("with nothing usable it says so and offers Try again and Fill it in myself (C3 Empty)", async () => {
     wire();
     api.handlers.unshift((url, method) => (method === "POST" && url.endsWith("/suggest") ? { ...written, status: "nothing_usable", offers: {}, applied: [] } : undefined));
     renderChat({ productId: null, initial: null, summary: null });
-    await addTwo();
-    await waitFor(() => screen.getByRole("button", { name: "Write it for me" }));
-    fireEvent.click(screen.getByRole("button", { name: "Write it for me" }));
+    await addTwoAndClose();
     await waitFor(() => expect(screen.getByText("We couldn't use what came back. Fill it in yourself, or try again.")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fill it in myself" })).toBeInTheDocument();
@@ -599,24 +642,25 @@ describe("a new product: photos, the suggestion, then the questions (A1, C2, C3)
     wire();
     api.handlers.unshift((url, method) => (method === "POST" && url.endsWith("/suggest") ? new ApiError("You've used today's 10. More tomorrow.", 429, [{ path: "reason", message: "SHOP_DAY" }]) : undefined));
     renderChat({ productId: null, initial: null, summary: null });
-    await addTwo();
-    await waitFor(() => screen.getByRole("button", { name: "Write it for me" }));
-    fireEvent.click(screen.getByRole("button", { name: "Write it for me" }));
+    await addTwoAndClose();
     await waitFor(() => expect(screen.getByText("You've used today's 10. More tomorrow.")).toBeInTheDocument());
     expect(screen.getByText("Meanwhile — what is it?")).toBeInTheDocument();
-    expect(screen.getByText("What is it?")).toBeInTheDocument();
+    // The draft is made by the tap now, so the questions arrive with the chat's next read.
+    expect(await screen.findByText("What is it?")).toBeInTheDocument();
   });
 
-  it("I'll write it myself asks 'What is it?' with Needed first, then a short name, with no model called (Q12)", async () => {
+  it("'Fill it in myself' after an unusable reading asks 'What is it?' with Needed first, and the reading is not asked again (Q12)", async () => {
     wire();
     api.handlers.push((url, method) => (url.endsWith("/chat/sets") && method === "POST" ? saved({ facts: ["name"] }) : undefined));
+    api.handlers.unshift((url, method) => (method === "POST" && url.endsWith("/suggest") ? { ...written, status: "nothing_usable", offers: {}, applied: [] } : undefined));
     renderChat({ productId: null, initial: null, summary: null });
-    await addTwo();
-    await waitFor(() => screen.getByRole("button", { name: "I'll write it myself" }));
-    fireEvent.click(screen.getByRole("button", { name: "I'll write it myself" }));
+    await addTwoAndClose();
+    await waitFor(() => screen.getByRole("button", { name: "Fill it in myself" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fill it in myself" }));
     await waitFor(() => expect(screen.getByText("Needed first")).toBeInTheDocument());
     expect(screen.getByText("What is it?")).toBeInTheDocument();
-    expect(api.calls.filter((c) => c.url.endsWith("/suggest"))).toHaveLength(0);
+    // The reading ran once on its own and was not asked for again.
+    expect(api.calls.filter((c) => c.url.endsWith("/suggest"))).toHaveLength(1);
   });
 
   it("an offline photo waits ('Waiting to upload') and Write it for me gives the offline line (C2 Retryable error)", async () => {

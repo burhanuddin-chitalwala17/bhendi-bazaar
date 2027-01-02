@@ -39,6 +39,22 @@ export const BUYER_PREVIEW_COPY = {
   video: "Video",
   noCoverYet: "No cover yet",
   more: "More",
+  noName: "Your product's name",
+  noPrice: "Add a price",
+  noStock: "How many do you have?",
+  noWeight: "Packed weight",
+  noFeatures: "Add key features",
+  noDescription: "Add a description",
+  inStock: (n: number) => `${n} in stock`,
+  weight: (grams: number) => `Packed weight ${grams} g`,
+  position: (n: number, of: number) => `${n} / ${of}`,
+  photo: (n: number) => `Photo ${n}`,
+  onePerLine: "One per line.",
+  empty: "Type something first.",
+  save: "Save",
+  cancel: "Cancel",
+  labels: { name: "Name", price: "Price (₹)", stock: "Stock", weight: "Packed weight (g)", keyFeatures: "Key features", description: "Description" },
+  edit: (label: string) => `Edit ${label.toLowerCase()}`,
 } as const;
 
 /** CategoryPicker.tsx */

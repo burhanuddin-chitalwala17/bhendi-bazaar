@@ -114,6 +114,7 @@ export function PhotoSheet({ open, onOpenChange, photos, panel, notes, onNotes, 
           }}
         />
         <VideoLink add={video} counts={counts} onAddPhotos={() => input.current?.click()} />
+        <p className="text-small text-muted-foreground">{PHOTO_COPY.autoNote}</p>
         {photos.note && <p className="text-small text-muted-foreground">{photos.note}</p>}
         {photos.saveFailed && <p role="alert" className="text-small text-destructive">{ASSIST_COPY.photosFailed}</p>}
         <div className="space-y-1.5">

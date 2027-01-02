@@ -31,6 +31,9 @@ import { useChatDraft } from "./useChatDraft";
 import { useChatPhotos } from "./useChatPhotos";
 import { useChatSuggest } from "./useChatSuggest";
 import { useChatSwitch } from "./useChatSwitch";
+import { useAutoScenes } from "./useAutoScenes";
+import type { PreviewPart } from "@/components/shared/forms/product/BuyerPreview";
+import type { ChatSetNumbers } from "@server/listing/chat/chat.types";
 import { useMarketSend, type MarketSaved } from "./useMarketSend";
 
 interface Args {
@@ -99,11 +102,20 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   const photos = useChatPhotos({ orgId, orgCode, team, online, draft });
   const suggest = useChatSuggest({ orgId, team, online, draft, photos, usageOn: sheet && online, afterAsk: () => void chat.reread() });
 
+  // Scenes follow the reading the shop asked for, so the product's type is known; a read that failed still allows pictures of the cover.
+  const scenes = useAutoScenes({ orgId, team, productId: draft.productId, start: !onSale && !suggest.running && suggest.asked, land: photos.keep });
+
   const askFirst = useCallback(() => setSheet(true), []);
-  const write = useCallback(() => void suggest.ask().then(() => undefined), [suggest]);
-  // The sheet closes once the suggestion is on its way: its words are the chat's from there.
+  // Only the shop's own Write it for me closes the sheet: the automatic reading must not take it away while they add more photos.
+  const tapped = useRef(false);
+  const write = useCallback(() => {
+    tapped.current = true;
+    void suggest.ask();
+  }, [suggest]);
   useEffect(() => {
-    if (suggest.running && sheet) setSheet(false);
+    if (!suggest.running || !sheet || !tapped.current) return;
+    tapped.current = false;
+    setSheet(false);
   }, [suggest.running, sheet]);
 
   /** A field the shop typed or changed, sent as a set; resolves to the reason when it could not go. */
@@ -111,7 +123,7 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
     async (fields: ChatSetFields): Promise<string | null> => {
       if (!draft.productId) {
         try {
-          await draft.ensure({ ...(fields.name ? { name: fields.name } : {}) });
+          await photos.commit(fields.name ? { name: fields.name } : {});
           return null;
         } catch (error) {
           return error instanceof Error ? error.message : CARD_COPY.saveFailed;
@@ -122,7 +134,39 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
       if (outcome.kind === SENT.FAILED) return CARD_COPY.saveFailed;
       return null;
     },
-    [draft, sets],
+    [draft, photos, sets],
+  );
+
+  const unusualPrice = useRef<number | null>(null);
+  /** A part changed in place on the preview: words go as a field set, the three numbers as a numbers set, as the cards send them. */
+  const savePart = useCallback(
+    async (part: PreviewPart, value: string): Promise<string | null> => {
+      if (part === "name" || part === "description") return await sendFields({ [part]: value });
+      if (part === "keyFeatures") return await sendFields({ keyFeatures: value.split("\n").map((l) => l.trim()).filter(Boolean) });
+      const n = Number(value.replace(/[^\d.]/g, ""));
+      if (!Number.isFinite(n) || n < 0 || (part !== "price" && !Number.isInteger(n))) return CARD_COPY.notANumber;
+      let numbers: ChatSetNumbers;
+      if (part === "price") numbers = { price: n };
+      else if (part === "weight") numbers = { weightGrams: n };
+      else {
+        const place = locations.find((l) => l.isActive);
+        if (!place) return CARD_COPY.noPlace;
+        const seen = dto?.product.stock?.find((row) => row.orgAddressId === place.id)?.quantity;
+        numbers = { stock: [{ orgAddressId: place.id, quantity: n, ...(seen !== undefined ? { seenQuantity: seen } : {}) }] };
+      }
+      // An unusual price is asked about once; saving the same figure again is the shop saying "yes, really".
+      const confirm = part === "price" && unusualPrice.current === n;
+      const outcome = await sets.send({ setId: crypto.randomUUID(), setKind: CHAT_SET_KIND.NUMBERS, numbers: confirm ? { ...numbers, confirmUnusual: true } : numbers });
+      if (outcome.kind === SENT.UNUSUAL) {
+        unusualPrice.current = n;
+        return CARD_COPY.unusualPrice(outcome.category);
+      }
+      unusualPrice.current = null;
+      if (outcome.kind === SENT.REFUSED) return outcome.message;
+      if (outcome.kind === SENT.FAILED) return CARD_COPY.saveFailed;
+      return null;
+    },
+    [sendFields, sets, locations, dto],
   );
 
   const language = dto?.language ?? CHAT_LANGUAGE.EN;
@@ -173,9 +217,9 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
   const here = ASKED_HERE.find((item) => open.includes(item)) ?? null;
   minimumNow.current = !!(here ?? (!draft.productId && myself ? SALE_ITEM.NAME : null));
   return {
-    online, draft, chat, dto, voice, places, live, ticks, readyCard, cardVoice, questions, onSale, sets, card, market, marketSaved, marketSend: send, marketSendTo: send.channelFor, numbers, read, copy, copiedFrom, put, language, photos, suggest, toForm, sendFields,
+    online, draft, chat, dto, voice, places, live, ticks, readyCard, cardVoice, questions, onSale, sets, card, market, marketSaved, marketSend: send, marketSendTo: send.channelFor, numbers, read, copy, copiedFrom, put, language, photos, suggest, scenes, toForm, sendFields,
     reason, setReason,
-    sheet, setSheet, askFirst, write,
+    sheet, setSheet, askFirst, write, savePart,
     myself, chooseMyself: () => { setSheet(false); setMyself(true); },
     /** The minimum's item the chat asks itself next; with no draft and no suggestion, the name. */
     minimum: here ?? (!draft.productId && myself ? SALE_ITEM.NAME : null),
@@ -186,6 +230,7 @@ export function useChatScreen({ orgId, orgCode, productId: startId, team, initia
     orgId,
     /** Bhendi-Bazaar.Com's own needs are met: the minimum and every required fact (C7, A8). */
     ready: !!dto?.ready && !questions.some((q) => q.section === QUESTION_SECTION.REQUIRED),
+    // Until two photos are in: the auto reading needs two, so the shop can always add the second (auto-listing ux.md step 1).
     photoLeft: !draft.productId || open.includes(SALE_ITEM.PHOTO),
     author: team ? CHAT_AUTHOR.TEAM : CHAT_AUTHOR.SHOP,
   };

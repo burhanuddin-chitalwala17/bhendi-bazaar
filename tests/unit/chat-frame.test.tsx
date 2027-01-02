@@ -69,8 +69,8 @@ describe("the frame's first message and header (C1 First use)", () => {
     expect(screen.getByRole("heading", { name: "New product" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Switch to form" })).toBeInTheDocument();
     expect(screen.getByText("Draft · saved as you go")).toBeInTheDocument();
-    expect(screen.getByText(/Let's list your product\. Add a few photos/)).toBeInTheDocument();
-    expect(screen.getByText(/English, Hindi, Gujarati, Urdu or Hinglish/)).toBeInTheDocument();
+    expect(screen.getByText(/Let's list your product\. Add two or more photos/)).toBeInTheDocument();
+    expect(screen.getByText(/You only add the price, how many and the weight/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add photos" })).toBeInTheDocument();
     expect(api.calls).toEqual([]);
   });

@@ -37,7 +37,8 @@ export const CHAT_COPY = {
 
 /** The photo sheet's words (ux.md C2); the notes box and the writing lines are ai-listing-assist's own (`ASSIST_COPY`). */
 export const PHOTO_COPY = {
-  title: "Photos and a few words",
+  title: "Add your photos",
+  autoNote: "Add your photos, then tap Write it for me. We write the listing and make two pictures for you.",
   slots: ["Front", "Back", "Close-up", "Label"],
   addMore: "+ Add more",
   count: (n: number, note: string) => `${n} ${n === 1 ? "photo" : "photos"} · ${note}`,
@@ -58,8 +59,9 @@ export const PHOTO_COPY = {
 
 /** The suggestion card and what comes round it (ux.md C3). */
 export const SUGGEST_COPY = {
-  wrote: "Here's what we wrote. Check it and change anything.",
-  couldWrite: "Here's what we could write. Check it and change anything.",
+  retrying: (attempt: number, of: number) => `That didn't work. Trying again (${attempt} of ${of})…`,
+  wrote: "Here's what we wrote. Check it in the preview and tap Edit to change anything.",
+  couldWrite: "Here's what we could write. Check it in the preview and tap Edit to change anything.",
   name: "Name",
   description: "Description",
   keyFeatures: "Key features",
@@ -67,6 +69,8 @@ export const SUGGEST_COPY = {
   change: "Change",
   useThis: "Use this",
   saveChange: "Save",
+  editTitle: { name: "Edit the name", description: "Edit the description", keyFeatures: "Edit the key features" },
+  keyFeaturesHint: "One per line.",
   cancel: "Cancel",
   onSale: "Buyers see this only after you use it.",
   neededFirst: "Needed first",
@@ -80,6 +84,15 @@ export const SUGGEST_COPY = {
 
 /** The question card's chat-only words (ux.md C4, C9). */
 export const CARD_COPY = {
+  notANumber: "Type a number.",
+  unusualPrice: (category: string | null) => `That's unusual for ${category ?? "this category"}. Check it, then Save again to keep it.`,
+  noPlace: "Add a pickup address first, so we know where the stock is.",
+  detailsFolded: (n: number) => `${n} more ${n === 1 ? "detail" : "details"} you can add any time.`,
+  reopen: "Open",
+  moreDetailsTitle: "More details",
+  moreDetailsAsk: "Want to add more details, like colour and fabric?",
+  moreDetailsWhy: "It's optional. Details help buyers find it and trust it.",
+  moreDetailsYes: "Add more details",
   lead: "Buyers will want to know",
   back: "‹ Back",
   skip: "Skip ›",
@@ -228,4 +241,14 @@ export const MARKET_COPY = {
   openListing: "Open its listing",
   seePlans: "See plans",
   plan: "Selling on marketplaces needs the Channels plan.",
+} as const;
+
+/** The two pictures made without being asked for (auto-listing ux.md step 3). */
+export const SCENES_COPY = {
+  making: "Making pictures of it in a setting…",
+  title: (n: number) => (n === 1 ? "A picture we made for you" : `${n} pictures we made for you`),
+  keepLabel: (n: number) => (n === 1 ? "Use it" : n === 2 ? "Use both" : "Use them"),
+  skip: "Not these",
+  kept: "Added to your photos.",
+  alt: (n: number) => `Picture ${n} of your product in a setting`,
 } as const;

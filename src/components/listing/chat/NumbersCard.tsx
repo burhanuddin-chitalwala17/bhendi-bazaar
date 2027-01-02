@@ -153,8 +153,11 @@ export function NumbersCard({ card, reading, orgId, language, category, team }: 
   const rows = NUMBER_KINDS.filter((kind) => card.readKinds.includes(kind) && card.boxes[kind].trim() !== "");
   const boxed = NUMBER_KINDS.filter((kind) => !rows.includes(kind) && (kind !== NUMBER_KIND.MRP || card.boxes.mrp.trim() !== ""));
   return (
-    <section aria-label={NUMBERS_COPY.check} className="space-y-3 rounded-card border border-border bg-card p-4">
-      <h3 className="text-label font-semibold text-foreground">{NUMBERS_COPY.check}</h3>
+    <section aria-label={rows.length > 0 ? NUMBERS_COPY.check : NUMBERS_COPY.title} className="space-y-3 rounded-card border border-border bg-card p-4">
+      <h3 className="text-label font-semibold text-foreground">{rows.length > 0 ? NUMBERS_COPY.check : NUMBERS_COPY.title}</h3>
+      {rows.length === 0 && <p className="text-small text-muted-foreground">{NUMBERS_COPY.hint}</p>}
+      {reading.busy && <p role="status" className="text-small text-muted-foreground">{NUMBERS_COPY.reading}</p>}
+      {card.plainDigits && <p role="alert" className="text-small text-destructive">{sentenceFor(DEVICE_SENTENCE.NUMBERS_DIGITS, language)}</p>}
       <SetChoice card={card} />
       <ul className="space-y-2">
         {rows.map((kind) => {

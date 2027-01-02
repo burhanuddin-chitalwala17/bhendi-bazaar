@@ -51,7 +51,7 @@ const { EN, HI, GU, UR, HINGLISH } = CHAT_LANGUAGE;
 
 export const CHAT_SENTENCES: Record<SentenceKey, SentenceWords> = {
   openedNew: {
-    [EN]: "Let's list your product. Add a few photos — the front, the back, a close-up, and the label if it has one.\nThen tell me about it in your own words — English, Hindi, Gujarati, Urdu or Hinglish. Type it or speak it.",
+    [EN]: "Let's list your product. Add two or more photos of it.\nWe'll write the listing and make two pictures for you. You only add the price, how many and the weight.",
     [HI]: "आइए आपका प्रोडक्ट लिस्ट करते हैं। कुछ फ़ोटो जोड़िए — आगे का, पीछे का, पास से एक फ़ोटो, और लेबल अगर हो तो।\nफिर अपने शब्दों में इसके बारे में बताइए — अंग्रेज़ी, हिंदी, गुजराती, उर्दू या हिंग्लिश में। लिखिए या बोलिए।",
     [GU]: "ચાલો તમારું પ્રોડક્ટ લિસ્ટ કરીએ. થોડા ફોટા ઉમેરો — આગળનો, પાછળનો, નજીકથી એક ફોટો, અને લેબલ હોય તો તે.\nપછી તમારા પોતાના શબ્દોમાં એના વિશે કહો — અંગ્રેજી, હિન્દી, ગુજરાતી, ઉર્દૂ કે હિંગ્લિશમાં. લખો અથવા બોલો.",
     [UR]: "آئیے آپ کا پروڈکٹ لسٹ کرتے ہیں۔ کچھ تصویریں شامل کریں — سامنے کی، پیچھے کی، قریب سے ایک تصویر، اور لیبل اگر ہو تو۔\nپھر اپنے الفاظ میں اس کے بارے میں بتائیں — انگریزی، ہندی، گجراتی، اردو یا ہنگلش میں۔ لکھیے یا بولیے۔",

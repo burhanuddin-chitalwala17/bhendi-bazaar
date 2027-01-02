@@ -41,11 +41,20 @@ export function withBrief(platform: string, brief: string | null): string {
 
 /** Listing pictures, v1 (improve-with-ai D5): the product kept exactly, the face rule, then the shop's words. */
 export const LISTING_PROMPT_VERSION = "listing.v1";
+/**
+ * The automatic pictures' own rule (auto-listing): the product alone. Its own version, so v1's two face rules are untouched; added
+ * after a worn photo was redrawn on a hanger with the wearer's hands still in it.
+ */
+export const LISTING_PRODUCT_ONLY_VERSION = "listing.product-only.v1";
 
 const FACE_RULE = {
   "no-face":
     "If a person wears or holds the product, frame them from below the chin or turned away so their face is not shown; " +
     "show the whole body that the product needs, never a headless or cut-off figure.",
+  "product-only":
+    "Show the product on its own, with no person in the picture: no hands, arms, fingers, legs, feet or any other body part, " +
+    "and no mannequin. If the reference photo shows the product worn or held, remove the person completely and show the " +
+    "product laid out, hung or standing by itself in the setting, filled out naturally as if worn, with nothing of the wearer left.",
   "with-face": "If a person wears or holds the product, show a natural, realistic person with a calm expression.",
 } as const;
 
@@ -56,5 +65,5 @@ export function listingPrompt(face: keyof typeof FACE_RULE, brief: string): Comp
     "change any detail of the product. Further reference images show a setting, pose or mood to follow. " +
     "Photorealistic, natural light, modest styling, no added text, no watermark, no other products. " +
     FACE_RULE[face];
-  return { version: LISTING_PROMPT_VERSION, text: withBrief(platform, brief) };
+  return { version: face === "product-only" ? LISTING_PRODUCT_ONLY_VERSION : LISTING_PROMPT_VERSION, text: withBrief(platform, brief) };
 }

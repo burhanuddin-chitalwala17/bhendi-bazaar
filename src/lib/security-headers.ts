@@ -169,8 +169,8 @@ export const STATIC_SECURITY_HEADERS: Array<{ key: string; value: string }> = [
   // A full URL leaks order codes and search terms to every third party an outbound link
   // reaches; the origin alone is enough for their analytics.
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Nothing here needs a camera, a microphone or a location, so nothing may ask. `payment`
-  // stays open to us and to the gateway — Razorpay checkout uses the Payment Request API
-  // for card and UPI flows, and denying it fails as a silently unavailable payment method.
-  { key: "Permissions-Policy", value: 'camera=(), microphone=(), geolocation=(), usb=(), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com")' },
+  // The microphone is ours alone: the listing chat's voice notes (voice-input) ask for it; no third party may. Camera and
+  // location stay closed. `payment` stays open to us and to the gateway — Razorpay checkout uses the Payment Request API for
+  // card and UPI flows, and denying it fails as a silently unavailable payment method.
+  { key: "Permissions-Policy", value: 'camera=(), microphone=(self), geolocation=(), usb=(), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com")' },
 ];
